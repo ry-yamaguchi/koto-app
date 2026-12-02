@@ -24,6 +24,6 @@ export const STOP_HINT = '（⏹ で停止できます）'
  * | あり | true  | そのステータス文言（⏹ で停止できます） |
  */
 export function chatStatusLine(statusNote: string | null | undefined, stalled: boolean): string {
-  const base = (statusNote ?? '').trim() || (stalled ? '⏳ 時間がかかっています…' : '考えています…')
+  const base = (statusNote ?? '').trim() || (stalled ? '時間がかかっています…' : '考えています…')
   return stalled ? `${base}${STOP_HINT}` : base
 }

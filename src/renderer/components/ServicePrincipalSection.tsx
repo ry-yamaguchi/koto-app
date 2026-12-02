@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import CopyButton from './CopyButton'
+import FailureLines from './FailureLines'
 import ServicePrincipalPicker from './ServicePrincipalPicker'
 import { resourceIdFormatOk, type ServicePrincipalCandidate } from '../../shared/servicePrincipalCandidates'
 import { resolveServicePrincipalPrefill } from '../servicePrincipalCandidates'
 import { saveAndReport } from '../../shared/saveIfChanged'
+import { joinFailureDetail } from '../../shared/failureDetail'
 
 // AppRun 専有型 手順2「サービスプリンシパルの用意」の節（AppRunDedicatedPanel.tsx から切り出した・2026-10-07）。
 //
@@ -83,8 +85,7 @@ export function useServicePrincipal(
   }
   const idSaveWarning = idSaveError ? (
     <p className="text-[11px] text-brand-yellow leading-relaxed select-text">
-      ⚠️ このサービスプリンシパルIDを Koto の記録に残せませんでした（{idSaveError}）。クラスタの作成はそのまま進められます。
-      次のプロジェクトで自動で入れるには、欄から一度離れるか、候補を選び直してください。
+      <FailureLines text={joinFailureDetail('IDを記録できませんでした。クラスタの作成は続けられます。', idSaveError)} />
     </p>
   ) : null
   // 前のプロジェクトで使った ID の候補（2026-10-06・作者の決定）。**このプロジェクトの記録に ID が無いときだけ**
@@ -148,7 +149,7 @@ export default function ServicePrincipalSection({ sp, onEdit }: Props) {
   // 手順2 サービスプリンシパルの用意（最初の一度だけ・手作業）
   return (
     <section className="rounded-xl border border-line bg-surface p-4 space-y-3">
-      <p className="text-sm font-semibold text-ink">手順2 サービスプリンシパルの用意（最初の一度だけ手作業）</p>
+      <p className="text-sm font-semibold text-ink">手順2 サービスプリンシパルの用意</p>
 
       {/* 既定で見えるのは入力欄と1行の説明だけ（判断7・利用者目線レビュー・2026-09-11）。
           (A)/(B)（5ステップ）は初心者には情報量が多いので「詳しい手順を見る」で畳む。 */}
@@ -162,8 +163,8 @@ export default function ServicePrincipalSection({ sp, onEdit }: Props) {
           placeholder="例: 111111111111"
           className="w-full bg-elevated border border-line rounded-lg px-2.5 py-1.5 text-sm text-ink font-mono outline-none focus:border-sakura"
         />
-        {idFormat === true && <p className="text-[11px] text-brand-green font-semibold">✓ 形は合っています（12桁の数字）</p>}
-        {idFormat === false && <p className="text-[11px] text-brand-yellow font-semibold">⚠️ 違うようです（12桁の数字ではありません）</p>}
+        {idFormat === true && <p className="text-[11px] text-brand-green font-semibold">12桁の数字です</p>}
+        {idFormat === false && <p className="text-[11px] text-brand-yellow font-semibold">12桁の数字ではありません</p>}
         {/* 前のプロジェクトで使った ID（記録に ID が無いときだけ候補が入る）と「新しく作る」リンク */}
         <ServicePrincipalPicker
           candidates={spCandidates}
@@ -173,19 +174,13 @@ export default function ServicePrincipalSection({ sp, onEdit }: Props) {
         />
         {idSaveWarning}
         <p className="text-[11px] text-ink-muted leading-relaxed">
-          コントロールパネルで一度だけ作ります。作り方は「詳しい手順を見る」。
+          コントロールパネルで作成します。使い回せます。
         </p>
       </div>
 
       <details className="rounded-lg border border-line bg-overlay p-3 space-y-3">
         <summary className="cursor-pointer select-none text-xs font-semibold text-ink-secondary hover:text-ink">詳しい手順を見る</summary>
         <div className="mt-2 space-y-3">
-          <p className="text-xs text-ink-secondary leading-relaxed">
-            専有型のクラスタを作るには「サービスプリンシパル」が要りますが、<b className="text-ink">これは Koto からは作れません</b>。
-            さくら側のサービスプリンシパルは使い回せます（さくらのクラウドの「プロジェクト」のリソースで、Koto のプロジェクトとは別のものです。
-            同じものでクラスタを2回作れたことを確かめています）。
-            前のプロジェクトで使った ID があれば、ここに入れておきます。
-          </p>
           <a
             href={CONTROL_PANEL_URL}
             className="inline-block bg-overlay text-ink border border-line rounded-lg px-3 py-2 text-sm font-medium hover:border-sakura"
@@ -196,7 +191,7 @@ export default function ServicePrincipalSection({ sp, onEdit }: Props) {
             <ol className="list-decimal pl-4 space-y-1 text-xs text-ink-secondary leading-relaxed">
               <li>コントロールパネルの左メニュー「サービスプリンシパル」を開く</li>
               <li>「サービスプリンシパルの作成」→ 名前と説明を入れて作成</li>
-              <li>作成後に表示される「リソースID」を控える（これを下に貼る）</li>
+              <li>「リソースID」を控え、上の欄に貼る</li>
             </ol>
           </div>
 
@@ -217,18 +212,13 @@ export default function ServicePrincipalSection({ sp, onEdit }: Props) {
               <li>「作成」を押す（反映まで最大3分）</li>
             </ol>
             <p className="text-[11px] text-ink-muted leading-relaxed">
-              ※「リソース階層名」「リソース階層タイプ」は、選んだプロジェクトが表示されるだけの欄です。
-              <b className="text-ink-secondary">サービスプリンシパルには、プロジェクト単位で付けてください</b>（組織やフォルダ単位で付けた権限は効かないことがあります）。
+              <b className="text-ink-secondary">プロジェクト単位で付けてください。</b>組織やフォルダ単位では有効にならないことがあります。
             </p>
           </div>
 
           <div className="rounded-lg border border-brand-yellow/70 bg-overlay p-3 space-y-1">
             <p className="text-[11px] font-semibold text-brand-yellow leading-relaxed">
-              ⚠️ プリンシパル欄に「ロール名」を入れないでください。
-            </p>
-            <p className="text-[11px] text-ink-secondary leading-relaxed">
-              プリンシパル欄で選ぶのは、(A)で作った<b className="text-ink">サービスプリンシパル</b>です。
-              「{ROLE_TEXT}」は<b className="text-ink">ロールの名前</b>で、<b className="text-ink">ロール欄</b>で選びます。
+              プリンシパル欄に「ロール名」を入れないでください。
             </p>
           </div>
 
@@ -236,13 +226,9 @@ export default function ServicePrincipalSection({ sp, onEdit }: Props) {
             <p className="text-[11px] font-medium text-ink-secondary">ロール欄で選ぶもの</p>
             <div className="flex items-center gap-2 rounded-lg border border-line bg-overlay px-3 py-2">
               <code className="flex-1 text-xs text-ink font-mono select-text">{ROLE_TEXT}</code>
-              <CopyButton text={ROLE_TEXT} title="ロール名をコピー（プリンシパル欄ではなくロール欄で使います）" />
+              <CopyButton text={ROLE_TEXT} title="ロール名をコピー" />
             </div>
           </div>
-
-          <p className="text-[11px] text-ink-muted leading-relaxed">
-            ※ 確認できるのは形式（12桁の数字）だけです。存在するかどうかは、クラスタを作るときに分かります。
-          </p>
         </div>
       </details>
     </section>

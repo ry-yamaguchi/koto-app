@@ -4,7 +4,8 @@ import UnusedFilesSection from './UnusedFilesSection'
 import { getHanamiiToken, getHanamiiTokenById, listHanamiiTokenEntries } from './CredentialsModal'
 import { getTargetProfile } from '../targetProfiles'
 import { isNameConflictError, suggestAlternativeName } from '../nameConflict'
-import { beginActivity, PUBLISH_CLOSE_WARNING, PUBLISH_QUIT_STOPS } from '../activity'
+import { beginActivity, PUBLISH_CLOSE_WARNING } from '../activity'
+import { readPublishTargets } from '../publishRecord'
 import CopyButton from './CopyButton'
 import { mergeProjectMeta } from '../projectMeta'
 import { useProjectOpsView } from '../hooks/useProjectOpsView'
@@ -24,6 +25,9 @@ import { describeErrorCode } from '../../shared/hanamiiErrorCode'
 import { restartOutcomeOf, restartMetaPatchOf, healthCheckChangedBy } from '../hanamiiRestartOutcome'
 import { resumeHanamiiDeletionIn } from '../teardown/hanamiiResume'
 import { isHanamiiTeardownHandler } from '../teardown/watch'
+import { useWorkspaces } from './hanamii/useWorkspaces'
+import { safeName, readRecordedHanamii, nameFieldOf, sendNameOf, createdNewProject, publishRecordPatch } from './hanamii/publishName'
+import StatusIcon from './ui/StatusIcon'
 
 // HANAMII の公開名の文字数上限。HANAMII 側の公開APIリファレンス（hanamii.jp/docs/api）には
 // 名前の上限が明記されていないが、HANAMII は AppRun 基盤上で動く（コンテナをビルドし EXPOSE から
@@ -87,11 +91,6 @@ interface Props {
   onOpenCredentials: () => void
 }
 
-// HANAMII のプロジェクト名は英数字とハイフンのみ。プロジェクト名を安全な形に整える。
-function safeName(s: string): string {
-  return s.replace(/[^A-Za-z0-9-]/g, '-').replace(/^-+|-+$/g, '').toLowerCase() || 'app'
-}
-
 export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: Props) {
   const projName = projectDir.split('/').pop() ?? 'app'
   const metaPath = `${projectDir}/.sakuraide.json`
@@ -100,11 +99,13 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
   const [tokenLoaded, setTokenLoaded] = useState(false)
   const [tokens, setTokens] = useState<Array<{ id: string; label: string }> | null>(null)
   const [tokenId, setTokenId] = useState('')
-  const [workspaces, setWorkspaces] = useState<Array<{ id: string; name: string; role: string }> | null>(null)
-  const [workspaceId, setWorkspaceId] = useState('')
+  // 手順2 の持ち物（一覧・選択・取得の失敗）と取り直しは hanamii/useWorkspaces.ts。取得の失敗は公開の msg と分ける。
+  const { workspaces, setWorkspaces, workspaceId, setWorkspaceId, wsError, loadWorkspaces } = useWorkspaces()
   const [projectId, setProjectId] = useState<string | null>(null)
   // 公開名（空ならフォルダ名を使う）。test 等のありふれた名前が HANAMII 内部で衝突（409）した際の回避手段
   const [publishName, setPublishName] = useState('')
+  // 記録（ディスク）にある公開名。公開し直しの欄はこれを出して固定する（名前を作り出さない・P-154）。
+  const [recordedName, setRecordedName] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [status, setStatus] = useState<{ url: string | null; readyState: string | null; errorCode?: string | null; runtime?: { status: string | null; detail: string | null; syncedAt: string | null } | null } | null>(null)
   const [envs, setEnvs] = useState<Array<{ key: string; value: string; secret: boolean }>>([])
@@ -165,18 +166,6 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
     window.dispatchEvent(new Event('sakura-meta-changed'))
   }, [projectDir])
 
-  const loadWorkspaces = useCallback(async (tk: string) => {
-    const r = await window.electronAPI.hanamii.listWorkspaces(tk)
-    if (r.ok && r.workspaces) {
-      const ws = r.workspaces
-      setWorkspaces(ws)
-      // 現在の workspaceId が新しい一覧に含まれていればそのまま維持、無ければ先頭にリセット
-      setWorkspaceId(prev => (prev && ws.some(w => w.id === prev)) ? prev : (ws[0]?.id || ''))
-    } else {
-      setMsg(r.message ?? 'ワークスペースの取得に失敗しました')
-    }
-  }, [])
-
   // トークン一覧を読み込み、選択中の tokenId を決める（優先順位: メタの保存値 → ストアの使用中 → 先頭）
   const loadTokenList = useCallback(async (preferredId?: string | null) => {
     const { tokens: list, activeId } = await listHanamiiTokenEntries()
@@ -209,16 +198,20 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
   // （画面の写しはいつでも古い。teardown/flow.ts → HanamiiTeardownSection）ので、ここでは持たない。
   const [placement, setPlacement] = useState<{ bucket: string; prefix: string } | null>(null)
   const [usesData, setUsesData] = useState(false)
+  // 公開の記録に HANAMII 以外の公開先があるとき（同じ保存場所を共用している）だけ、共用と言う。
+  const [sharedWithOtherTarget, setSharedWithOtherTarget] = useState(false)
   const [withStorage, setWithStorage] = useState(true)
 
   /** 保存場所の状況を読み直す（開いたとき・「保存場所を用意する」を押した直後）。 */
   const loadStorageInfo = useCallback(async (isStale?: () => boolean) => {
     try {
-      const [pl, scan] = await Promise.all([
+      const [pl, scan, targets] = await Promise.all([
         window.electronAPI.storage.placement(projectDir),
         window.electronAPI.storage.scan(projectDir),
+        readPublishTargets(projectDir),
       ])
       if (isStale?.()) return
+      setSharedWithOtherTarget(targets.some(t => t !== 'hanamii'))
       setPlacement(pl.ok && pl.placement ? { bucket: pl.placement.bucket, prefix: pl.placement.prefix } : null)
       setUsesData(!!(scan as any)?.usedBy?.length)
     } catch { /* 分からなければ出さない */ }
@@ -264,9 +257,9 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
     // 記録から入れ直す前に、**このプロジェクトのものではありえない状態を全部空に戻す**（初回の呼び出しでは何も変わらない）。
     teardownSettled.current = false
     setProjectId(null); setStatus(null)
-    setWorkspaceId(''); setPublishName('')
+    setWorkspaceId(''); setPublishName(''); setRecordedName(null)
     setEnvs(p => (p.length === 0 ? p : [])); setHcEnabled(false); setHcPath('/'); setRecordedHcEnabled(false)
-    setPlacement(null); setUsesData(false)
+    setPlacement(null); setUsesData(false); setSharedWithOtherTarget(false)
     setPublishing(false); setTearingDown(false); setRestarting(false); setConfirmRestart(false)
     setMsg(''); setMsgDetail(''); setMsgOk(false); setLastAttemptedName('')
     setRestartMsg(''); setRestartMsgDetail(''); setStatusNote('')
@@ -278,7 +271,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
       const h = m.publish?.hanamii
       if (h?.workspaceId) setWorkspaceId(h.workspaceId)
       if (h?.projectId && !teardownSettled.current) setProjectId(h.projectId)
-      if (typeof h?.name === 'string' && h.name) setPublishName(h.name)
+      if (typeof h?.name === 'string' && h.name) { setPublishName(h.name); setRecordedName(h.name) }
       if (Array.isArray(h?.envs)) setEnvs(h.envs.map((e: any) => ({ key: String(e.key ?? ''), value: e.secret ? '' : String(e.value ?? ''), secret: !!e.secret })))
       if (h?.healthCheck) {
         setHcEnabled(!!h.healthCheck.enabled)
@@ -371,6 +364,10 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
   const afterOpFinished = async (rec: ProjectOpRecordShape) => {
     const m = await readMeta()
     const pid = m.publish?.hanamii?.projectId
+    const recName = m.publish?.hanamii?.name
+    // 読んだ記録に name が無いだけでは、この画面が入れた name を消さない（読みは公開の記録より前の中身のことがある・P-154）。
+    // 空に戻すのは、記録が projectId を指していないときだけ。
+    setRecordedName(prev => (typeof recName === 'string' && recName ? recName : (typeof pid === 'string' && pid ? prev : null)))
     if (typeof pid === 'string' && pid) {
       // いま記録が指しているプロジェクト（公開できた・保存場所だけ残った破棄・破棄のあとに公開し直した）
       teardownSettled.current = false
@@ -393,16 +390,16 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
     setStatusRefreshing(true); setStatusNote('')
     const ok = await refreshStatus(projectId, token)
     setStatusRefreshing(false)
-    if (!ok) setStatusNote('HANAMII の状態を取得できませんでした。しばらくしてから、もう一度お試しください。')
+    if (!ok) setStatusNote('状態を取得できませんでした。再度「↻ 状態を更新」を押してください。')
   }
 
   // nameOverride: 衝突時の「代替名で公開し直す」ボタンから、state 更新の反映待ちをせず即座に使う名前を渡すため。
   const publish = async (nameOverride?: string) => {
     setMsgDetail(''); setMsgOk(false)
-    if (!token) { setMsg('先に「認証情報」で HANAMII トークンを登録してください'); return }
+    if (!token) { setMsg('トークンが未登録です。「認証情報」で登録してください。'); return }
     if (!workspaceId) { setMsg('ワークスペースを選択してください'); return }
     const { sendEnvs, persistEnvs, healthCheck, emptySecretKey } = buildEnvsAndHealthCheck(envs, hcEnabled, hcPath)
-    if (emptySecretKey) { setMsg(`シークレット環境変数「${emptySecretKey}」の値が未入力です。値を入力してから公開してください（シークレットは保存されないため公開のたびに入力が必要です）。`); return }
+    if (emptySecretKey) { setMsg(`シークレット環境変数「${emptySecretKey}」の値を入力してください。`); return }
     // 実行中フラグ（終了確認ダイアログ用）。中断・失敗でも必ず解除されるよう最外の finally で呼ぶ。
     const endActivity = beginActivity('公開処理', { closeWarning: PUBLISH_CLOSE_WARNING })
     // この公開を頼んだ時刻。main の記録の startedAt と同じ時計（同じパソコン）なので、
@@ -414,8 +411,10 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
     const stale = () => dirRef.current !== dir
     try {
       setPublishing(true); setMsg(''); ops.clearShown()
-      // 公開名: 入力があればそれを、無ければフォルダ名を使う（いずれも safeName で正規化）
-      const name = safeName((nameOverride ?? publishName).trim() || projName)
+      // 公開名: 公開し直しは記録の name、最初の公開は入力があればそれを、無ければフォルダ名（いずれも safeName で正規化）。
+      // 記録の projectId・name は、頼む前に**ディスクから**読む（画面の写しは古いことがある）。
+      const disk = await readRecordedHanamii(projectDir)
+      const name = sendNameOf({ projectId: projectId ?? disk.projectId, recordedName: disk.name, typed: publishName, override: nameOverride, projName })
       setLastAttemptedName(name)
       // projectId はマウント時に読んだ写し（古いことがある）。無ければ main がディスクの記録で補う（hanamii:publish・二重作成の防止）。
       const r = await window.electronAPI.hanamii.publish(projectDir, { token, workspaceId, projectId: projectId ?? undefined, name, envs: sendEnvs, healthCheck, withStorage: withStorage && !!placement })
@@ -426,7 +425,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
         const pid = r.ok ? (r.projectId ?? projectId) : null
         if (pid) {
           await saveHanamiiMeta(
-            { projectId: pid, workspaceId, envs: persistEnvs, tokenId, healthCheck: { enabled: healthCheck.enabled, path: healthCheck.path }, name },
+            publishRecordPatch({ projectId: pid, workspaceId, envs: persistEnvs, tokenId, healthCheck: { enabled: healthCheck.enabled, path: healthCheck.path } }, { created: createdNewProject({ resultProjectId: pid, diskProjectId: disk.projectId, stateProjectId: projectId }), name }),
           ).catch(() => { /* 保存できなくても、公開の結果は記録が伝える */ })
         }
         return
@@ -450,11 +449,14 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
         // 済ませている（roadmap #20・main は1 invoke で完走するため、窓を閉じても記録が残る）。
         // ここでは設定値（projectId 等）だけを保存する。saveHanamiiMeta の readMeta→write が
         // main の書いた記録を読み直して保持し、sakura-meta-changed で画面へ反映する。
+        // name は新しい projectId を作った回だけ書く（公開し直し・失敗の回は記録の name のまま・P-154）。
+        const created = createdNewProject({ resultProjectId: pid, diskProjectId: disk.projectId, stateProjectId: projectId })
+        if (created) setRecordedName(name)
         await saveHanamiiMeta(
-          { projectId: pid, workspaceId, envs: persistEnvs, tokenId, healthCheck: { enabled: healthCheck.enabled, path: healthCheck.path }, name },
+          publishRecordPatch({ projectId: pid, workspaceId, envs: persistEnvs, tokenId, healthCheck: { enabled: healthCheck.enabled, path: healthCheck.path } }, { created, name }),
         ).catch((e: any) => {
           // 設定の保存に失敗しても、公開の結果は記録が伝える。ここで黙ると、次に開いたとき設定が消えている理由が分からない。
-          setMsg(`公開の依頼は受け付けられましたが、設定（環境変数・ヘルスチェックなど）を保存できませんでした: ${failureText(e)}`)
+          setMsg(`公開は受け付けられましたが、設定を保存できませんでした: ${failureText(e)}`)
         })
       }
       // 結果を読み直す（押し出しが先に届いていれば、何も足さない）。
@@ -463,7 +465,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
       // main の本体が例外で終わったときも記録は残る（予期しない失敗として）。残っていなければ、ここで伝える。
       if (stale()) return
       await ops.sync()
-      if (!ops.didFinishSince('hanamii:publish', askedAt)) setMsg(`公開処理でエラーが発生しました: ${failureText(e, { checkAt: '📡 公開したもの一覧' })}`)
+      if (!ops.didFinishSince('hanamii:publish', askedAt)) setMsg(`公開に失敗しました: ${failureText(e, { checkAt: '📡 公開したもの一覧' })}`)
     } finally {
       // 切り替わったあとは、いまの画面（別のプロジェクト）の「公開中」の印を、前の公開の終わりで下ろさない。
       if (!stale()) setPublishing(false)
@@ -487,7 +489,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
     if (!projectId || !token) return
     setRestartMsg(''); setRestartMsgDetail(''); setRestartOk(true)
     const { sendEnvs, persistEnvs, healthCheck, emptySecretKey } = buildEnvsAndHealthCheck(envs, hcEnabled, hcPath)
-    if (emptySecretKey) { setConfirmRestart(false); setRestartOk(false); setRestartMsg(`シークレット環境変数「${emptySecretKey}」の値が未入力です。値を入力してから再起動してください。`); return }
+    if (emptySecretKey) { setConfirmRestart(false); setRestartOk(false); setRestartMsg(`シークレット環境変数「${emptySecretKey}」の値を入力してください。`); return }
     setRestarting(true)
     const dir = projectDir
     // ヘルスチェックを変えた回かは、押した時点のディスクの記録と比べて決める（画面の写しは古いことがある）。
@@ -529,7 +531,9 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
     return d.toLocaleTimeString('ja-JP', { hour12: false })
   }
 
+  const nameField = nameFieldOf({ projectId, recordedName, typed: publishName })
   const rs = status?.readyState
+  const errorCodeText = rs === 'ERROR' ? describeErrorCode(status?.errorCode, { healthCheckEnabled: recordedHcEnabled }) : ''
   // 公開が進んでいるか（この画面が頼んだ直後・開き直した画面が main の記録で知ったもの・HANAMII 側の状態）。
   const publishRunning = publishing || ops.ownRunning?.handler === 'hanamii:publish'
   const teardownRunning = tearingDown || isHanamiiTeardownHandler(ops.ownRunning?.handler)
@@ -562,7 +566,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
       <div className="rounded-xl border border-line bg-surface p-4 space-y-1">
         <p className="text-sm font-semibold text-ink">🌸 HANAMII（国産のクラウドサービス）で公開</p>
         <p className="text-xs text-ink-muted leading-relaxed">
-          サーバーで動き続けるアプリ（Node.js など）も公開できます。コンテナは不要で、Koto がまとめてアップロードします。データは国内。
+          サーバーで動き続けるアプリも公開できます。データは国内です。
         </p>
         <p className="text-xs text-ink-muted leading-relaxed">{otherTargetPriceNote('hanamii')}</p>
         {getTargetProfile('hanamii').serviceUrl && (
@@ -581,11 +585,6 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
         onOpenCredentials={onOpenCredentials}
       >
         {!tokenLoaded && <p className="text-xs text-ink-muted">確認中…</p>}
-        {tokenLoaded && !token && (
-          <p className="text-xs text-ink-secondary leading-relaxed">
-            HANAMII の管理画面で発行したAPIトークン（<span className="font-mono">hnm_…</span>）を登録してください。
-          </p>
-        )}
         {tokenLoaded && token && tokens && tokens.length > 1 && (
           <div className="flex items-center gap-2">
             <label className="text-[11px] text-ink-secondary flex-none">使うトークン</label>
@@ -604,7 +603,9 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
       {token && (
         <section className="rounded-xl border border-line bg-surface p-4 space-y-2">
           <p className="text-sm font-semibold text-ink">手順2 ワークスペース</p>
-          {workspaces === null ? (
+          {wsError ? (
+            <p className="text-xs text-brand-red leading-relaxed select-text"><FailureLines text={wsError} /></p>
+          ) : workspaces === null ? (
             <p className="text-xs text-ink-muted">取得中…</p>
           ) : workspaces.length === 0 ? (
             <p className="text-xs text-brand-yellow">ワークスペースがありません。HANAMII の管理画面で作成してください。</p>
@@ -629,7 +630,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
         <section className="rounded-xl border border-line-soft bg-surface p-4 space-y-2">
           <p className="text-sm font-semibold text-ink-secondary">環境変数（任意）</p>
           <p className="text-[11px] text-ink-muted leading-relaxed">
-            アプリに渡すキーと値。APIキーなどは「シークレット」にしてください。シークレットは端末に保存されないため、公開のたびに入力が必要です。
+            APIキーなどは「シークレット」にしてください。公開のたびに入力が必要です。
           </p>
           {detectedKeys.filter(k => !envs.some(e => e.key.trim() === k)).length > 0 && (
             <div className="space-y-1">
@@ -640,7 +641,6 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
                     key={k}
                     onClick={() => setEnvs(prev => [...prev, { key: k, value: '', secret: looksSecretName(k) }])}
                     className="text-[11px] font-mono px-2 py-1 rounded-md border border-line bg-overlay text-ink-secondary hover:border-sakura hover:text-ink"
-                    title="この環境変数を追加"
                   >＋ {k}{looksSecretName(k) ? ' 🔒' : ''}</button>
                 ))}
               </div>
@@ -692,7 +692,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
         <section className="rounded-xl border border-line-soft bg-surface p-4 space-y-2">
           <p className="text-sm font-semibold text-ink-secondary">ヘルスチェック（任意）</p>
           <p className="text-[11px] text-ink-muted leading-relaxed">
-            アプリが正常に動いているか、公開後に自動で確認するパス。
+            公開後に、アプリの動作を確認するパス。
           </p>
           <label className="flex items-center gap-2 text-xs text-ink-secondary select-none">
             <input
@@ -700,7 +700,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
               checked={hcEnabled}
               onChange={ev => setHcEnabled(ev.target.checked)}
             />
-            ヘルスチェックを有効にする
+            有効にする
           </label>
           {hcEnabled && (
             <div className="flex items-center gap-2">
@@ -729,15 +729,15 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
           <div>
             <label className="text-[11px] font-medium text-ink-secondary">公開名（半角英数字とハイフン・任意）</label>
             <input
-              value={publishName}
+              value={nameField.value}
               onChange={e => setPublishName(e.target.value)}
-              placeholder={safeName(projName)}
-              disabled={!!projectId}
+              placeholder={projectId ? '' : safeName(projName)}
+              disabled={!nameField.editable}
               className="mt-1 w-full bg-elevated border border-line rounded-lg px-2.5 py-1.5 text-sm text-ink placeholder-ink-muted outline-none focus:border-sakura disabled:opacity-50"
             />
             {projectId && (
               <p className="mt-1 text-[11px] text-ink-muted leading-relaxed">
-                公開済みのため名前は変更できません（変更するには「破棄」してから公開し直してください）。
+                名前を変更するには、破棄してから公開し直してください。
               </p>
             )}
           </div>
@@ -756,18 +756,16 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
                   className="mt-0.5 accent-sakura"
                 />
                 <span className="text-[11px] text-ink-secondary leading-relaxed">
-                  <span className="text-ink font-medium">💾 このプロジェクトの保存場所を使う</span>
+                  <span className="text-ink font-medium">既存の保存場所を利用します</span>
                   <br />
-                  保存場所 <span className="font-mono">{placement.bucket}</span>
+                  <span className="font-mono">{placement.bucket}</span>
                   {placement.prefix && <span className="font-mono"> / {placement.prefix}</span>}
-                  {' '}を読み書きできるようにします（公開のたびに新しいアクセスキーを発行します）。
-                  <b className="text-ink">このプロジェクトのほかの公開先（AppRun など）</b>と同じデータを使うので、
-                  どちらかで消したものは、もう一方からも消えます。
+                  {sharedWithOtherTarget && <><br />他の公開先と共用です。消すと両方から消えます。</>}
                 </span>
               </label>
               {!usesData && (
                 <p className="text-[11px] text-ink-muted leading-relaxed">
-                  ※ このアプリは、いまのところデータの保存（koto-data）を使っていないようです。
+                  ※ データの保存（koto-data）を使っていないようです。
                 </p>
               )}
             </div>
@@ -797,7 +795,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
               {confirmRestart ? (
                 <div className="rounded-lg border border-line bg-overlay p-3 space-y-2">
                   <p className="text-xs text-ink-secondary leading-relaxed select-text">
-                    アプリが数十秒間停止します。再起動して設定を反映しますか？
+                    アプリが数十秒間停止します。
                   </p>
                   <div className="flex gap-2">
                     <button
@@ -817,8 +815,8 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
                   onClick={() => setConfirmRestart(true)}
                   disabled={locked || restarting}
                   className="text-xs text-ink-secondary hover:text-ink disabled:opacity-40"
-                  title="作ったもの（コード）の変更は反映されません。変更を反映するには、上の「🚀 公開する（更新）」を押してください。"
-                >🔄 再起動して設定だけ反映（環境変数・ヘルスチェック）</button>
+                  title="コードの変更は反映されません。反映するには「🚀 公開する（更新）」を押してください。"
+                >🔄 再起動して設定だけ反映</button>
               )}
               {restartMsg && <ErrorMessageBlock msg={restartMsg} detail={restartMsgDetail} demoted={false} kind="再公開" target="HANAMII" ok={restartOk} />}
             </div>
@@ -829,15 +827,14 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
             <div className="rounded-lg border border-line bg-overlay p-3 space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs text-ink-secondary">
-                  状態: {rs === 'READY' ? '✅ 公開済み' : rs === 'ERROR' ? '⚠️ 失敗' : rs === 'BUILDING' ? '⏳ HANAMII が公開処理中です…' : rs ?? '—'}
+                  状態: {rs === 'READY' ? <><StatusIcon kind="ok" /> 公開済み</> : rs === 'ERROR' ? <><StatusIcon kind="ng" /> 失敗</> : rs === 'BUILDING' ? <><StatusIcon kind="wait" /> 公開処理中…</> : rs ?? '—'}
                 </p>
                 {projectId && (
                   <button
                     onClick={doRefreshStatus}
                     disabled={statusRefreshing || !token}
-                    title="HANAMII の状態を取り直します（何も作りません）"
                     className="flex-none text-[11px] text-ink-muted hover:underline disabled:opacity-50"
-                  >{statusRefreshing ? '確かめています…' : '↻ 状態を更新'}</button>
+                  >{statusRefreshing ? '確認中…' : '↻ 状態を更新'}</button>
                 )}
               </div>
               {statusNote && <p className="text-[11px] text-brand-red leading-relaxed select-text">{statusNote}</p>}
@@ -850,36 +847,34 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
               {!busy && status.runtime?.status && (
                 status.runtime.status === 'healthy' ? (
                   <p className="text-xs text-brand-green">
-                    🩺 アプリの状態: 正常{(() => { const t = formatSyncedAt(status.runtime.syncedAt); return t ? `（${t}確認）` : '' })()}
+                    アプリの状態: 正常{(() => { const t = formatSyncedAt(status.runtime.syncedAt); return t ? `（${t}確認）` : '' })()}
                   </p>
                 ) : status.runtime.status === 'unknown' ? (
                   <p className="text-[11px] text-ink-muted leading-relaxed">
-                    🩺 動作確認中…（起動直後は状態の反映まで数十秒かかることがあります。「↻ 状態を更新」で再確認できます）
+                    動作確認中「↻ 状態を更新」で再確認
                   </p>
                 ) : (
                   <div className="space-y-0.5">
                     <p className="text-xs text-brand-red">
-                      ⚠️ アプリが応答していません（状態: {status.runtime.status}）
+                      アプリが応答していません（状態: {status.runtime.status}）
                     </p>
                     {status.runtime.detail && (
                       <p className="text-[11px] text-ink-muted leading-relaxed select-text">{status.runtime.detail}</p>
                     )}
-                    <p className="text-[11px] text-ink-muted">下の「📋 ログを見る」で原因を確認できます</p>
+                    <p className="text-[11px] text-ink-muted">「📋 ログを見る」で原因を確認できます</p>
                   </div>
                 )
               )}
               {status.url && rs === 'READY' && (
                 <div className="flex items-center gap-2 flex-wrap">
                   <a href={status.url} className="inline-block text-sm text-sakura hover:underline break-all font-semibold">🌐 {status.url}</a>
-                  <CopyButton text={status.url} title="公開URLをコピー" />
+                  <CopyButton text={status.url} />
                 </div>
               )}
               {rs === 'ERROR' && (
                 <div className="space-y-1 pt-1">
-                  <p className="text-xs text-brand-red leading-relaxed select-text">
-                    {describeErrorCode(status.errorCode, { healthCheckEnabled: recordedHcEnabled }) || '公開に失敗しました。'}
-                  </p>
-                  <a href="https://hanamii.jp" className="inline-block text-xs text-sakura hover:underline">HANAMII の管理画面で詳細を見る ↗</a>
+                  {errorCodeText && <p className="text-xs text-brand-red leading-relaxed select-text">{errorCodeText}</p>}
+                  <a href="https://hanamii.jp" className="inline-block text-xs text-sakura hover:underline">管理画面で詳細を見る ↗</a>
                 </div>
               )}
             </div>
@@ -906,7 +901,7 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
                       <p className="text-xs text-brand-red select-text"><FailureLines text={logsError} /></p>
                     </div>
                   ) : logs && logs.length === 0 ? (
-                    <p className="text-xs text-ink-muted">ログはまだありません</p>
+                    <p className="text-xs text-ink-muted">ログはありません</p>
                   ) : logs && logs.length > 0 ? (
                     // 端末風の固定ダーク背景（両テーマで白文字が読める）。以前の bg-ink/90 は
                     // CSS変数色にopacity修飾が効かず背景が透明になり、ライトモードで白文字が
@@ -963,12 +958,11 @@ function ErrorMessageBlock({ msg, detail, demoted, kind, target, ok = false }: {
         <button
           onClick={() => { void getCopyText().then(t => navigator.clipboard.writeText(t)).catch(() => {}) }}
           className="flex-none text-[11px] text-sakura hover:underline"
-          title="メッセージをコピー"
         >コピー</button>
       </div>
       {detail && !demoted && (
         <details>
-          <summary className="text-[11px] text-ink-muted cursor-pointer select-none hover:text-ink">詳細を見る</summary>
+          <summary className="text-[11px] text-ink-muted cursor-pointer select-none hover:text-ink">詳細を表示</summary>
           <pre className="mt-1 text-[11px] text-ink-muted font-mono leading-relaxed whitespace-pre-wrap break-all select-text">{detail}</pre>
         </details>
       )}
@@ -988,7 +982,7 @@ function ErrorMessageBlock({ msg, detail, demoted, kind, target, ok = false }: {
   if (demoted) {
     return (
       <details className="rounded-lg border border-line bg-overlay p-3">
-        <summary className="text-[11px] text-ink-muted cursor-pointer select-none hover:text-ink">詳細を見る（元のエラーメッセージ）</summary>
+        <summary className="text-[11px] text-ink-muted cursor-pointer select-none hover:text-ink">詳細を表示</summary>
         <div className="mt-2 space-y-2">{body}</div>
       </details>
     )
@@ -1004,7 +998,7 @@ function NameConflictRetry({ currentName, maxLen, onRetry }: { currentName: stri
   const suggested = useMemo(() => suggestAlternativeName(currentName, maxLen), [currentName, maxLen])
   return (
     <div className="rounded-lg border border-brand-yellow/70 bg-overlay p-3 space-y-2">
-      <p className="text-xs text-ink font-semibold">⚠️ この公開名（{currentName}）は既に使われています。</p>
+      <p className="text-xs text-ink font-semibold">公開名『{currentName}』は使われています。</p>
       <button
         onClick={() => onRetry(suggested)}
         className="text-xs text-sakura border border-sakura/50 rounded-md px-2.5 py-1.5 hover:bg-overlay"
@@ -1033,7 +1027,7 @@ export function OpProgressCard({ rec }: { rec: ProjectOpRecordShape }) {
   const clock = clockText(rec.startedAt)
   return (
     <div className="rounded-lg border border-line bg-overlay p-3 space-y-1.5" role="status">
-      <p className="text-xs font-semibold text-ink">⏳ {what}が進んでいます</p>
+      <p className="text-xs font-semibold text-ink">{what}が進んでいます</p>
       {p?.label && <p className="text-xs text-ink-secondary leading-relaxed select-text">{p.label}</p>}
       {p?.detail && <p className="text-[11px] text-ink-muted leading-relaxed select-text">{p.detail}</p>}
       {pct !== null && (
@@ -1042,8 +1036,8 @@ export function OpProgressCard({ rec }: { rec: ProjectOpRecordShape }) {
         </div>
       )}
       <p className="text-[11px] text-ink-muted leading-relaxed">
-        {clock ? `${clock} に始まりました。` : ''}この画面を閉じても、処理は最後まで進みます（開き直すと、ここに続きが出ます）。
-        {rec.op === '公開' ? PUBLISH_QUIT_STOPS : ''}
+        {rec.op === '公開' ? 'Koto を終了すると停止します。' : `画面を閉じても${what}は進みます。Koto を終了すると止まります。`}
+        {clock ? `（${clock}開始）` : ''}
       </p>
     </div>
   )
@@ -1057,7 +1051,7 @@ export function OpForeignNote({ rec }: { rec: ProjectOpRecordShape }) {
   const where = names[rec.target] ?? ''
   return (
     <p className="text-[11px] text-ink-muted leading-relaxed">
-      このプロジェクトでは別の操作（{opWordFor(rec.op, rec.target)}{where ? `・${where}` : ''}）が進んでいます。終わるまで、この画面の公開などの操作は押せません。
+      別の操作（{opWordFor(rec.op, rec.target)}{where ? `・${where}` : ''}）が進んでいます。終わるまで押せません。
     </p>
   )
 }
@@ -1069,8 +1063,8 @@ export function OpWarnings({ warnings }: { warnings: string[] }) {
     <div className="space-y-1.5">
       {warnings.map((w, i) => (
         <div key={i} className="rounded-lg border border-brand-yellow/70 bg-elevated p-2.5 flex items-start gap-2">
-          <p className="flex-1 text-xs text-ink-secondary leading-relaxed whitespace-pre-wrap break-all select-text">⚠️ <FailureLines text={opWarningText(w)} /></p>
-          <CopyButton text={opWarningText(w)} getText={() => failureCopyNow(opWarningText(w))} title="知らせをコピー" />
+          <p className="flex-1 text-xs text-ink-secondary leading-relaxed whitespace-pre-wrap break-all select-text"><FailureLines text={opWarningText(w)} /></p>
+          <CopyButton text={opWarningText(w)} getText={() => failureCopyNow(opWarningText(w))} />
         </div>
       ))}
     </div>
@@ -1081,12 +1075,12 @@ export function OpWarnings({ warnings }: { warnings: string[] }) {
 function HanamiiOpResult({ rec, demoted }: { rec: ProjectOpRecordShape; demoted: boolean }) {
   if (rec.op === '削除') return <HanamiiTeardownResult rec={rec} />
   const res = rec.result
-  const head = `🚀 公開の結果（${clockText(rec.startedAt)} に始まった操作）`
+  const head = `公開の結果（${clockText(rec.startedAt)}開始）`
   if (!res) {
     return (
       <div className="space-y-2">
         <p className="text-[11px] text-ink-muted">{head}</p>
-        <p className="text-xs text-ink-secondary leading-relaxed">結果を読み取れませんでした。HANAMII の管理画面で状態を確かめてください。</p>
+        <p className="text-xs text-ink-secondary leading-relaxed">結果を確認できませんでした。HANAMII の管理画面で状態を確認してください。</p>
       </div>
     )
   }
@@ -1095,14 +1089,15 @@ function HanamiiOpResult({ rec, demoted }: { rec: ProjectOpRecordShape; demoted:
   // （ok は「依頼が受け付けられた」の意味。動いたかは deployState が言う）。
   let failure: string | null = null
   let title = ''
+  let titleClass = 'text-ink'
   if (!res.ok) {
     failure = res.message ?? '公開に失敗しました'
   } else if (deployState === 'ready') {
-    title = '✅ 公開できました。新しいバージョンが起動したことを確かめました。'
+    title = '公開できました。'; titleClass = 'text-brand-green'
   } else if (deployState === 'pending' || deployState === 'unknown') {
-    title = '⚠️ 公開の依頼は受け付けられましたが、新しいバージョンが起動したとは確かめられていません。'
+    title = '公開は受け付けられましたが、起動を確認できていません。'; titleClass = 'text-brand-yellow'
   } else {
-    title = '✅ 公開の依頼が受け付けられました。'
+    title = '公開を受け付けました。'
   }
   const lines = res.lines ?? []
   return (
@@ -1110,11 +1105,11 @@ function HanamiiOpResult({ rec, demoted }: { rec: ProjectOpRecordShape; demoted:
       <p className="text-[11px] text-ink-muted">{head}</p>
       {failure !== null
         ? <ErrorMessageBlock msg={failure} detail={res.detail ?? ''} demoted={demoted} kind="公開" target="HANAMII" ok={false} />
-        : <p className="text-xs font-semibold text-ink leading-relaxed select-text">{title}</p>}
+        : <p className={`text-xs font-semibold ${titleClass} leading-relaxed select-text`}>{title}</p>}
       {failure === null && res.url && (
         <div className="flex items-center gap-2 flex-wrap">
           <a href={res.url} className="inline-block text-sm text-sakura hover:underline break-all font-semibold">🌐 {res.url}</a>
-          <CopyButton text={res.url} title="公開URLをコピー" />
+          <CopyButton text={res.url} />
         </div>
       )}
       {lines.length > 0 && (

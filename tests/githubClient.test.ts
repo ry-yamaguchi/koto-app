@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { splitFailureDetail } from '../src/shared/failureDetail'
 import {
   splitRepoFullName, isRepoNameConflict, describeCreateRepoError, describeUserError,
   githubRefPath, githubUpdateRefPath, githubBlobsPath, githubTreesPath, githubCommitsPath,
@@ -65,35 +66,39 @@ describe('isRepoNameConflict', () => {
 describe('describeCreateRepoError', () => {
   it('gives a Japanese "name already exists" message on 422 name conflict', () => {
     const data = { message: 'name already exists on this account' }
-    expect(describeCreateRepoError(422, data)).toBe('その名前のリポジトリは既に存在します。別の名前を試してください。')
+    expect(describeCreateRepoError(422, data)).toBe('同じ名前のリポジトリが既にあります。')
   })
 
   it('gives an auth failure message for 401', () => {
-    expect(describeCreateRepoError(401, {})).toBe('認証に失敗しました（GitHub のトークンと権限を確認してください）。')
+    expect(splitFailureDetail(describeCreateRepoError(401, { message: 'Bad credentials' }))).toEqual({ text: '認証に失敗しました。トークンと権限を確認してください。', detail: 'HTTP 401 Bad credentials' })
   })
 
   it('gives an auth failure message for 403', () => {
-    expect(describeCreateRepoError(403, {})).toBe('認証に失敗しました（GitHub のトークンと権限を確認してください）。')
+    expect(splitFailureDetail(describeCreateRepoError(403, { message: 'Resource not accessible' }))).toEqual({ text: '認証に失敗しました。トークンと権限を確認してください。', detail: 'HTTP 403 Resource not accessible' })
   })
 
   it('gives a generic 422 message when not a name conflict', () => {
     const data = { errors: [{ code: 'invalid', field: 'name' }] }
-    expect(describeCreateRepoError(422, data)).toBe('リポジトリを作成できませんでした（入力内容を確認してください・HTTP 422）')
+    const out = splitFailureDetail(describeCreateRepoError(422, data))
+    expect(out.text).toBe('リポジトリを作成できませんでした。入力内容を確認してください。')
+    expect(out.detail).toMatch(/^HTTP 422/)
   })
 
   it('gives a generic message for other statuses', () => {
-    expect(describeCreateRepoError(500, {})).toBe('リポジトリの作成に失敗しました（HTTP 500）')
+    const out = splitFailureDetail(describeCreateRepoError(500, {}))
+    expect(out.text).toBe('リポジトリを作成できませんでした。')
+    expect(out.detail).toMatch(/^HTTP 500/)
   })
 })
 
 describe('describeUserError', () => {
   it('gives an auth failure message for 401 and 403', () => {
-    expect(describeUserError(401)).toBe('認証に失敗しました（GitHub のトークンを確認してください）')
-    expect(describeUserError(403)).toBe('認証に失敗しました（GitHub のトークンを確認してください）')
+    expect(splitFailureDetail(describeUserError(401, { message: 'Bad credentials' }))).toEqual({ text: '認証に失敗しました。トークンを確認してください。', detail: 'HTTP 401 Bad credentials' })
+    expect(splitFailureDetail(describeUserError(403))).toEqual({ text: '認証に失敗しました。トークンを確認してください。', detail: 'HTTP 403' })
   })
 
   it('gives a generic message for other statuses', () => {
-    expect(describeUserError(500)).toBe('接続に失敗しました（HTTP 500）')
+    expect(splitFailureDetail(describeUserError(500))).toEqual({ text: '接続に失敗しました。', detail: 'HTTP 500' })
   })
 })
 

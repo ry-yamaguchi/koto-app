@@ -42,8 +42,8 @@ describe('PublishedListModal.tsx: 外枠は Modal', () => {
   })
 
   it('★★ ✕ に aria-label="閉じる"・「閉じる」ボタンも同じ onClose', () => {
-    expect(src).toContain('<button onClick={onClose} aria-label="閉じる" className="text-ink-muted')
-    expect(src).toContain('<button onClick={onClose} className="text-xs border border-line rounded-lg px-3 py-1.5')
+    expect(src).toContain('<button onClick={onClose} aria-label="閉じる" className="w-8 h-8 -mr-2 rounded-lg text-ink-secondary hover:text-ink hover:bg-ink/[0.08] text-[16px] leading-none" title="閉じる">✕</button>')
+    expect(src).toContain('<button onClick={onClose} className="text-sm border border-line rounded-lg px-4 py-[6px] text-ink hover:bg-ink/[0.08]">閉じる</button>')
   })
 
   it('★★ 古い外枠（自前の背景で onClose を呼ぶ形）は残さない', () => {

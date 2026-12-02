@@ -2,7 +2,7 @@
 //
 // 0.6.24 A（U10）。projectDeletePlan.ts が 400 行を超えないよう、文だけをここへ出した（判断は projectDeletePlan.ts、ここは言い方）。
 // window・React・IPC に触らない。ダイアログ（ProjectDeleteDialog）が呼ぶ。ここが決めるのは次の3つ:
-//   ・チェック「…も一緒に破棄する」の文（projectDeleteCheckWords）。**公開していない回**は、公開と言わず残りの呼び名（保存場所・コンテナレジストリ）で言う
+//   ・チェック「公開を停止し削除する」「{noun}を削除する」の文（projectDeleteCheckWords）。**公開していない回**は、公開と言わず残りの呼び名（保存場所・コンテナレジストリ）で言う
 //   ・チェックがオンのときの 💾 の行のうち、公開先の行のもの（rowStorageNotesOf。残りの段は除く）と、残りの段のもの（leftoverStorageNoteLine）
 //   ・チェックがオフのときの 💾 の行（keptStorageNoteOf。state にだけある保存場所とレジストリも落とさない）
 //   ・段を足さなかった残りの赤い箱の注意（unsteppedLeftoverNote。保存場所が全部「消さずに残す」回など）
@@ -21,6 +21,9 @@ import {
 /** チェックの横の文と、オン・オフの説明と、実行中のボタンの文。 */
 export type ProjectDeleteCheckWords = { label: string; on: string; off: string; running: string }
 
+/** チェックがオンのときの説明（公開あり・なしで同じ。作者 2026-12-02）。 */
+const FAILED_KEEPS_PROJECT = '失敗したときは、プロジェクトを削除しません。'
+
 /** 保存場所を、名前と prefix の組で見分ける鍵（同じバケットの別の prefix は別の保存場所）。 */
 const placementPairKey = (p: { bucket: string; prefix: string }): string => `${p.bucket}|${p.prefix}`
 
@@ -34,29 +37,29 @@ export function isUnpublishedLeftoverPlan(plan: Pick<ProjectDeletePlan, 'teardow
 }
 
 /**
- * チェックの文（0.6.24 A-3）。公開のある回の文は、1文字も変えない。
- *  ・公開あり → 「公開も一緒に破棄する」（今のまま）
- *  ・公開なし（isUnpublishedLeftoverPlan）→ 「{noun}も一緒に破棄する」。オフの説明は、公開の記録が無いので「記録」と言う。実行中のボタンは「破棄しています…」
+ * チェックの文（0.6.24 A-3。0.6.41 で作者の言い方へ）。
+ *  ・公開あり → 「公開を停止し削除する」。実行中のボタンは「公開を停止しています…」
+ *  ・公開なし（isUnpublishedLeftoverPlan）→ 「{noun}を削除する」。オフの説明は、公開が無いので「{noun}は削除されません」と言う。実行中のボタンは「削除しています…」
  * 公開なしの回で、レジストリを数えていて（K2）、確認での既定がオフ（借りたもの・由来の分からないもの）のときは、オンの説明に、次の確認で選べることを足す
- * （チェックは「…破棄する」と言うが、レジストリは確認で選ばない限り消さない。何も言わないと、消えると読める）。facts を渡さない回は足さない。
+ * （チェックは「…削除する」と言うが、レジストリは確認で選ばない限り消さない。何も言わないと、消えると読める）。facts を渡さない回は足さない。
  */
 export function projectDeleteCheckWords(plan: Pick<ProjectDeletePlan, 'teardown' | 'leftover'>, facts?: Pick<ProjectDeleteFacts, 'sharedLeftover'> | null): ProjectDeleteCheckWords {
   if (!isUnpublishedLeftoverPlan(plan)) {
     return {
-      label: '公開も一緒に破棄する',
-      on: '先に公開を破棄してから、フォルダをゴミ箱へ移します。破棄に失敗したときは削除しません。',
-      off: '公開はそのまま残ります。フォルダを消すと「どこに何を公開したか」の記録も消えるため、あとから Koto では破棄できなくなります。',
-      running: '公開を破棄しています…',
+      label: '公開を停止し削除する',
+      on: FAILED_KEEPS_PROJECT,
+      off: '公開されたものは削除されません。今後 Koto からは破棄できません。',
+      running: '公開を停止しています…',
     }
   }
   const left = facts?.sharedLeftover ?? null
   const choosesRegistry = left !== null && sharedRegistryCounted(left) && !sharedRegistryDeleteDefault(left)
   return {
-    label: `${plan.leftover!.noun}も一緒に破棄する`,
-    on: '先に破棄してから、フォルダをゴミ箱へ移します。破棄に失敗したときは削除しません。'
-      + (choosesRegistry ? ` コンテナレジストリ『${left!.registryName}』を消すかは、次の確認で選べます。` : ''),
-    off: 'フォルダを消すと記録も消えるため、あとから Koto では破棄できなくなります。',
-    running: '破棄しています…',
+    label: `${plan.leftover!.noun}を削除する`,
+    on: FAILED_KEEPS_PROJECT
+      + (choosesRegistry ? `コンテナレジストリ『${left!.registryName}』を消すかは、次の確認で選べます。` : ''),
+    off: `${plan.leftover!.noun}は削除されません。今後 Koto からは破棄できません。`,
+    running: '削除しています…',
   }
 }
 
@@ -80,7 +83,7 @@ export function rowStorageNotesOf(
 }
 
 /**
- * Vercel の案内の最後の文（「保存場所（バケット）自体は…残ります。」）を**言わない**回か（0.6.24 A-9。真なら ManualTeardownNote の storageTornDown に渡す）。
+ * Vercel の案内の最後の文（「保存場所自体は…残ります。」）を**言わない**回か（0.6.24 A-9。真なら ManualTeardownNote の storageTornDown に渡す）。
  * 真になるのは次の**すべて**を満たすとき。それ以外（📡・チェックが外れている回・残りの段が無い回）は偽＝今の文のまま。
  *  ・チェックがオン（`=== true`。渡し忘れ・形違いは偽）
  *  ・残りの段（plan.leftover）があり、いま箱に出ている（shownTeardown に 'sakura-apprun' がある）
@@ -171,4 +174,31 @@ export function projectDeleteStoppedTail(steps: readonly ProjectDeleteStep[]): s
   const unpublished = unfinished.length > 0 && unfinished.every(s => s.leftover === true && typeof s.label === 'string' && s.label !== '')
   if (!unpublished) return PROJECT_DELETE_STOPPED_TAIL
   return projectDeleteStoppedTailLeftover(Array.from(new Set(unfinished.map(s => s.label as string))).join('・'))
+}
+
+/** 「🗑 ゴミ箱に移動」を押したあとの段。check＝記録を読む・確認の答えを待つ（まだ何も破棄していない）／teardown＝破棄している／move＝フォルダを移している。 */
+export type ProjectDeleteStage = 'check' | 'teardown' | 'move'
+
+/**
+ * 押したあと（busy）のボタンの文字。「公開を停止しています…」「削除しています…」は、確認で「破棄する」が選ばれたあと（teardown）にだけ言う。
+ * 確認の前（check）は「確かめています…」。まだ何も破棄しておらず、利用者の同意も取っていない。
+ */
+export function projectDeleteBusyLabel(stage: ProjectDeleteStage, running: string): string {
+  if (stage === 'teardown') return running
+  return stage === 'move' ? 'ゴミ箱へ移しています…' : '確認しています…'
+}
+
+/**
+ * フォルダをゴミ箱へ移し終えたときに出す知らせ（P-164）。窓は黙って閉じるので、済んだことを一言で言う。
+ * 窓の本文（「Finderのゴミ箱から復元できます」）と同じ事実を言う。破棄の段があった回も無かった回も同じ文。
+ */
+export const PROJECT_TRASHED_NOTICE_TITLE = 'プロジェクトを削除しました'
+export function projectTrashedNoticeBody(projectDir: string): string {
+  return `「${projectDir.split('/').pop()}」をゴミ箱へ移しました。Finder のゴミ箱から戻せます。`
+}
+/** もうフォルダが無かった回の知らせの見出し。「プロジェクトを削除しました」とは言わない（何も移していない）。 */
+export const PROJECT_ALREADY_GONE_NOTICE_TITLE = 'フォルダが見つかりませんでした'
+/** もうフォルダが無かった回（一覧が古い。何も移していない）の知らせの本文。「ゴミ箱へ移しました」とは言わない（無いものをゴミ箱で探させない）。 */
+export function projectAlreadyGoneNoticeBody(projectDir: string): string {
+  return `「${projectDir.split('/').pop()}」は、ゴミ箱へ移していません。`
 }

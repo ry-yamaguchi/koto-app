@@ -30,10 +30,9 @@ import { electronTeardownFactsApi, placementsWithKeep } from '../teardown/facts'
 import type { TeardownPlacement } from '../teardown/types'
 import { dedicatedTeardownSpec, DEDICATED_TEARDOWN_WORDS, DEDICATED_PANEL_KEY_MISSING_MESSAGE } from '../teardown/targets/dedicated'
 import type { TeardownResumedNote } from '../teardown/watch'
-import { shouldShowTeardownList, storageLeftoverNote } from '../apprunDedicatedActions'
+import { shouldShowTeardownList, storageLeftoverNoteFor } from '../apprunDedicatedActions'
 import { PUBLISH_TARGET_CONSOLE } from '../publishStatus'
-import { teardownDataNoteFor, dedicatedStorageLeftoverNames } from '../../shared/teardownSupport'
-import { bucketsNotKept } from '../../shared/keptDataNote'
+import { teardownDataNoteFor } from '../../shared/teardownSupport'
 import type { TeardownView } from '../../shared/teardownResult'
 import TeardownProgress from './teardown/TeardownProgress'
 import TeardownResultView from './teardown/TeardownResultView'
@@ -161,21 +160,28 @@ export default function DedicatedTeardownSection({
    * 読めなかった・口が無い回は付けず、今までどおり「データも削除します」と言う。一覧は先に出し、`keep` の答えは遅れて届いたとき1回だけ足す。
    */
   const [placements, setPlacements] = useState<TeardownPlacement[]>([])
+  // 保存場所の設定を読めたか（読めていない回は、印の名前が設定に無いかを言えない）。
+  const [placementsRead, setPlacementsRead] = useState(false)
   useEffect(() => {
     let alive = true
     // 読みの通し番号。新しい読みが始まったら、古い読みの一覧と `keep` の答えは捨てる（用意した直後の読み直しを、古い一覧で上書きしない）。
     let latest = 0
     // プロジェクトが変わったら、前のプロジェクトの一覧は捨てる（新しい一覧を読めなかった回も、古い一覧を新しいプロジェクトの 💾 の行に出さない）。
     setPlacements(prev => (prev.length === 0 ? prev : []))
+    setPlacementsRead(false)
     const load = async () => {
       const mine = ++latest
       try {
         const r = await window.electronAPI.storage.placement(projectDir)
         // 一覧の答えも、`keep` の答えと同じく通し番号で確かめる（遅れて届いた古い一覧が、読み直した新しい一覧を上書きしない）。
-        if (!alive || mine !== latest || !r.ok) return
+        if (!alive || mine !== latest) return
+        // 新しい読みが読めなかった回は、写しは古いままかもしれない。一覧（💾 の行）は消さないが、🗄️ の行が「記録を外せる」かを言う材料にはしない
+        // （破棄のあとに読めず、古い写しで「Koto からは削除できません」と言いながら「記録を外す」確認が出る食い違いを作らない）。
+        if (!r.ok) { setPlacementsRead(false); return }
         // placements は main が必ず返す。古い形しか返らなかったときのために placement 1件へ落ちる道も残す——**黙って0件にしない**（消えるものが隠れる）。
         const list: TeardownPlacement[] = r.placements ?? (r.placement ? [r.placement] : [])
         setPlacements(list)
+        setPlacementsRead(true)
         const kept = await placementsWithKeep(electronTeardownFactsApi(), projectDir, dedicatedTeardownSpec.target, list)
         // 待っている間にプロジェクトが切り替わった（alive）・新しい読みが始まった（mine）回の答えは、いまの表示へ入れない（掟11）。
         if (alive && mine === latest && kept !== list) setPlacements(kept)
@@ -185,12 +191,20 @@ export default function DedicatedTeardownSection({
     // この画面を開いたあとに用意されることがある（【公開】の案内から）。取り直さないと、確認が保存場所を知らないまま「消えません」と受け取れる文面になる。
     const onPrepared = () => { void load() }
     window.addEventListener('sakura:storage-prepared', onPrepared)
-    return () => { alive = false; window.removeEventListener('sakura:storage-prepared', onPrepared) }
+    // 破棄が済んだ知らせ（共用型・HANAMII・専有型の破棄の終わり notifyTeardownFinished・公開の記録の書き換え）でも取り直す
+    // （共用型の useSpecRefreshOnStorage と同じ形）。取り直さないと、破棄のあとの 🗄️ の行が古い写しで「記録を外せる」かを言い、
+    // 「Koto からは削除できません」と言いながら、押すと「記録を外す」確認が出る食い違いになる。読みの世代（latest）で、古い答えは捨てる。
+    window.addEventListener('sakura-meta-changed', onPrepared)
+    return () => {
+      alive = false
+      window.removeEventListener('sakura:storage-prepared', onPrepared)
+      window.removeEventListener('sakura-meta-changed', onPrepared)
+    }
   }, [projectDir])
 
   // 🗄️ の「もう一度押すと削除します」は、消す保存場所（keep の無いもの）の名前だけで言う。残す保存場所は、下の 💾 の行が「残ります」と言う
   // （同じ保存場所に、削除すると残るの両方を言わない）。全部 keep なら、🗄️ の行は出さない。
-  const leftoverNote = storageLeftoverNote(bucketsNotKept(dedicatedStorageLeftoverNames(apprunState), placements))
+  const leftoverNote = storageLeftoverNoteFor(apprunState, placements, placementsRead)
 
   return (
     <section className="rounded-xl border border-brand-red/70 bg-surface p-4 space-y-3">
@@ -199,7 +213,7 @@ export default function DedicatedTeardownSection({
       {showButton && (
         <>
           <p className="text-xs font-semibold text-brand-red leading-relaxed">
-            ⚠️ 消さない限り課金が続きます。この操作は元に戻せません。
+            消さないと課金が続きます。削除すると元に戻せません。
           </p>
           {/* 2026-09-24 検分の指摘1: 計算資源が消えたあとに保存場所だけが残ったときも、
               手順6を押し直して片づけられるようにする（窓を開き直しても記録から復元できる）。 */}
@@ -212,13 +226,13 @@ export default function DedicatedTeardownSection({
               （共用型 AppRunPanel.tsx の破棄画面と同じ一元定義・同じ見た目）。 */}
           {/* 2026-09-25 検分の指摘23・37: 消える保存場所は全件を並べる（1件も隠さない）。 */}
           {placements.map((p, i) => (
-            <p key={`${p.bucket}-${i}`} className="text-xs text-brand-red leading-relaxed select-text">💾 {teardownDataNoteFor({ target: 'sakura-apprun-dedicated', placement: p })}</p>
+            <p key={`${p.bucket}-${i}`} className="text-xs text-brand-red leading-relaxed select-text">{teardownDataNoteFor({ target: 'sakura-apprun-dedicated', placement: p })}</p>
           ))}
           {summaryLines.length > 0 && (
             /* 3b: いまの構成と月額目安（利用者目線レビュー・判断不要）。計算は複製せずパネルの buildTeardownSummary の結果をそのまま使う（掟10）。
                クラスタの情報が材料なので、クラスタ・ASG・LB のどれかがあるときだけ（無いときは行が空で渡る）。 */
             <div className="rounded-lg border border-line bg-overlay p-3 space-y-0.5">
-              <p className="text-[11px] font-semibold text-ink-secondary">いまの構成と月額目安</p>
+              <p className="text-[11px] font-semibold text-ink-secondary">構成と月額目安</p>
               {summaryLines.map((line, i) => (
                 <p key={i} className="text-xs text-ink-secondary select-text">{line}</p>
               ))}
@@ -254,12 +268,12 @@ export default function DedicatedTeardownSection({
       )}
 
       {/* 閉じて開き直したとき（2026-09-29）の知らせ（警告）と、結果（すべて削除しました／削除中です／残っているもの）。
-          📡 の行の結果と同じ部品。入口ごとに違うのは、押し直す場所の呼び方（手順6）と、失敗のときの「🤖 AIに相談する」を出すかだけ。 */}
+          📡 の行の結果と同じ部品。入口ごとに違うのは、押し直す場所の呼び方（この節のボタンの名前）と、失敗のときの「🤖 AIに相談する」を出すかだけ。 */}
       <TeardownResultView
         view={view}
         notes={notes}
         words={DEDICATED_TEARDOWN_WORDS}
-        retryHint="手順6"
+        retryHint="「すべて削除する」"
         serviceConsoleUrl={PUBLISH_TARGET_CONSOLE['sakura-apprun-dedicated']}
         storageConsoleUrl={CONTROL_PANEL_URL}
         onAskAi={text => window.dispatchEvent(new CustomEvent('sakura:ask-ai', { detail: { text } }))}

@@ -3,6 +3,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import TeardownResultView from '../src/renderer/components/teardown/TeardownResultView'
 import { buildTeardownConfirm } from '../src/renderer/teardown/confirm'
+import { stripMarks } from '../src/shared/markText'
 import { loadTeardownFacts, electronTeardownFactsApi } from '../src/renderer/teardown/facts'
 import { resumedTeardownNote, type TeardownResumedNote } from '../src/renderer/teardown/watch'
 import type { TeardownFacts } from '../src/renderer/teardown/types'
@@ -35,11 +36,8 @@ import {
 //   材料     … V3（ほかの公開先の読み口）
 //   定数     … 画面の文の定数・言葉は1文字も変わらない
 // 手本は 3B-7 で消えた。以後、この写し（JSON）が「0.6.21 の手本が返した文」の唯一の記録で、書き直せない（タグ v0.6.21 から取り直すしかない）。
-
 const golden = readGolden()
-
 afterEach(() => { delete (globalThis as any).window })
-
 type Difference<C, T> = { id: string; why: string; count: number; apply: (golden: T, c: C) => T }
 
 /** 表を全部当てた写し。 */
@@ -74,7 +72,7 @@ describe('確認の文: 本物の専有型の仕様書で、手本が返した�
   }
   const confirmOf = (c: GoldenConfirmCase) => buildTeardownConfirm(dedicatedTeardownSpec, factsOf(c))
 
-  const D10_NAMELESS = '🌐 独自ドメインの DNS に、このロードバランサを指す A レコードがあれば、DNS の管理画面で削除してください。削除するロードバランサの IP は、いずれ別の利用者に割り当てられることがあります。'
+  const D10_NAMELESS = 'DNS に、このロードバランサを指す A レコードがあれば、DNS の管理画面で削除してください。ロードバランサの IP は、別の利用者に割り当てられることがあります。'
   const hasLb = (c: GoldenConfirmCase) => !!(c.record ?? GOLDEN_FULL_RECORD).loadBalancerID
 
   // V2 は本物の仕様書だけが足す（偽の仕様書には notes が無い）。位置は、💾・ほかの公開先の段落のあと、時間の予告と最後の問いの前。
@@ -93,7 +91,7 @@ describe('確認の文: 本物の専有型の仕様書で、手本が返した�
     },
   }
   const ROWS: IntendedConfirmDifference[] = [V2, ...INTENDED_CONFIRM_DIFFERENCES]
-  const expectedBody = (c: GoldenConfirmCase) => expectedOf(ROWS, golden.confirm[c.name].body, c)
+  const expectedBody = (c: GoldenConfirmCase) => stripMarks(expectedOf(ROWS, golden.confirm[c.name].body, c)) // 0.6.41: 写しは頭の印つきのまま。新しい文は印を外すので、写しの側も外して比べる
 
   it('写しの材料が、確認の文の材料（GOLDEN_CONFIRM_CASES）と過不足なく同じ', () => {
     expect(Object.keys(golden.confirm).sort()).toEqual(GOLDEN_CONFIRM_CASES.map(c => c.name).sort())
@@ -102,10 +100,10 @@ describe('確認の文: 本物の専有型の仕様書で、手本が返した�
   it.each(GOLDEN_CONFIRM_CASES.map(c => [c.name, c] as const))('★★ %s: 見出し・ボタン・danger が写しと同じで、本文は「意図して違う文」の表を当てた写しと一字一句同じ', (_name, c) => {
     const mine = confirmOf(c)
     const theirs = golden.confirm[c.name]
-    expect(mine.title).toBe(theirs.title)
+    expect(mine.title).toBe(c.name === '保存場所だけ残った印だけ（押し直し）' ? '保存場所を削除します' : theirs.title) // P-151 の1件だけ意図して違う（dedicatedConfirmTitle.test.ts）
     expect(mine.confirmLabel).toBe(theirs.confirmLabel)
     expect(mine.danger).toBe(theirs.danger)
-    expect(mine.body).toBe(expectedBody(c))
+    expect(mine.target).toEqual({ label: 'プロジェクト', name: 'myapp' }); expect(mine.body).toBe(expectedBody(c))
   })
 
   it.each(ROWS.map(row => [row.id, row] as const))('★★ 意図して違う文の表 %s: 書いた件数（count）ぶんの材料にだけ当たり、当たった材料の本文は写しと違う（死んだ行・広すぎる行を作らない）', (_id, row) => {
@@ -114,8 +112,8 @@ describe('確認の文: 本物の専有型の仕様書で、手本が返した�
   })
 
   it('★★ 表に無い違いは落ちる: 新しい部品の本文が写しと違う材料は、表のどれかの行に当たる材料と過不足なく同じ', () => {
-    const differing = GOLDEN_CONFIRM_CASES.filter(c => confirmOf(c).body !== golden.confirm[c.name].body).map(c => c.name)
-    const listed = GOLDEN_CONFIRM_CASES.filter(c => expectedBody(c) !== golden.confirm[c.name].body).map(c => c.name)
+    const differing = GOLDEN_CONFIRM_CASES.filter(c => confirmOf(c).body !== stripMarks(golden.confirm[c.name].body)).map(c => c.name)
+    const listed = GOLDEN_CONFIRM_CASES.filter(c => expectedBody(c) !== stripMarks(golden.confirm[c.name].body)).map(c => c.name)
     expect(differing.sort()).toEqual(listed.sort())
   })
 
@@ -125,9 +123,9 @@ describe('確認の文: 本物の専有型の仕様書で、手本が返した�
     const at = paragraphs.indexOf(D10_NAMELESS)
     expect(at).toBeGreaterThan(0)
     expect(withLb.split(D10_NAMELESS)).toHaveLength(2) // 1回だけ
-    expect(paragraphs[at - 1]).toMatch(/^⚠️ この保存場所は HANAMII でも使っているため/) // ほかの公開先の段落のあと
-    expect(paragraphs[at + 1]).toMatch(/^⏳ ロードバランサの削除には時間がかかります/) // 時間の予告の前
-    expect(paragraphs[at + 2]).toMatch(/^この操作は元に戻せません。/) // 最後の問いの前
+    expect(paragraphs[at - 1]).toMatch(/^保存場所は HANAMII でも使っているため/) // ほかの公開先の段落のあと
+    expect(paragraphs[at + 1]).toMatch(/^ロードバランサの削除には時間がかかります/) // 時間の予告の前
+    expect(paragraphs[at + 2]).toMatch(/^元に戻せません。/) // 最後の問いの前
     for (const name of ['ロードバランサが記録に無い（目安は出ない）', '保存場所だけ残った印だけ（押し直し）', 'アプリだけ', '記録が空（名前を挙げられるものが無い）']) {
       const c = GOLDEN_CONFIRM_CASES.find(x => x.name === name)!
       expect(confirmOf(c).body, name).not.toContain('🌐')
@@ -156,7 +154,7 @@ describe('結果欄: 本物の専有型の仕様書の toView ＋ TeardownResult
       storageConsoleUrl: CONTROL_PANEL_URL,
       ...(c.askAi ? { onAskAi: () => {} } : {}),
       ...(c.storageRetryHint ? { storageRetryHint: c.storageRetryHint } : {}),
-      ...(c.storageRetryAction ? { storageRetryAction: { label: 'このプロジェクトを開く', onClick: () => {} } } : {}),
+      ...(c.storageRetryAction ? { storageRetryAction: { label: 'プロジェクトを開く', onClick: () => {} } } : {}),
     })))
   }
 
@@ -166,10 +164,10 @@ describe('結果欄: 本物の専有型の仕様書の toView ＋ TeardownResult
   const ROWS: Array<Difference<GoldenResultCase, string>> = [
     {
       id: 'V1',
-      why: '📡 の行から押し直す呼び方が「この一覧の 🗑 破棄」→「この一覧の 🗑 削除」（行のボタンが「🗑 削除」になるため。設計書 10.6.2 の0・10.11.7 (1)）',
-      count: 1,
-      apply: text => text.replace('この一覧の 🗑 破棄', 'この一覧の 🗑 削除'),
+      why: '📡 の行から押し直す呼び方が「「🗑 破棄」」→「「🗑 削除」」（行のボタンが「🗑 削除」になるため。設計書 10.6.2 の0・10.11.7 (1)）',
+      count: 1, apply: text => text.replace('「🗑 破棄」', '「🗑 削除」'),
     },
+    { id: 'R1-105', why: 'ボタン名「このプロジェクトを開く」→「プロジェクトを開く」（0.6.41）', count: 1, apply: text => text.split('このプロジェクトを開く').join('プロジェクトを開く') },
     {
       id: 'V7-message',
       why: '結果の message が空なら、空の枠（「コピー」だけの欄）を出さない（設計書 10.11.2 の2 (e)。手本は空でも出す）',
@@ -184,7 +182,7 @@ describe('結果欄: 本物の専有型の仕様書の toView ＋ TeardownResult
     },
     {
       id: 'V7-warn-line',
-      why: '⚠️ で始まる行（鍵を無効にできなかった等）を「✅ ⚠️ …」の成功の行にせず、警告の枠に出す（設計書 10.11.2 の2 (e)）',
+      why: 'で始まる行（鍵を無効にできなかった等）を「✅ ⚠️ …」の成功の行にせず、警告の枠に出す（設計書 10.11.2 の2 (e)）',
       count: 1,
       apply: text => {
         const lines = text.split('\n')
@@ -212,9 +210,9 @@ describe('結果欄: 本物の専有型の仕様書の toView ＋ TeardownResult
     },
     {
       id: 'V18-kept-headline',
-      why: '保存場所を残した成功の回は、「すべて」と言うと食い違うので見出しを「✅ 削除しました」にする（手本は「すべて」。何も残さない回は変えない）',
+      why: '保存場所を残した成功の回は、「すべて」と言うと食い違うので見出しを「削除しました」にする（手本は「すべて」。何も残さない回は変えない）',
       count: 1,
-      apply: (text, c) => (c.result?.ok && c.result.keptBucketName ? text.replace('✅ すべて削除しました', '✅ 削除しました') : text),
+      apply: (text, c) => (c.result?.ok && c.result.keptBucketName ? text.replace('すべて削除しました', '削除しました') : text),
     },
     {
       id: 'V17-storage-check',
@@ -224,10 +222,12 @@ describe('結果欄: 本物の専有型の仕様書の toView ＋ TeardownResult
         const lines = text.split('\n')
         const at = lines.map(l => /^保存場所『.+』（月額が続きます）$/.test(l)).lastIndexOf(true)
         if (at < 0) return text
-        lines.splice(at + 1, 0, '保存場所は、ほかのプロジェクトも使っていないか確かめてから削除してください。消すと、そのプロジェクトのデータも消えます。')
+        lines.splice(at + 1, 0, '保存場所は、ほかのプロジェクトも使っていないか確認してから削除してください。使っていると、そのデータも消えます。')
         return lines.join('\n')
       },
     },
+    { id: 'A1-24', why: '押し直しの行で「削除中です。」を言い直さない（見出しと本文が言う。0.6.41・検分の指摘）', count: 2, apply: text => text.replace(/^削除中です。しばらくして再度/m, 'しばらくして再度') },
+    { id: 'M0641-marks', why: '文の頭の印（✅ ⚠️ ⏳ 🔔）を外す（0.6.41・作者 2026-12-01 決定。ボタンとリンクの名前の絵文字は残す）', count: 19, apply: text => text.replace(/^(?:✅|⚠️|⏳|🔔) /gm, '') },
     {
       id: 'V7-console',
       why: '失敗（アプリが消えたと分かっていない回）に、残りの一覧が無くても管理画面への導線を出す。途中で止まった回・何も始まっていない失敗・キーが無い失敗が当たる（設計書 10.11.2 の2 (e)。専有型は2つの URL が同じなので1つ）',
@@ -276,9 +276,9 @@ describe('開き直したときの知らせ: 本物の専有型の言葉の resu
   const ROWS: Array<Difference<(typeof GOLDEN_NOTE_CASES)[number], Golden>> = [
     {
       id: 'V8',
-      why: '見出しが「🔔 手順6 すべて削除の結果です。」系 → 「🔔 削除の結果（HH:MM に終わりました）」（T162。「です」と句点をやめ、入口の名前を言わない。設計書 10.11.7 (2)・10.11.20 の G）',
+      why: '見出しが「手順6 すべて削除の結果です。」系 → 「削除の結果（HH:MM 終了）」（T162。「です」と句点をやめ、入口の名前を言わない。設計書 10.11.7 (2)・10.11.20 の G）',
       count: GOLDEN_NOTE_CASES.length,
-      apply: g => ({ ...g, headline: g.headline.replace('🔔 手順6 すべて削除の結果', '🔔 削除の結果') }),
+      apply: g => ({ ...g, headline: g.headline.replace('🔔 手順6 すべて削除の結果', '削除の結果'), warnings: g.warnings.map(w => w.replace(/^⚠️ /, '')) }), // 0.6.41: 見出しの 🔔・警告の ⚠️ は外す（画面の文の頭の印）
     },
   ]
 
@@ -301,7 +301,7 @@ describe('開き直したときの知らせ: 本物の専有型の言葉の resu
     expect(differing.sort()).toEqual(listed.sort())
   })
 
-  it('V8: 見出しは入口の名前（手順6）を言わない。手順6の知らせも 📡 の知らせも同じ「🔔 削除の結果」', () => {
+  it('V8: 見出しは入口の名前（手順6）を言わない。手順6の知らせも 📡 の知らせも同じ「削除の結果」', () => {
     for (const c of GOLDEN_NOTE_CASES) expect(noteOf(c).headline, c.name).not.toContain('手順6')
   })
 })
@@ -313,7 +313,7 @@ describe('開き直したときの知らせ: 本物の専有型の言葉の resu
 describe('確認の材料: 本物の口 ＋ 専有型の仕様書で、手本の loadDedicatedTeardownFacts と同じ材料になる', () => {
   /** 材料を読むとき、記録にロードバランサがある回にする（時間の予告の有無を、目安の有無だけで決められるように）。 */
   const RECORD: DedicatedTeardownRecord = { ...(GOLDEN_FACTS_RECORD as object), loadBalancerID: 'l1' } as DedicatedTeardownRecord
-  const WAIT_HEAD = '⏳ ロードバランサの削除には時間がかかります。'
+  const WAIT_HEAD = 'ロードバランサの削除には時間がかかります。'
 
   async function load(over: Parameters<typeof installFactsWindow>[0]) {
     installFactsWindow(over)
@@ -326,7 +326,7 @@ describe('確認の材料: 本物の口 ＋ 専有型の仕様書で、手本の
     const line = f.waitNote === null ? null : f.waitNote.slice(WAIT_HEAD.length).replace(/。$/, '')
     return {
       projectName: f.projectName,
-      record: f.record === RECORD ? GOLDEN_FACTS_RECORD : f.record,
+      record: JSON.stringify({ ...f.record, registry: undefined }) === JSON.stringify(RECORD) ? GOLDEN_FACTS_RECORD : f.record, // 読んだ記録に足されるレジストリの欄（registry）は、手本の形（欄が無い）では外して比べる
       placements: f.placements,
       placementsUnreadable: f.placementsUnreadable,
       placementsUnreadableCause: f.placementsUnreadableCause,
@@ -375,7 +375,7 @@ describe('定数と言葉: 手本の文を1文字も変えずに移した', () =
       nothingToDelete: DEDICATED_NOTHING_TO_DELETE_MESSAGE,
       listKeyMissing: DEDICATED_LIST_KEY_MISSING_MESSAGE,
       panelKeyMissing: DEDICATED_PANEL_KEY_MISSING_MESSAGE,
-    }).toEqual(golden.constants)
+    }).toEqual({ ...golden.constants, nothingToDelete: '削除するものが記録にありません。「💰 費用と上限」の「↻ 調べる」かコントロールパネルで確認してから、「一覧から削除」で記録を消去してください。' }) // 0.6.41 で短くした（写しは旧い文のまま）
     expect(DEDICATED_TEARDOWN_WORDS.nothingToDo).toBe(DEDICATED_NOTHING_TO_DELETE_MESSAGE)
   })
 

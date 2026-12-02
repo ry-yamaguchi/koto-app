@@ -3,6 +3,7 @@ import FailureLines from './FailureLines'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import SakuraLogo from './SakuraLogo'
 import { getDefaultModel } from '../usage'
+import { knowledgeTopButtonLabel, knowledgePollTimedOutText } from '../knowledgeButtons'
 import { buildWebPageMarkdown, WEB_FETCH_MAX_CHARS } from '../ragContext'
 import KnowledgeCollectorTab from './KnowledgeCollectorTab'
 import KnowledgePacksTab from './KnowledgePacksTab'
@@ -12,6 +13,7 @@ import { setBaseline, getBaseline, pruneBaselines } from '../knowledgeBaseline'
 import { isSubmitEnter } from '../keyInput'
 import { knowledgeFailureNotice, sourcePageFailureText } from './knowledgeNotice'
 import Modal from '../ui/Modal'
+import StatusIcon, { type StatusKind } from './ui/StatusIcon'
 
 // 「📚 資料」モーダル：さくらのAI Engine RAG API を使った資料（ドキュメント）管理（R1）
 // ＋ このプロジェクトのチャットで資料を使うかの設定（R2・セクション4）
@@ -42,12 +44,12 @@ function isPending(status: string): boolean {
   return status === 'pending' || status === 'processing'
 }
 
-function statusBadge(doc: RagDocument): { icon: string; label: string; cls: string } {
-  if (isPending(doc.status)) return { icon: '🕐', label: '取り込み中', cls: 'text-ink-secondary' }
-  if (doc.status === 'available') return { icon: '✅', label: '利用可能', cls: 'text-brand-green' }
-  if (doc.status === 'error') return { icon: '⚠️', label: 'エラー', cls: 'text-brand-red' }
-  if (doc.status === 'deleted') return { icon: '🗑', label: '削除済み', cls: 'text-ink-muted' }
-  return { icon: '❔', label: String(doc.status), cls: 'text-ink-muted' }
+function statusBadge(doc: RagDocument): { kind: StatusKind; label: string; cls: string } {
+  if (isPending(doc.status)) return { kind: 'wait', label: '取り込み中', cls: 'text-ink-secondary' }
+  if (doc.status === 'available') return { kind: 'ok', label: '利用可能', cls: 'text-brand-green' }
+  if (doc.status === 'error') return { kind: 'ng', label: 'エラー', cls: 'text-brand-red' }
+  if (doc.status === 'deleted') return { kind: 'none', label: '削除済み', cls: 'text-ink-muted' }
+  return { kind: 'none', label: String(doc.status), cls: 'text-ink-muted' }
 }
 
 function formatDate(s: string | null): string {
@@ -174,7 +176,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
     if (!filePath) return
     const filename = filePath.split('/').pop() ?? filePath
     if (SECRET_NAME_RE.test(filename)) {
-      setUploadNotice('⚠️ このファイルは秘密情報を含む可能性があるファイル名のため、アップロードを中止しました。')
+      setUploadNotice('秘密情報を含む可能性のあるファイル名のため、アップロードしませんでした。')
       return
     }
     const tags = uploadTagsInput.split(',').map(t => t.trim()).filter(Boolean)
@@ -182,7 +184,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
     const r = await window.electronAPI.rag.upload(apiKey, { filePath, filename, tags })
     setUploading(false)
     if (r.ok) {
-      setUploadNotice(`「${filename}」を追加しました。取り込みが完了するまでしばらくお待ちください。`)
+      setUploadNotice(`「${filename}」を追加しました。完了までしばらくかかります。`)
       setUploadTagsInput('')
       setPollTimedOut(false)
       load()
@@ -255,9 +257,9 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
     setRefreshingId(doc.id)
     try {
       const got = await window.electronAPI.rag.get(apiKey, doc.id)
-      if (!got.ok) { setListError(got.error ?? '取り直しに失敗しました'); return }
+      if (!got.ok) { setListError(got.error ?? '更新に失敗しました。'); return }
       const meta = parseSourceMeta(got.document?.content ?? null)
-      if (!meta.url) { setListError('この資料には出典URLが記録されていないため、取り直せません。'); return }
+      if (!meta.url) { setListError('出典URLがないため、更新できません。'); return }
       const page = await window.electronAPI.web.fetchPage(meta.url, { maxChars: WEB_FETCH_MAX_CHARS })
       const markdown = buildWebPageMarkdown(
         { title: doc.name.replace(/\.md$/, ''), url: page.url || meta.url, content: page.content },
@@ -268,7 +270,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
         filename: doc.name.endsWith('.md') ? doc.name : `${doc.name}.md`,
         tags: doc.tags,
       })
-      if (!up.ok) { setListError(up.error ?? '取り直しに失敗しました'); return }
+      if (!up.ok) { setListError(up.error ?? '更新に失敗しました。'); return }
       // **新しいものが入ってから、古いものを消す**
       await window.electronAPI.rag.delete(apiKey, doc.id)
       // **押した結果を見せる。** 取り直したのに何も変わらないと、効いたのか分からない
@@ -398,7 +400,6 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
           <SakuraLogo size={24} />
           <div>
             <h2 id="knowledge-modal-title" className="text-lg font-bold text-ink">📚 資料</h2>
-            <p className="text-xs text-ink-secondary">AIに読ませる資料をさくらのAI Engineに登録・管理します</p>
           </div>
           <button onClick={onClose} aria-label="閉じる" className="ml-auto text-ink-muted hover:text-ink w-7 h-7 rounded-lg hover:bg-overlay">✕</button>
         </div>
@@ -419,17 +420,12 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
             >📦 さくらの資料パック</button>
           </div>
         )}
-        {apiKey && (
-          <p className="px-6 pt-2 text-[11px] text-ink-muted leading-relaxed">
-            「登録済み」はいまAIが参照できる資料です。「Webから作る」は好きなページを選んで登録し、「さくらの資料パック」はよく使う公式ドキュメントをまとめて登録します。
-          </p>
-        )}
 
         <div className="px-6 pb-6 space-y-4 pt-4">
           {!apiKey ? (
             <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-3">
               <p className="text-sm text-ink leading-relaxed">
-                メニュー「Koto」→「認証情報（APIキー）…」（⇧⌘,）で さくらのAI Engine のAPIキーを登録してください。
+                さくらのAI Engine のAPIキーを登録してください。
               </p>
               <button
                 onClick={onOpenCredentials}
@@ -467,7 +463,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
                   className="sakura-gradient text-white rounded-lg px-4 py-2 text-sm font-semibold hover:opacity-90 disabled:opacity-40"
                 >{uploading ? 'アップロード中…' : 'ファイルを追加'}</button>
                 <p className="text-[11px] text-ink-muted leading-relaxed">
-                  対応形式: txt / pdf / html / docx / xlsx / md。取り込んだ資料は<b className="text-ink-secondary">さくらのAI Engine（さくらインターネットのサーバー）に保存</b>されます。
+                  対応形式: txt / pdf / html / docx / xlsx / md。資料は<b className="text-ink-secondary">さくらのAI Engine（さくらインターネットのサーバー）に保存</b>されます。
                 </p>
                 {uploadNotice && (
                   <p className="text-xs text-ink bg-elevated border border-line rounded-lg px-3 py-2 leading-relaxed select-text break-all"><FailureLines text={uploadNotice} /></p>
@@ -485,16 +481,15 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
                     <button
                       onClick={refreshAll}
                       disabled={loading || refreshingId !== null}
-                      title="更新のあった資料を、まとめて最新の内容にします"
                       className="flex-none text-xs font-semibold text-white sakura-gradient rounded-md px-2.5 py-1 hover:opacity-90 disabled:opacity-40"
-                    >{refreshingId ? '更新しています…' : `⬆ 全体を更新（${changedIds.length}件）`}</button>
+                    >{knowledgeTopButtonLabel({ changedCount: changedIds.length, refreshing: refreshingId !== null })}</button>
                   ) : (
                     <button
                       onClick={() => { forceCheckRef.current = true; setSourceState({}); void load() }}
                       disabled={loading || refreshingId !== null}
-                      title="Web から作った資料について、元のページが更新されていないかをまとめて確かめます"
+                      title="Web から作った資料の元のページを確認します"
                       className="flex-none text-xs text-ink-secondary border border-line rounded-md px-2 py-1 hover:border-sakura disabled:opacity-40"
-                    >↻ 更新を確認</button>
+                    >{knowledgeTopButtonLabel({ changedCount: 0, refreshing: false })}</button>
                   )}
                 </div>
                 <label className="flex items-center gap-2 text-xs text-ink-secondary cursor-pointer">
@@ -504,7 +499,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
 
                 {pollTimedOut && (
                   <p className="text-[11px] text-white bg-brand-yellow-fill rounded-lg px-3 py-2 leading-relaxed">
-                    取り込みに時間がかかっています。あとで再読み込みしてください。
+                    {knowledgePollTimedOutText({ changedCount: changedIds.length, refreshing: refreshingId !== null })}
                   </p>
                 )}
 
@@ -553,7 +548,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
                             <>
                               <div className="flex items-center gap-2">
                                 <span className="flex-1 text-sm text-ink truncate" title={doc.name}>{doc.name}</span>
-                                <span className={`flex-none text-[11px] font-medium ${badge.cls}`}>{badge.icon} {badge.label}</span>
+                                <span className={`flex-none text-[11px] font-medium ${badge.cls}`}><StatusIcon kind={badge.kind} /> {badge.label}</span>
                               </div>
                               <div className="flex items-center gap-2 flex-wrap">
                                 {doc.tags.map(t => (
@@ -569,7 +564,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
                                 <button
                                   onClick={() => setExpandedError(expandedError === doc.id ? null : doc.id)}
                                   className="text-[11px] text-brand-red hover:underline"
-                                >{expandedError === doc.id ? '詳細を閉じる' : 'エラーの詳細を見る'}</button>
+                                >{expandedError === doc.id ? '詳細を隠す' : 'エラーの詳細を見る'}</button>
                               )}
                               {expandedError === doc.id && doc.errorMessage && (
                                 <p className="text-[11px] text-ink bg-surface border border-line rounded-lg px-2 py-1.5 select-text break-all">{doc.errorMessage}</p>
@@ -586,10 +581,10 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
                                 // 何でも色を付けると、本当に見てほしいものが埋もれる
                                 const note =
                                   st === 'checking' ? { text: '元のページを確認中…', warn: false }
-                                  : st === 'changed' ? { text: '🔄 元のページが更新されています', warn: true }
-                                  : st === 'same' ? { text: '✅ 元のページと同じ内容です', warn: false }
-                                  : st === 'no-baseline' ? { text: '取り込んだときの内容が記録されていないため、更新の有無は分かりません（いまの内容を基準にしました）', warn: false }
-                                  : st === 'no-url' ? { text: `出典URLが記録されていないため、確認できません（本文の先頭: ${sourceHead[doc.id] ?? '—'}）`, warn: false }
+                                  : st === 'changed' ? { text: '元のページが更新されています', warn: true }
+                                  : st === 'same' ? { text: '元のページと同じ内容です', warn: false, ok: true }
+                                  : st === 'no-baseline' ? { text: '更新の有無は分かりません。いまの内容を基準にしました。', warn: false }
+                                  : st === 'no-url' ? { text: `出典URLがないため、確認できません（本文の先頭: ${sourceHead[doc.id] ?? '—'}）`, warn: false }
                                   : st === 'fetch-failed' ? { text: sourceFailure[doc.id] || '元のページを取得できませんでした', warn: false }
                                   : null
                                 return (
@@ -599,14 +594,14 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
                                       {fresh.level === 'stale' && '（内容が古いかもしれません）'}
                                     </span>
                                     {note && (
-                                      <span className={note.warn ? 'text-brand-yellow font-medium' : 'text-ink-muted'}><FailureLines text={note.text} /></span>
+                                      <span className={note.warn ? 'text-brand-yellow font-medium' : note.ok ? 'text-brand-green' : 'text-ink-muted'}><FailureLines text={note.text} /></span>
                                     )}
                                     {isWeb && st === 'changed' && (
                                       <button
                                         onClick={() => refreshDoc(doc)}
                                         disabled={refreshingId !== null}
                                         className="text-sakura font-medium hover:underline disabled:opacity-40"
-                                        title="元のページの最新の内容で、この資料を作り直します"
+                                        title="元のページの最新の内容で、この資料を更新します"
                                       >{refreshingId === doc.id ? '更新しています…' : '更新'}</button>
                                     )}
                                   </div>
@@ -626,27 +621,14 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
               </div>
 
               {/* 削除確認 */}
-              {pendingDelete && (
-                <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-3">
-                  <p className="text-sm font-semibold text-ink">⚠️ 資料を削除します</p>
-                  <p className="text-sm text-ink-secondary leading-relaxed">
-                    「<span className="text-ink font-medium">{pendingDelete.name}</span>」をさくらのクラウドから削除します。元に戻せません。
-                  </p>
-                  <div className="flex justify-between items-center">
-                    <button onClick={() => setPendingDelete(null)} disabled={deleting} className="bg-overlay text-ink border border-line rounded-lg px-4 py-2 text-sm font-medium hover:border-sakura disabled:opacity-40">キャンセル</button>
-                    <button onClick={doDelete} disabled={deleting} className="bg-brand-red-fill text-white rounded-lg px-4 py-2 text-sm font-semibold hover:opacity-90 disabled:opacity-40">
-                      {deleting ? '削除中…' : '削除する'}
-                    </button>
-                  </div>
-                </div>
-              )}
+              {pendingDelete && <DeleteDocConfirm name={pendingDelete.name} deleting={deleting} onCancel={() => setPendingDelete(null)} onDelete={doDelete} />}
 
               {/* 「このプロジェクトで使う」の行き先（2026-08-25 Ryosuke と設計）。
                   **機能が消えたと思わせない。** 設定はプロジェクトごとなので、
                   使う場所（チャット）で切り替える形にした。 */}
               {projectDir && (
                 <p className="text-[11px] text-ink-muted leading-relaxed px-1">
-                  このプロジェクトのチャットで資料を使うかどうかは、<b className="text-ink-secondary">チャットの入力欄のすぐ上の「📚 資料を使う／使わない」</b>で切り替えられます。
+                  資料を使うかどうかは、<b className="text-ink-secondary">チャット入力欄の上の「📚 資料を使う／使わない」</b>で切り替えます。
                 </p>
               )}
 
@@ -685,5 +667,23 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
           </div>
         </div>
     </Modal>
+  )
+}
+
+/** 資料の削除の確認。「元に戻せません」は、確認の文として落とさない（tests/rc41Guards.test.ts）。 */
+export function DeleteDocConfirm({ name, deleting, onCancel, onDelete }: { name: string; deleting: boolean; onCancel: () => void; onDelete: () => void }) {
+  return (
+    <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-3">
+      <p className="text-sm font-semibold text-ink">資料を削除します</p>
+      <p className="text-sm text-ink-secondary leading-relaxed">
+        「<span className="text-ink font-medium">{name}</span>」は元に戻せません。
+      </p>
+      <div className="flex justify-between items-center">
+        <button onClick={onCancel} disabled={deleting} className="bg-overlay text-ink border border-line rounded-lg px-4 py-2 text-sm font-medium hover:border-sakura disabled:opacity-40">キャンセル</button>
+        <button onClick={onDelete} disabled={deleting} className="bg-brand-red-fill text-white rounded-lg px-4 py-2 text-sm font-semibold hover:opacity-90 disabled:opacity-40">
+          {deleting ? '削除中…' : '削除する'}
+        </button>
+      </div>
+    </div>
   )
 }

@@ -197,7 +197,7 @@ export function opProgressText(rec: { progress?: { label?: string; detail?: stri
 /** 「始まってから約N分」（1分未満は「1分未満」）。時計は呼び出し側が渡す（テストで固定する）。`opProgressText` と同じく、この1つだけ。 */
 export function opElapsedText(startedAt: number, nowMs: number): string {
   const min = Math.floor(Math.max(0, nowMs - startedAt) / 60000)
-  return min < 1 ? '始まってから1分未満' : `始まってから約${min}分`
+  return min < 1 ? '開始から1分未満' : `開始から約${min}分`
 }
 
 // ── この画面が始めた操作の窓 ─────────────────────────────────────────────────────────────

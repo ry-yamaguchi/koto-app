@@ -48,7 +48,7 @@ describe('読めなかった回（skip）は、ほかの回が ok でも「問�
 
   it('報告に「何回中何回か」と、もう一度試すことを書く。全部を確認したような件数は書かない', () => {
     const m = mergeCheckResults([OK, SKIP, OK], info)
-    expect(m.report).toContain('※ AIが確認できなかった回があります（3回中1回）。もう一度お試しください')
+    expect(m.report).toContain('※ 3回中1回、AIが確認できませんでした。再度実行してください。')
     expect(m.report).not.toContain('個のファイルを')
     expect(m.report).not.toContain('問題なし')
   })
@@ -58,14 +58,14 @@ describe('読めなかった回（skip）は、ほかの回が ok でも「問�
       [ok(['a.html']), failed(['b.html', 'c.js']), failed(['c.js', 'd.css'])],
       info,
     )
-    expect(m.report).toContain('※ 次のファイルは、確認できていない部分があります: b.html, c.js, d.css')
+    expect(m.report).toContain('※ 確認できていない部分があります: b.html, c.js, d.css')
     // 読めた回のファイルは載せない
     expect(m.report).not.toContain('a.html')
   })
 
   it('ファイルの情報が無い回は、ファイルの行を出さない（回数の行だけ）', () => {
     const m = mergeCheckResults([OK, SKIP], info)
-    expect(m.report).toContain('AIが確認できなかった回があります')
+    expect(m.report).toContain('AIが確認できませんでした')
     expect(m.report).not.toContain('確認できていない部分があります')
   })
 
@@ -80,7 +80,7 @@ describe('読めなかった回（skip）は、ほかの回が ok でも「問�
     expect(m.verdict).toBe('warn')
     expect(m.report).toContain('・app.js:5 ')
     expect(m.report).toContain('入力をそのまま実行しています')
-    expect(m.report).toContain('AIが確認できなかった回があります（3回中1回）')
+    expect(m.report).toContain('3回中1回、AIが確認できませんでした')
   })
 
   it('対照: 全部が skip なら skip のまま（問題なしとも要確認とも言わない）', () => {
@@ -92,7 +92,7 @@ describe('読めなかった回（skip）は、ほかの回が ok でも「問�
   it('対照: 全部 ok なら ok のまま。読めなかった回の行は出ない', () => {
     const m = mergeCheckResults([OK, OK, OK], info)
     expect(m.verdict).toBe('ok')
-    expect(m.report).toContain('（9個のファイルを3回に分けて確認しました）')
+    expect(m.report).toContain('9個のファイルを確認しました。')
     expect(m.report).not.toContain('確認できなかった回')
   })
 
@@ -103,10 +103,10 @@ describe('読めなかった回（skip）は、ほかの回が ok でも「問�
   it('★ 読めなかった回の行は Koto の文（ai: false）で、parts をつなぐと report と一致する', () => {
     const m = mergeCheckResults([ok(['a.html']), failed(['b**c.html'])], info)
     const koto = m.parts.filter(p => !p.ai).map(p => p.text).join('\n')
-    expect(koto).toContain('AIが確認できなかった回があります（2回中1回）')
+    expect(koto).toContain('2回中1回、AIが確認できませんでした')
     expect(koto).toContain('b**c.html')
     expect(m.parts.some(p => p.ai)).toBe(false)
-    expect(m.parts.map(p => p.text).join('\n')).toBe(m.report)
+    expect(['判定: 要確認', ...m.parts.map(p => p.text)].join('\n')).toBe(m.report)
   })
 })
 
@@ -115,7 +115,7 @@ describe('名前で見つけた秘密らしいファイル（secretFiles）は�
     const m = mergeCheckResults([OK], { ...info, batches: 1, secretFiles: ['credentials.json'] })
     expect(m.verdict).toBe('warn')
     expect(m.report.split('\n')[0]).toBe('判定: 要確認')
-    expect(m.report).toContain('credentials.json: 名前からして、秘密が入っていそうなファイルです（中身は確認していません）。公開が不要なら公開されるフォルダから移動してください')
+    expect(m.report).toContain('credentials.json: 秘密が入っていそうな名前で、中身は確認していません。公開しないなら「公開しないものへ移動」してください。')
     // 要確認の回に「問題は見つかりませんでした」は並べない
     expect(m.report).not.toContain('確認した範囲では')
   })
@@ -135,7 +135,7 @@ describe('名前で見つけた秘密らしいファイル（secretFiles）は�
 
   it('固定文は指摘欄の先頭（AIの指摘より前）に入る', () => {
     const m = mergeCheckResults([WARN], { ...info, secretFiles: ['credentials.json'] })
-    const secretAt = m.report.indexOf('credentials.json: 名前からして')
+    const secretAt = m.report.indexOf('credentials.json: 秘密が入っていそうな名前で')
     const aiAt = m.report.indexOf('app.js:5')
     expect(secretAt).toBeGreaterThan(-1)
     expect(aiAt).toBeGreaterThan(secretAt)
@@ -153,7 +153,7 @@ describe('名前で見つけた秘密らしいファイル（secretFiles）は�
     // 混ざるときは、公開物に入る名前だけを書く
     const mixed = mergeCheckResults([OK], { ...info, secretFiles: ['.env', 'credentials.json'] })
     expect(mixed.verdict).toBe('warn')
-    expect(mixed.report).toContain('credentials.json: 名前からして')
+    expect(mixed.report).toContain('credentials.json: 秘密が入っていそうな名前で')
     expect(mixed.report).not.toContain('.env')
   })
 
@@ -166,7 +166,7 @@ describe('名前で見つけた秘密らしいファイル（secretFiles）は�
   it('20件を超えたら、固定文では21件目以降を「ほかN件」にまとめる', () => {
     const names = Array.from({ length: 25 }, (_, i) => `secret${i}.txt`)
     const m = mergeCheckResults([OK], { ...info, secretFiles: names })
-    const line = m.report.split('\n').find(l => l.includes('名前からして、秘密が入っていそう'))!
+    const line = m.report.split('\n').find(l => l.includes('秘密が入っていそう'))!
     expect(line).toContain('ほか5件')
     expect(line).toContain('secret19.txt')
     expect(line).not.toContain('secret24.txt')
@@ -182,9 +182,9 @@ describe('中身を1つも読めなかったときの ok は、確認した証�
     expect(m.report.split('\n')[0]).toBe('判定: 要確認')
     expect(m.report).not.toContain('問題なし\n')
     expect(m.report).not.toContain('個のファイルを')
-    expect(m.report).toContain('※ 読み込めなかったため、次のファイルは確認していません: p0.html, p1.html')
-    expect(m.report).toContain('※ 中身を読めたファイルが1つも無く、AIはファイルの名前だけを見ています')
-    expect(m.parts.map(p => p.text).join('\n')).toBe(m.report)
+    expect(m.report).toContain('※ 読み込めなかったため確認していません: p0.html, p1.html')
+    expect(m.report).toContain('※ 読めたファイルが無く、AIは名前だけを見ています')
+    expect(['判定: 要確認', ...m.parts.map(p => p.text)].join('\n')).toBe(m.report)
   })
 
   // 規則が変わった: 以前は、読めたファイルが1つでもあれば、読めなかった分があっても ok のままだった。
@@ -192,8 +192,8 @@ describe('中身を1つも読めなかったときの ok は、確認した証�
   it('★ 読めたファイルが1つでもあっても、読めなかった分があれば「要確認」（件数と名前は書く）。名前だけの注記は出さない', () => {
     const m = mergeCheckResults([OK], { ...none, files: 1 })
     expect(m.verdict).toBe('warn')
-    expect(m.report).toContain('（1個のファイルを確認しました）')
-    expect(m.report).toContain('※ 読み込めなかったため、次のファイルは確認していません: p0.html, p1.html')
+    expect(m.report).toContain('1個のファイルを確認しました。')
+    expect(m.report).toContain('※ 読み込めなかったため確認していません: p0.html, p1.html')
     expect(m.report).not.toContain('名前だけを見ています')
   })
 
@@ -218,7 +218,7 @@ describe('中身を1つも読めなかったときの ok は、確認した証�
     expect(sent.join('\n')).not.toContain('LEAK_ENV')
     expect(r.verdict).toBe('warn')
     expect(r.report.split('\n')[0]).toBe('判定: 要確認')
-    expect(r.report).toContain('※ 読み込めなかったため、次のファイルは確認していません: p0.html')
+    expect(r.report).toContain('※ 読み込めなかったため確認していません: p0.html')
     expect(r.report).toContain('名前だけを見ています')
     expect(r.report).not.toContain('個のファイルを')
   }, 20_000)
@@ -227,8 +227,8 @@ describe('中身を1つも読めなかったときの ok は、確認した証�
 describe('読み込めなかったファイルは、黙って消えない', () => {
   it('★ 報告に「読み込めなかったため確認していない」として名前を書く。件数の扱いは変えない', () => {
     const m = mergeCheckResults([OK], { ...info, batches: 1, files: 8, unreadable: ['lib/a.js', 'b**c.js'] })
-    expect(m.report).toContain('※ 読み込めなかったため、次のファイルは確認していません: lib/a.js, b**c.js')
-    expect(m.report).toContain('（8個のファイルを確認しました）')
+    expect(m.report).toContain('※ 読み込めなかったため確認していません: lib/a.js, b**c.js')
+    expect(m.report).toContain('8個のファイルを確認しました。')
     // 読めなかったファイルがある回は「問題なし」にしない（規則が変わった）
     expect(m.verdict).toBe('warn')
     // 量が多いための「確認していない」と取り違えない
@@ -244,7 +244,7 @@ describe('読み込めなかったファイルは、黙って消えない', () =
   it('★ 読める分が無くて skip で返すときも、読めなかった名前は落とさない', () => {
     const m = mergeCheckResults([], { ...info, unreadable: ['a.js'] })
     expect(m.verdict).toBe('skip')
-    expect(m.report).toBe('チェックを実施できませんでした。\n※ 読み込めなかったため、次のファイルは確認していません: a.js')
+    expect(m.report).toBe('チェックを実施できませんでした。\n※ 読み込めなかったため確認していません: a.js')
     expect(m.parts).toEqual([{ text: m.report, ai: false }])
   })
 
@@ -263,7 +263,7 @@ describe('読み込めなかったファイルは、黙って消えない', () =
   it('★ 量が多くて確認しなかったファイルの一覧も、50件を超えたら「ほかN件」にまとめる（件数は残る）', () => {
     const names = Array.from({ length: 5000 }, (_, i) => `s${i}.html`)
     const m = mergeCheckResults([OK], { ...info, skipped: names })
-    const line = m.report.split('\n').find(l => l.startsWith('※ 量が多いため、次のファイルは確認していません'))!
+    const line = m.report.split('\n').find(l => l.startsWith('※ 量が多く、確認していません'))!
     expect(line).toContain('s49.html')
     expect(line).toContain('ほか4950件')
     expect(line).not.toContain('s50.html')
@@ -391,8 +391,8 @@ describe('送る側（runSecurityCheck）に実際に流す', () => {
     expect(sent.join('\n')).not.toContain('LEAK_MARKER_2')
     // 結果: 要確認。名前は Koto の行で残り、読めなかった回のファイルを名指しする
     expect(r.verdict).toBe('warn')
-    expect(r.report).toContain('credentials.json: 名前からして、秘密が入っていそうなファイルです')
-    expect(r.report).toContain('AIが確認できなかった回があります（3回中1回）')
+    expect(r.report).toContain('credentials.json: 秘密が入っていそうな名前で')
+    expect(r.report).toContain('3回中1回、AIが確認できませんでした')
     expect(r.report).toContain('確認できていない部分があります: p0.html, p1.html, p2.html, p3.html')
     expect(filesIn(sent[0])).toEqual(['p0.html', 'p1.html', 'p2.html', 'p3.html'])
   }, 20_000)
@@ -402,8 +402,8 @@ describe('送る側（runSecurityCheck）に実際に流す', () => {
     const r = await run()
     expect(sent).toHaveLength(3)
     expect(r.verdict).toBe('warn')
-    expect(r.report).toContain('credentials.json: 名前からして')
-    expect(r.report).toContain('（9個のファイルを3回に分けて確認しました）')
+    expect(r.report).toContain('credentials.json: 秘密が入っていそうな名前で')
+    expect(r.report).toContain('9個のファイルを確認しました。')
   }, 20_000)
 
   it('対照: 公開から除外される名前（.env）だけなら、AIが ok なら ok。名前は AI に伝わる', async () => {
@@ -420,7 +420,7 @@ describe('送る側（runSecurityCheck）に実際に流す', () => {
     const r = await run()
     expect(sent).toHaveLength(3)
     expect(r.verdict).toBe('warn')
-    expect(r.report).toContain('AIが確認できなかった回があります（3回中1回）')
+    expect(r.report).toContain('3回中1回、AIが確認できませんでした')
     expect(r.report).toContain('確認できていない部分があります: p4.html, p5.html, p6.html, p7.html')
   }, 20_000)
 
@@ -452,8 +452,8 @@ describe('送る側（runSecurityCheck）に実際に流す', () => {
       ['p0.html', 'p2.html', 'p3.html', 'p4.html'],
       ['p5.html', 'p6.html', 'p7.html', 'p8.html'],
     ])
-    expect(r.report).toContain('※ 読み込めなかったため、次のファイルは確認していません: p1.html')
-    expect(r.report).toContain('（8個のファイルを2回に分けて確認しました）')
+    expect(r.report).toContain('※ 読み込めなかったため確認していません: p1.html')
+    expect(r.report).toContain('8個のファイルを確認しました。')
     // 全部の回が ok でも、読めなかったファイルがある回は「問題なし」にしない
     expect(r.verdict).toBe('warn')
   }, 20_000)
@@ -464,7 +464,7 @@ describe('送る側（runSecurityCheck）に実際に流す', () => {
     setup({ extra, chat: async () => OK_REPLY })
     const r = await run()
     expect(sent.length).toBeGreaterThan(0)
-    expect(r.report).toContain('※ 量が多いため、次のファイルは確認していません')
+    expect(r.report).toContain('※ 量が多く、確認していません')
     expect(r.verdict).toBe('warn')
   }, 20_000)
 
@@ -489,6 +489,6 @@ describe('送る側（runSecurityCheck）に実際に流す', () => {
     expect(sent).toHaveLength(0)
     expect(r.verdict).toBe('skip')
     expect(r.report).toContain('チェックを実施できませんでした。')
-    expect(r.report).toContain('※ 読み込めなかったため、次のファイルは確認していません: p0.html, p1.html, p2.html')
+    expect(r.report).toContain('※ 読み込めなかったため確認していません: p0.html, p1.html, p2.html')
   }, 20_000)
 })

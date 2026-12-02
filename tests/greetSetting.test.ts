@@ -202,7 +202,7 @@ describe('設定画面: SettingsModal は表示名の定数を出し、書き込
 
   it('★★ カードの見出しと説明は仕様どおり（見出し「最初のあいさつ」・説明は1文ずつ）', () => {
     expect(modal).toContain('<div className="text-xs font-semibold text-ink-secondary mb-2">最初のあいさつ</div>')
-    expect(modal).toContain('会話が空のプロジェクトを開くと、さくらのAI Engine が要約と質問を返し、その利用量を使います。Claude だけを使っているときは、決まった一言だけです。')
+    expect(modal).toContain('会話が空のプロジェクトを開くと、さくらのAI Engine が要約と質問を返し、AI の利用料金がかかります。Claude だけのときは決まった一言です。')
   })
 
   it('★★ カードは思考カードのあとにある', () => {
@@ -230,16 +230,19 @@ describe('T-5e: 設定の表示名は、設定画面・README・使い方ガイ�
     expect(guide).toContain(`「${GREET_ON_OPEN_LABEL}」`)
   })
 
-  it('★★ README の1行は、オフにできる設定を指し、利用量を使うことを言っている', () => {
+  it('★★ README の1行は、オフにできる設定を指し、AI の利用料金がかかることを言っている', () => {
     const line = readme.split('\n').find(l => l.includes(`「${GREET_ON_OPEN_LABEL}」`)) ?? ''
     expect(line).toContain('**最初のあいさつ**')
-    expect(line).toContain('さくらのAI Engine が要約と質問を返し、その利用量を使います。Claude だけを使っているときは、決まった一言だけです。')
+    expect(line).toContain('さくらのAI Engine が要約と質問を返し、AI の利用料金がかかります。')
     expect(line).toContain('でオフにできます')
   })
 
-  it('★★ 使い方ガイドの「最初のあいさつ」の行は、旧い「（1回）」でなく設定で切れることを言う', () => {
-    const line = guide.split('\n').find(l => l.includes('<b>最初のあいさつ</b>：')) ?? ''
-    expect(line).toContain(`「${GREET_ON_OPEN_LABEL}」で切れます`)
-    expect(line).not.toContain('（1回）')
+  // 場面の表は「いつ」だけを言い、オフにする設定は表の下の1項目が言う（2026-12-02）
+  it('★★ 使い方ガイドの「最初のあいさつ」は、旧い「（1回）」でなく設定でオフにできることを言う', () => {
+    const row = guide.split('\n').find(l => l.includes('<b>最初のあいさつ</b></td>')) ?? ''
+    expect(row).toContain('<td>会話が空のプロジェクトを開いたとき</td>')
+    expect(row).not.toContain('（1回）')
+    const line = guide.split('\n').find(l => l.includes('<li><b>最初のあいさつの設定</b> — ')) ?? ''
+    expect(line).toContain(`「${GREET_ON_OPEN_LABEL}」でオフにできます`)
   })
 })

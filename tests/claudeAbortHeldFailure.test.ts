@@ -71,7 +71,7 @@ describe('⏹ で止めた回の、手元の失敗の知らせ', () => {
       yield failedAssistant
       yield result(false)
     })
-    expect(delivered.filter(e => e.kind === 'result')).toEqual([{ kind: 'result', costUsd: 0.01, durationMs: 5, isError: true }])
+    expect(delivered.filter(e => e.kind === 'result')).toEqual([{ kind: 'result', totalCostUsd: 0.01, sessionId: null, resumedFrom: null, durationMs: 5, isError: true }])
     expect(delivered.filter(e => e.kind === 'error')).toHaveLength(1)
     expect(delivered.map(e => e.kind).filter(k => k === 'result' || k === 'error')).toEqual(['result', 'error'])
   })

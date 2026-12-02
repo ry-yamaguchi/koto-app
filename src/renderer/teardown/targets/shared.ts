@@ -49,7 +49,10 @@ export type SharedTeardownReply = Awaited<ReturnType<Window['electronAPI']['clou
 export const SHARED_TEARDOWN_AUTH: { heldByMain: true } = Object.freeze({ heldByMain: true as const })
 
 /** 入口の「キーが無いとき」の文。`loadAuth` が null を返さない（キー未登録は main が外へ出さずに断る）ので、画面の呼び間違いでしか出ない。 */
-export const SHARED_KEY_MISSING_MESSAGE = 'さくらのクラウドのAPIキーが未登録です。「認証情報」で登録してから、もう一度お試しください。'
+export const SHARED_KEY_MISSING_MESSAGE = 'さくらのクラウドのAPIキーが未登録です。「認証情報」で登録してください。'
+
+/** 📡 公開したもの一覧の帯で、見出しとして出す文（句点なし）。words.nothingToDo はこれに句点を付けた文。 */
+export const SHARED_NOTHING_TO_DO_HEADLINE = '破棄するものはありません'
 
 export const SHARED_TEARDOWN_WORDS: TeardownWords = {
   verb: '破棄',
@@ -58,12 +61,12 @@ export const SHARED_TEARDOWN_WORDS: TeardownWords = {
   activityLabel: 'さくらのAppRun の破棄',
   rowButton: '🗑 破棄',
   running: '破棄しています…',
-  doneHeadline: '✅ 破棄しました',
-  keptHeadline: '⚠️ 破棄していません',
-  inProgressHeadline: '⏳ 破棄の途中です',
-  failedHeadline: '⚠️ 破棄できませんでした',
+  doneHeadline: '破棄しました',
+  keptHeadline: '破棄していません',
+  inProgressHeadline: '破棄の途中です',
+  failedHeadline: '破棄できませんでした',
   factsUnreadable: '破棄するものの記録を読めませんでした',
-  nothingToDo: '公開されていないため、破棄するものはありません。',
+  nothingToDo: `${SHARED_NOTHING_TO_DO_HEADLINE}。`,
   askAiTarget: 'さくらのAppRun',
 }
 
@@ -81,7 +84,7 @@ export async function readSharedTeardownRecord(projectDir: string): Promise<Shar
   if (!isObj(rec) || !isStringArray(rec.appNames) || !isStringArray(rec.stateOnlyBuckets) || !isStringArray(rec.registryUsers) || !isRegistryOrigin(rec.registryOrigin)
     || !(rec.registryName === null || typeof rec.registryName === 'string') || !Array.isArray(rec.placements)
     || !rec.placements.every(p => isObj(p) && typeof p.bucket === 'string' && typeof p.prefix === 'string' && typeof p.shared === 'boolean')) {
-    throw new Error('破棄するものの記録の形を読めませんでした')
+    throw new Error('破棄するものの記録を読めませんでした')
   }
   return {
     appNames: [...rec.appNames],
@@ -164,13 +167,17 @@ export const sharedTeardownSpec: TargetSpec<SharedTeardownRecord, { heldByMain: 
   readRecord: readSharedTeardownRecord,
   // アプリが無く、保存場所・コンテナレジストリだけが残る回は、見出しも「公開を破棄します」と言わない（0.6.24 A-8）。名詞はチェックの文と同じ sharedLeftoverNoun の1つ
   // （アプリがある回・名詞の無い回は null＝今の見出し）。【公開】の 🗑・📡・プロジェクトの削除の3つの入口すべてが、確認の作り手（confirm.ts）でこれを通る。
+  // コンテナレジストリを消すチェックが既定でオフの回（借りたもの・由来の分からないもの・ほかが使うもの）は、見出しに入れない（消すかは利用者が選ぶので、「破棄します」と言い切らない）。
+  // 既定の判断は sharedRegistryDeleteDefault の1つ（チェックの既定と同じ）。レジストリだけが選べる回は、事実の形「破棄するか選んでください」で言う。
   confirmTitleOf: (r, placements) => {
     const withKeep = placementsWithKeep(r.placements, placements)
-    const noun = sharedLeftoverNoun({ appNames: r.appNames, placements: withKeep }, sharedRegistryCounted(r))
+    const registryOn = sharedRegistryDeleteDefault(r)
+    const noun = sharedLeftoverNoun({ appNames: r.appNames, placements: withKeep }, sharedRegistryCounted(r) && registryOn)
     if (noun !== null) return `${noun}を破棄します`
-    // アプリが無く、保存場所は全部「残す」（keep）で、借り手のいるレジストリだけが選べる回（名詞は null）。一覧と選択が言うのはレジストリだけなので、公開の破棄とは言わない
-    // （keep の無い回は今のまま）。
-    if (r.appNames.length === 0 && r.registryName && withKeep.some(p => isKeptPlacement(p))) return 'コンテナレジストリを破棄します'
+    // アプリが無く、消す保存場所も無い回で、選べるのがレジストリだけ（数えるレジストリ、または保存場所が全部「残す」の回の借り手のいるレジストリ）。一覧と選択が言うのはレジストリだけなので、公開の破棄とは言わない。
+    if (r.appNames.length === 0 && r.registryName && (sharedRegistryCounted(r) || withKeep.some(p => isKeptPlacement(p)))) {
+      return registryOn ? 'コンテナレジストリを破棄します' : 'コンテナレジストリを破棄するか選んでください'
+    }
     return null
   },
   // 記録に無い残骸（レジストリだけ・保存場所だけ）でも確認を出す（P11）。保存場所は env.json の同意済み + state にだけあるもの
@@ -181,7 +188,7 @@ export const sharedTeardownSpec: TargetSpec<SharedTeardownRecord, { heldByMain: 
     // 消す保存場所は keep の無いものだけ数える（残す保存場所は、確認の 💾 が「残ります」と言う）。
     const removing = placementsWithKeep(r.placements, placements).filter(p => !isKeptPlacement(p))
     if (r.appNames.length === 0 && removing.length === 0 && r.registryName) {
-      return [`コンテナレジストリ『${r.registryName}』（下のチェックで選んだとき）`]
+      return [`コンテナレジストリ『${r.registryName}』（チェックしたとき）`]
     }
     return r.appNames.map(n => `AppRun アプリ『${n}』`)
   },
@@ -205,14 +212,14 @@ export const sharedTeardownSpec: TargetSpec<SharedTeardownRecord, { heldByMain: 
   },
   notes: (r, placements) => {
     const out: string[] = []
-    if (r.appNames.length > 0) out.push(`🔗 ${urlChangesOnTeardownNotice()}`)
+    if (r.appNames.length > 0) out.push(urlChangesOnTeardownNotice())
     // 記録が無いと言うのは、アプリがあるときだけ。押し直しの回（レジストリを消し終えて保存場所で止まった回）は記録にレジストリ名が無いが、
     // 公開した形跡の無い記録に「月額がかかり続けます」は言わない。
-    if (!r.registryName && r.appNames.length > 0) out.push(`⚠️ ${registryUnknownNotice()}`)
+    if (!r.registryName && r.appNames.length > 0) out.push(registryUnknownNotice())
     // 利用者が設定から外した保存場所。Koto が作ったもので、残すと月額が黙って続くので、確認で言って消す。
     // ただし、その保存場所の記録が全部「残す」（keep）のものは、削除しますと言わない（確認の 💾 が「残ります」と言う）。
     const stateOnly = bucketsNotKept(r.stateOnlyBuckets, placementsWithKeep(r.placements, placements))
-    if (stateOnly.length > 0) out.push(`⚠️ 設定から外した保存場所${bucketNamesText(stateOnly)}も削除します。`)
+    if (stateOnly.length > 0) out.push(`設定から外した保存場所${bucketNamesText(stateOnly)}も削除します。`)
     return out
   },
   // main が返した、消す保存場所の全件を使う（共通の読み口の env.json だけの読みを上書きする。確認が言うものと main が消すものを同じ関数で決める）。

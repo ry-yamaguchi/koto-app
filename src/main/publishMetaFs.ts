@@ -109,10 +109,15 @@ export function writePublishRecordFs(
   }
 }
 
-/** HANAMII 固有: `publish.hanamii.projectId` を保つ/更新する（二重作成の防止に効く）。 */
-export function writeHanamiiProjectIdFs(projectDir: string, projectId: string | null): void {
+/**
+ * HANAMII 固有: `publish.hanamii.projectId` を保つ/更新する（二重作成の防止に効く）。
+ * `createdName` を渡すと、同じ1回の書き込みで `publish.hanamii.name`（作ったプロジェクトの名前）も書く。
+ * 画面が返り値を受けるところまで来なかった回（再読み込み・終了）でも、記録に name が残る（P-154）。
+ */
+export function writeHanamiiProjectIdFs(projectDir: string, projectId: string | null, createdName?: string): void {
   try {
-    const next = withHanamiiProjectId(readMetaRaw(projectDir), projectId)
+    const base = withHanamiiProjectId(readMetaRaw(projectDir), projectId)
+    const next = createdName && projectId ? withMetaPatch(base, { publish: { hanamii: { name: createdName } } }) : base
     writeMetaRaw(projectDir, next, 'HANAMII の projectId')
   } catch (e) {
     console.warn('[publishMetaFs] HANAMII の projectId の記録に失敗しました（公開処理そのものは続行）:', e)
@@ -325,6 +330,21 @@ export function markHanamiiStorageLeftoverFs(
 }
 
 /**
+ * HANAMII の記録（`publish.hanamii`）の「保存場所が残った」印（`storageLeftoverBuckets`）の名前を読む（専有型の `dedicatedLeftoverMarkNames` と同じ読み方に寄せる）。
+ * 印が無い（キーが無い・null）ときは []（印は無い）。**記録を読めない・形が違う**（配列でない・文字列でない要素や空の文字列を含む）ときは null
+ * ——「印は無い」と読まない（読むと、さくら側に残っている保存場所の手がかりごと記録を消す）。書き換えはしない。
+ */
+export function readHanamiiStorageLeftoverFs(projectDir: string): string[] | null {
+  try {
+    const meta: unknown = JSON.parse(fs.readFileSync(metaFilePath(projectDir), 'utf-8'))
+    const list: unknown = (meta as any)?.publish?.hanamii?.storageLeftoverBuckets
+    if (list === undefined || list === null) return []
+    if (!Array.isArray(list) || list.some(b => typeof b !== 'string' || b === '')) return null
+    return Array.from(new Set(list as string[]))
+  } catch { return null }
+}
+
+/**
  * HANAMII が削除を受け付けた（202）ときの「受け付けの印」を書く（`publish.hanamii.deletionAccepted`）。**待ち始める前に**、鍵の中で呼ぶ。
  * 次に Koto を開いたとき、この印があるプロジェクトだけ、削除の続きを自動で確かめる（`hanamii:resumeTeardown`）。
  * 印は、外す（gone で保存場所の段を終えた回）か、行ごと消える（`settleHanamiiTeardownFs`）か、「保存場所が残った」印へ引き継がれる
@@ -362,7 +382,7 @@ export function dismissInterruptedPublishFs(
   projectDir: string,
 ): MetaUpdateResult | { ok: false; running: true; message: string } {
   if (runningOp(projectDir) === '公開') {
-    return { ok: false, running: true, message: '公開が進んでいます。終わってからもう一度お試しください。' }
+    return { ok: false, running: true, message: '公開中です。終わってから再度実行してください。' }
   }
   return updateMetaFs(projectDir, withoutPendingPublish, '公開開始マーカーの後片づけ')
 }

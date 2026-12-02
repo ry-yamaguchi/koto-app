@@ -87,8 +87,10 @@ describe('プロジェクトのフォルダを移す口 fs.trashProject は、�
   it('★★★ ダイアログの trash は fs.trashProject(p, { confirmed: true, skippedForTwins })（R2-e）。ok が true でなければ投げる（覆う複製が見つからなくなった断りは TwinsGoneError）。汎用の fs.trash( は無い', () => {
     const d = flat(DIALOG)
     expect(count(d, 'fs.trashProject(')).toBe(1)
-    expect(d).toContain("trash: async (p, skippedForTwins) => { const r = await window.electronAPI.fs.trashProject(p, { confirmed: true, skippedForTwins }) if (r?.ok === true) return if (r?.reason === 'twins-gone') throw new TwinsGoneError(r.message) throw new Error(r?.message ?? ")
+    expect(d).toContain("trash: async (p, skippedForTwins) => { setStage('move') const r = await window.electronAPI.fs.trashProject(p, { confirmed: true, skippedForTwins }) if (r?.ok === true) return if (r?.reason === 'twins-gone') throw new TwinsGoneError(r.message) throw new Error(r?.message ?? ")
     expect(d).not.toContain('fs.trash(')
+    // 直す前の形（段を言わずに移す・P-155）は戻さない
+    expect(d).not.toContain('trash: async (p, skippedForTwins) => { const r = await')
     expect(d).toContain('exists: p => window.electronAPI.fs.exists(p), trash: async (p, skippedForTwins) => {')
   })
 })

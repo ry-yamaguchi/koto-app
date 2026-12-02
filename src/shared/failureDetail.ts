@@ -11,6 +11,7 @@
 
 import { maskSecretShapes } from './secretShapes'
 import { maskHomePath } from './homePath'
+import { stripMarks } from './markText'
 
 export const FAILURE_DETAIL_LABEL = '詳細: '
 const SEP = `\n${FAILURE_DETAIL_LABEL}`
@@ -33,11 +34,29 @@ export function joinFailureDetail(text: string, detail: string): string {
   return `${text}${SEP}${d}`
 }
 
+/** 原文（`raw`）を詳細として添える。原文がすでに「詳細」つきの文（failureText の返り値など）なら、その文と詳細を1つの詳細にまとめる（「詳細:」を入れ子にしない。回線が切れた等の見立ても詳細に残す）。 */
+export function joinRawDetail(sentence: string, raw: string): string {
+  const { text, detail } = splitFailureDetail(String(raw ?? ''))
+  return joinFailureDetail(sentence, detail ? `${text} ${detail}` : text)
+}
+
 /** 詳細つきの文を、別の文に埋め込む。埋め込むのは日本語の文だけで、詳細は外側の文の最後に移す。
  *  例: wrapFailureText(failureText(e), t => `チェックに失敗しました（${t.replace(/。$/, '')}）。`) */
 export function wrapFailureText(shown: string, wrap: (text: string) => string): string {
   const { text, detail } = splitFailureDetail(shown)
   return joinFailureDetail(wrap(text), detail)
+}
+
+/** 失敗の文（詳細つきでもよい）を、固定の文の「詳細」へ移す。詳細が無い文は、その文を詳細にする（理由を捨てない）。 */
+export function moveFailureToDetail(shown: string, body: string): string {
+  const { text, detail } = splitFailureDetail(shown)
+  return joinFailureDetail(body, detail || text)
+}
+
+/** 失敗の文（詳細つきでもよい）を、固定の文の「詳細」へ移す。文と詳細の両方を詳細に残す（「済んだかは確認できません」などの事実を落とさない）。 */
+export function foldFailureIntoDetail(shown: string, body: string): string {
+  const { text, detail } = splitFailureDetail(shown)
+  return joinFailureDetail(body, detail ? `${text} ${detail}` : text)
 }
 
 function pad2(n: number): string {
@@ -53,7 +72,7 @@ export function formatCopyStamp(at: Date): string {
  *  秘密の形とホームのパスを伏せてから返す（詳細は作るときにも伏せてあるが、文の側〔見分けられない失敗の原文など〕も伏せる）。 */
 export function failureCopyText(shown: string, meta: { version?: string; at: Date }): string {
   const { text, detail } = splitFailureDetail(shown)
-  const lines = [text.trimEnd()]
+  const lines = [stripMarks(text).trimEnd()]
   if (detail) lines.push(`${FAILURE_DETAIL_LABEL}${detail}`)
   lines.push(`Koto ${meta.version?.trim() || '不明'}・${formatCopyStamp(meta.at)}`)
   return maskHomePath(maskSecretShapes(lines.join('\n')))

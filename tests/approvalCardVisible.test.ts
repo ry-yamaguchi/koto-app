@@ -27,16 +27,16 @@ describe('許可の札: 切れ目の無い長い文を折り返す', () => {
   })
 
   it('札の見出しの文は ChatPanel.tsx に1か所だけ（当て先が一意）', () => {
-    expect(count('✋ AIが次の操作の許可を求めています')).toBe(1)
+    expect(count('AIが次の操作の許可を求めています')).toBe(1)
   })
 
   it('1行目（操作の名前・URL・コマンド）の p に折り返しの定数が付く', () => {
     const fixed =
-      '<p className={`text-sm text-ink ${CHAT_TEXT_WRAP}`}>✋ AIが次の操作の許可を求めています: ' +
+      '<p className={`text-sm text-ink ${CHAT_TEXT_WRAP}`}>AIが次の操作の許可を求めています: ' +
       '<span className="font-mono text-sakura">{first}</span></p>'
     expect(count(fixed)).toBe(1)
     // 直す前の形（折り返しの指定なし）
-    expect(SRC).not.toContain('<p className="text-sm text-ink">✋ AIが次の操作の許可を求めています')
+    expect(SRC).not.toContain('<p className="text-sm text-ink">AIが次の操作の許可を求めています')
   })
 
   it('2行目から先（理由・注意）の p にも折り返しの定数が付く', () => {

@@ -67,18 +67,16 @@ type Spec = {
   /** 見逃してはいけない知らせを1件つけて終わる。 */
   setWarn: (w: World, text: string) => void
   /** 知らせの頭に付く印（HANAMII は警告の枠・Vercel は成功のお知らせの枠）。 */
-  warnMark: string
   setFail: (w: World, text: string) => void
 }
 
 const SPECS: Spec[] = [
   {
     name: 'HanamiiPanel', Panel: HanamiiPanel as any, target: 'hanamii', foreignTarget: 'vercel', handler: 'hanamii:publish',
-    firstLabel: '📦 公開するファイルをまとめています…',
+    firstLabel: '公開するファイルをまとめています…',
     start: (w, dir = DIR) => w.api.hanamii.publish(dir, { token: 'test-only-placeholder-token', workspaceId: 'ws1', name: 'app' }),
     setOk: w => { w.publishReply = { ok: true, projectId: 'prj_test1', deploymentId: 'dpl_test1', deployState: 'ready', readyState: 'READY', url: 'https://app-test.example.test' } },
-    okText: '公開できました。新しいバージョンが起動したことを確かめました。',
-    warnMark: '⚠️ ',
+    okText: '公開できました。',
     setWarn: (w, text) => { w.publishReply = { ok: true, projectId: 'prj_test1', deploymentId: 'dpl_test1', deployState: 'pending', readyState: 'BUILDING', warnings: [text] } },
     setFail: (w, text) => { w.publishReply = { ok: false, message: text } },
   },
@@ -87,8 +85,7 @@ const SPECS: Spec[] = [
     firstLabel: 'ファイルを収集しています…',
     start: (w, dir = DIR) => w.api.vercel.publish(dir, { token: 'test-only-placeholder-token', name: 'app' }),
     setOk: w => { w.vercelReply = { ok: true, deploymentId: 'dpl_v1', url: 'https://app-test.vercel.test', readyState: 'READY' } },
-    okText: '✅ 公開済み',
-    warnMark: 'ℹ️ ',
+    okText: '公開済み',
     setWarn: (w, text) => { w.vercelReply = { ok: true, deploymentId: 'dpl_v1', url: 'https://app-test.vercel.test', readyState: 'READY', notice: text } },
     setFail: (w, text) => { w.vercelReply = { ok: false, message: text } },
   },
@@ -109,7 +106,7 @@ afterEach(() => {
 })
 
 /** 自分の公開先の操作が走っているときの枠の見出し（別の操作の1行にも「が進んでいます」が入るので、見出しまで見る）。 */
-const OWN_CARD = '⏳ 公開が進んでいます'
+const OWN_CARD = '公開が進んでいます'
 const WARN_ONE = '見逃してはいけない知らせ・その1です。'
 const WARN_TWO = '見逃してはいけない知らせ・その2です。'
 
@@ -132,7 +129,7 @@ describe.each(SPECS)('$name: 閉じて開き直したとき（外して付け直
 
       expect(screen.has(OWN_CARD), '走っているのに、進み具合が出ていない').toBe(true)
       expect(screen.has(spec.firstLabel), 'いまの段（main の記録の label）が出ていない').toBe(true)
-      expect(screen.has('この画面を閉じても、処理は最後まで進みます')).toBe(true)
+      expect(screen.has('Koto を終了すると停止します')).toBe(true)
       const publishBtn = screen.button('公開中…')
       expect(publishBtn, '走っている間の公開ボタンの表示が無い').toBeDefined()
       expect(publishBtn!.disabled, '走っているのに、もう一度押せてしまう').toBe(true)
@@ -148,16 +145,16 @@ describe.each(SPECS)('$name: 閉じて開き直したとき（外して付け直
       const screen = open()
       await settle()
 
-      reportProgress(DIR, '⏳ 起動を待っています…', { detail: '状態: BUILDING（12秒経過）' })
+      reportProgress(DIR, '起動を待っています…', { detail: '状態: BUILDING（12秒経過）' })
       await settle()
-      expect(screen.has('⏳ 起動を待っています…')).toBe(true)
+      expect(screen.has('起動を待っています…')).toBe(true)
       expect(screen.has('状態: BUILDING（12秒経過）')).toBe(true)
       expect(screen.has(spec.firstLabel), '古い段が残っている').toBe(false)
 
       screen.unmount()
       const again = open()
       await settle()
-      expect(again.has('⏳ 起動を待っています…'), '付け直したら、いまの段から出ていない').toBe(true)
+      expect(again.has('起動を待っています…'), '付け直したら、いまの段から出ていない').toBe(true)
       expect(again.has('状態: BUILDING（12秒経過）')).toBe(true)
 
       world.opGate.resolve()
@@ -204,7 +201,6 @@ describe.each(SPECS)('$name: 閉じて開き直したとき（外して付け直
       await settle()
 
       expect(screen.has(WARN_ONE), '警告が出ていない（見逃す）').toBe(true)
-      expect(screen.has(spec.warnMark + WARN_ONE), '知らせに印が付いていない').toBe(true)
     })
 
     it('★★★ 見せた結果は「見た」と伝える（ack の第2引数に、見せた記録の startedAt）。main の記録から消える', async () => {
@@ -483,9 +479,9 @@ describe.each(SPECS)('$name: 閉じて開き直したとき（外して付け直
       await settle()
       const screen = open(DIR + '/')
       await settle()
-      reportProgress(DIR, '⏳ 末尾スラッシュのテスト', {})
+      reportProgress(DIR, '末尾スラッシュのテスト', {})
       await settle()
-      expect(screen.has('⏳ 末尾スラッシュのテスト'), '末尾の / で比べそこなって、知らせを取りこぼしている').toBe(true)
+      expect(screen.has('末尾スラッシュのテスト'), '末尾の / で比べそこなって、知らせを取りこぼしている').toBe(true)
       world.opGate.resolve()
       await done
     })
@@ -500,7 +496,7 @@ describe.each(SPECS)('$name: 閉じて開き直したとき（外して付け直
 
       const screen = open()
       await settle()
-      expect(screen.has('このプロジェクトでは別の操作（公開・')).toBe(true)
+      expect(screen.has('別の操作（公開・')).toBe(true)
       expect(screen.has('別の公開先のひみつの進み具合'), '別の公開先の進み具合の詳細まで出している').toBe(false)
       expect(screen.has(OWN_CARD), '自分の進み具合の枠を出している').toBe(false)
       const btn = screen.button('🚀 公開する')

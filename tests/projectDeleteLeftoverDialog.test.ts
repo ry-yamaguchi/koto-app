@@ -28,11 +28,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsxDEV, Fragment: () => null }
 })
 const fake = vi.hoisted(() => ({
@@ -68,29 +68,30 @@ const left = (over: Record<string, unknown> = {}) => ({ appNames: [] as string[]
 const uncheck = () => { checkbox().props.onChange({ target: { checked: false } }); rerender() }
 const spans = () => els('span').map(el => textOf(el.props))
 /** チェックの文（ラベル・オンの説明・オフの説明）。 */
-const checkWords = () => ({ label: spans().find(s => s.endsWith('一緒に破棄する')) ?? null, on: paragraphs().find(p => p.startsWith('先に')) ?? null })
+const checkWords = () => ({ label: spans().find(s => s.endsWith('削除する')) ?? null, on: paragraphs().find(p => p.startsWith('失敗したとき')) ?? null })
 
-const PUBLISHED_ON = '先に公開を破棄してから、フォルダをゴミ箱へ移します。破棄に失敗したときは削除しません。'
-const PUBLISHED_OFF = '公開はそのまま残ります。フォルダを消すと「どこに何を公開したか」の記録も消えるため、あとから Koto では破棄できなくなります。'
-const LEFTOVER_ON = '先に破棄してから、フォルダをゴミ箱へ移します。破棄に失敗したときは削除しません。'
-const LEFTOVER_OFF = 'フォルダを消すと記録も消えるため、あとから Koto では破棄できなくなります。'
+const PUBLISHED_ON = '失敗したときは、プロジェクトを削除しません。'
+const PUBLISHED_OFF = '公開されたものは削除されません。今後 Koto からは破棄できません。'
+const LEFTOVER_ON = '失敗したときは、プロジェクトを削除しません。'
+// オフの説明は、何が残るか（残りの呼び名）を言う
+const leftoverOff = (noun: string) => `${noun}は削除されません。今後 Koto からは破棄できません。`
 
 describe('T-A5 チェックの文: 公開のある回は今のまま。公開していない回は、残りの呼び名で言う（ダイアログが projectDeleteCheckWords を配線している）', () => {
   it.each([
-    ['公開あり（HANAMII の行）', { targets: ['hanamii'] }, '公開も一緒に破棄する', PUBLISHED_ON, PUBLISHED_OFF],
-    ['公開あり（共用型の行）', { targets: ['sakura-apprun'] }, '公開も一緒に破棄する', PUBLISHED_ON, PUBLISHED_OFF],
-    ['行の無いアプリ（アプリが残る回は公開の言い方のまま）', { targets: [], sharedLeftover: left({ appNames: ['myapp'] }) }, '公開も一緒に破棄する', PUBLISHED_ON, PUBLISHED_OFF],
-    ['保存場所だけ', { targets: [], sharedLeftover: left({ placements: [A] }) }, '保存場所も一緒に破棄する', LEFTOVER_ON, LEFTOVER_OFF],
-    ['レジストリだけ（Koto が作った・借り手なし）', { targets: [], sharedLeftover: left({ registryName: 'my-reg', registryOrigin: 'owned' }) }, 'コンテナレジストリも一緒に破棄する', LEFTOVER_ON, LEFTOVER_OFF],
-    ['保存場所とレジストリ', { targets: [], sharedLeftover: left({ placements: [A], registryName: 'my-reg', registryOrigin: 'owned' }) }, '保存場所・コンテナレジストリも一緒に破棄する', LEFTOVER_ON, LEFTOVER_OFF],
-    ['Vercel と保存場所（Vercel の行は破棄の段に入らないので、公開していない回）', { targets: ['vercel'], sharedLeftover: left({ placements: [A] }) }, '保存場所も一緒に破棄する', LEFTOVER_ON, LEFTOVER_OFF],
-    ['Vercel・レンタルサーバと保存場所', { targets: ['vercel', 'sakura-rental'], sharedLeftover: left({ placements: [A] }) }, '保存場所も一緒に破棄する', LEFTOVER_ON, LEFTOVER_OFF],
+    ['公開あり（HANAMII の行）', { targets: ['hanamii'] }, '公開を停止し削除する', PUBLISHED_ON, PUBLISHED_OFF],
+    ['公開あり（共用型の行）', { targets: ['sakura-apprun'] }, '公開を停止し削除する', PUBLISHED_ON, PUBLISHED_OFF],
+    ['行の無いアプリ（アプリが残る回は公開の言い方のまま）', { targets: [], sharedLeftover: left({ appNames: ['myapp'] }) }, '公開を停止し削除する', PUBLISHED_ON, PUBLISHED_OFF],
+    ['保存場所だけ', { targets: [], sharedLeftover: left({ placements: [A] }) }, '保存場所を削除する', LEFTOVER_ON, leftoverOff('保存場所')],
+    ['レジストリだけ（Koto が作った・借り手なし）', { targets: [], sharedLeftover: left({ registryName: 'my-reg', registryOrigin: 'owned' }) }, 'コンテナレジストリを削除する', LEFTOVER_ON, leftoverOff('コンテナレジストリ')],
+    ['保存場所とレジストリ', { targets: [], sharedLeftover: left({ placements: [A], registryName: 'my-reg', registryOrigin: 'owned' }) }, '保存場所・コンテナレジストリを削除する', LEFTOVER_ON, leftoverOff('保存場所・コンテナレジストリ')],
+    ['Vercel と保存場所（Vercel の行は破棄の段に入らないので、公開していない回）', { targets: ['vercel'], sharedLeftover: left({ placements: [A] }) }, '保存場所を削除する', LEFTOVER_ON, leftoverOff('保存場所')],
+    ['Vercel・レンタルサーバと保存場所', { targets: ['vercel', 'sakura-rental'], sharedLeftover: left({ placements: [A] }) }, '保存場所を削除する', LEFTOVER_ON, leftoverOff('保存場所')],
   ] as const)('★★★ %s', async (_name, over, label, on, off) => {
     withFacts(over as any); await open()
     expect(checkWords()).toEqual({ label, on })
     expect(checkbox().props.checked).toBe(true) // 既定はオン
     uncheck()
-    expect(paragraphs().find(p => p.startsWith('公開はそのまま') || p.startsWith('フォルダを消すと'))).toBe(off)
+    expect(paragraphs().find(p => p.includes('は削除されません。'))).toBe(off)
   })
 
   it.each([
@@ -98,27 +99,27 @@ describe('T-A5 チェックの文: 公開のある回は今のまま。公開し
     ['作ったか分からないもの（unknown）で借り手なし', 'unknown'],
   ] as const)('★★ 確認の既定がオフになるレジストリを数える回は、オンの説明に「次の確認で選べます」を足す: %s', async (_name, origin) => {
     withFacts({ targets: [], sharedLeftover: left({ registryName: 'R', registryOrigin: origin }) }); await open()
-    expect(checkWords().on).toBe(`${LEFTOVER_ON} コンテナレジストリ『R』を消すかは、次の確認で選べます。`)
+    expect(checkWords().on).toBe(`${LEFTOVER_ON}コンテナレジストリ『R』を消すかは、次の確認で選べます。`)
     withFacts({ targets: [], sharedLeftover: left({ registryName: 'R', registryOrigin: 'owned' }) }); await open()
     expect(checkWords().on, '既定でオンになる（Koto が作った・借り手なし）回は足さない').toBe(LEFTOVER_ON)
   })
 
-  it('★★ 公開のある回で残りの段が足されても、チェックの文は公開のまま（HANAMII の行がある）。公開の文を1文字も変えない', async () => {
+  it('★★ 公開のある回で残りの段が足されても、チェックの文は公開のある回の「公開を停止し削除する」（HANAMII の行がある）', async () => {
     withFacts({ targets: ['hanamii'], sharedLeftover: left({ placements: [A], registryName: 'R', registryOrigin: 'adopted' }) }); await open()
-    expect(checkWords()).toEqual({ label: '公開も一緒に破棄する', on: PUBLISHED_ON })
+    expect(checkWords()).toEqual({ label: '公開を停止し削除する', on: PUBLISHED_ON })
   })
 
-  it('★★ 済んだ段は数えない: HANAMII が済み、行がまだ材料に残っていても、箱に出ている段（残りの段だけ）で「保存場所も一緒に」と言う', async () => {
+  it('★★ 済んだ段は数えない: HANAMII が済み、行がまだ材料に残っていても、箱に出ている段（残りの段だけ）で「保存場所を削除する」と言う', async () => {
     // 破棄の1回目: HANAMII は done・残りの段が failed → 材料を読み直す。読み直した材料に HANAMII の行がまだ残っていても、済んだ HANAMII を「公開」として数えない
     withFacts({ targets: ['hanamii'], sharedLeftover: left({ placements: [A] }) })
     fake.teardownResult = async () => [done('hanamii'), failed('sakura-apprun', '保存場所: 削除できませんでした')]
     await open()
-    expect(checkWords().label).toBe('公開も一緒に破棄する')
+    expect(checkWords().label).toBe('公開を停止し削除する')
     await press()
-    expect(spans().filter(s => s.endsWith('一緒に破棄する'))).toEqual(['保存場所も一緒に破棄する'])
+    expect(spans().filter(s => s.endsWith('削除する'))).toEqual(['保存場所を削除する'])
   })
 
-  it('★★ 実行中のボタン: 公開なしの回は「破棄しています…」、公開のある回は今のまま「公開を破棄しています…」', async () => {
+  it('★★ 実行中のボタン: 公開なしの回は「削除しています…」、公開のある回は「公開を停止しています…」', async () => {
     const busyText = async (over: Record<string, unknown>) => {
       reset(); withFacts(over as any)
       let release: () => void = () => {}
@@ -126,13 +127,16 @@ describe('T-A5 チェックの文: 公開のある回は今のまま。公開し
       await open()
       const pressed = mainButton().props.onClick()
       await settle(); rerender()
+      expect(textOf(mainButton().props), '確認の前は「破棄しています」と言わない（P-155）').toBe('確認しています…')
+      fake.teardownCalls[0].ctx.onStart() // 確認で「破棄する」が選ばれたあと
+      rerender()
       const text = textOf(mainButton().props)
       release(); await pressed; await settle()
       return text
     }
-    expect(await busyText({ targets: [], sharedLeftover: left({ placements: [A] }) })).toBe('破棄しています…')
-    expect(await busyText({ targets: ['sakura-apprun'] })).toBe('公開を破棄しています…')
-    expect(await busyText({ targets: ['hanamii'], sharedLeftover: left({ placements: [A] }) })).toBe('公開を破棄しています…')
+    expect(await busyText({ targets: [], sharedLeftover: left({ placements: [A] }) })).toBe('削除しています…')
+    expect(await busyText({ targets: ['sakura-apprun'] })).toBe('公開を停止しています…')
+    expect(await busyText({ targets: ['hanamii'], sharedLeftover: left({ placements: [A] }) })).toBe('公開を停止しています…')
     // 押す前は、どの回も同じ
     reset(); withFacts({ targets: [], sharedLeftover: left({ placements: [A] }) }); await open()
     expect(textOf(mainButton().props)).toBe('🗑 ゴミ箱に移動')
@@ -146,7 +150,7 @@ describe('T-A6 💾 の行: 同じ保存場所を2回言わない。state にだ
     expect(lines).toHaveLength(2)
     expect(lines[0].startsWith(`💾 ${PUBLISH_TARGET_LABEL['hanamii']}: `)).toBe(true) // HANAMII が先
     expect(lines[0]).toContain('『koto-a』')
-    expect(lines[1].startsWith('💾 保存場所『koto-b』にある、')).toBe(true)
+    expect(lines[1].startsWith('💾 保存場所『koto-b』のデータも')).toBe(true)
     expect(lines[1]).not.toContain('koto-a')
     expect(lines.some(l => l.includes(PUBLISH_TARGET_LABEL['sakura-apprun']))).toBe(false)
   })
@@ -202,7 +206,7 @@ describe('A-5 押したとき: 残りの段の印（plan.leftover）を teardown
   })
 })
 
-describe('A-9 Vercel の案内: 保存場所も一緒に破棄する回だけ、最後の文（保存場所は残ります）を言わない', () => {
+describe('A-9 Vercel の案内: 保存場所を削除する回だけ、最後の文（保存場所は残ります）を言わない', () => {
   const noteProp = () => els(ManualTeardownNote).map(el => el.props.storageTornDown)
 
   it('★★★ Vercel と保存場所 + チェックがオン → storageTornDown が真。外すと偽（保存場所は残る）', async () => {
@@ -237,7 +241,7 @@ describe('A-9 Vercel の案内: 保存場所も一緒に破棄する回だけ、
 describe('A-4 箱を出す条件: 破棄する段があれば、公開先の行が無くても箱とチェックが出る（出さないと行き止まりになる）', () => {
   it('★★★ 行の無い保存場所だけの回: 公開先の一覧・見出しは無いが、チェックと説明が出て、ボタンは押せる', async () => {
     withFacts({ targets: [], sharedLeftover: left({ placements: [A] }) }); await open()
-    expect(paragraphs().some(p => p.includes('このプロジェクトは公開されています'))).toBe(false)
+    expect(paragraphs().some(p => p.includes('公開されています'))).toBe(false)
     expect(els('li')).toHaveLength(0)
     expect(els('input')).toHaveLength(1)
     expect(mainButton().props.disabled).toBe(false)
@@ -254,17 +258,17 @@ describe('R4-a 公開の記録を読めない回: 残りの段のチェックを
   it('★★★ 読めない記録と保存場所の残り: チェックも「公開も一緒に」「保存場所も一緒に」の文も出ない。注意の文は出る。押しても、破棄（teardownPublished）は呼ばない', async () => {
     withFacts({ targets: [], unreadable: true, sharedLeftover: left({ placements: [A] }) }); await open()
     expect(els('input')).toHaveLength(0)
-    expect(spans().some(sp => sp.endsWith('一緒に破棄する'))).toBe(false)
+    expect(spans().some(sp => sp.endsWith('削除する'))).toBe(false)
     expect(paragraphs()).toContain(`⚠️ ${PUBLISH_RECORD_UNREADABLE_NOTE}${PUBLISH_RECORD_UNREADABLE_FIX_NOTE}`)
     expect(mainButton().props.disabled).toBe(true)
     await press()
     expect(fake.teardownCalls).toEqual([])
   })
 
-  it('★★ 対照: 同じ残りでも読めている回は、「保存場所も一緒に破棄する」のチェックが出る', async () => {
+  it('★★ 対照: 同じ残りでも読めている回は、「保存場所を削除する」のチェックが出る', async () => {
     withFacts({ targets: [], unreadable: false, sharedLeftover: left({ placements: [A] }) }); await open()
     expect(els('input')).toHaveLength(1)
-    expect(checkWords().label).toBe('保存場所も一緒に破棄する')
+    expect(checkWords().label).toBe('保存場所を削除する')
   })
 })
 
@@ -280,7 +284,7 @@ describe('R4-b-4 ダイアログが箱に出している段（shownTeardown）�
     expect(lines()[0].startsWith(`💾 ${PUBLISH_TARGET_LABEL['hanamii']}: `)).toBe(true) // 開いたときは HANAMII が名指しする。残りの段の行は、同じ保存場所なので出ない
     await press()
     expect(lines()).toHaveLength(1)
-    expect(lines()[0].startsWith('💾 保存場所『koto-a』にある、')).toBe(true) // HANAMII は済んで箱から外れた。残りの段が自分で名指しする
+    expect(lines()[0].startsWith('💾 保存場所『koto-a』のデータも')).toBe(true) // HANAMII は済んで箱から外れた。残りの段が自分で名指しする
   })
 
   it('★★★ Vercel の案内: 残りの段が済んで箱から外れたら、保存場所を破棄する回の印（storageTornDown）は偽に戻る（言う側＝「保存場所は残ります」の文）。済む前は真', async () => {

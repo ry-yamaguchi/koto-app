@@ -10,6 +10,7 @@
 
 import type { PublishTargetKind } from '../renderer/publishStatus'
 import type { PlacementKeep } from './twinFactsTypes'
+import { moveFailureToDetail } from './failureDetail'
 import { bucketsNotKept, isKeptPlacement, keptDataGroups, keptDataLine } from './keptDataNote'
 
 /** Koto から破棄できるか。'manual' はサービス側で消してもらう。 */
@@ -143,7 +144,7 @@ export function dedicatedLeftoverMarkNames(record: {
  * 画面には素のテキストとして出るので、Markdown 記法は使わない（v0.2.98 の教訓）。
  *
  * `opts.storageTornDown`（0.6.24 A-9）: **真のときだけ**（`=== true`。渡し忘れ・形違いは偽＝今の文）、Vercel の最後の文
- * 「保存場所（バケット）自体は…残ります。」を言わない。プロジェクトの削除で、保存場所も一緒に破棄する回
+ * 「保存場所自体は…残ります。」を言わない。プロジェクトの削除で、保存場所を削除する回
  * （チェックがオンで、残りの段が保存場所を破棄する回）は、その文が事実と食い違うため。真かどうかの判断は画面側（projectDeleteWords.ts の
  * vercelStorageTornDown）が持ち、ここは文を出し分けるだけ。📡（PublishedListModal）は渡さない＝今のまま。
  */
@@ -155,13 +156,13 @@ export function manualTeardownGuide(target: PublishTargetKind, opts?: { storageT
       // Vercel のプロジェクトを消しても鍵は残り、Koto 側には Vercel 向けの片づけの口が無いので、
       // **案内どおり片づけたのに、消したはずのアプリの鍵が生き続ける。**
       // Koto に鍵を無効にする画面はまだ無いので、**どこで消せるかを正直に書く**（無い導線を案内しない）。
-      return 'Koto からは消せません。次の2つを自分で消してください。'
-        + '(1) Vercel のダッシュボード（vercel.com）で、Vercel のプロジェクトを削除。'
+      return 'Koto からは削除できません。'
+        + '(1) Vercel のダッシュボードで、プロジェクトを削除。'
         + '(2) さくらのクラウドのコントロールパネルで、オブジェクトストレージのパーミッション「koto-<プロジェクト名>_vercel」を削除'
-        + '（アプリ用のアクセスキーも一緒に無効になります）。'
-        + (opts?.storageTornDown === true ? '' : '保存場所（バケット）自体は、ほかの公開先と共有していることがあるため残ります。')
+        + '（アクセスキーも無効になります）。'
+        + (opts?.storageTornDown === true ? '' : '保存場所は残ります。')
     case 'sakura-rental':
-      return 'Koto からは削除できません。さくらのレンタルサーバのファイルマネージャか FTP で、'
+      return 'Koto からは削除できません。ファイルマネージャか FTP で、'
         + 'アップロードしたファイルを削除してください。'
     default:
       return ''
@@ -184,11 +185,11 @@ export function manualTeardownGuide(target: PublishTargetKind, opts?: { storageT
  */
 export function teardownDataNote(placement: { bucket: string; prefix?: string; shared?: boolean } | null | undefined): string {
   if (!placement || typeof placement.bucket !== 'string' || placement.bucket.length === 0) return ''
-  const head = `保存場所『${placement.bucket}』にある、このプロジェクトのデータも削除します。`
-  const keep = 'ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。'
+  const head = `保存場所『${placement.bucket}』のデータも削除します。`
+  const keep = 'ほかのプロジェクトのデータと自分で置いたファイルは残します。'
   return placement.shared === false
-    ? `${head}${keep}残るものが無ければ、保存場所そのものも削除して月額を止めます。`
-    : `${head}${keep}この保存場所を使っているプロジェクトがほかに無ければ、保存場所そのものも削除して月額を止めます。`
+    ? `${head}${keep}残るものが無ければ、保存場所も削除します。`
+    : `${head}${keep}ほかに使うプロジェクトが無ければ、保存場所も削除します。`
 }
 
 /**
@@ -243,7 +244,7 @@ export function teardownRemovesStorage(target: PublishTargetKind): boolean {
  * 「保存場所を削除」と言うと、note が「保存場所は残します」と続く回（利用者のファイルが
  * あってバケットごと消さなかったとき）と矛盾するので、**消すのは「データ」**と言う。
  */
-export const STORAGE_TEARDOWN_PROGRESS = '🗄️ 保存場所のデータを削除しています…'
+export const STORAGE_TEARDOWN_PROGRESS = '保存場所のデータを削除しています…'
 
 /**
  * 保存場所が残ったとき、コントロールパネルで削除する前の確かめ（**保存場所ごと削除するよう、無条件に勧めない**）。
@@ -253,10 +254,10 @@ export const STORAGE_TEARDOWN_PROGRESS = '🗄️ 保存場所のデータを削
  * 失う（元に戻せない・2026-10-19 検分）。**保存場所が残ったとき、コントロールパネルでの削除を案内する文は、すべてこの1つを通る**
  * （共用型・HANAMII の失敗の message、結果の「直接削除することもできます」の文と赤い欄、片づけない公開先の確認）。
  */
-export const STORAGE_CHECK_BEFORE_DELETE = 'ほかのプロジェクトも使っていないか確かめてから削除してください。消すと、そのプロジェクトのデータも消えます。'
+export const STORAGE_CHECK_BEFORE_DELETE = 'ほかのプロジェクトも使っていないか確認してから削除してください。使っていると、そのデータも消えます。'
 
 /** コントロールパネルでの削除を案内する文（行き先から言う版）。 */
-export const STORAGE_PANEL_DELETE_GUIDE = `さくらのクラウドのコントロールパネル（オブジェクトストレージ）で、${STORAGE_CHECK_BEFORE_DELETE}`
+export const STORAGE_PANEL_DELETE_GUIDE = `コントロールパネル（オブジェクトストレージ）で、${STORAGE_CHECK_BEFORE_DELETE}`
 
 /** 「コントロールパネルから直接削除することもできます」の隣に添える版（保存場所が残ったものの一覧があるとき）。 */
 export const STORAGE_LISTED_CHECK = `保存場所は、${STORAGE_CHECK_BEFORE_DELETE}`
@@ -312,9 +313,9 @@ function removalNoteForAll(target: PublishTargetKind, list: readonly DataNotePla
   if (list.length === 1) return teardownDataNoteFor({ target, placement: list[0] })
   const names = bucketNamesText(list.map(p => p.bucket))
   if (teardownRemovesStorage(target)) {
-    return `保存場所${names}にある、このプロジェクトのデータも削除します。`
-      + 'ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。'
-      + 'それぞれの保存場所を使っているプロジェクトがほかに無ければ、保存場所そのものも削除して月額を止めます。'
+    return `保存場所${names}のデータも削除します。`
+      + 'ほかのプロジェクトのデータと自分で置いたファイルは残します。'
+      + 'ほかに使うプロジェクトが無ければ、保存場所も削除します。'
   }
   return keptDataLine(names, '', true)
     + STORAGE_LEFTOVER_GUIDE
@@ -360,3 +361,169 @@ export function teardownDataNoteForAll(opts: {
  * 来るのは破棄の口が別にある公開先だけ＝**無い導線（専有型の手順6）を案内しない**。
  */
 const STORAGE_LEFTOVER_GUIDE = STORAGE_PANEL_DELETE_GUIDE
+
+
+// ── 専有型で、保存場所だけが残った記録の削除を、確認の前に断る文（P-156）─────────────────────────
+// 画面（確認の前の断り）と main（押したあとの断り）が同じ文を言う。作り手は下の4つ。
+
+/** 同意済みの名前のある保存場所の名前（同じ名前は1つ）。形の読めない要素・空の名前は数えない。 */
+export function namedBucketsOf(placements: ReadonlyArray<{ bucket?: unknown } | null | undefined> | null | undefined): Set<string> {
+  const out = new Set<string>()
+  for (const p of Array.isArray(placements) ? placements : []) {
+    const b = p?.bucket
+    if (typeof b === 'string' && b !== '') out.add(b)
+  }
+  return out
+}
+
+/** 設定に名前のある保存場所が1件も無いか（「記録を外す」確認が出る回の判断。画面の3か所〔確認・手順6の 🗄️ の行・プロジェクトの削除の止め〕が同じこれを通る）。 */
+export function noNamedBuckets(placements: ReadonlyArray<{ bucket?: unknown } | null | undefined> | null | undefined): boolean {
+  return namedBucketsOf(placements).size === 0
+}
+
+/**
+ * 専有型の記録の保存場所の印のうち、プロジェクトの設定（.sakura-cloud/env.json）の保存場所に名前が無いもの（名前の突き合わせは `bucketsNotKept` と同じ形）。
+ * Koto が消せるのは設定にある保存場所だけで、印は、前回残した保存場所に辿る唯一の手がかり。設定に無い印は、下ろさず残し、消せないと伝える（P-156）。
+ * 画面（確認の前の断り・手順6の 🗄️ の行・プロジェクトの削除の止め）と main（印を下ろす所）が同じこれを通る。
+ */
+export function dedicatedMarksNotInSettings(
+  record: { storageLeftoverBucket?: string | null; storageLeftoverBuckets?: readonly string[] | null } | null | undefined,
+  placements: ReadonlyArray<{ bucket?: unknown } | null | undefined> | null | undefined,
+): string[] {
+  const named = namedBucketsOf(placements)
+  return dedicatedStorageLeftoverNames(record).filter(n => !named.has(n))
+}
+
+/**
+ * 「記録を外せる回か」の**唯一の判断**（P-156 の出口）。手順6の 🗄️ の行・プロジェクトの削除の止め・main の結果の文・「記録を外す」確認を出す側の4か所が、同じこれを通る。
+ * 真になるのは、次の**すべて**のとき: 記録に資源の ID（アプリ・LB・ASG・クラスタ）が1つも無い／印が読める形で1件以上ある（`dedicatedLeftoverMarkNames` が null でない。
+ * 複数形が配列でない・文字列でない要素などの読めない形は偽）／設定の保存場所を読めた（`placementsRead`）／設定に名前のある保存場所が0件（`noNamedBuckets`）。
+ * 言い切れない回（読めない・形が違う）は偽に倒す。
+ */
+export function markRemovableOf(
+  record: {
+    applicationID?: string | null
+    loadBalancerID?: string | null
+    asgID?: string | null
+    clusterID?: string | null
+    storageLeftoverBucket?: string | null
+    storageLeftoverBuckets?: readonly string[] | null
+  } | null | undefined,
+  placements: ReadonlyArray<{ bucket?: unknown } | null | undefined> | null | undefined,
+  placementsRead: boolean,
+): boolean {
+  if (placementsRead !== true) return false
+  if (record?.applicationID || record?.loadBalancerID || record?.asgID || record?.clusterID) return false
+  const names = dedicatedLeftoverMarkNames(record)
+  return names !== null && names.length > 0 && noNamedBuckets(placements)
+}
+
+/** 「削除していません」の前に置く対象。名前が分からない回も「保存場所は」と言う（省くと、消えている公開先のものまで削除していないと読める）。 */
+const deletedObjectText = (names: readonly string[] | undefined): string => (names && names.length > 0 ? `保存場所${bucketNamesText(names)}は` : '保存場所は')
+
+/** 保存場所の設定を読めなかったため、保存場所を削除していない。`shown` は詳細つきの失敗の文（詳細は最後の1行へ移る）。`names` は印の名前（分かるとき）。 */
+export function storageSettingsUnreadableText(shown: string, names?: readonly string[]): string {
+  return moveFailureToDetail(shown, `保存場所の設定を読めないため、${deletedObjectText(names)}削除していません。残っていると月額が続くため、コントロールパネルで確認してください。`)
+}
+
+/** 保存場所の設定を問い合わせられなかったため、保存場所を削除していない。「もう一度」では直らない原因（口が無い・答えの形が違う）があるので、確かめる場所を案内する。 */
+export function storageSettingsCallFailedText(shown: string, names?: readonly string[]): string {
+  return moveFailureToDetail(shown, `保存場所の設定を確認できなかったため、${deletedObjectText(names)}削除していません。残っていると月額が続くため、コントロールパネルで確認してください。`)
+}
+
+/** 公開の記録の、前回の削除で残った保存場所の記録が、読めない形（確認で名前を挙げて、記録の印と突き合わせられない）のとき。保存場所を削除していない。`names` は読める名前（あれば）。
+ * `verb` は、その流れの言葉（専有型は「削除」、HANAMII は「破棄」。1回の流れの中で名前を変えない）。 */
+export function storageMarksUnreadableText(names?: readonly string[], verb: '削除' | '破棄' = '削除'): string {
+  const what = names && names.length > 0 ? `保存場所${bucketNamesText(names)}` : '保存場所'
+  return `前回の${verb}で残った${what}の記録を読めないため、保存場所は削除していません。`
+    + '残っていると月額が続くため、コントロールパネルで確認してください。'
+}
+
+/** 設定に無い印の保存場所を、Koto から削除できないと伝える文の本体（結果・手順6の 🗄️ の行・プロジェクトの削除の止めが、同じ言い方にそろえる）。 */
+function markNotInSettingsBody(names: readonly string[]): string {
+  return `保存場所${bucketNamesText(names)}は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。`
+    + '残っていると月額が続きます。コントロールパネルで確認してください。'
+}
+
+/**
+ * 前回の削除で残った保存場所の印があるが、このプロジェクトの設定に名前のある保存場所が無い（または、その名前が無い）。
+ * Koto は消せず、印を下ろしもしない（印が、その保存場所に辿る唯一の手がかりのため）。さくら側に残っているかは確かめていない。
+ */
+export function storageMarkNotInSettingsText(names: readonly string[], recordRemovable = false): string {
+  // 設定に名前のある保存場所がもう無い回（`recordRemovable`）は、次に手順6か 📡 の 🗑 を押すと「記録を外す」確認が出る（結果は両方に出るので、ボタンの名前は言わない）。そうでない回だけ、表示と止めが「このまま残る」。
+  const tail = recordRemovable === true
+    ? '再度削除すると、記録を消去できます。'
+    : '消しても、手順6の表示は残り、プロジェクトは削除できません。'
+  return `前回の削除で残った${markNotInSettingsBody(names)}${tail}`
+}
+
+// ── 記録を外す（P-156 の出口。作者の決定 2026-11-28 案1）──────────────────────────────────────────────
+// 資源の ID が無く、設定（.sakura-cloud/env.json）に名前のある保存場所が1件も無い回（C）は、断る代わりに「記録を外す」確認を出す。
+// 記録を外しても保存場所は削除しない（さくら側に残っているかは確かめていない）。確認・結果・手順6の 🗄️ の行・プロジェクトの削除の止めが、同じこの事実の文を通る。
+
+/** 設定に名前が無い印の事実（確認・手順6の 🗄️ の行・プロジェクトの削除の止めが言う前半）。`lead` は文頭に付ける言葉（無ければ空）。 */
+export function markAbsentFact(names: readonly string[], lead = ''): string {
+  return `${lead}保存場所${bucketNamesText(names)}は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。`
+    + '残っていると月額が続きます。'
+}
+
+/** 「記録を外します」の確認の、先頭の段落。 */
+export function storageMarkRemovalNote(names: readonly string[]): string {
+  return markAbsentFact(names, '前回の削除で残った')
+    + '「💰 費用と上限」の「↻ 調べる」かコントロールパネルで確認してください。'
+}
+
+/** 「記録を外します」の確認の、最後の問い。名前が複数なら「これらの保存場所」。 */
+export function storageMarkRemovalQuestion(names: readonly string[]): string {
+  return '記録を消去すると、Koto に保存場所の名前が出なくなります。'
+}
+
+/** 記録を外した回の、起きたことの1行。残っていれば月額が続くことと、確かめて消す場所を言う（記録を外したあと、Koto が名前を出す最後の文）。 */
+export function storageMarkRemovedLine(names: readonly string[]): string {
+  return `保存場所${bucketNamesText(names)}の記録を消去しました。残っていると月額が続くため、コントロールパネルで確認してください。`
+}
+
+/** 記録を外した回で、記録に保存場所の鍵の ID が残っているときの1行。鍵は無効にしていない・記録からも外していない。 */
+export function storageMarkKeyLeftLine(): string {
+  return '⚠️ アクセスキーは無効にしていません。コントロールパネルのオブジェクトストレージの権限で確認してください。'
+}
+
+/** 確認で名前を挙げた印と、記録がいまの印が食い違う回（名前が無い・形が違う・食い違う）。何も外さない。見出し（記録を外せませんでした）の言い直しはしない。 */
+export const STORAGE_MARK_REMOVAL_CHANGED_TEXT = '確認後に記録が変わりました。やり直してください。'
+
+/** 「保存場所を削除します」の確認のあとで、設定から保存場所が消えて「記録を外す」の道へ入った回（確認で記録の印を見せていない）。何も外さない・何も消さない。 */
+export const STORAGE_SETTINGS_CHANGED_AFTER_CONFIRM_TEXT = '確認後に設定が変わったため、削除していません。やり直してください。'
+
+/** 記録を外せなかった回。保存場所の削除についても、書けなかった原因についても言い切らない。見出し（記録を外せませんでした）の言い直しはしない。 */
+export function storageMarkRemovalFailedText(_names: readonly string[]): string {
+  return '記録を書き換えられませんでした。フォルダの書き込み権限を確認し、やり直してください。'
+}
+
+/** 手順6の 🗄️ の行（設定に名前のある保存場所が1件も無い回）。押すと「記録を外す」確認が出る。 */
+export function storageMarkRemovableNote(names: readonly string[]): string {
+  return markAbsentFact(names) + 'コントロールパネルで確認してから「すべて削除する」を押すと、記録を消去できます。'
+}
+
+/** 手順6の 🗄️ の行（設定に無い印の保存場所）。「もう一度押すと削除します」とは言わない（押しても断られる）。 */
+export function storageMarkUndeletableNote(names: readonly string[]): string {
+  return `${markNotInSettingsBody(names)}消しても、この表示は残ります。`
+}
+
+/**
+ * プロジェクトの削除の止めの文（保存場所だけが残った回）。設定に名前が見つからない分（`notInSettings`）は、手順6の削除を押しても断られるので、手順6へ案内せず、
+ * コントロールパネルで確かめる案内にする。残りの分（設定にある）は、手順6で削除する案内（今までの文）。
+ */
+export function storageLeftoverBlockText(buckets: readonly string[], notInSettings?: readonly string[], recordRemovable?: boolean): string {
+  const unlisted = notInSettings ?? []
+  const rest = buckets.filter(b => !unlisted.includes(b))
+  // 設定に名前のある保存場所が1件も無い回（`recordRemovable`）は、手順6の「記録を外す」で止めを外せる。
+  if (unlisted.length > 0 && rest.length === 0 && recordRemovable === true) {
+    return markAbsentFact(unlisted, '前回の削除で残った')
+      + 'コントロールパネルで確認してから、専有型タブの手順6「すべて削除する」で記録を消去すると、プロジェクトを削除できます。'
+  }
+  const head = unlisted.length > 0
+    ? `${markNotInSettingsBody(unlisted)}消しても、プロジェクトは削除できません。`
+    : ''
+  if (unlisted.length > 0 && rest.length === 0) return head
+  return head + `保存場所${bucketNamesText(rest)}が残っています。月額が続くため、専有型タブの手順6で削除し、再度プロジェクトを削除してください。`
+}

@@ -85,7 +85,7 @@ export function resolveIdeTools(input: ResolveIdeToolsInput): ResolvedIdeTools {
 // ── search_docs ────────────────────────────────────────────────────
 
 /** search_docs: さくらのAI Engine のAPIキーが未登録のときの案内文言。 */
-export const SEARCH_DOCS_NO_KEY_MESSAGE = '📚 資料機能を使うには さくらのAI Engine のAPIキーが必要です'
+export const SEARCH_DOCS_NO_KEY_MESSAGE = '資料機能を使うには さくらのAI Engine のAPIキーが必要です'
 
 /** 1チャンクあたりAIに渡す文字数の上限（renderer の ragContext.ts CHUNK_MAX_CHARS と同値）。 */
 const CHUNK_MAX_CHARS = 2000
@@ -166,7 +166,7 @@ export type DelegateModel = (typeof DELEGATE_MODELS)[number]
 export const DELEGATE_DEFAULT_MODEL: DelegateModel = DELEGATE_MODELS[0]
 
 /** aiEngineKey が未登録のとき（本来は buildIdeToolsServer がツール自体を登録しないため到達しない防御用）。 */
-export const DELEGATE_NO_KEY_MESSAGE = '🤝 実装を さくらのAI Engine に任せるには、AI Engine のAPIキーが必要です'
+export const DELEGATE_NO_KEY_MESSAGE = '実装を さくらのAI Engine に任せるには、AI Engine のAPIキーが必要です'
 
 /** delegate_implementation の実装委譲指針（C3）。aiEngineKey があるときだけ agent.ts が systemPrompt に追記する。 */
 export const DELEGATION_GUIDANCE =

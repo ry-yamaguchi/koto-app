@@ -245,7 +245,7 @@ export function restoreNoteMessage(
   const at = opts.label ? `「${opts.label}」の時点` : '選んだ時点'
   return {
     role: 'assistant',
-    content: `🕘 ${at}までファイルを戻しました（${opts.restored}件を復元・${opts.deleted}件を削除。会話はそのまま残っています）`,
+    content: `${at}までファイルを戻しました。復元${opts.restored}件・削除${opts.deleted}件。会話は残っています。`,
   }
 }
 
@@ -270,7 +270,7 @@ export function restoreToSnapshot(projectDir: string, snapshotId: string): Resto
   try {
     const all = listSnapshots(projectDir)
     if (!all.some(s => s.id === snapshotId)) {
-      return { ok: false, message: '指定した履歴が見つかりませんでした（既に削除された可能性があります）' }
+      return { ok: false, message: '履歴が見つかりませんでした。削除された可能性があります。' }
     }
     const plan = computeRestorePlanTo(all, snapshotId)
 

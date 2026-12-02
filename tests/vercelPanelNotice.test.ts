@@ -135,7 +135,7 @@ describe('Vercel の説明文: 国外なのはアプリが動く場所だけ（�
     expect(at).toBeGreaterThan(-1)
     const body = vercelPanel.slice(at)
     expect(body).toContain('アプリが動くのは国外（Vercelの海外サーバ）です')
-    expect(body).toContain('さくらのオブジェクトストレージ（日本国内）に置かれます')
+    expect(body).toContain('データは国内（さくらのオブジェクトストレージ）に置かれます')
     // 逃げ道（国内で「動かし」たい人向け）は残す
     expect(body).toContain('HANAMII')
   })
@@ -143,6 +143,6 @@ describe('Vercel の説明文: 国外なのはアプリが動く場所だけ（�
   // W-29（2026-09-27 決定・案2）: 「データは国内」を条件なしで言い切らず、VercelPanel.tsx:467
   // にある条件つきの文（「データの保存を使う場合、…日本国内」）に揃える。
   it('★ 公開先を選ぶ画面も同じことを言う（同じ画面で正反対の2文を読ませない）', () => {
-    expect(publishModal).toContain('アプリが動くのは国外です。データの保存を使う場合、そのデータはさくらのオブジェクトストレージ（日本国内）に置かれます。')
+    expect(publishModal).toContain('アプリは国外で動き、保存するデータは国内に置かれます。')
   })
 })

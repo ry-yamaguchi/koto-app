@@ -52,7 +52,7 @@ describe('公開の失敗に koto-data の1行を添えても、詳細は最後�
     const r = await h.handlers.get('vercel:publish')!({ sender: { send() {} } }, dir, { token: 'tok-for-test-only', name: 'myapp' })
     expect(r.ok).toBe(false)
     const { text, detail } = splitFailureDetail(r.message)
-    expect(text).toContain('操作が済んだかは確かめられていません')
+    expect(text).toContain('操作が済んだか確認できていません')
     expect(text).toContain('koto-data.js')
     expect(text.indexOf('確かめられていません')).toBeLessThan(text.indexOf('koto-data.js'))
     expect(detail).toContain('ECONNRESET')

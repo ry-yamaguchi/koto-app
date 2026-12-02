@@ -91,6 +91,6 @@ describe('回の印の立て下ろし', () => {
 
 describe('CLAUDE_OTHER_BUSY_NOTE', () => {
   it('文面', () => {
-    expect(CLAUDE_OTHER_BUSY_NOTE).toBe('ℹ️ ほかのプロジェクトで AI が作業中です。終わってから、もう一度送ってください。')
+    expect(CLAUDE_OTHER_BUSY_NOTE).toBe('ほかのプロジェクトで AI が作業中です。終わってから再度送ってください。')
   })
 })

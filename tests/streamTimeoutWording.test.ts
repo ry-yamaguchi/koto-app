@@ -81,8 +81,8 @@ describe('無音で打ち切ったときの文言が、実際に待った時間�
     expect(secsIn(msg)).toEqual([sec(STREAM_IDLE_TIMEOUT_MS)])
     expect(msg).not.toContain(`${sec(STREAM_FIRST_CHUNK_TIMEOUT_MS)}秒`)
     expect(msg).not.toContain(`${sec(STREAM_FIRST_CHUNK_TIMEOUT_MS * (STREAM_MAX_RETRIES + 1))}秒`)
-    // 1件も届いていないので「途中までの内容はそのまま残しています」とは言わない
-    expect(msg).not.toContain('途中までの内容はそのまま残しています')
+    // 1件も届いていないので「途中までの内容は残しています」とは言わない
+    expect(msg).not.toContain('途中までの内容は残しています')
     // 画面に現れない出来事（応答ヘッダだけ到着＝「返事を始めかけた」）の言葉で説明しない（指摘27）
     expect(msg).not.toContain('始めかけた')
     // 画面に出ていないもの（経過秒）を「出ていた」と断定しない（指摘28）
@@ -92,7 +92,7 @@ describe('無音で打ち切ったときの文言が、実際に待った時間�
     expect(msg).not.toContain('⏹')
   }, 20_000)
 
-  it('対照: 応答ヘッダすら返らない相手（SDK の時計）のときだけ、120秒×2回を語る', async () => {
+  it('対照: 応答ヘッダすら返らない相手（SDK の時計）のときだけ、120秒×2回を語る（合計の秒数は言わない）', async () => {
     const port = await listen(() => { /* 何も返さない＝ヘッダも送らない */ })
     const r = await runSakuraStream(
       {
@@ -104,10 +104,7 @@ describe('無音で打ち切ったときの文言が、実際に待った時間�
     )
     expect(r.timedOut).toBe('first')
     const msg = streamTimeoutMessage(r.timedOut!)
-    expect(secsIn(msg)).toEqual([
-      sec(STREAM_FIRST_CHUNK_TIMEOUT_MS),
-      sec(STREAM_FIRST_CHUNK_TIMEOUT_MS * (STREAM_MAX_RETRIES + 1)),
-    ])
+    expect(secsIn(msg)).toEqual([sec(STREAM_FIRST_CHUNK_TIMEOUT_MS)])
     expect(msg).toContain(`${STREAM_MAX_RETRIES + 1}回`)
     // こちらでは無音の上限（90秒）は関係しないので出さない
     expect(msg).not.toContain(`${sec(STREAM_IDLE_TIMEOUT_MS)}秒`)
@@ -132,7 +129,7 @@ describe('無音で打ち切ったときの文言が、実際に待った時間�
     expect(r.timedOut).toBe('idle')
     const msg = streamTimeoutMessage(r.timedOut!)
     expect(secsIn(msg)).toEqual([sec(STREAM_IDLE_TIMEOUT_MS)])
-    expect(msg).toContain('途中までの内容はそのまま残しています')
+    expect(msg).toContain('途中までの内容は残しています')
   }, 20_000)
 
   // ── 3つの症状で、同じ文を使い回していないこと ────────────────────────────
@@ -177,17 +174,13 @@ describe('秒数の作り方（原本で固定する）', () => {
     // 秒数・回数は式から作る
     expect(body).toContain('${sec(STREAM_IDLE_TIMEOUT_MS)}秒')
     expect(body).toContain('${sec(STREAM_FIRST_CHUNK_TIMEOUT_MS)}秒')
-    expect(body).toContain('${sec(STREAM_FIRST_CHUNK_TIMEOUT_MS * (STREAM_MAX_RETRIES + 1))}秒')
     expect(body).toContain('${STREAM_MAX_RETRIES + 1}回')
   })
 
   it('★ 出来上がった文の数字が、いまの定数の値と一致する（式がよそを指していないこと）', () => {
     // 上の「式で作られている」だけだと、別の定数の式に差し替えられても通る。
     // 実際に出来上がった文の数字と、その症状で本当に待つ時間を突き合わせる。
-    expect(secsIn(streamTimeoutMessage('first'))).toEqual([
-      sec(STREAM_FIRST_CHUNK_TIMEOUT_MS),
-      sec(STREAM_FIRST_CHUNK_TIMEOUT_MS * (STREAM_MAX_RETRIES + 1)),
-    ])
+    expect(secsIn(streamTimeoutMessage('first'))).toEqual([sec(STREAM_FIRST_CHUNK_TIMEOUT_MS)])
     expect(secsIn(streamTimeoutMessage('first-silent'))).toEqual([sec(STREAM_IDLE_TIMEOUT_MS)])
     expect(secsIn(streamTimeoutMessage('idle'))).toEqual([sec(STREAM_IDLE_TIMEOUT_MS)])
   })

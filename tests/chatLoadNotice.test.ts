@@ -104,7 +104,7 @@ describe('ChatLoadNotice: 描いた結果', () => {
 // ── チャットモード（ChatApp）の知らせ: 会話の記録（上と同じ文）と、会話の一覧（索引）の文 ─────────────────
 const INDEX_COPY = 'sessions.json.broken-20261103-142530'
 const INDEX_WITH_COPY =
-  '会話の一覧を読めませんでした。元の一覧は /work/.sakuraide-app-chat に sessions.json.broken-20261103-142530 として残してあります。読めるようになるまで一覧には書き込まないので、この間に作った会話は一覧に残りません。'
+  '会話の一覧を読めず、元の一覧を /work/.sakuraide-app-chat に sessions.json.broken-20261103-142530 として残しました。この間に作った会話は一覧に残りません。'
 const INDEX_NO_COPY = '会話の一覧を読めませんでした。一覧には書き込まないので、この間に作った会話は一覧に残りません。'
 
 describe('チャットモードの知らせの文と場所', () => {
@@ -293,7 +293,7 @@ describe('ChatApp: 読み口 3つ・削除の判断・知らせの配線', () =>
     expect(block).toContain('shownLength: id === activeId ? target.messages.length : null,')
     expect(block).toContain('known: id === activeId ? (loadMarks[id] ?? null) : null,')
     expect(block).toContain('read: () => chatWorkspace ? loadConversationChecked(sessionDir(chatWorkspace, id)) : Promise.resolve(NOTHING_ON_DISK),')
-    expect(block).toContain("confirm: (body) => confirm({ title: '会話を削除します', body, confirmLabel: '削除する', danger: true }),")
+    expect(block).toContain("confirm: (body) => confirm({ title: '会話を削除します', body, target: { label: '会話', name: target.title }, confirmLabel: '削除する', danger: true }),")
     // 直す前の形（空なら確認なしで消す・画面の数だけで決める）が残っていない
     expect(block).not.toContain('hasMessages')
     expect(block).not.toContain('target.messages.length > 0')

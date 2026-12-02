@@ -173,19 +173,19 @@ describe('作れたと決めつけない', () => {
     api.createBucket = async () => ({ status: 409, text: body }) // 409 を「成功」と読んだ状態を再現
     api.listBuckets = async () => []
     const a = makeStorageAdapter(api, SITE, s3)
-    await expect(a.ensureBucket('koto-data-x')).rejects.toThrow('削除した月のうちは作り直せません')
+    await expect(a.ensureBucket('koto-data-x')).rejects.toThrow('削除後十分な時間が経過していません')
     // 0.6.21（作者の決定 2026-10-01）: 「現れません」は「見つかりません」に揃えた。直す前の言い方は戻さない
     const err = await a.ensureBucket('koto-data-x').catch((e: any) => e)
     const msg = String(err?.message)
     // 呼び出し元の apply が「保存場所『X』を用意できませんでした: 」と前置きするので、ここは名前を持たない（2回言わない）
-    expect(msg.startsWith('この名前は、ほかで使われているか、今月削除した名前です。')).toBe(true)
+    expect(msg.startsWith('この名前は、ほかで使われているか、削除後十分な時間が経過していません。')).toBe(true)
     expect(msg).not.toContain('保存場所『')
     expect(msg).not.toContain('現れません')
     // 「直後」「しばらく待って」は誤りだった（待っても同じ月のうちは作れない）
     expect(msg).not.toContain('直後')
     expect(msg).not.toContain('しばらく待って')
     // 次に何をすればよいかを添える（この入口の次の操作）
-    expect(msg).toContain('「設定 → データの保存」で別の名前の保存場所を作ってから、【公開】を開き直して選び直してください。')
+    expect(msg).toContain('「設定 → データの保存」で別の名前の保存場所を作り、再度選んでください。')
     // **応答をそのまま添える**（これが無いと次も原因が分からない）
     expect(msg).toContain('HTTP 409')
     expect(msg).toContain('has already been created')
@@ -200,7 +200,7 @@ describe('作れたと決めつけない', () => {
     const a = makeStorageAdapter(api, SITE, s3)
     const err = await a.ensureBucket('koto-data-x').catch((e: any) => e)
     const msg = String(err?.message)
-    expect(msg.startsWith('作成を頼みましたが、一覧にまだ出ていません。しばらく待ってからお試しください。')).toBe(true)
+    expect(msg.startsWith('作成を頼みましたが、一覧にまだ出ていません。しばらく待って再度お試しください。')).toBe(true)
     expect(msg).not.toContain('保存場所『')
     expect(msg).toContain('HTTP 200')
     expect(msg).not.toContain('削除した月のうち')
@@ -213,7 +213,7 @@ describe('作れたと決めつけない', () => {
     api.listBuckets = async () => [{ name: 'よその保存場所' }]
     const a = makeStorageAdapter(api, SITE, s3)
     const err = await a.ensureBucket('koto-data-x').catch((e: any) => e)
-    expect(String(err?.message)).toContain('削除した月のうちは作り直せません')
+    expect(String(err?.message)).toContain('削除後十分な時間が経過していません')
     expect(String(err?.message)).toContain('いまある保存場所: よその保存場所')
   })
 })

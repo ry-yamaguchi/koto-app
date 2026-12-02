@@ -252,11 +252,11 @@ describe('blockReasonForPackage: 断るかどうかはライブラリ単位で�
 })
 
 describe('断る文面を、理由ごとに書き分ける', () => {
-  const tail = /AIに「このライブラリを使わない作りに直して」と頼むか、公開先を「エキスパート（自分の Dockerfile）」に切り替えてください。$/
+  const tail = /AIに確認するか、ビルド方式を「エキスパート」に切り替えてください。$/
 
   it('★ ビルドされていないとき（これまでの文面のまま）', () => {
     const m = nativeDepsMessage(['better-sqlite3'], 'needs-build')
-    expect(m).toContain('OS ごとにビルドが必要なネイティブモジュールを含んでいます')
+    expect(m).toContain('OS ごとのビルドが必要で')
     // 0.6.21（作者の決定 2026-10-01）: 「組み立て」は「ビルド」、「部品」は「ネイティブモジュール」に揃えた。直す前の言い方は戻さない
     expect(m).not.toContain('組み立て')
     expect(m).not.toContain('部品')
@@ -265,7 +265,7 @@ describe('断る文面を、理由ごとに書き分ける', () => {
 
   it('★ お使いのパソコン用しか入っていないとき', () => {
     const m = nativeDepsMessage(['bcrypt'], 'macho-only')
-    expect(m).toContain('お使いのパソコン（macOS）用のネイティブモジュールしか入っていません')
+    expect(m).toContain('macOS 用で、公開先（Linux）では起動しません')
     expect(m).not.toContain('ビルドが必要')
     expect(m).not.toContain('部品') // 0.6.21: 直す前の言い方は戻さない
     expect(m).toMatch(tail)
@@ -273,7 +273,7 @@ describe('断る文面を、理由ごとに書き分ける', () => {
 
   it('★ 公開先とは別の種類の Linux 用のとき', () => {
     const m = nativeDepsMessage(['bcrypt'], 'other-linux')
-    expect(m).toContain('公開先とは別の種類の Linux 用のネイティブモジュールです')
+    expect(m).toContain('別の種類の Linux 用で')
     expect(m).not.toContain('ビルドが必要')
     expect(m).not.toContain('部品') // 0.6.21: 直す前の言い方は戻さない
     expect(m).toMatch(tail)
@@ -281,7 +281,7 @@ describe('断る文面を、理由ごとに書き分ける', () => {
 
   it('★ 種類を確かめられなかったとき', () => {
     const m = nativeDepsMessage(['bcrypt'], 'unknown')
-    expect(m).toContain('種類を確かめられませんでした')
+    expect(m).toContain('種類を確認できないため')
     expect(m).toMatch(tail)
   })
 
@@ -319,7 +319,7 @@ describe('断る文面: 理由が混ざったら、理由ごとにまとめて�
 
   it('★★ お使いのパソコン用しか無いライブラリには、その理由が付く', () => {
     const m = nativeDepsMessageForBlocked(MIXED)
-    const mac = m.split('\n').find(l => l.includes('お使いのパソコン（macOS）用のネイティブモジュールしか入っていません')) ?? ''
+    const mac = m.split('\n').find(l => l.includes('macOS 用で、公開先（Linux）では起動しません')) ?? ''
     expect(mac).toContain('@img/sharp-darwin-arm64')
     expect(mac).not.toContain('better-sqlite3')
   })

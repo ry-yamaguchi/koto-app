@@ -43,13 +43,14 @@ const describeSakuraError = (e: unknown): string => splitFailureDetail(describeS
 registerSakuraHandlers({} as any)
 
 // ── 文（完全一致）。回線断・時間切れ・安全な接続は共通の層の文、状態番号は接続テストの文 ──
-const T_OFFLINE = 'インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。'
-const T_TIMEOUT = '時間内に返事がありませんでした。混み合っているかもしれません。少し待ってから、もう一度お試しください。'
-const T_TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確かめてください。'
+const T_OFFLINE = 'インターネットに接続できませんでした。接続を確認し、再度お試しください。'
+const T_TIMEOUT = '時間内に返事がありませんでした。少し待って、再度お試しください。'
+const T_CUT = '通信が途中で切れました。少し待って、再度お試しください。'
+const T_TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確認してください。'
 const KEY_NG = 'APIキーが正しくないようです。コピーし直して貼り付けてください'
-const BUSY = 'アクセスが集中しています。しばらく待ってからもう一度お試しください'
-const SERVER = 'さくらのAI Engine 側で一時的な問題が起きています。しばらく待ってから、もう一度お試しください。'
-const NOT_FOUND = 'さくらのAI Engine からモデルの一覧を取得できませんでした（404）。しばらく待ってから、もう一度お試しください。'
+const BUSY = 'アクセスが集中しています。しばらく待ってから、再度お試しください。'
+const SERVER = 'さくらのAI Engine 側で一時的な問題が起きています。しばらく待ってから、再度お試しください。'
+const NOT_FOUND = 'さくらのAI Engine からモデルの一覧を取得できませんでした（404）。しばらく待ってから、再度お試しください。'
 
 // ── 本物の例外を作る（自分の機械の中だけ。外へは出ない）──
 let closedPort = 0
@@ -101,7 +102,7 @@ const SHAPES: Array<[string, () => Promise<unknown>, string]> = [
   ['fetch の TimeoutError（AbortSignal.timeout が作る DOMException）', () => catchOf(() => fetch(`http://127.0.0.1:${silentPort}/`, { signal: AbortSignal.timeout(80) })), T_TIMEOUT],
   ['fetch の失敗（閉じたポート。cause に errno）', () => catchOf(() => fetch(`http://127.0.0.1:${closedPort}/`)), T_OFFLINE],
   ['名前が引けない（cause.code が ENOTFOUND）', async () => new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }), T_OFFLINE],
-  ['途中で切れた（cause.code が ECONNRESET）', async () => new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }), T_TIMEOUT],
+  ['途中で切れた（cause.code が ECONNRESET）', async () => new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }), T_CUT],
   ['証明書を確かめられない（cause.code が UNABLE_TO_VERIFY_LEAF_SIGNATURE）', async () => new TypeError('fetch failed', { cause: { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' } }), T_TLS],
   ['401', () => httpError(401), KEY_NG],
   ['403', () => httpError(403), KEY_NG],

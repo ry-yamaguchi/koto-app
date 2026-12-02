@@ -43,8 +43,13 @@ function isCliConnectionMessage(message: string): boolean {
 export const UNSENT_ERROR_CODES = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH']
 /** 送ったあとで切れた errno。要求が相手に届いたかは分からない。 */
 export const INTERRUPTED_ERROR_CODES = ['ECONNRESET', 'EPIPE', 'ECONNABORTED']
-/** 時間切れの errno。つなぐ前か後かは分からない。 */
-export const TIMEOUT_ERROR_CODES = ['ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']
+/** 時間切れの errno。つなぐ前か後かは分からない（read ETIMEDOUT のようにつながったあとにも出る）。 */
+export const TIMEOUT_ERROR_CODES = ['ETIMEDOUT']
+/** つなぐ処理（TCP・TLS の握手）の時間切れ。undici はつながる前にしかこれを出さず、その接続では HTTP の要求は1バイトも書かれていない
+ *  （Electron 同梱の undici の onConnectTimeout・実測）。**ただし fetch は既定で転送（3xx）を辿り、転送先へつなぐ段で出た場合は最初の要求が届いている**
+ *  （undici の httpRedirectFetch）。転送を辿らない要求（redirect: 'error'・'manual'）なら「届いていない」と言える。辿る要求の書き込みでは、呼び出し側が
+ *  「作られていません」のような断定を添えない（storageNotMade.ts）。 */
+export const CONNECT_TIMEOUT_ERROR_CODES = ['UND_ERR_CONNECT_TIMEOUT']
 /** 安全な接続（TLS）を確かめられなかった印。証明書の検証失敗とプロトコルの不一致。 */
 export const TLS_ERROR_CODES = [
   'CERT_HAS_EXPIRED', 'CERT_NOT_YET_VALID', 'CERT_UNTRUSTED', 'CERT_REVOKED',
@@ -53,7 +58,7 @@ export const TLS_ERROR_CODES = [
   'ERR_TLS_CERT_ALTNAME_INVALID', 'ERR_SSL_WRONG_VERSION_NUMBER', 'EPROTO',
 ]
 
-const CONNECTION_ERROR_CODES = [...UNSENT_ERROR_CODES, ...INTERRUPTED_ERROR_CODES, ...TIMEOUT_ERROR_CODES, ...TLS_ERROR_CODES]
+const CONNECTION_ERROR_CODES = [...UNSENT_ERROR_CODES, ...INTERRUPTED_ERROR_CODES, ...TIMEOUT_ERROR_CODES, ...CONNECT_TIMEOUT_ERROR_CODES, ...TLS_ERROR_CODES]
 
 /** 投げられた値から errno 風の印（文字列の code）を、近い順に集める。
  *  e.code → e.cause.code → e.cause.cause.code → e.cause.errors[0].code。
@@ -84,6 +89,7 @@ export interface ConnectionHit { kind: ConnectionKind; sent: ConnectionSent }
 export function connectionHitOfCode(code: string): ConnectionHit | null {
   if (UNSENT_ERROR_CODES.includes(code)) return { kind: 'offline', sent: 'no' }
   if (INTERRUPTED_ERROR_CODES.includes(code)) return { kind: 'interrupted', sent: 'maybe' }
+  if (CONNECT_TIMEOUT_ERROR_CODES.includes(code)) return { kind: 'timeout', sent: 'no' }
   if (TIMEOUT_ERROR_CODES.includes(code)) return { kind: 'timeout', sent: 'maybe' }
   if (TLS_ERROR_CODES.includes(code)) return { kind: 'tls', sent: 'maybe' }
   return null

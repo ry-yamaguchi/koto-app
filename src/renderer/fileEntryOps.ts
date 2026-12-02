@@ -34,9 +34,9 @@ export type FileEntryDeleteAction =
   | { kind: 'refuse'; message: string }
 
 /** main の答えが読めなかった回の文（読めない答えは「移してよい」と読まない）。 */
-export const TRASH_CHECK_UNREADABLE_MESSAGE = '削除してよいか確かめられないため、削除していません。'
+export const TRASH_CHECK_UNREADABLE_MESSAGE = '削除できるか確認できなかったため、削除していません。'
 /** 新規ファイルの名前が既にあった回（作らない）。 */
-export const NEW_FILE_EXISTS_MESSAGE = '同名のファイルが既にあります'
+export const NEW_FILE_EXISTS_MESSAGE = '同名のファイルがあります'
 
 /** 削除の断り・失敗の通知の題。 */
 export const DELETE_FAILED_TITLE = '削除できませんでした'
@@ -73,7 +73,7 @@ export type FileEntryDeleteDeps = {
  * ファイル一覧の行の「🗑 削除（ゴミ箱へ）」。順に: `trashCheck`（読むだけ）→ 振り分け → ふつうのものだけ 確認 → `trash` → タブへ知らせる。
  * 聞けなかったときは、確認も `trash` も出さない。
  */
-export async function deleteFileEntry(entry: { name: string; path: string }, deps: FileEntryDeleteDeps): Promise<void> {
+export async function deleteFileEntry(entry: { name: string; path: string; isDir?: boolean }, deps: FileEntryDeleteDeps): Promise<void> {
   let answer: unknown
   try {
     answer = await deps.trashCheck(entry.path)
@@ -85,8 +85,11 @@ export async function deleteFileEntry(entry: { name: string; path: string }, dep
   if (action.kind === 'projectDelete') { deps.openProjectDelete(entry.path); return }
   if (action.kind === 'refuse') { deps.notify({ title: DELETE_FAILED_TITLE, body: action.message }); return }
   const ok = await deps.confirm({
-    title: 'ファイルをゴミ箱へ移します',
-    body: `「${entry.name}」をゴミ箱に移動します。よろしいですか？`,
+    // 見出しも種類に合わせる（下の target の種類と食い違わせない）。分からない回は種類を言わない。
+    title: entry.isDir === true ? 'フォルダをゴミ箱へ移します' : entry.isDir === false ? 'ファイルをゴミ箱へ移します' : 'ゴミ箱へ移します',
+    body: '',
+    // 何を移すかは窓の target が大きく言う（本文で重ねない）。フォルダかどうかを呼び手が知らない回は '項目'。
+    target: { label: entry.isDir === true ? 'フォルダ' : entry.isDir === false ? 'ファイル' : '項目', name: entry.name },
     confirmLabel: 'ゴミ箱へ移す',
     danger: true,
   })
@@ -162,17 +165,17 @@ export type FileEntryMoveAction =
 /** 移動の断り・失敗の通知の題。 */
 export const MOVE_FAILED_TITLE = '移動できませんでした'
 /** main の答えが読めなかった回の文（読めない答えは「移してよい」と読まない）。 */
-export const MOVE_CHECK_UNREADABLE_MESSAGE = '移動してよいか確かめられないため、移動していません。'
+export const MOVE_CHECK_UNREADABLE_MESSAGE = '移動できるか確認できなかったため、移動していません。'
 /** 移動の失敗に main の文が付いてこなかった回の文。 */
 export const MOVE_FAILED_FALLBACK_MESSAGE = '原因不明'
 
 /** ファイル移動の確認文（W-23）。`willCreatePublishDir`（この移動で初めて `public/` ができる）ときと、同名で別の名前になる（`renamedTo`）ときだけ、先にその旨を言う。 */
 export function moveConfirmBody(entryName: string, destLabel: string, willCreatePublishDir: boolean, renamedTo?: string): string {
   const warn = willCreatePublishDir
-    ? `「${destLabel}」フォルダができるため、いま「公開されるもの」に並んでいるほかのファイルは公開されなくなります。`
+    ? `「${destLabel}」フォルダができるため、ほかのファイルは公開されなくなります。`
     : ''
   const renamed = renamedTo ? `移動先に同じ名前があるため、「${renamedTo}」にします。` : ''
-  return `「${entryName}」を「${destLabel}」へ移動します。${warn}${renamed}よろしいですか？\n\n🕘 元に戻すで戻せます。`
+  return `「${entryName}」を「${destLabel}」へ移動します。${warn}${renamed}\n\n履歴で戻せます。`
 }
 
 /** `project:moveCheck` の答えから、画面の動きを決める（純関数）。**`ok` が `true` のときだけ確認へ進む**。形の違う答えは断る側。 */

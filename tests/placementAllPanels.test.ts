@@ -266,8 +266,11 @@ describe('破棄の確認の材料: 📡 一覧の共用型 AppRun の行（共�
     const body = await confirmBodyAtPress()
     expect(body, '名前が出ていない保存場所がある（名前を出さないまま消させる）').toContain(A.bucket)
     expect(body, '名前が出ていない保存場所がある（名前を出さないまま消させる）').toContain(B.bucket)
-    expect(body).toContain('データも削除します')
-    expect(body).toContain('この操作は元に戻せません。')
+    // 名前は先頭の段落が2件とも言う。💾 の段落は同じ文を繰り返さない
+    expect(body.split('\n\n').find(p => p.startsWith('次を破棄します')), '先頭の段落が2件の名前を言っていない').toContain(`『${A.bucket}』『${B.bucket}』`)
+    expect(body).not.toContain('のデータも削除します')
+    expect(body).toContain('ほかのプロジェクトのデータと自分で置いたファイルは残します。')
+    expect(body).toContain('元に戻せません。')
     expect(readPlacements, '共用型が env.json だけの読み口（storage:placement）を呼んでいる＝state にだけある保存場所が確認から落ちる').toBe(false)
   })
 
@@ -340,7 +343,7 @@ describe('破棄の確認の材料: 📡 一覧の HANAMII の行（共通の流
     expect(readPlacements, 'placements（全件）を読んでいない＝先頭1件しか見ていない').toBe(true)
     expect(body, '名前が出ていない保存場所がある（名前を出さないまま消させる）').toContain(A.bucket)
     expect(body, '名前が出ていない保存場所がある（名前を出さないまま消させる）').toContain(B.bucket)
-    expect(body).toContain('保存場所にあるデータの削除は元に戻せません')
+    expect(body).toContain('保存場所のデータは元に戻せません')
   })
 
   it('★★ placements が無い古い応答でも、先頭1件は拾って名前を出す', async () => {
@@ -356,11 +359,11 @@ describe('破棄の確認の材料: 📡 一覧の HANAMII の行（共通の流
     expect(body).not.toContain('元に戻せません')
   })
 
-  it('★ 読めなかった回（ok:false）は、消えるものを勝手に作らず、「保存場所の削除は行われません」と注意を出す', async () => {
+  it('★ 読めなかった回（ok:false）は、消えるものを勝手に作らず、「保存場所は削除されません」と注意を出す', async () => {
     reply = { ok: false, placement: A, placements: [A, B] }
     const body = await confirmBodyAtPress()
     expect(body).not.toContain(A.bucket)
     expect(body).not.toContain('💾')
-    expect(body).toContain('保存場所の削除は行われません')
+    expect(body).toContain('削除されません')
   })
 })

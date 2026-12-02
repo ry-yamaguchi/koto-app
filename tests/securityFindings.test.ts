@@ -17,19 +17,19 @@ describe('writeCheckNotice — 件数', () => {
   })
   it('1件（秘密）は、公開のおそれまで言う', () => {
     const n = writeCheckNotice([{ file: 'server.js', findings: [known] }])!
-    expect(n.text).toBe('⚠️ server.js の12行目に、APIキーが直接書かれています（ghp_…・40文字）。公開すると、他の人に使われるおそれがあります。')
+    expect(n.text).toBe('server.js の12行目に、APIキーが直接書かれています（ghp_…・40文字）。公開すると、他の人に使われるおそれがあります。')
   })
   it('1件（危ない書き方）は、おそれの文を付けない', () => {
     const n = writeCheckNotice([{ file: 'app.js', findings: [cmd] }])!
-    expect(n.text).toBe('⚠️ app.js の30行目に、訪問者の入力を、そのままコマンドに使っています。')
+    expect(n.text).toBe('app.js の30行目に、訪問者の入力を、そのままコマンドに使っています。')
   })
   it('2件', () => {
     const n = writeCheckNotice([{ file: 'server.js', findings: [known] }, { file: 'app.js', findings: [cmd] }])!
     expect(n.text.split('\n')).toEqual([
-      '⚠️ 今回の保存で、気をつけたい点が2件あります。',
+      '気をつけたい点が2件あります。',
       '・server.js:12 APIキーが直接書かれています（ghp_…・40文字）',
       '・app.js:30 訪問者の入力を、そのままコマンドに使っています',
-      '公開する前に直すことをおすすめします。',
+      '公開前の修正をおすすめします。',
     ])
   })
   it('5件ちょうどは「ほか」を付けない', () => {
@@ -41,10 +41,10 @@ describe('writeCheckNotice — 件数', () => {
   it('6件は「ほか1件」', () => {
     const n = writeCheckNotice([{ file: 'a.js', findings: many(6) }])!
     const lines = n.text.split('\n')
-    expect(lines[0]).toBe('⚠️ 今回の保存で、気をつけたい点が6件あります。')
+    expect(lines[0]).toBe('気をつけたい点が6件あります。')
     expect(lines.filter(l => l.startsWith('・a.js:'))).toHaveLength(5)
     expect(lines[6]).toBe('・ほか1件')
-    expect(lines[7]).toBe('公開する前に直すことをおすすめします。')
+    expect(lines[7]).toBe('公開前の修正をおすすめします。')
   })
   it('見出しの N は全部の件数', () => {
     const n = writeCheckNotice([{ file: 'a.js', findings: many(30) }])!
@@ -209,8 +209,8 @@ describe('scanFindingLine', () => {
     expect(scanFindingLine({ kind: 'connection-string', severity: 'now', file: 'a.js', line: 1 }, 'publish')).toBe('a.js:1 接続先の文字列に、ユーザー名とパスワードが入っています')
     expect(scanFindingLine({ kind: 'input-to-html', severity: 'should', file: 'a.js', line: 2 }, 'publish')).toBe('a.js:2 訪問者の入力を、そのまま画面（HTML）に出しています')
     expect(scanFindingLine({ kind: 'input-to-path', severity: 'should', file: 'a.js', line: 2 }, 'publish')).toBe('a.js:2 訪問者の入力を、そのままファイルのパスに使っています')
-    expect(scanFindingLine({ kind: 'secret-name', severity: 'now', file: 'credentials.json' }, 'publish')).toBe('credentials.json 秘密が入っていそうなファイルが、公開されるものに入っています')
-    expect(scanFindingLine({ kind: 'secret-name', severity: 'should', file: 'credentials.json' }, 'github')).toBe('credentials.json 秘密が入っていそうなファイルが、保存されるものに入っています')
+    expect(scanFindingLine({ kind: 'secret-name', severity: 'now', file: 'credentials.json' }, 'publish')).toBe('credentials.json 秘密が入っていそうなファイルが公開されます')
+    expect(scanFindingLine({ kind: 'secret-name', severity: 'should', file: 'credentials.json' }, 'github')).toBe('credentials.json 秘密が入っていそうなファイルが保存されます')
   })
   it('値を持たない（型にも文にも値は入らない）', () => {
     const line = scanFindingLine({ kind: 'known-key', severity: 'now', file: 'a.js', line: 1, length: 40, sample: 'ghp_…' }, 'publish')

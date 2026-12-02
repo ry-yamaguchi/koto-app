@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest'
 
 // ── HANAMII・Vercel の画面の冒頭に出す料金の案内を、画面を実際に描いて確かめる（0.6.26）────────────────
-// 2つの画面は、冒頭の説明の次の行に「料金は〜の公式サイトでご確認ください。」を出し、その下に公式サイトへのリンクを置く。
+// 2つの画面は、冒頭の説明の次の行に「料金は〜の公式サイトで確認してください。」を出し、その下に公式サイトへのリンクを置く。
 // 金額は書かない（原本で確かめていない。推測しない）。選択カード側は tests/ops-modal-behavior.test.ts が描いて確かめている。
 // ソースの文字列を読むだけのテスト（tests/targetPriceNotes.test.ts）は、行を `{false && …}` で包んでも通る。
 // ここは偽の React で画面を本当に動かし、出ている行を読む（掟10）。偽の main は tests/ops-hanamiiVercel-harness.ts の
@@ -65,12 +65,12 @@ describe.each([
 ] as const)('%s の画面の冒頭の料金の案内', (target, serviceName, Panel) => {
   const note = otherTargetPriceNote(target)
 
-  it(`★★★ 画面を開くと、「料金は ${serviceName} の公式サイトでご確認ください。」の行が出る（金額は言わない）`, async () => {
+  it(`★★★ 画面を開くと、「料金は ${serviceName} の公式サイトで確認してください。」の行が出る（金額は言わない）`, async () => {
     const m = open(Panel)
     await settle()
     expect(m.lines()).toContain(note)
     expect(m.count(note)).toBe(1)
-    expect(note).toBe(`料金は ${serviceName} の公式サイトでご確認ください。`)
+    expect(note).toBe(`料金は ${serviceName} の公式サイトで確認してください。`)
     expect(note).not.toMatch(/\d+\s?円|月額|税込/)
   })
 

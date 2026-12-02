@@ -95,12 +95,12 @@ export function writeCheckNotice(items: { file: string; findings: WriteFinding[]
   if (all.length === 1) {
     const { file, f } = all[0]
     const tail = isSecretKind(f.kind) ? '公開すると、他の人に使われるおそれがあります。' : ''
-    return { text: `⚠️ ${cleanPath(file)} の${f.line}行目に、${phraseOf(f)}。${tail}`, marks }
+    return { text: `${cleanPath(file)} の${f.line}行目に、${phraseOf(f)}。${tail}`, marks }
   }
 
   const rows = all.map(({ file, f }) => `・${cleanPath(file)}:${f.line} ${phraseOf(f)}`)
   const shown = capList(rows, NOTICE_LIST_LIMIT).map((s, i) => (i < NOTICE_LIST_LIMIT ? s : `・${s}`))
-  const text = [`⚠️ 今回の保存で、気をつけたい点が${all.length}件あります。`, ...shown, '公開する前に直すことをおすすめします。'].join('\n')
+  const text = [`気をつけたい点が${all.length}件あります。`, ...shown, '公開前の修正をおすすめします。'].join('\n')
   return { text, marks }
 }
 
@@ -188,7 +188,7 @@ export function sortScanFindings(items: ScanFinding[]): ScanFinding[] {
 /** 1件の文（値を出さない）。 */
 export function scanFindingLine(f: ScanFinding, scope: ScanScope): string {
   const file = cleanPath(f.file)
-  if (f.kind === 'secret-name') return `${file} 秘密が入っていそうなファイルが、${scope === 'github' ? '保存される' : '公開される'}ものに入っています`
+  if (f.kind === 'secret-name') return `${file} 秘密が入っていそうなファイルが${scope === 'github' ? '保存' : '公開'}されます`
   const phrase = phraseOf({ kind: f.kind, line: f.line ?? 0, length: f.length, sample: f.sample })
   return typeof f.line === 'number' ? `${file}:${f.line} ${phrase}` : `${file} ${phrase}`
 }

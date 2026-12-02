@@ -68,9 +68,9 @@ const INVALID = { ok: false, message: FS_TRASH_MESSAGES.skippedInvalid }
 
 describe('★★★ 断りの文は作者の決めた文のとおり', () => {
   it('twinsGone・twinsUnknown・skippedInvalid', () => {
-    expect(FS_TRASH_MESSAGES.twinsGone).toBe('同じ公開の記録を持つフォルダが見つからなくなったため、移していません。もう一度「ゴミ箱に移動」を押すと、破棄から始めます。')
-    expect(FS_TRASH_MESSAGES.twinsUnknown).toBe('同じ公開の記録を持つフォルダを確かめられないため、移していません。')
-    expect(FS_TRASH_MESSAGES.skippedInvalid).toBe('削除の指定が正しくないため、移していません。')
+    expect(FS_TRASH_MESSAGES.twinsGone).toBe('同じ公開の記録を持つフォルダが見つからなくなったため、削除していません。再度「🗑 ゴミ箱に移動」を押すと、破棄から始めます。')
+    expect(FS_TRASH_MESSAGES.twinsUnknown).toBe('同じ公開の記録を持つフォルダを確認できないため、削除していません。')
+    expect(FS_TRASH_MESSAGES.skippedInvalid).toBe('削除の指定が正しくないため、削除していません。')
   })
 })
 

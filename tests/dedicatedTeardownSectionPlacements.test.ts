@@ -38,10 +38,10 @@ beforeEach(() => {
 })
 afterEach(() => { for (const m of opened) m.close(); opened = []; delete (globalThis as any).window })
 
-function mount(projectDir: string) {
+function mount(projectDir: string, apprunState: Record<string, unknown> = { clusterID: 'c-1' }) {
   const props = {
     projectDir, locked: false, showButton: true, tearingDown: false, running: false, runningRecord: null, nowMs: 0,
-    apprunState: { clusterID: 'c-1' }, appRecord: null, summaryLines: [], view: null, notes: [], onStart: () => {}, onDone: async () => {},
+    apprunState, appRecord: null, summaryLines: [], view: null, notes: [], onStart: () => {}, onDone: async () => {},
   }
   const inst = RT.mount(DedicatedTeardownSection as any, props)
   const view = {
@@ -80,7 +80,7 @@ describe('手順6の節: 保存場所の読み込み（💾 の行）', () => {
     placementImpl = async () => ({ ok: true, placement: { bucket: 'koto-data-old-shape', prefix: 'projects/x/', shared: false } })
     const v = mount('/tmp/proj-a')
     await until(() => v.text().includes('koto-data-old-shape'), '古い形の保存場所が出ない（消えるものが隠れる）')
-    expect(v.text()).toContain('💾')
+    expect(v.text()).toContain('のデータも削除します')
   })
 
   it('★ 読めなかった回（ok:false・例外）は、💾 の行を出さずに画面は動き続ける（読めなくても削除そのものはできる）', async () => {
@@ -104,7 +104,7 @@ describe('手順6の節: 保存場所の読み込み（💾 の行）', () => {
       ? { ok: true, placements: [{ bucket: 'koto-data-of-a', prefix: 'projects/x/', shared: true }] }
       : failB()
     const v = mount('/tmp/proj-a')
-    await until(() => v.text().includes('💾 保存場所『koto-data-of-a』'), 'A の保存場所が出ない')
+    await until(() => v.text().includes('保存場所『koto-data-of-a』'), 'A の保存場所が出ない')
     v.setProjectDir('/tmp/proj-b')
     await settle(); await settle()
     expect(v.text(), 'A の保存場所が B の画面に出続けた（消えるものを取り違える）').not.toContain('koto-data-of-a')
@@ -116,10 +116,48 @@ describe('手順6の節: 保存場所の読み込み（💾 の行）', () => {
     let n = 0
     placementImpl = async () => (++n === 1 ? { ok: true, placements: [{ bucket: 'koto-data-of-a', prefix: 'projects/x/', shared: true }] } : { ok: false })
     const v = mount('/tmp/proj-a')
-    await until(() => v.text().includes('💾 保存場所『koto-data-of-a』'), 'A の保存場所が出ない')
+    await until(() => v.text().includes('保存場所『koto-data-of-a』'), 'A の保存場所が出ない')
     ;(globalThis as any).window.dispatchEvent(new Event('sakura:storage-prepared'))
     await until(() => n === 2, '読み直さない')
     await settle(); await settle()
-    expect(v.text()).toContain('💾 保存場所『koto-data-of-a』')
+    expect(v.text()).toContain('保存場所『koto-data-of-a』')
+  })
+
+  it('★★ 破棄が済んだ知らせ（sakura-meta-changed）でも保存場所を読み直す（古い写しで 🗄️ の行が「記録を外せる」と言わない）。遅れて届いた古い答えは捨てる', async () => {
+    let n = 0
+    const releases: Array<() => void> = []
+    placementImpl = async () => {
+      const mine = ++n
+      if (mine === 2) await new Promise<void>(r => { releases.push(r) }) // 1回目の知らせへの答えを遅らせる
+      return mine === 1 || mine === 2
+        ? { ok: true, placements: [{ bucket: 'koto-data-of-a', prefix: 'projects/x/', shared: true }] }
+        : { ok: true, placements: [] }
+    }
+    const v = mount('/tmp/proj-a')
+    await until(() => v.text().includes('保存場所『koto-data-of-a』'), 'A の保存場所が出ない')
+    const w = (globalThis as any).window
+    w.dispatchEvent(new Event('sakura-meta-changed')) // 2回目（遅れる）
+    await until(() => n === 2, '破棄が済んだ知らせで読み直さない')
+    w.dispatchEvent(new Event('sakura-meta-changed')) // 3回目（保存場所は無くなった）
+    await until(() => n === 3, '2回目の知らせで読み直さない')
+    await until(() => !v.text().includes('💾'), '3回目の答え（0件）が表示に入らない')
+    releases.forEach(r => r()) // 古い2回目の答えが、新しい3回目の表示を上書きしない
+    await settle(); await settle()
+    expect(v.text()).not.toContain('💾')
+  })
+
+  it('★★ 破棄のあとの読み直しが読めなかった回（ok:false）は、🗄️ の行が古い写しで「記録を外せる／削除できません」と言わない（今までの文に戻る）', async () => {
+    let n = 0
+    placementImpl = async () => (++n === 1 ? { ok: true, placements: [] } : { ok: false })
+    const v = mount('/tmp/proj-a', { storageLeftoverBucket: 'koto-gone' })
+    await until(() => n === 1, '最初の読みが走らない')
+    await settle(); await settle()
+    const first = v.text()
+    expect(first, '読めた回は、設定に無い保存場所を言い分ける').toMatch(/記録を外|削除できません/)
+    ;(globalThis as any).window.dispatchEvent(new Event('sakura-meta-changed'))
+    await until(() => n === 2, '破棄が済んだ知らせで読み直さない')
+    await settle(); await settle()
+    expect(v.text(), '読めていない回が、古い写しで「記録を外せる」と言い続けた').not.toMatch(/記録を外|削除できません/)
+    expect(v.text()).toContain('再度「すべて削除する」を押してください')
   })
 })

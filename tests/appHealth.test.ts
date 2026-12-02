@@ -36,7 +36,7 @@ describe('公開の結果を、利用者に伝える形にする', () => {
   it('UnHealthy を成功と言わない', () => {
     const h = judgeAppHealth({ status: 'UnHealthy', message: 'Component is exited: ExitCode1' })
     expect(h.ok).toBe(false)
-    expect(h.note).toContain('起動できませんでした')
+    expect(h.note).toContain('起動しませんでした')
     // さくらが返した理由をそのまま添える（これが無いと原因に辿り着けない）
     expect(h.detail).toBe('Component is exited: ExitCode1')
   })
@@ -47,11 +47,11 @@ describe('公開の結果を、利用者に伝える形にする', () => {
     expect(h.pending).toBe(true)
   })
 
-  it('待っても準備中のままなら、次にやることを伝える', () => {
+  it('待っても準備中のままなら、準備中と言う（次の操作は画面の「↻ 更新」の文が言う）', () => {
     const h = judgeAppHealth({ status: 'Deploying', timedOut: true })
     expect(h.ok).toBe(false)
     expect(h.pending).toBe(true)
-    expect(h.note).toContain('しばらくしてから')
+    expect(h.note).toBe('まだ準備中です。')
   })
 
   // **分からないときは成功と言わない。** ただし失敗とも言い切らない
@@ -60,7 +60,7 @@ describe('公開の結果を、利用者に伝える形にする', () => {
     expect(h.ok).toBe(false)
     expect(h.pending).toBe(false)
     expect(h.note).toContain('確認できませんでした')
-    expect(h.note).toContain('公開URLを開いて')
+    expect(h.note).toContain('公開URLを開いて確認してください')
   })
 
   it('画面文言に Markdown 記法を混ぜない', () => {
@@ -75,6 +75,7 @@ describe('ログの場所への案内', () => {
     expect(appLogUrl('11111111-2222-3333-4444-555555555555'))
       .toContain('11111111-2222-3333-4444-555555555555')
     expect(appLogUrl('x')).toMatch(/^https:\/\/secure\.sakura\.ad\.jp\//)
+    expect(appLogUrl('abc')).toBe('https://secure.sakura.ad.jp/apprun/shared/applications/abc/logs')
   })
 
   it('IDをそのまま埋め込まない（URLとして壊れない）', () => {
@@ -147,13 +148,13 @@ describe('状態を見直す（手で押したとき）', () => {
     expect(h.pending).toBe(false)
   })
 
-  it('まだ準備中なら、成功とは言わず「もう一度」と伝える', () => {
+  it('まだ準備中なら、成功とは言わず「準備中」と伝える（次の操作は画面の「↻ 更新」の文が言う）', () => {
     const h = judgeRecheck({ status: 'Deploying' })
     expect(h.ok).toBe(false)
     expect(h.pending).toBe(true)
     // **自動の待機中の文面（「準備しています…」）を出さない。**
-    // 手で押した人に必要なのは「次にどうすればよいか」である
-    expect(h.note).toContain('もう一度')
+    // 次にどうすればよいかは、画面の「少し待って「↻ 更新」を押してください」が言う
+    expect(h.note).toBe('まだ準備中です。')
   })
 
   it('起動に失敗していれば、理由をそのまま残す', () => {

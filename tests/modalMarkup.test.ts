@@ -90,10 +90,10 @@ describe('ConfirmModal: Modal の上に載った確認（alertdialog）', () => 
     expect(h).toMatch(new RegExp(`<p id="${describedBy}"[^>]*>元に戻せません。</p>`))
   })
 
-  it('★★ danger のときは見出しの先頭に ⚠️ が付いても、aria-labelledby の指す要素は見出しのまま', () => {
+  it('★★ danger のときも、aria-labelledby の指す要素は見出しのまま', () => {
     const h = confirmHtml({ danger: true, title: '消します' })
     const labelledBy = h.match(/aria-labelledby="([^"]+)"/)![1]
-    expect(h).toContain(`<p id="${labelledBy}" class="text-sm font-semibold text-ink">⚠️ 消します</p>`)
+    expect(h).toContain(`<p id="${labelledBy}" class="text-sm font-semibold text-ink">消します</p>`)
   })
 
   it('★★★ 構造は「背景 div > 枠 div」の2段のまま。見た目（背景の濃さ・幅・角・色・余白）は変えない', () => {

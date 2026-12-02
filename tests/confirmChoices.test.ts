@@ -139,7 +139,7 @@ describe('ConfirmModal: 任意のチェック欄（choices）', () => {
   it('★ note（赤い注意）はあるときだけ出し、help は状態に合う側の文を出す', () => {
     const withNote: ConfirmChoice = { ...REG_OFF, note: '借り物の断り', help: { checked: '消します', unchecked: '残します' } }
     const t = (v: boolean) => textOf(render({ choices: [withNote], choiceValues: { deleteRegistry: v } }))
-    expect(t(false)).toContain('⚠️ 借り物の断り')
+    expect(t(false)).toContain('借り物の断り')
     expect(t(false)).toContain('残します')
     expect(t(false)).not.toContain('消します')
     expect(t(true)).toContain('消します')
@@ -156,7 +156,7 @@ describe('ConfirmModal: 任意のチェック欄（choices）', () => {
     expect(paragraphs(true).map(textOf)).toEqual(['消します'])
     // note（赤い注意）は help が空でも出る
     const withNote: ConfirmChoice = { ...emptyWhenOff, note: '借り物の断り' }
-    expect(findAll(render({ choices: [withNote], choiceValues: { deleteRegistry: false } }), n => n.type === 'p' && String((n.props as any).className).includes('pl-6')).map(textOf)).toEqual(['⚠️ 借り物の断り'])
+    expect(findAll(render({ choices: [withNote], choiceValues: { deleteRegistry: false } }), n => n.type === 'p' && String((n.props as any).className).includes('pl-6')).map(textOf)).toEqual(['借り物の断り'])
   })
 
   it('open=false のときは何も描かない（チェック欄があっても）', () => {

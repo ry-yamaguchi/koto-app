@@ -42,10 +42,11 @@ import { writeApprunDedicatedRecordFs } from '../publishMetaFs'
 import { dedicatedVerifySettled } from '../../shared/publishVerify'
 import { consentedBuckets, STORAGE_ENV } from '../../shared/objectStorage'
 import { stageLeftNoVersion } from '../cloud/apprunDedicatedAppApply'
-import { SakuraCloudClient, apiErrorMessage } from '../cloud/client'
-import { checkBilling, type ConnCheck } from '../cloud/connectionCheck'
+import { SakuraCloudClient } from '../cloud/client'
+import { checkRegistry, checkBilling, checkStorage, type ConnCheck } from '../cloud/connectionCheck'
+import { ObjectStorageClient } from '../cloud/objectStorage'
 import { failureText } from '../../shared/failureText'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { joinRawDetail, wrapFailureText } from '../../shared/failureDetail'
 import { isTelemetryKind, DEDICATED_VARIANTS } from '../../shared/appLog'
 // 2026-09-25 検分: 公開の直前に koto-data を置く（ほか4経路と同じ約束）。置く実体も、
 // 差し替えを知らせる文も**既にあるもの**を使う（掟10）。上の import 行は
@@ -55,6 +56,7 @@ import { ensureDataLayer } from '../dataLayer'
 import { resolvePublishRoot } from '../publishRootFs'
 import { dataLayerUpdateLine } from '../../shared/storageNoticeText'
 import type { IpcDeps } from './types'
+import { readDedicatedRegistryFactsFs } from '../cloud/dedicatedRegistryFacts'
 // 2026-10（0.6.22 段階3B-1）: 削除は ipc/apprunDedicatedTeardown.ts へ移した。isCreds・recordedZone は作成・公開も使うので
 // 3つ目の小さなファイルに置く（互いに require し合う循環を作らない。理由は apprunDedicatedCommon.ts 冒頭）。
 import { isCreds, recordedZone } from './apprunDedicatedCommon'
@@ -65,7 +67,7 @@ import { isConfirmed } from '../cloud/teardownShell'
 // 請求（コスト）参照はアカウント単位（どのゾーン経由でも可）。共用型 cloud:testConnection と同じゾーン。
 const BILLING_ZONE = 'is1a'
 
-const NO_KEY: ApprunDedicatedResult = { ok: false, message: 'クラウドのAPIキーが未登録です' }
+const NO_KEY: ApprunDedicatedResult = { ok: false, message: 'APIキーが未登録です。手順1で登録してください。' }
 
 /**
  * その場の結果（IPC の返り値）に、段ごとの所要時間を載せる（2026-10-07）。時間は鍵の中で測っているので、
@@ -136,7 +138,7 @@ function isTelemetryConsented(opts: unknown): boolean {
 
 export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
   // 接続テスト（roadmap #35）＝共用型 cloud:testConnection と同じ「チェックリスト」の形に揃える。
-  // (1) 専有型API 参照（制限・プラン。GET /limits） (2) コンテナレジストリ 一覧（GET） (3) 請求（コスト）参照。
+  // (1) 専有型API 参照（制限・プラン。GET /limits） (2) コンテナレジストリ 一覧（GET） (3) 請求（コスト）参照 (4) オブジェクトストレージ（保存場所）参照。
   // どれも GET のみ（読み取り専用・何も作らない）。
   // W-38（2026-09-27 決定・案2）: 専有型はすでに手順8でアプリを公開でき、公開にはレジストリの
   // 権限が要る（共用型 cloud:testConnection の (2) と同じ確認）。「まだ確認しない」という
@@ -145,40 +147,23 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
   // （判断・表示を複製しない・掟10）。
   ipcMain.handle('apprunDedicated:testConnection', async (_, auth: unknown) => {
     if (!isCreds(auth)) {
-      const ng: ConnCheck = { ok: false, message: 'クラウドのAPIキーが未登録です' }
-      return { ok: false, checks: { api: ng, registry: ng, billing: ng } }
+      const ng: ConnCheck = { ok: false, message: 'APIキーが未登録です。手順1で登録してください。' }
+      return { ok: false, checks: { api: ng, registry: ng, billing: ng, storage: ng } }
     }
     const limits = await getLimits(auth, undefined, { connectionTest: true })
     const api: ConnCheck = limits.ok ? { ok: true } : { ok: false, message: limits.message }
 
     const client = new SakuraCloudClient({ credentials: auth, dryRun: true })
 
-    // (2) コンテナレジストリ 一覧（IaaS CommonServiceItem の GET）。共用型 cloud:testConnection と
-    // まったく同じ判定（複製ではなく、同じ形をここにも書く——client 自体は共通の SakuraCloudClient）。
-    let registry: ConnCheck
-    try {
-      const r = await client.listContainerRegistries(BILLING_ZONE)
-      if (r.dryRun === false && r.ok) {
-        registry = { ok: true, status: r.status }
-      } else if (r.dryRun === false) {
-        registry = {
-          ok: false,
-          status: r.status,
-          message:
-            r.status === 401 || r.status === 403
-              ? '権限不足または認証失敗（コンテナレジストリ）'
-              : `取得失敗 HTTP ${r.status}${apiErrorMessage(r.data) ? ' — ' + apiErrorMessage(r.data) : ''}`,
-        }
-      } else {
-        registry = { ok: false, message: 'GETがドライラン扱いになりました（想定外）' }
-      }
-    } catch (e: any) {
-      registry = { ok: false, message: failureText(e, { readOnly: true }) }
-    }
+    // (2) コンテナレジストリ 一覧（IaaS CommonServiceItem の GET）。共用型 cloud:testConnection と同じ1つの判断（checkRegistry）。
+    const registry: ConnCheck = await checkRegistry(client, BILLING_ZONE)
 
     const billing = await checkBilling(client, BILLING_ZONE)
 
-    return { ok: api.ok && registry.ok && billing.ok, checks: { api, registry, billing } }
+    // (4) オブジェクトストレージ（保存場所）参照。専有型も保存場所を使う（P-156）。共用型と同じ1つの判断（checkStorage）。
+    const storage = await checkStorage(new ObjectStorageClient({ credentials: auth, dryRun: true }))
+
+    return { ok: api.ok && registry.ok && billing.ok && storage.ok, checks: { api, registry, billing, storage } }
   })
 
   // GET /limits（このプランの上限）
@@ -212,7 +197,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
   // opts.confirmed（第4引数）は今回の確認ダイアログを通ったかの印（2026-09-10 レビューの修理・A）。
   ipcMain.handle('apprunDedicated:create', async (_, projectDir: unknown, auth: unknown, spec: unknown, opts: unknown) => {
     if (typeof projectDir !== 'string' || !projectDir) return { ok: false, stage: 'consent', message: 'プロジェクトフォルダが不正です' }
-    if (!isCreds(auth)) return { ok: false, stage: 'consent', message: 'クラウドのAPIキーが未登録です' }
+    if (!isCreds(auth)) return { ok: false, stage: 'consent', message: 'APIキーが未登録です。手順1で登録してください。' }
     if (!isClusterSpec(spec)) return { ok: false, stage: 'consent', message: '入力が不正です' }
     // 作成は数個のAPIを順に呼ぶだけで待ちが無い（createClusterFlow は進捗を出さない）ので、
     // 記録には「いま作っています」の1文だけを置く。閉じて開き直した画面が結果を読めるのが目的。
@@ -221,7 +206,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
     const onStage = stageReporter(projectDir)
     // H-1: 同じプロジェクトで作成・削除・公開を同時に走らせない（src/main/projectLock.ts）。
     const r = await withProjectLock(projectDir, '作成', () => {
-      progress('🏗 クラスタ・オートスケーリンググループ・ロードバランサを作っています…')
+      progress('クラスタ・オートスケーリンググループ・ロードバランサを作成しています…')
       return createClusterFlow(auth, projectDir, spec, { confirmed: isConfirmed(opts), onStage })
     }, { target: 'sakura-apprun-dedicated', handler: 'apprunDedicated:create', secrets: [auth.token, auth.secret], zone: spec.zone })
     return r.busy ? { ok: false, stage: 'consent', message: projectBusyMessage(r.running, r.runningTarget) } : withStageTimings(r.value, r.stageTimings)
@@ -237,6 +222,9 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
     return readApprunDedicatedFs(projectDir)
   })
 
+  // 専有型の削除の確認が言う「残るコンテナレジストリ」の事実（state.json を読むだけ。投げない。結果と同じ読み口）。
+  ipcMain.handle('apprunDedicated:registryFacts', async (_, projectDir: unknown) => readDedicatedRegistryFactsFs(projectDir))
+
   // ── 手順8「アプリを公開する」（D-4）──────────────────────────────────────────
   // 前提を1回で返す: 記録（クラスタ・アプリ）／env.json の有無・ポート・環境変数の数／
   // クラスタに Let's Encrypt のメールが設定済みか。GET のみ・何も作らない。
@@ -251,7 +239,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
     try {
       spec = loadCloudSpec(projectDir)
     } catch (e: any) {
-      return { ok: false, message: `公開の設定を読めませんでした: ${failureText(e, { readOnly: true })}` }
+      return { ok: false, message: joinRawDetail('公開の設定を読めませんでした。', failureText(e, { readOnly: true })) }
     }
     let hasLetsEncryptEmail: boolean | null = null
     if (record.clusterID && isCreds(auth)) {
@@ -274,7 +262,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
   // refreshLbAddresses に一元化してあり、ここは「形の検査と委譲」だけ（掟10）。
   ipcMain.handle('apprunDedicated:lbAddresses', async (_, projectDir: unknown, auth: unknown) => {
     if (typeof projectDir !== 'string' || !projectDir) return { ok: false, message: 'プロジェクトフォルダが不正です' }
-    if (!isCreds(auth)) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
+    if (!isCreds(auth)) return { ok: false, message: 'APIキーが未登録です。手順1で登録してください。' }
     return refreshLbAddresses(auth, projectDir)
   })
 
@@ -301,7 +289,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
   // そのボタンへ誘導する案内文だけを出す（publishFailureHintText・src/shared/publishLabels.ts）。
   ipcMain.handle('apprunDedicated:publishApp', async (event, projectDir: unknown, auth: unknown, input: unknown, opts: unknown) => {
     if (typeof projectDir !== 'string' || !projectDir) return { ok: false, stage: 'invalid', message: 'プロジェクトフォルダが不正です' }
-    if (!isCreds(auth)) return { ok: false, stage: 'invalid', message: 'クラウドのAPIキーが未登録です' }
+    if (!isCreds(auth)) return { ok: false, stage: 'invalid', message: 'APIキーが未登録です。手順1で登録してください。' }
     if (!isAppPublishInput(input)) return { ok: false, stage: 'invalid', message: '入力が不正です' }
     if (!isConfirmed(opts)) return { ok: false, stage: 'consent', message: '確認ダイアログを通っていません' }
     // 送り口は projectOps.ts の1つ（progressReporter）: 処理の記録も更新するので、手順8のダイアログを
@@ -335,7 +323,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
       const spec = loadCloudSpec(projectDir)
       // W-36（2026-09-27 決定・案1）: 利用者はファイルを意識していない。「env.json を確認」と
       // 言われても、どこで何を見ればよいか分からない。画面では「公開の設定」とだけ言う。
-      if (!spec) return { ok: false, stage: 'invalid', message: '公開の設定がありません。手順8の「公開の設定を作る」を押してから、もう一度お試しください' }
+      if (!spec) return { ok: false, stage: 'invalid', message: '公開の設定がありません。「公開の設定を作る」を押してください。' }
       const state = loadCloudState(projectDir, spec)
 
       // prepareAppImage は「Koto が組み立てる」（source.type !== 'image'）のときだけ呼べる（imagePublish.ts の前提）。
@@ -344,7 +332,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
       if (spec.service.source.type === 'image') {
         return {
           ok: false, stage: 'image',
-          message: '公開の設定の service.source が image 型です。専有型への公開は dockerfile 型（Koto がビルドするイメージ）にだけ対応しています。service.source を dockerfile 型に変えてから、もう一度お試しください',
+          message: '専有型は、service.source が dockerfile 型の設定にだけ対応しています。設定を修正し、やり直してください。',
         }
       }
       // ── データの保存を持っていく（2026-09-23 検分で発覚）──────────────────
@@ -376,25 +364,22 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
         // 保存場所を使っていない人に「データの保存に使う設定（0件）」と言わない（検分の指摘6・8・11）。
         return {
           ok: false, stage: 'invalid',
-          message: '環境変数が多すぎます。'
-            + (plannedStorageCount > 0
-              ? `データの保存に使う設定（${plannedStorageCount}件）を合わせると${plannedEnvCount}件になり、`
-              : `${plannedEnvCount}件あり、`)
-            + `この公開先で指定できる上限（${MAX_ENV_COUNT}件）を超えます。`
-            + `公開の設定の環境変数を${plannedEnvCount - MAX_ENV_COUNT}件減らしてから、もう一度お試しください`,
+          message: (plannedStorageCount > 0 ? `保存場所用の${plannedStorageCount}件を含めると、` : '')
+            + `環境変数が上限（${MAX_ENV_COUNT}件）を超えます。`
+            + `公開の設定の環境変数を${plannedEnvCount - MAX_ENV_COUNT}件減らし、やり直してください。`,
         }
       }
 
       // 鍵の発行はさくらへの要求（認証情報の復号とアダプタの接続を含む）で、数秒止まることがある。
       // **押したのに何も起きない時間を作らない**（検分の指摘13・各段の頭で1回ずつ出すのと同じ形）。
-      if (willIssueStorageKey) progress('🔑 保存場所のアクセスキーを用意しています…')
+      if (willIssueStorageKey) progress('保存場所のアクセスキーを用意しています…')
       const storage = await issueStorageEnvFor({ projectDir, target: 'apprun-dedicated' })
       if (!storage.ok && storage.reason === 'error') {
         // reason:'none'（保存場所を用意していない）は失敗ではない＝何も足さずに公開を続ける
         // （勝手にバケットを作らない＝勝手に課金しない）。止めるのは 'error' だけ。
         return {
           ok: false, stage: 'storage',
-          message: wrapFailureText(storage.message, t => `${t}\nこのまま公開すると、アプリに入力されたデータが公開のたびに消えてしまうため、公開を中止しました。`),
+          message: wrapFailureText(storage.message, t => `${t}\nデータが公開のたびに消えるため、公開を中止しました。`),
         }
       }
       const storageEnv = storage.ok ? storage.envs : []
@@ -496,7 +481,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
           // （オブジェクトストレージ）の権限なので「保存場所の鍵」と言う（語順は「古い保存場所の鍵」
           // ＝「古い保存場所」の鍵、と読めないよう「保存場所の古い鍵」にする）。
           onStage(STAGE.publishKeyCleanup)
-          progress('🧹 保存場所の古いアクセスキーを削除しています…')
+          progress('保存場所の古いアクセスキーを削除しています…')
           try {
             const cleaned = await cleanUpOldKeysFor({ projectName: storage.projectName, target: 'apprun-dedicated', keepId: storage.permissionId })
             // 1件ずつの失敗は中で飲み込まれるので、件数で見る（一部でも失敗した回の時間は保存しない・2026-10-07 検分2巡目）
@@ -515,7 +500,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
       const markerNote = storage.ok ? storage.markerNote : undefined
       return withDataLayerNote(result.ok && markerNote ? { ...result, warnings: [...(result.warnings ?? []), markerNote] } : result)
     } catch (e: any) {
-      progress('⚠️ 失敗しました')
+      progress('失敗しました')
       return withDataLayerNote({ ok: false, stage: 'invalid', message: failureText(e) })
     } finally {
       clearPendingFs(projectDir)
@@ -531,7 +516,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
   // src/main/cloud/monitoring.ts（fetchDedicatedTelemetryStatus/enableDedicatedTelemetry）に
   // 一元化してあり、ここは「呼ぶだけ」（掟10）。**何も作らない**（GETのみ）。
   ipcMain.handle('apprunDedicated:telemetryStatus', async (_, auth: unknown) => {
-    if (!isCreds(auth)) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
+    if (!isCreds(auth)) return { ok: false, message: 'APIキーが未登録です。手順1で登録してください。' }
     return fetchDedicatedTelemetryStatus(auth)
   })
 
@@ -540,7 +525,7 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
   // 課金の始まる初期化は一度も呼ばれない（decideEnableTelemetry・enableDedicatedTelemetry）。
   // renderer は kind だけを渡す（どの variant が未接続かは main 側が一覧から判断する）。
   ipcMain.handle('apprunDedicated:enableTelemetry', async (_, auth: unknown, kind: unknown, opts: unknown) => {
-    if (!isCreds(auth)) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
+    if (!isCreds(auth)) return { ok: false, message: 'APIキーが未登録です。手順1で登録してください。' }
     if (!isTelemetryKind(kind)) return { ok: false, message: '種類が不正です' }
     const variants = DEDICATED_VARIANTS.filter(v => v.kind === kind).map(v => v.name)
     return enableDedicatedTelemetry(auth, kind, variants, { consented: isTelemetryConsented(opts) })

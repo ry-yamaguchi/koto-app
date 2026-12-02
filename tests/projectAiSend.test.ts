@@ -74,7 +74,7 @@ beforeEach(() => {
         chatStart: async (...args: unknown[]) => {
           chatStartArgs.push(args)
           const turn = args[args.length - 1] as string
-          setTimeout(() => { streamListener?.({ kind: 'result', costUsd: 0, durationMs: 1, isError: false, turn }) }, 0)
+          setTimeout(() => { streamListener?.({ kind: 'result', totalCostUsd: 0, sessionId: null, resumedFrom: null, durationMs: 1, isError: false, turn }) }, 0)
           return { ok: true }
         },
       },

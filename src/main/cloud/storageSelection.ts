@@ -87,6 +87,6 @@ export function uniqueBuckets(list: ReadonlyArray<{ bucket: string }>): string[]
 export function skippedBucketsMessage(skipped: ReadonlyArray<{ bucket: string }>, why: SkipReason): string {
   const names = bucketNamesText(uniqueBuckets(skipped))
   return why === 'unnamed'
-    ? `確認で保存場所の名前を挙げられなかったため、保存場所${names}は削除していません。`
-    : `確認のあとで保存場所の記録が変わったため、保存場所${names}は削除していません。`
+    ? `確認に出なかった保存場所${names}は削除していません。`
+    : `確認後に記録が変わった保存場所${names}は削除していません。`
 }

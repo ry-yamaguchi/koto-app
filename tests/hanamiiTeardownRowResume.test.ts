@@ -182,10 +182,10 @@ describe('B-9 ＋ D: 保存場所だけ残った回 → 押し直し', () => {
     h.listThrows = false; h.status = 404; h.calls = []
     const props = await H.pressAndWaitConfirm(m)
     const ps = (props.body as string).split('\n\n')
-    expect(ps[1]).toBe(`前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。残っている保存場所『${BUCKET}』を削除します。`)
+    expect(ps[0]).toBe(`前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。残っている保存場所『${BUCKET}』を削除します。`)
     expect(props.body).not.toContain('次を破棄します')
     expect(props.body).not.toContain("HANAMII のプロジェクト『myapp』")
-    expect(props.body).toContain('保存場所にあるデータの削除は元に戻せません')
+    expect(props.body).toContain('保存場所のデータは元に戻せません')
     props.onConfirm()
     await until(() => m.outcomes.length === 2, '2回目の結果が届かない')
     await tick()
@@ -222,7 +222,7 @@ describe('E-5 閉じて開き直したとき: 記録から結果を出す', () =
     expect(view.state).toBe('inProgress') // 記録の extra.deletionAccepted から読んだ
     expect(view.message).toBe(HANAMII_DELETION_ACCEPTED_WARNING)
     expect(m.outcomes[0].outcome.notes).toHaveLength(1)
-    expect(m.outcomes[0].outcome.notes[0].headline).toMatch(/^🔔 破棄の結果(（.+）)?$/) // T162: 「です」と句点が無い
+    expect(m.outcomes[0].outcome.notes[0].headline).toMatch(/^破棄の結果(（.+）)?$/) // T162: 「です」と句点が無い
     expect(m.finished).toEqual([1])
     m.unmount()
   })

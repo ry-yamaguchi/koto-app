@@ -5,13 +5,13 @@ import { failureText } from '../src/shared/failureText'
 import { splitFailureDetail } from '../src/shared/failureDetail'
 
 const READ_TEXT = '読み込めませんでした'
-const WRITE_TEXT = 'このフォルダには書き込めません'
+const WRITE_TEXT = 'フォルダに書き込めません'
 const textOf = (e: unknown, opts: Parameters<typeof failureText>[1] = {}): string => splitFailureDetail(failureText(e, opts)).text
 
 describe('権限の失敗の読み書きの言い分け', () => {
   it('一覧を読む（scandir）失敗は、書き込みの場面でも「読み込めませんでした」', () => {
     const e = Object.assign(new Error("EACCES: permission denied, scandir '/Users/me/ws'"), { code: 'EACCES' })
-    expect(textOf(e)).toBe(`${READ_TEXT}（/Users/me/ws）。Finder で権限を確かめてください。`)
+    expect(textOf(e)).toBe(`${READ_TEXT}（/Users/me/ws）。Finder で権限を確認してください。`)
     expect(textOf(e)).not.toContain('別の場所を選ぶか')
   })
 

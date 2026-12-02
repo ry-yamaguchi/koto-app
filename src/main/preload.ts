@@ -116,6 +116,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // Web検索（Tavily / Brave。AIの search_web ツール用）
     search: (provider: 'tavily' | 'brave', key: string, query: string) =>
       ipcRenderer.invoke('web:search', { provider, key, query }),
+    // 認証情報の窓の接続テスト。キーは押した瞬間の引数で渡す（main には保存しない）
+    testTavily: (key: string) => ipcRenderer.invoke('web:testTavily', key),
+    testBrave: (key: string) => ipcRenderer.invoke('web:testBrave', key),
   },
   shell: {
     openPath: (p: string) => ipcRenderer.invoke('shell:openPath', p),
@@ -148,6 +151,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const handler = () => cb()
       ipcRenderer.on('menu:open-published', handler)
       return () => ipcRenderer.removeListener('menu:open-published', handler)
+    },
+    // 「表示 → 費用と上限…」（menu:open-cost）。onOpenPublished と同じ作法。
+    onOpenCost: (cb: () => void) => {
+      const handler = () => cb()
+      ipcRenderer.on('menu:open-cost', handler)
+      return () => ipcRenderer.removeListener('menu:open-cost', handler)
     },
     // 「Koto → 設定…」（⌘,）。設定が画面の中にしか無かったのを、macOS の定位置からも開けるようにした。
     onOpenSettings: (cb: () => void) => {
@@ -264,7 +273,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // AI EngineのAPIキーが既にレンダラで扱われているのと同じトラストレベル
     // （自社・サンドボックス済みレンダラ）であり許容する。
     loadKey: () => ipcRenderer.invoke('cloud:loadKey'),
-    testConnection: () => ipcRenderer.invoke('cloud:testConnection'),
+    // 引数なし＝保存済みのキー／引数あり＝入力中の値（認証情報の窓。main には保存しない）。
+    testConnection: (creds?: { token: string; secret: string }) => ipcRenderer.invoke('cloud:testConnection', creds),
     // 環境スペック（.sakura-cloud/env.json）の読み書き・既定生成
     loadEnv: (projectDir: string) => ipcRenderer.invoke('cloud:loadEnv', projectDir),
     saveEnv: (projectDir: string, spec: any) => ipcRenderer.invoke('cloud:saveEnv', projectDir, spec),
@@ -502,7 +512,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // 段階4: 記録にある ID だけを LB→ASG→クラスタ の順で削除する。opts.confirmed は上と同じ意味。
     // 共通の骨（cloud/teardownShell.ts）に載っている（0.6.22 段階3B-1）。opts は必須（確認の印を付け忘れた呼び出しを型で止める。HANAMII・共用型と同じ）。
     // `shownPlacements` は確認で見せた保存場所（名前と prefix の組）。main は、この組と一致する保存場所だけを消す（0.6.24 F）。確認が「消しません」と言った保存場所には `keepData: true` が付き、main はそれを消さない。
-    teardown: (projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; shownPlacements: Array<{ bucket: string; prefix: string; keepData?: true }> }) =>
+    teardown: (projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; shownPlacements: Array<{ bucket: string; prefix: string; keepData?: true }>; shownLeftoverMarks?: string[] }) =>
       ipcRenderer.invoke('apprunDedicated:teardown', projectDir, auth, opts),
     // #39: 破棄の進捗メッセージ購読（各段が一覧から消えるまで待つ間、30秒ごとに1行）。
     // cloud.onApplyProgress と同じ形。戻り値の関数を呼ぶと購読解除。
@@ -513,6 +523,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
     // いま何が作られているか（.sakuraide.json の記録）を返す。API は呼ばない。
     state: (projectDir: string) => ipcRenderer.invoke('apprunDedicated:state', projectDir),
+    // 削除の確認が言う「残るコンテナレジストリ」の事実（state.json を読むだけ。結果と同じ読み口）。
+    registryFacts: (projectDir: string) => ipcRenderer.invoke('apprunDedicated:registryFacts', projectDir),
     // #38「手順7 ログ・メトリクス」: プロジェクト単位（クラスタ単位ではない・5-12実測）。
     // 共用型 cloud.telemetryStatus/enableTelemetry と同じ約束（opts.consented は
     // 「費用に同意する」ボタンを押したときだけ true を渡す）。
@@ -545,6 +557,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     saveKey: (name: string, user: string, password: string) =>
       ipcRenderer.invoke('registry:saveKey', name, user, password),
     clearKey: () => ipcRenderer.invoke('registry:clearKey'),
+    // 接続テスト（GET だけ）。保存済みの値を押した瞬間に引数で渡す
+    testLogin: (name: string, user: string, password: string) => ipcRenderer.invoke('registry:testLogin', name, user, password),
     hasKey: () => ipcRenderer.invoke('registry:hasKey'),
     // 保存済みの name/user/password を読み戻す（未保存なら null）。
     // セキュリティ注記: レジストリ資格情報をレンダラへ返す。クラウドのトークン/シークレットと

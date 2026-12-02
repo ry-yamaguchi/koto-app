@@ -95,7 +95,7 @@ export default function TelemetryNotice({ projectDir, kind }: { projectDir: stri
             setAction(refetched.action)
             setConfirming(true)
           } else {
-            setError(`${KIND_LABEL[kind]}の保存場所の状態を確認できませんでした。もう一度お試しください`)
+            setError(`${KIND_LABEL[kind]}の保存場所を確認できませんでした。再度「${KIND_LABEL[kind]}を残せるようにする…」を押してください。`)
           }
           return
         }
@@ -126,7 +126,7 @@ export default function TelemetryNotice({ projectDir, kind }: { projectDir: stri
   if (action.kind === 'none') {
     return (
       <div className="rounded-lg border border-line p-3">
-        <p className="text-xs text-ink-secondary leading-relaxed">✅ {label}は残るようになっています。</p>
+        <p className="text-xs text-brand-green leading-relaxed">{label}は残るようになっています。</p>
       </div>
     )
   }
@@ -135,15 +135,15 @@ export default function TelemetryNotice({ projectDir, kind }: { projectDir: stri
     return (
       <div className="rounded-lg border border-line p-3 space-y-2">
         <p className="text-xs text-ink leading-relaxed">
-          {icon} {label}の保存場所はすでにあります。このアプリの{label}を、その保存場所に接続できます（追加費用はありません）。
+          {label}の保存場所がすでにあります。追加費用なしで接続できます。
         </p>
         <button
           onClick={() => enable(false)}
           disabled={busy}
           className="border border-line rounded-lg px-3 py-1.5 text-xs text-ink-secondary hover:border-sakura hover:text-sakura disabled:opacity-40"
         >{busy ? '接続しています…' : `${label}を接続する`}</button>
-        {done && <p className="text-[11px] text-ink-secondary leading-relaxed">✅ 接続しました。</p>}
-        {error && <p className="text-[11px] text-brand-red leading-relaxed select-text">⚠️ <FailureLines text={error} /></p>}
+        {done && <p className="text-[11px] text-brand-green leading-relaxed">接続しました。</p>}
+        {error && <p className="text-[11px] text-brand-red leading-relaxed select-text"><FailureLines text={error} /></p>}
       </div>
     )
   }
@@ -155,9 +155,8 @@ export default function TelemetryNotice({ projectDir, kind }: { projectDir: stri
       {confirming ? (
         <div className="rounded-lg border border-brand-yellow/70 p-3 space-y-2">
           <p className="text-xs text-ink leading-relaxed">
-            {label}の保存場所（さくらのモニタリングスイート）を新しく用意します。
-            <span className="font-semibold">月額の基本料金（日割りなし）</span>がかかります。
-            金額はさくらのクラウドのコントロールパネルでご確認ください。
+            <span className="font-semibold">月額の基本料金がかかります（日割りなし）</span>。
+            金額はコントロールパネルで確認してください。
           </p>
           <div className="flex gap-2">
             <button
@@ -178,7 +177,7 @@ export default function TelemetryNotice({ projectDir, kind }: { projectDir: stri
           className="border border-line rounded-lg px-3 py-1.5 text-xs text-ink-secondary hover:border-sakura hover:text-sakura"
         >{label}を残せるようにする…</button>
       )}
-      {error && <p className="text-[11px] text-brand-red leading-relaxed select-text">⚠️ <FailureLines text={error} /></p>}
+      {error && <p className="text-[11px] text-brand-red leading-relaxed select-text"><FailureLines text={error} /></p>}
     </div>
   )
 }

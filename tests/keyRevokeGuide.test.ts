@@ -51,10 +51,10 @@ const GO = { confirmed: true, deleteRegistry: false, registryName: null }
 const PROJECT_ID = 'hnm-proj-1'
 
 // 案内の文（書き下す）。共用型は koto-myapp、HANAMII は koto-myapp-hanamii（permissionNameFor）。
-const guideFor = (name: string) => `さくらのクラウドのコントロールパネルで、オブジェクトストレージのパーミッション「${name}」を削除してください（アクセスキーも一緒に無効になります）。`
+const guideFor = (name: string) => `コントロールパネルのオブジェクトストレージで、パーミッション「${name}」を削除してください。`
 const SHARED_GUIDE = guideFor('koto-myapp')
 const HANAMII_GUIDE = guideFor('koto-myapp-hanamii')
-const NO_NAME_GUIDE = 'さくらのクラウドのコントロールパネル（オブジェクトストレージのパーミッション）で確かめてください。'
+const NO_NAME_GUIDE = 'コントロールパネルのオブジェクトストレージの権限で確認してください。'
 const KEY_LINE = `⚠️ ${KEY_REVOKE_FAILED_WARNING}`
 const count = (lines: readonly string[], needle: string) => lines.join('\n').split(needle).length - 1
 
@@ -106,7 +106,7 @@ describe('keyWarningLines: 各行は ⚠️ で始まり、案内は最後の1�
   })
 
   it('1行 → 案内つきの1行（行末が「。」でなければ「。」を足してから案内）', () => {
-    expect(keyWarningLines(['保存場所のアクセスキーを無効にできませんでした'], GUIDE)).toEqual([`⚠️ 保存場所のアクセスキーを無効にできませんでした。${GUIDE}`])
+    expect(keyWarningLines(['アクセスキーを無効にできませんでした'], GUIDE)).toEqual([`⚠️ アクセスキーを無効にできませんでした。${GUIDE}`])
   })
 
   it('行末がすでに「。」なら二重にしない', () => {
@@ -142,13 +142,13 @@ describe('共用型の破棄（本物の main）: 鍵の無効化の失敗の行
     expect(stateMeta(dir)).toMatchObject({ storagePermissionId: 'perm-1' })   // 案内を足しても、記録の鍵を残す判断は変わらない
   })
 
-  it('保存場所が0件で、記録の鍵だけの無効化が失敗する → 理由の後ろに案内が1回。その場にも開き直しにも出る', async () => {
+  it('保存場所が0件で、記録の鍵だけの無効化が失敗する → 案内が1回・理由は詳細へ。その場にも開き直しにも出る', async () => {
     setup(dir, { env: [], resources: [APP], meta: { storagePermissionId: 'perm-1' } })
     h.fail['deletePermission perm-1'] = 'throw'
     const reply = await sharedTeardown(EVENT, dir, OK_AUTH, GO)
     expect(reply.ok).toBe(true)
     const line = reply.executed.find((l: string) => l.startsWith(KEY_LINE))
-    expect(line).toBe(`${KEY_LINE}: テスト用の失敗（deletePermission perm-1）。${SHARED_GUIDE}`)
+    expect(line).toBe(`${KEY_LINE}。${SHARED_GUIDE}\n詳細: テスト用の失敗（deletePermission perm-1）`)
     expect(count(reply.executed, SHARED_GUIDE)).toBe(1)
     expect(summarizeResult(reply).warnings).toContain(line)
     expect(toTeardownView('sakura-apprun', reply).warnings).toContain(line)
@@ -169,7 +169,7 @@ describe('共用型の破棄（本物の main）: 鍵の無効化の失敗の行
     h.fail['deletePermission perm-x'] = 'throw'
     const reply = await sharedTeardown(EVENT, dir, OK_AUTH, GO)
     const warned = reply.executed.filter((l: string) => l.startsWith('⚠️'))
-    expect(warned).toEqual([KEY_LINE, `⚠️ 保存場所のアクセスキーを1件、無効にできませんでした。${SHARED_GUIDE}`])
+    expect(warned).toEqual([KEY_LINE, `⚠️ アクセスキー1件を無効にできませんでした。${SHARED_GUIDE}`])
     expect(count(reply.executed, SHARED_GUIDE)).toBe(1)
     expect(summarizeResult(reply).warnings).toEqual(expect.arrayContaining(warned))
   })
@@ -184,7 +184,7 @@ describe('共用型の破棄（本物の main）: 鍵の無効化の失敗の行
 })
 
 describe('HANAMII の破棄（本物の main）: 一括の無効化の失敗の行に案内が1回だけ付き、その場にも開き直しの警告にも出る', () => {
-  const LINE = `⚠️ 保存場所のアクセスキーを1件、無効にできませんでした。${HANAMII_GUIDE}`
+  const LINE = `⚠️ アクセスキー1件を無効にできませんでした。${HANAMII_GUIDE}`
 
   it('名前が一致する鍵の無効化が投げる → executed・summarizeResult・toTeardownView の警告に同じ1行。案内は1回', async () => {
     setup(dir, { env: [A], resources: [] })
@@ -205,8 +205,9 @@ describe('HANAMII の破棄（本物の main）: 一括の無効化の失敗の�
     const reply = await runHanamii()
     const warned = reply.executed.filter((l: string) => l.startsWith('⚠️'))
     expect(warned).toHaveLength(1)
-    expect(warned[0]).toContain('パーミッション（アクセスキー）の一覧を取得できなかったため')
-    expect(warned[0].endsWith(HANAMII_GUIDE)).toBe(true)
+    expect(warned[0]).toContain('アクセスキーの一覧を確認できませんでした')
+    // 案内は文の最後。原文（詳細）はそのあとの最後の行
+    expect(warned[0].split('\n詳細: ')[0].endsWith(HANAMII_GUIDE)).toBe(true)
     expect(count(reply.executed, HANAMII_GUIDE)).toBe(1)
   })
 
@@ -227,7 +228,7 @@ describe('不変の約束: teardownStorageForProject の warnings は鍵の行�
   const creds = () => h.creds as { token: string; secret: string }
 
   it('KEY_REVOKE_FAILED_WARNING の文は変えない（共用型が includes で「記録の鍵を外すか」を決める・専有型も同じ文）', () => {
-    expect(KEY_REVOKE_FAILED_WARNING).toBe('保存場所のアクセスキーを無効にできませんでした')
+    expect(KEY_REVOKE_FAILED_WARNING).toBe('アクセスキーを無効にできませんでした')
   })
 
   it('warnings の全行が「アクセスキー」を含む。案内は生の warnings に入っていない（鍵ではない警告を足すと、鍵の案内が付くので、足す人はここで気づく）', async () => {

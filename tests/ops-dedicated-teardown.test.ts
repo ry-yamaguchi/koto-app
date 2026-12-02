@@ -197,6 +197,7 @@ describe('★★★ ⑥の破棄が済んだら、公開記録（📡 一覧）�
     }
     const r = await teardown(dir)
     expect(r.ok).toBe(true)
+    // 後始末が失敗しても、破棄の結果は変えない（レジストリの名前が記録に無い回は、残っているとは確かめていないので何も足さない）
     expect(r.executed).toEqual(['x'])
   })
 })
@@ -225,21 +226,24 @@ describe('★★★ 検証に通らない env.json: 「保存場所を使って�
     const r = await teardown(dir)
     expect(r.ok).toBe(false)
     expect(r.appDeleted).toBe(true)
-    expect(r.message).toContain('保存場所の設定を読めないため、保存場所は削除していません')
-    // HANAMII と同じく、月額が続くことと、どこで確かめて消すかを添える（検分2巡目）
-    expect(r.message).toContain('消すまで月額が続きます')
-    expect(r.message).toContain('コントロールパネル（オブジェクトストレージ）で、残っている保存場所を確かめて削除してください')
+    // 印の名前を挙げ、月額が続きうることと、どこで確かめて消すかを添える（検分2巡目・P-156）
+    expect(r.message).toContain('保存場所の設定を読めないため、保存場所『koto-data-x』は削除していません')
+    expect(r.message).toContain('残っていると月額が続く')
+    expect(r.message).toContain('コントロールパネルで確認してください')
     expect(readApprunDedicatedFs(dir).storageLeftoverBucket).toBe('koto-data-x') // 直す前: 下ろして ok:true
   })
 
-  it('対照: env.json が無い（保存場所を使っていない）なら、これまでどおり成功し、残った印は下ろす', async () => {
+  it('P-156 env.json が無い（設定に保存場所が無い）回は、印を下ろさず、削除できないと言う（計算資源は消えている。さくら側に残っているかは確かめていない）', async () => {
     const dir = newProject({ app: false })
     writeApprunDedicatedRecordFs(dir, { storageLeftoverBucket: 'koto-data-x' })
     h.teardown = async () => ({ ok: true, executed: ['クラスタ『c1』を削除しました'], message: '', remaining: {} })
 
     const r = await teardown(dir)
-    expect(r.ok).toBe(true)
-    expect(readApprunDedicatedFs(dir).storageLeftoverBucket).toBeFalsy()
+    expect(r.ok).toBe(false)
+    expect(r.appDeleted).toBe(true)
+    expect(r.message).toContain('前回の削除で残った保存場所『koto-data-x』は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。')
+    expect(r.message).toContain('残っていると月額が続きます。')
+    expect(readApprunDedicatedFs(dir).storageLeftoverBucket).toBe('koto-data-x') // 直す前: 下ろして ok:true
   })
 })
 

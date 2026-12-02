@@ -224,7 +224,7 @@ export function buildMainIo(
         })
         return buildRagBlockText(hits)
       } catch (e) {
-        if (ragClient.isBudgetStopError(e)) return `（📚 資料の検索は止めました: ${(e as Error).message}）`
+        if (ragClient.isBudgetStopError(e)) return `（資料の検索は止めました: ${(e as Error).message}）`
         return ''
       }
     } : undefined,

@@ -28,11 +28,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsxDEV, Fragment: () => null }
 })
 const fake = vi.hoisted(() => ({
@@ -68,7 +68,7 @@ const PLAIN = { bucket: 'koto-a', prefix: 'p', shared: true }
 const MARK = { storageLeftoverBucket: 'koto-a', storageLeftoverBuckets: ['koto-a'] }
 const ROW = 'sakura-apprun-dedicated'
 const left = (over: Record<string, unknown> = {}) => ({ appNames: [] as string[], registryName: null as string | null, registryOrigin: 'unknown', registryUsers: [] as string[], placements: [] as unknown[], ...over })
-const KEPT_LINE = '保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『copy』も同じデータを使っています。'
+const KEPT_LINE = '保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『copy』も同じデータを使っています。'
 const lines = () => paragraphs().filter(p => p.startsWith('💾 '))
 const count = (text: string, needle: string) => text.split(needle).length - 1
 const uncheck = () => { checkbox().props.onChange({ target: { checked: false } }); rerender() }
@@ -99,7 +99,7 @@ describe('★★★ ふつうの形（共用型の記録を読めた）: 赤い�
 
   it('★★ 理由が確かめられなかった（unread）も同じ形。専有型の行が無く、印だけが残る回も同じ', async () => {
     const U = { ...A, keep: { risk: 'unread', folders: [] } }
-    const UNREAD_LINE = '保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。ほかのフォルダの記録を読めないため、同じデータを使っているか確かめられませんでした。'
+    const UNREAD_LINE = '保存場所『koto-a』とデータは残ります（月額が続きます）。ほかのフォルダの記録を読めないため、同じデータを使っているか確認できませんでした。'
     withFacts({ targets: [ROW], dedicated: MARK, placements: [U], sharedLeftover: left({ placements: [U] }) } as any); await open()
     expect(lines()).toEqual([`💾 ${UNREAD_LINE}`])
     withFacts({ targets: [], dedicated: MARK, placements: [A], sharedLeftover: left({ placements: [A] }) } as any); await open()
@@ -150,14 +150,14 @@ describe('★★★ 止める回は今までどおり止める（専有型の �
 
   it('★★★ 資源の ID が残る回は、保存場所が全部 keep でも dedicated で止まる', async () => {
     withFacts({ targets: [ROW], dedicated: { ...MARK, clusterID: 'c-1' }, placements: [A], sharedLeftover: left({ placements: [A] }) } as any); await open()
-    expect(paragraphs().some(p => p.startsWith('⚠️ さくらのAppRun 専有型のリソースが残っているため'))).toBe(true)
+    expect(paragraphs().some(p => p.startsWith('⚠️ 専有型のリソースが残っているため'))).toBe(true)
     expect(lines()).toEqual([])
     expect(mainButton().props.disabled).toBe(true)
   })
 
   it('★★★ 走っている操作がある回は、保存場所が全部 keep でも running で止まる', async () => {
     withFacts({ targets: [ROW], dedicated: MARK, placements: [A], sharedLeftover: left({ placements: [A] }), running: { op: '公開', target: 'sakura-apprun-dedicated' } } as any); await open()
-    expect(paragraphs().some(p => p.includes('いまこのプロジェクト'))).toBe(true)
+    expect(paragraphs().some(p => p.includes('進んでいます'))).toBe(true)
     expect(lines()).toEqual([])
     expect(mainButton().props.disabled).toBe(true)
   })
@@ -182,7 +182,7 @@ describe('★★★ 公開先の行（HANAMII）やチェックを外した行�
     withFacts({ targets: ['hanamii', ROW], dedicated: MARK, placements: [A], sharedLeftover: null } as any); await open()
     uncheck()
     expect(lines()).toHaveLength(1)
-    expect(lines()[0]).toContain('保存場所「koto-a」とその中のデータは残ります')
+    expect(lines()[0]).toContain('保存場所『koto-a』とデータは残ります')
     expect(lines().some(l => l.includes('フォルダ『copy』'))).toBe(false)
   })
 })
@@ -208,8 +208,8 @@ describe('★★★ 共用型の残りの段（plan.leftover）も立つ回: 同
     expect(countIn('『koto-a』'), '保存場所 koto-a の名指し').toBe(1)
     expect(countIn('『koto-c』'), '保存場所 koto-c の名指し').toBe(1)
     expect(countIn('残ります'), 'koto-a の「残ります」').toBe(1)
-    expect(countIn('削除します'), 'koto-c の「削除します」').toBe(1)
-    expect(lines().filter(l => l.includes('『koto-c』')).every(l => l.includes('削除します'))).toBe(true)
+    expect(countIn('データも削除します'), 'koto-c の「データも削除します」').toBe(1)
+    expect(lines().filter(l => l.includes('『koto-c』')).every(l => l.includes('データも削除します'))).toBe(true)
   })
 
   it('★★ チェックをオフにした回も、koto-a の名指しは赤い箱の 💾 にちょうど1回（外したときの行〔keptNote〕だけが言い、専有型の行は重ねない）。ボタンは押せる', async () => {

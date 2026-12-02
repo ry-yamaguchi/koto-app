@@ -218,7 +218,7 @@ export function describeLeftoverSites(files: readonly LeftoverDataFile[]): strin
 }
 
 // ── 画面に出す文（**作者が2回直して確定したもの。変えないこと**）─────────────
-export const LEFTOVER_DATA_HEADING = '💾 いま入っているデータをどうしますか'
+export const LEFTOVER_DATA_HEADING = 'いま入っているデータをどうしますか'
 export const LEFTOVER_DATA_MOVE_LABEL = '一緒に移してもらう'
 export const LEFTOVER_DATA_MOVE_NOTE = 'これまでのデータがそのまま使えます'
 export const LEFTOVER_DATA_SKIP_LABEL = '移さない'
@@ -232,7 +232,7 @@ export const LEFTOVER_DATA_SKIP_NOTE = '空の状態から始めます'
  * 押した人が「いま何が起きたのか分からないまま画面が閉じる」のを防ぐ。
  * 言い回しは書き直しの枠と揃える（同じことは同じ言葉で言う）。
  */
-export const LEFTOVER_DATA_ASK_AI_NOTE = 'チャットに AI へのお願いが入ります（中身は AI 向けの指示です）。送信すると AI が作業を始めます。'
+export const LEFTOVER_DATA_ASK_AI_NOTE = '送信すると AI が作業を開始します。'
 
 /**
  * 「移さない」の側に添える1行（2026-09-24 検分）。
@@ -408,13 +408,12 @@ export function leftoverScanLine(
   if (!result || result.ok !== true) {
     const message = typeof result?.message === 'string' ? result.message : ''
     // 原因の文は括弧に入れず、前置きのあとに続ける。原文（詳細）は最後の行へ移る。
-    return withCauseOrRetry(message, 'ℹ️ いま入っているデータを確かめられませんでした')
+    return withCauseOrRetry(message, 'いま入っているデータを確認できませんでした')
   }
   if (result.truncated === true) {
     // **断定しない。** ここに出ていない古いデータがあるかもしれない、とだけ言う
     // （見つかった件数によらず正しい文にする）
-    return 'ℹ️ 全部は調べられませんでした（大きなファイルや深いフォルダは見ていません）。'
-      + 'ここに出ていない古いデータが残っていることがあります。'
+    return '全部は確認できませんでした。古いデータが残っているかもしれません。'
   }
   // ── 取りこぼした件数（referenced）を捨てない（2026-09-24 検分）──────────────
   // 探す側（main/ipc/unused.ts）は「取りこぼしうる件数を返り値に載せて隠さない。
@@ -450,9 +449,7 @@ export function leftoverScanLine(
   // 座りが悪い）。**断定しない**のは変わらない。
   const missed = Number(result.referenced ?? 0)
   if (Number.isFinite(missed) && missed > 0) {
-    return 'ℹ️ 古いデータかもしれないものが残っていました。'
-      + 'コードのコメントや説明のファイル（.md・.txt）にだけ名前が出ていて、いま使われているかどうかは分かりませんでした。'
-      + '心当たりがあれば、チャットから引き継ぎを頼んでください。'
+    return '古いデータかもしれないものがあります。使われているか確認できませんでした。心当たりがあれば、AI に引き継ぎを依頼してください。'
   }
   return ''
 }

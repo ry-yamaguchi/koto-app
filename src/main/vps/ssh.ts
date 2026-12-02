@@ -86,22 +86,22 @@ function runProcess(file: string, args: string[], opts: { env?: NodeJS.ProcessEn
 function friendlyMessage(stderr: string, readOnly = false): string {
   const s = (stderr || '').toLowerCase()
   if (s.includes('permission denied')) {
-    return withFailureDetail('認証に失敗しました（ユーザー名・パスワード、または鍵の設置状況を確認してください）', stderr)
+    return withFailureDetail('認証に失敗しました。ユーザー名・パスワード・鍵の設置を確認してください。', stderr)
   }
   if (s.includes('host key verification failed')) {
-    return withFailureDetail('ホスト鍵の検証に失敗しました（サーバが再構築された、または通信が乗っ取られている可能性があります）', stderr)
+    return withFailureDetail('ホスト鍵を検証できませんでした。サーバの再構築か、通信の乗っ取りの可能性があります。', stderr)
   }
   if (s.includes('connection refused')) {
-    return withFailureDetail('接続を拒否されました（ポート番号やさくらのパケットフィルタ・ファイアウォール設定を確認してください）', stderr)
+    return withFailureDetail('接続を拒否されました。ポート番号とパケットフィルタ・ファイアウォールを確認してください。', stderr)
   }
   if (s.includes('could not resolve') || s.includes('name or service not known') || s.includes('nodename nor servname')) {
-    return withFailureDetail('ホスト名を解決できませんでした（ホスト名/IPを確認してください）', stderr)
+    return withFailureDetail('ホスト名を解決できませんでした。ホスト名か IP を確認してください。', stderr)
   }
   if (s.includes('connection timed out') || s.includes('operation timed out')) {
-    return withFailureDetail('接続がタイムアウトしました（ホスト名・ポート番号やサーバの起動状況を確認してください）', stderr)
+    return withFailureDetail('接続がタイムアウトしました。ホスト名・ポート番号・サーバの起動を確認してください。', stderr)
   }
   if (s.includes('no route to host')) {
-    return withFailureDetail('サーバに到達できませんでした（ネットワークやホスト名/IPを確認してください）', stderr)
+    return withFailureDetail('サーバに届きませんでした。ネットワークとホスト名を確認してください。', stderr)
   }
   // 回線が切れた失敗は共通の文（上の個別の文に当たらなかったものだけ）。見分けられなければ stderr の原文のまま
   const network = sshNetworkFailureText(stderr, { readOnly })
@@ -153,7 +153,7 @@ export async function scanHostKey(host: string, port: number): Promise<{ ok: boo
     // 回線が切れたと分かる stderr なら共通の文。そうでなければ今までの文に stderr の原文を添える
     const network = sshNetworkFailureText(r.stderr, { readOnly: true })
     if (network) return { ok: false, message: network }
-    return { ok: false, message: withFailureDetail('ホスト鍵を取得できませんでした（サーバが起動しているか、ホスト名/ポート番号を確認してください）', r.stderr) }
+    return { ok: false, message: withFailureDetail('ホスト鍵を取得できませんでした。サーバの起動と、ホスト名・ポート番号を確認してください。', r.stderr) }
   }
   const fp = await runProcess('ssh-keygen', ['-lf', '/dev/stdin'], { input: `${line}\n`, timeoutMs: 5000 })
   const m = /(SHA256:[A-Za-z0-9+/]+)/.exec(fp.stdout)
@@ -195,7 +195,7 @@ export async function runSsh(opts: RunSshOpts): Promise<{ ok: boolean; stdout?: 
   if (!isValidPort(port)) return { ok: false, message: 'ポート番号が不正です（1〜65535）' }
   if (!isValidUsername(user)) return { ok: false, message: 'ユーザー名の形式が不正です' }
   if (!privateKey) return { ok: false, message: '秘密鍵が指定されていません' }
-  if (!knownHostFingerprint) return { ok: false, message: 'ホスト鍵のフィンガープリントが指定されていません（先にホスト鍵を確認してください）' }
+  if (!knownHostFingerprint) return { ok: false, message: 'ホスト鍵が未確認です。先に確認してください。' }
 
   const scan = await scanHostKey(host, port)
   if (!scan.ok || !scan.keyLine || !scan.fingerprint) {
@@ -204,7 +204,7 @@ export async function runSsh(opts: RunSshOpts): Promise<{ ok: boolean; stdout?: 
   if (scan.fingerprint !== knownHostFingerprint) {
     return {
       ok: false,
-      message: `⚠️ ホスト鍵のフィンガープリントが記録済みの値と一致しません（記録済み: ${knownHostFingerprint} / 今回: ${scan.fingerprint}）。サーバが再構築された可能性のほか、通信が乗っ取られている（中間者攻撃）可能性もあるため、心当たりがなければ接続を中断してください。`,
+      message: withFailureDetail('ホスト鍵が記録済みの値と一致しません。サーバの再構築か、通信の乗っ取りの可能性があります。心当たりがなければ接続を中断してください。', `記録済み: ${knownHostFingerprint} / 今回: ${scan.fingerprint}`),
     }
   }
 
@@ -227,7 +227,7 @@ export async function runSsh(opts: RunSshOpts): Promise<{ ok: boolean; stdout?: 
         'bash', '-s',
       ]
       const r = await runProcess('ssh', args, { input: command, timeoutMs: opts.timeoutMs ?? OVERALL_TIMEOUT_MS })
-      if (r.timedOut) return { ok: false, message: '接続がタイムアウトしました。ホスト名・ポート番号やネットワークを確認してください。' }
+      if (r.timedOut) return { ok: false, message: '接続がタイムアウトしました。ホスト名・ポート番号・ネットワークを確認してください。' }
       if (!r.ok) return { ok: false, stdout: r.stdout, stderr: r.stderr, message: friendlyMessage(r.stderr, opts.readOnly) }
       return { ok: true, stdout: r.stdout, stderr: r.stderr }
     })

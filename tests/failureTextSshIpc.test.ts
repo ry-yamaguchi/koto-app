@@ -58,8 +58,8 @@ describe('サーバのファイル（remote:*）', () => {
   const NETWORK: Array<[string, string, string]> = [
     ['経路が無い', 'ssh: connect to host example.sakura.ne.jp port 22: Network is unreachable', 'インターネットに接続できませんでした'],
     ['ホストへの経路が無い', 'ssh: connect to host example.sakura.ne.jp port 22: No route to host', 'インターネットに接続できませんでした'],
-    ['相手に切られた', 'Connection reset by 203.0.113.9 port 22', '時間内に返事がありませんでした'],
-    ['相手が閉じた', 'Connection closed by 203.0.113.9 port 22', '時間内に返事がありませんでした'],
+    ['相手に切られた', 'Connection reset by 203.0.113.9 port 22', '通信が途中で切れました'],
+    ['相手が閉じた', 'Connection closed by 203.0.113.9 port 22', '通信が途中で切れました'],
   ]
   for (const [name, stderr, head] of NETWORK) {
     it(`★ remote:test（読み取り）${name}: 日本語の文＋詳細に stderr`, async () => {
@@ -78,14 +78,14 @@ describe('サーバのファイル（remote:*）', () => {
     expect(splitFailureDetail(r.message).text).toContain('時間内に返事がありませんでした')
   })
 
-  it('★ remote:upload（書き込み）の途中で切れたら「済んだかは確かめられていません」', async () => {
+  it('★ remote:upload（書き込み）の途中で切れたら「済んだか確認できていません」', async () => {
     const local = path.join(os.tmpdir(), `koto-up-${process.pid}.txt`)
     fs.writeFileSync(local, 'x')
     try {
       h.stderr = 'client_loop: send disconnect: Broken pipe'
       const r = await call('remote:upload', { ...ARGS, remotePath: '/home/user1/www/index.html', localPath: local })
       const { text, detail } = splitFailureDetail(r.message)
-      expect(text).toContain('確かめられていません')
+      expect(text).toContain('確認できていません')
       expect(text).toContain('サーバのファイル一覧')
       expect(detail).toContain('Broken pipe')
     } finally { fs.rmSync(local, { force: true }) }
@@ -145,20 +145,20 @@ describe('さくらのVPS（vps:*）', () => {
         : { stderr, code: 255 }
   }
 
-  it('★ vps:testConnection（読み取り）: 途中で切れた ssh は時間内に返事がなかった文＋詳細', async () => {
+  it('★ vps:testConnection（読み取り）: 途中で切れた ssh は切れた文＋詳細', async () => {
     sshFails('Connection reset by 203.0.113.9 port 22')
     const r = await call('vps:testConnection', 'vps.example.com', 22, 'deploy', key, FP)
     expect(r.ok).toBe(false)
     const { text, detail } = splitFailureDetail(r.message)
-    expect(text).toContain('時間内に返事がありませんでした')
+    expect(text).toContain('通信が途中で切れました')
     expect(detail).toContain('Connection reset by')
     expect(r.message.endsWith(detail)).toBe(true)
   })
 
-  it('★ vps:hardenSshd（書き込み）: 同じ切れ方でも「済んだかは確かめられていません」', async () => {
+  it('★ vps:hardenSshd（書き込み）: 同じ切れ方でも「済んだか確認できていません」', async () => {
     sshFails('Connection closed by 203.0.113.9 port 22')
     const r = await call('vps:hardenSshd', 'vps.example.com', 22, 'deploy', key, FP)
-    expect(splitFailureDetail(r.message).text).toContain('確かめられていません')
+    expect(splitFailureDetail(r.message).text).toContain('確認できていません')
     expect(splitFailureDetail(r.message).detail).toContain('Connection closed by')
   })
 

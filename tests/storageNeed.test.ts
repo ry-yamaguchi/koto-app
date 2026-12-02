@@ -64,7 +64,7 @@ describe('保存場所の要否', () => {
       const need = storageNeedFor({ usesDataLayer: true, writesFiles: true, target: t })
       expect(need.kind).toBe('will-lose-data')
       expect(shouldOfferStorage(need)).toBe(true)
-      expect(need.kind === 'will-lose-data' && need.note).toContain('残っています')
+      expect(need.kind === 'will-lose-data' && need.note).toContain('残りません')
     }
   })
 

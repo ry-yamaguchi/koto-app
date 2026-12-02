@@ -24,8 +24,7 @@ import { beginActivity } from '../activity'
 import { forgetProjectAi } from '../projectAi'
 import { failureText } from '../../shared/failureText'
 import ErrorBand from './ErrorBand'
-import { FAILURE_DETAIL_CLASS } from './FailureLines'
-import { splitFailureDetail, FAILURE_DETAIL_LABEL } from '../../shared/failureDetail'
+import FailureLines from './FailureLines'
 
 /** 画面に出す「公開されるもの」フォルダの呼び名（Sidebar の見出しと揃える）。 */
 const PUBLISH_DIR_LABEL = '公開されるもの'
@@ -48,9 +47,9 @@ interface Props {
   onBusyChange: (busy: boolean) => void
 }
 
-const TARGETS: { id: ImportTarget; label: string; hint: string }[] = [
-  { id: 'vercel', label: '▲ Vercel', hint: '公開したファイル一式をインポートします' },
-  { id: 'sakura-apprun', label: '📦 さくらのAppRun', hint: 'いま公開されているアプリの中身を取り出します' },
+const TARGETS: { id: ImportTarget; label: string }[] = [
+  { id: 'vercel', label: '▲ Vercel' },
+  { id: 'sakura-apprun', label: '📦 さくらのAppRun' },
 ]
 
 /**
@@ -60,14 +59,12 @@ const TARGETS: { id: ImportTarget; label: string; hint: string }[] = [
  * 消すだけだと、いちばん読ませたい一行が平坦になるので**太字にする**。
  */
 export function Note({ children }: { children: string }) {
-  // 失敗の文には、最後の行に「詳細: 原文」が付く。文は太字の記法を解き、詳細は小さな行で分けて出す
-  const { text, detail } = splitFailureDetail(children)
+  // 失敗の文には、最後の行に「詳細: 原文」が付く。文は太字の記法を解き、詳細は FailureLines の「詳細を表示」で開く
   return (
     <p className="text-ink-secondary">
-      ・{emphasize(text).map((sp, i) => (
+      ・<FailureLines text={children} renderText={text => emphasize(text).map((sp, i) => (
         sp.bold ? <b key={i} className="text-ink font-semibold">{sp.text}</b> : <span key={i}>{sp.text}</span>
-      ))}
-      {detail && <span className={FAILURE_DETAIL_CLASS}>{FAILURE_DETAIL_LABEL}{detail}</span>}
+      ))} />
     </p>
   )
 }
@@ -160,7 +157,7 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
       if (t === 'vercel') {
         const [token, teamId] = await Promise.all([getVercelTokenById(id), getVercelTeamIdById(id)])
         if (!token) {
-          setError('Vercel のキー（トークン）が登録されていません。「認証情報」で登録してから、もう一度お試しください。')
+          setError('トークンが未登録です。「認証情報」で登録してください。')
           return
         }
         creds.current = { token, ...(teamId ? { teamId } : {}) }
@@ -196,8 +193,8 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
       setKeys(list)
       if (!list.length) {
         setError(t === 'vercel'
-          ? 'Vercel のキー（トークン）が登録されていません。「認証情報」で登録してから、もう一度お試しください。'
-          : 'さくらのクラウドのキーが登録されていません。「認証情報」で登録してから、もう一度お試しください。')
+          ? 'トークンが未登録です。「認証情報」で登録してください。'
+          : 'さくらのクラウドのキーが登録されていません。')
         setLoading(false)
         return
       }
@@ -237,7 +234,7 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
   const runImport = useCallback(async () => {
     if (!target || !selected || !parentDir) return
     const n = name.trim()
-    if (!n || !nameOk) { setError('プロジェクト名は半角英数字・ハイフン(-)・アンダースコア(_)・ドット(.)のみ使用できます'); return }
+    if (!n || !nameOk) { setError('プロジェクト名には、半角英数字と - _ . が使えます。'); return }
     setError('')
     const dest = `${parentDir}/${n}`
     if (await window.electronAPI.fs.exists(dest)) {
@@ -301,8 +298,7 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
       {step === 'target' && (
         <>
           <div className="text-xs text-ink-secondary bg-surface border border-line rounded-lg px-3 py-2.5 leading-relaxed">
-            パソコンが変わったときや、引き継いだときに使えます。
-            <span className="text-ink-muted">公開先には何も作らず、何も消しません。</span>
+            パソコンを替えたときや、引き継ぎに使えます。
           </div>
           <div>
             <label className="text-xs font-semibold text-ink-secondary">どこに公開したものですか？</label>
@@ -314,7 +310,6 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
                   className="w-full text-left px-3 py-2.5 rounded-xl bg-surface border border-line hover:border-sakura transition-colors"
                 >
                   <div className="text-sm font-semibold text-ink">{t.label}</div>
-                  <div className="text-[11px] text-ink-muted">{t.hint}</div>
                 </button>
               ))}
             </div>
@@ -328,7 +323,7 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
         <>
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-ink-secondary">
-              インポートするものを選んでください（{TARGETS.find(t => t.id === target)?.label}）
+              インポートするものを選んでください
             </label>
             <button onClick={() => { setStep('target'); setError(''); setGitNote('') }} className="text-[11px] text-sakura hover:underline">
               公開先を選び直す
@@ -343,7 +338,7 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
             <div className="text-[11px] text-ink-muted">
               {target === 'vercel' && keys.length > 1 ? (
                 <label className="flex items-center gap-1.5">
-                  <span>使うキー:</span>
+                  <span>キー:</span>
                   <select
                     value={keyId}
                     onChange={e => { setKeyId(e.target.value); void fetchList('vercel', e.target.value, keys) }}
@@ -355,10 +350,9 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
                 </label>
               ) : (
                 <span>
-                  使っているキー: <span className="text-ink-secondary">{keys.find(k => k.id === keyId)?.label ?? '—'}</span>
+                  キー: <span className="text-ink-secondary">{keys.find(k => k.id === keyId)?.label ?? '—'}</span>
                   {keys.length > 1 && (
                     <>
-                      {'（ほかに '}{keys.length - 1}{' 個）'}
                       <button onClick={onOpenCredentials} className="ml-1 text-sakura hover:underline">
                         認証情報で切り替える
                       </button>
@@ -395,7 +389,7 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
                   {c.blocked && <div className="text-[11px] text-brand-red mt-0.5">{c.blocked}</div>}
                   {/* もう手元にある（2026-08-25）。**止めはしない。気づかせる。** */}
                   {c.managedBy && (
-                    <div className="text-[11px] text-brand-yellow mt-0.5">⚠️ {managedNote(c.managedBy.projectName)}</div>
+                    <div className="text-[11px] text-brand-yellow mt-0.5">{managedNote(c.managedBy.projectName)}</div>
                   )}
                 </button>
               ))}
@@ -425,7 +419,7 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-ink-secondary">プロジェクト名（半角英数字。例: my-shop）</label>
+            <label className="text-xs font-semibold text-ink-secondary">プロジェクト名（例: my-shop）</label>
             <input
               value={name}
               onChange={e => { setName(e.target.value); setError('') }}
@@ -444,10 +438,9 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
               入れ子のボタンを避けてこちらに置いた）。 */}
           {selected.managedBy && (
             <div className="text-xs bg-surface border border-brand-yellow/60 rounded-lg px-3 py-2.5 leading-relaxed space-y-1.5">
-              <p className="text-ink">⚠️ {managedNote(selected.managedBy.projectName)}</p>
+              <p className="text-brand-yellow">{managedNote(selected.managedBy.projectName)}</p>
               <p className="text-ink-secondary">
-                取り込むと、同じものを指すプロジェクトが2つになります。編集を続けたいだけなら、
-                そちらを開いてください。
+                取り込むと、同じものを指すプロジェクトが2つになります。
               </p>
               <button
                 onClick={() => selected.managedBy && onCreated(selected.managedBy.dir)}
@@ -529,7 +522,7 @@ export default function ImportFromPublishedPanel({ parentDir, onBack, onCreated,
       {step === 'done' && result && target && (
         <>
           <div className="text-xs bg-surface border border-line rounded-lg px-3 py-2.5 space-y-1.5 leading-relaxed">
-            <div className="font-semibold text-ink">✅ インポートしました</div>
+            <div className="font-semibold text-brand-green">インポートしました</div>
             {importDoneNotes({
               fileCount: result.fileCount,
               failed: result.failed,

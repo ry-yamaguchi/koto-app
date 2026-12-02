@@ -339,7 +339,7 @@ afterEach(() => {
 // ① 走っている間は、画面の外のクリックでは閉じない。✗ は押せば閉じ、✗ の近くに一言出す
 // ═════════════════════════════════════════════════════════════════════════════
 
-const NOTE = '閉じても処理は最後まで進みます'
+const NOTE = '閉じても処理は進みます'
 
 // Esc は ui/Modal の manager が document で受ける。DOM が無いので、keydown を受けて配るだけの偽の document を1つ持つ。
 // manager は最初に使われた時点の document を覚えるので、描画の前（このファイルの読み込み時）に置く。
@@ -428,7 +428,7 @@ describe('★★ ① 走っている間は、画面の外のクリックでは�
     expect(onClose).not.toHaveBeenCalled()
   })
 
-  it('★★ 走っている間は、✗ の近く（同じ行）に「閉じても処理は最後まで進みます」が見える文字として出る（title だけにしない）', async () => {
+  it('★★ 走っている間は、✗ の近く（同じ行）に「閉じても処理は進みます」が見える文字として出る（title だけにしない）', async () => {
     const op = startOp(DIR, '削除', TEARDOWN)
     const { root } = open()
     await settle()
@@ -555,7 +555,7 @@ describe('★★ 開いている間も、数秒（3秒）ごとに走ってい�
     await vi.advanceTimersByTimeAsync(3000)
     await settle()
     expect(root.text()).not.toContain(NOTE)
-    expect(root.text()).toContain('が終わりました')
+    expect(root.text()).toContain('破棄しました')
     root.click(root.backdrop)
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -643,7 +643,8 @@ describe('★★★ ② 閉じて開き直したとき（外して付け直す�
     const { root } = open()
     await settle()
     const t = root.text()
-    expect(t).toContain('さくらのAppRunの破棄は終わりましたが、確認が必要なことがあります')
+    expect(t).toContain('📦 さくらのAppRun：破棄しました') // 見出しは結果欄と同じ。月額が続くことは、下の警告の行が言う
+    expect(t, '直す前の見出し').not.toContain('確認が必要なことがあります')
     // 「保存場所が残ったので月額が続きます」という警告を見逃さない
     expect(t).toContain('koto-data-bucket')
     expect(t).toContain('課金は続きます')
@@ -660,9 +661,10 @@ describe('★★★ ② 閉じて開き直したとき（外して付け直す�
     const { root } = open()
     await settle()
     const t = root.text()
-    expect(t).toContain('🌸 HANAMIIの公開が終わりました')
+    expect(t).toContain('🌸 HANAMIIの公開が完了しました')
     expect(t).toContain('https://example.test/')
-    expect(t).toContain('さくらのAppRunの破棄に失敗しました')
+    expect(t).toContain('📦 さくらのAppRun：破棄できませんでした')
+    expect(t, '直す前の見出し').not.toContain('の破棄に失敗しました')
     expect(t).not.toContain('うまくいきませんでした') // 0.6.21: 「うまくいかなかった」は「失敗」に揃えた。直す前の言い方は戻さない
     expect(t).toContain('レジストリの削除に失敗しました')
   })
@@ -677,8 +679,8 @@ describe('★★★ ② 閉じて開き直したとき（外して付け直す�
     const card = (title: string) => root.findAll(n => n.type === 'div' && typeof n.props.className === 'string'
       && n.props.className.includes('rounded-xl') && root.nodeText(n).includes(title))
       .sort((a, b) => root.nodeText(a).length - root.nodeText(b).length)[0]
-    expect(card('の公開が終わりました').props.className).not.toContain('brand-yellow')
-    expect(card('確認が必要なことがあります').props.className).toContain('brand-yellow')
+    expect(card('の公開が完了しました').props.className).not.toContain('brand-yellow')
+    expect(card('📦 さくらのAppRun：破棄しました').props.className).toContain('brand-yellow') // 見出しは緑の済んだ見出しのまま、月額が続く警告があるので枠は黄色
   })
 
   it('★★ 結果を見ないうちに次の操作も終わっていたら、前の警告も上書きせずに両方出る', async () => {
@@ -715,7 +717,7 @@ describe('★★★ ack のあとは出ない・押すまでは出続ける', ()
     const first = open()
     await settle()
     expect(first.root.text()).toContain('bk-1234567')
-    first.root.click(first.root.button('結果を確認しました（この表示を消す）'))
+    first.root.click(first.root.button('確認しました'))
     await settle()
     // 本物の main へ、見せた記録の startedAt を添えて伝えた（省略していない）
     expect(api.projectOps.ack).toHaveBeenCalledWith(DIR, startedAt)
@@ -726,7 +728,7 @@ describe('★★★ ack のあとは出ない・押すまでは出続ける', ()
     const second = open()
     await settle()
     expect(second.root.text()).not.toContain('bk-1234567')
-    expect(second.root.hasButton('結果を確認しました（この表示を消す）')).toBe(false)
+    expect(second.root.hasButton('確認しました')).toBe(false)
   })
 
   it('★★★ 押していなければ、閉じて開き直しても出続ける（閉じただけでは「見た」にならない）', async () => {
@@ -761,7 +763,7 @@ describe('★★★ ack のあとは出ない・押すまでは出続ける', ()
     expect(root.text()).toContain('まだ動いていません')
 
     // ここで「確認しました」を押すと、見せた2件とも見たことになる
-    root.click(root.button('結果を確認しました（この表示を消す）'))
+    root.click(root.button('確認しました'))
     await settle()
     expect(root.text()).not.toContain('first-bucket')
     expect(root.text()).not.toContain('まだ動いていません')
@@ -775,7 +777,7 @@ describe('★★★ ack のあとは出ない・押すまでは出続ける', ()
     const { root } = open()
     await settle()
     // この時点で見えているのは1件目だけ。この画面のボタン（＝1件目だけを見せていた時点の押し口）を手に持つ
-    const staleButton = root.button('結果を確認しました（この表示を消す）')
+    const staleButton = root.button('確認しました')
     // 押される前に、2件目が終わって届く
     const b = startOp(DIR, '公開', HANAMII_PUBLISH, { ok: true, warnings: ['second-warning'] })
     await b.finish()
@@ -805,7 +807,7 @@ describe('★★★ ack のあとは出ない・押すまでは出続ける', ()
     expect(getOps(DIR).last).toBeNull()
     expect(root.text()).toContain('bk-1234567') // それでも、ここでは見える
 
-    root.click(root.button('結果を確認しました（この表示を消す）'))
+    root.click(root.button('確認しました'))
     await settle()
     expect(root.text()).not.toContain('bk-1234567')
   })
@@ -813,7 +815,7 @@ describe('★★★ ack のあとは出ない・押すまでは出続ける', ()
   it('★ 結果が無いときは「確認しました」ボタンも出ない', async () => {
     const { root } = open()
     await settle()
-    expect(root.hasButton('結果を確認しました（この表示を消す）')).toBe(false)
+    expect(root.hasButton('確認しました')).toBe(false)
   })
 })
 
@@ -935,7 +937,7 @@ describe('★★ 開いたまま、別のプロジェクトへ切り替わった
     await settle()
     release() // 前のプロジェクトの応答が、いまごろ届く
     await settle()
-    expect(root.text()).not.toContain('への公開が進んでいます')
+    expect(root.text()).not.toContain('の公開処理中です')
     expect(root.text()).not.toContain(NOTE)
     await running.finish()
   })
@@ -971,11 +973,11 @@ describe('既存の表示との重なり', () => {
     const { root } = open()
     await settle()
     const t = root.text()
-    expect(t).toContain('への公開が進んでいます') // 既存の pending の枠
+    expect(t).toContain('の公開処理中です') // 既存の pending の枠
     expect(t).toContain('⏳ HANAMII が新しい版を起動するのを待っています…') // 進み具合
     expect(t).toContain('状態: BUILDING（12秒経過）')
     expect(root.findAll(n => n.props?.role === 'status')).toHaveLength(0) // 別枠（OpRunningCard）は出ていない
-    expect(t.match(/が進んでいます/g)?.length).toBe(1)
+    expect(t.match(/公開処理中です/g)?.length).toBe(1)
     await op.finish()
   })
 
@@ -986,7 +988,7 @@ describe('既存の表示との重なり', () => {
     await settle()
     expect(root.findAll(n => n.props?.role === 'status')).toHaveLength(1)
     expect(root.text()).toContain('アプリを削除しています…')
-    expect(root.text()).toContain('Koto を終了すると途中で止まります')
+    expect(root.text()).toContain('Koto を終了すると停止します')
     await op.finish()
   })
 })
@@ -1001,7 +1003,7 @@ describe('既存の表示との重なり', () => {
 //   ここでは子のパネルは空の部品なので、**上部に出るか出ないか**がそのまま見える（パネルが出す分は見えない）。
 // ═════════════════════════════════════════════════════════════════════════════
 
-const CONFIRM_BUTTON = '結果を確認しました（この表示を消す）'
+const CONFIRM_BUTTON = '確認しました'
 const DEDICATED_PUBLISH = { target: 'sakura-apprun-dedicated' as const, handler: 'apprunDedicated:publishApp' }
 const DEDICATED_TEARDOWN_APP = { target: 'sakura-apprun-dedicated' as const, handler: 'apprunDedicated:teardownApp' }
 const VERCEL_PUBLISH = { target: 'vercel' as const, handler: 'vercel:publish' }
@@ -1020,11 +1022,11 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
     expect(root.text()).not.toContain('⏳ HANAMII が新しい版を起動するのを待っています…')
     expect(root.text()).not.toContain('状態: BUILDING（12秒経過）')
     // ただし ✗ の近くの一言・外側クリックで閉じない歯止めは、そのまま（走っていることは変わらない）
-    expect(root.text()).toContain('閉じても処理は最後まで進みます')
+    expect(root.text()).toContain('閉じても処理は進みます')
     await op.finish()
   })
 
-  it('★★★ 公開の開始マーカー（pending）が残っていても、HANAMII の画面を見ている間は、上部の「公開が進んでいます」の枠を出さない（パネルが出す・2026-09-30 検分）', async () => {
+  it('★★★ 公開の開始マーカー（pending）が残っていても、HANAMII の画面を見ている間は、上部の「公開処理中です」の枠を出さない（パネルが出す・2026-09-30 検分）', async () => {
     // 以前は、パネルの進み具合（HANAMII の起動待ちは最長およそ5分）と、開始マーカーの枠が、ずっと2つ並んでいた。
     viewing('hanamii')
     api.state.metaJson = JSON.stringify({ target: 'hanamii', publish: { pending: { target: 'hanamii', startedAt: new Date(Date.now() - 60_000).toISOString() } } })
@@ -1032,10 +1034,10 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
     reportProgress(DIR, '⏳ HANAMII が新しい版を起動するのを待っています…')
     const { root } = open()
     await settle()
-    expect(root.text(), 'パネルが同じ公開の進み具合を出しているのに、上部にも「公開が進んでいます」の枠が出ている（二重）').not.toContain('への公開が進んでいます')
+    expect(root.text(), 'パネルが同じ公開の進み具合を出しているのに、上部にも「公開処理中です」の枠が出ている（二重）').not.toContain('の公開処理中です')
     expect(root.text(), 'パネルと同じ進み具合が上部に重なっている').not.toContain('⏳ HANAMII が新しい版を起動するのを待っています…')
     // 走っていること（外側クリックで閉じない・✗ の近くの一言）は変わらない
-    expect(root.text()).toContain('閉じても処理は最後まで進みます')
+    expect(root.text()).toContain('閉じても処理は進みます')
     await op.finish()
   })
 
@@ -1049,9 +1051,9 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
       reportProgress(DIR, '⏳ HANAMII が新しい版を起動するのを待っています…')
       const { root } = open()
       await settle()
-      expect(root.text(), String(view)).toContain('への公開が進んでいます')
+      expect(root.text(), String(view)).toContain('の公開処理中です')
       expect(root.text(), String(view)).toContain('⏳ HANAMII が新しい版を起動するのを待っています…')
-      expect(root.text().split('への公開が進んでいます').length - 1, `${String(view)}: 枠が二重`).toBe(1)
+      expect(root.text().split('の公開処理中です').length - 1, `${String(view)}: 枠が二重`).toBe(1)
       await op.finish()
       root.unmount()
     }
@@ -1063,7 +1065,7 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
     await settle()
     const op = startOp(DIR, '公開', HANAMII_PUBLISH, { ok: true, url: 'https://example.test/' })
     await op.finish()
-    expect(root.text(), '上部に、パネルと同じ結果が出ている（二重）').not.toContain('🌸 HANAMIIの公開が終わりました')
+    expect(root.text(), '上部に、パネルと同じ結果が出ている（二重）').not.toContain('🌸 HANAMIIの公開が完了しました')
     expect(root.hasButton(CONFIRM_BUTTON), '画面の前で見ていた結果を、上部が「確認しました」まで残している').toBe(false)
   })
 
@@ -1078,11 +1080,11 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
     const op = startOp(DIR, '公開', HANAMII_PUBLISH, { ok: true, url: 'https://example.test/', warnings: ['まだ動いていません'] })
     await op.finish()
     expect(root.text(), 'パネルが出していても、警告が上部に出ていない（パネルはスクロールしないと見えない）').toContain('まだ動いていません')
-    expect(root.text()).toContain('確認が必要なことがあります')
+    expect(root.text()).toContain('は完了しました。警告を確認してください。')
     expect(root.hasButton(CONFIRM_BUTTON)).toBe(true)
   })
 
-  it('★★★ HANAMII の破棄で、利用者のファイルがあってバケットを残した回（keptBucketName）: 「✅ 削除が終わりました」ではなく、月額が続く警告つきの見出しで出る', async () => {
+  it('★★★ HANAMII の破棄で、利用者のファイルがあってバケットを残した回（keptBucketName）: 結果欄と同じ見出し「破棄しました」に、月額が続く警告の行が付く', async () => {
     // 以前は executed の1行（⚠️ 無し）に入るだけで、見出しは「✅ HANAMIIの削除が終わりました」・月額が続く一文は折りたたみの中だった
     viewing('hanamii')
     const op = startOp(DIR, '削除', { target: 'hanamii', handler: 'hanamii:teardown' }, {
@@ -1093,8 +1095,9 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
     const { root } = open()
     await settle()
     await op.finish()
-    expect(root.text(), '月額が続くのに、「終わりました」だけの見出しになっている').toContain('確認が必要なことがあります')
-    expect(root.text()).not.toContain('HANAMIIの破棄が終わりました')
+    expect(root.text()).toContain('🌸 HANAMII：破棄しました')
+    expect(root.text(), '直す前の見出し').not.toContain('HANAMIIの破棄が終わりました')
+    expect(root.text(), '直す前の見出し').not.toContain('確認が必要なことがあります')
     // 折りたたみ（実行した内容）を開かなくても、月額が続くことと保存場所の名前が読める
     const warnings = root.findAll(n => n.type === 'p' && root.nodeText(n).includes('月額495円'))
     expect(warnings.length, '月額が続く警告の段落が出ていない').toBeGreaterThan(0)
@@ -1165,9 +1168,9 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
   })
 
   for (const c of [
-    { name: 'Vercel', view: 'vercel', meta: VERCEL_PUBLISH, title: '▲ Vercelの公開が終わりました' },
-    { name: '共用型（さくらのAppRun）', view: 'sakura-apprun', meta: APPRUN_APPLY, title: 'さくらのAppRunの公開が終わりました' },
-    { name: '専有型の⑧', view: 'sakura-apprun-dedicated', meta: DEDICATED_PUBLISH, title: 'の公開が終わりました' },
+    { name: 'Vercel', view: 'vercel', meta: VERCEL_PUBLISH, title: '▲ Vercelの公開が完了しました' },
+    { name: '共用型（さくらのAppRun）', view: 'sakura-apprun', meta: APPRUN_APPLY, title: 'さくらのAppRunの公開が完了しました' },
+    { name: '専有型の⑧', view: 'sakura-apprun-dedicated', meta: DEDICATED_PUBLISH, title: 'の公開が完了しました' },
   ]) {
     it(`★★ ${c.name} の画面を見ているとき、その公開先の結果は上部に出さない（各パネルが出す）`, async () => {
       viewing(c.view)
@@ -1220,10 +1223,10 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
     await op.finish()
     const { root } = open()
     await settle()
-    expect(root.text()).toContain('🌸 HANAMIIの公開が終わりました')
+    expect(root.text()).toContain('🌸 HANAMIIの公開が完了しました')
     root.click(root.findAll(n => n.type === 'button' && root.nodeText(n).includes('🌸 HANAMII（国産のクラウドサービス）'))[0])
     await settle()
-    expect(root.text(), 'その画面へ移ったのに、上部にも残っている（パネルと二重）').not.toContain('🌸 HANAMIIの公開が終わりました')
+    expect(root.text(), 'その画面へ移ったのに、上部にも残っている（パネルと二重）').not.toContain('🌸 HANAMIIの公開が完了しました')
     expect(root.hasButton(CONFIRM_BUTTON)).toBe(false)
   })
 
@@ -1245,10 +1248,10 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
     await settle()
     const op = startOp(DIR, '公開', HANAMII_PUBLISH, { ok: true, url: 'https://example.test/' })
     await op.finish()
-    expect(root.text()).not.toContain('🌸 HANAMIIの公開が終わりました') // パネルが出している間は、上部には出ない
+    expect(root.text()).not.toContain('🌸 HANAMIIの公開が完了しました') // パネルが出している間は、上部には出ない
     root.click(root.button('← 公開先を変更'))
     await settle()
-    expect(root.text(), '見終えた結果が、戻ったときに「確認しました」まで残るカードとして出直している').not.toContain('🌸 HANAMIIの公開が終わりました')
+    expect(root.text(), '見終えた結果が、戻ったときに「確認しました」まで残るカードとして出直している').not.toContain('🌸 HANAMIIの公開が完了しました')
     expect(root.hasButton(CONFIRM_BUTTON)).toBe(false)
   })
 
@@ -1262,11 +1265,11 @@ describe('★★★ 二重表示の解消: 目の前の公開先の画面が出�
     await settle()
     // 記録は届いているが、どの公開先の画面を見るかがまだ決まっていない
     expect(root.text()).toContain('読み込み中')
-    expect(root.text(), '公開先が決まる前に、上部に結果が一瞬出ている').not.toContain('🌸 HANAMIIの公開が終わりました')
+    expect(root.text(), '公開先が決まる前に、上部に結果が一瞬出ている').not.toContain('🌸 HANAMIIの公開が完了しました')
     expect(root.hasButton(CONFIRM_BUTTON)).toBe(false)
     release()
     await settle()
-    expect(root.text()).not.toContain('🌸 HANAMIIの公開が終わりました') // HANAMII の画面を見ている＝パネルが出す
+    expect(root.text()).not.toContain('🌸 HANAMIIの公開が完了しました') // HANAMII の画面を見ている＝パネルが出す
     expect(root.hasButton(CONFIRM_BUTTON)).toBe(false)
   })
 
@@ -1349,7 +1352,7 @@ describe('公開先を選ぶ画面のカードの費用の文（本物の Publis
     const root = await openSelect()
     const lines = paragraphs(root, card(root, '📦 さくらのAppRun'))
     expect(lines).toContain(appRunSharedCardNote())
-    expect(appRunSharedCardNote()).toContain(`月額${REGISTRY_MONTHLY_YEN}円（税込）`)
+    expect(appRunSharedCardNote()).toContain(`月額${REGISTRY_MONTHLY_YEN}円`)
     // 直す前の言い方（使った分だけの課金とだけ言って、固定の月額に触れない）は残っていない
     expect(root.text()).not.toContain('使った分だけ課金の「共用型」と')
     expect(root.text()).not.toContain('専有型（上級者向け・常時課金）')
@@ -1370,7 +1373,7 @@ describe('公開先を選ぶ画面のカードの費用の文（本物の Publis
       const c = card(root, heading)
       expect(root.findAll(n => n.type === 'a' && isInside(n, c)), heading).toHaveLength(0)
     }
-    expect(root.nodeText(card(root, '▲ Vercel'))).toContain('アプリが動くのは国外です。データの保存を使う場合、そのデータはさくらのオブジェクトストレージ（日本国内）に置かれます。')
+    expect(root.nodeText(card(root, '▲ Vercel'))).toContain('アプリは国外で動き、保存するデータは国内に置かれます。')
     expect(root.nodeText(card(root, '🌸 HANAMII'))).toContain('データは国内です。')
   })
 })
@@ -1399,8 +1402,24 @@ describe('画面の文の掟', () => {
     const { root } = open()
     await settle()
     const t = root.text()
-    expect(t).toContain('⚠️ 印つきの警告')
+    expect(t).toContain('印つきの警告')
     expect(t).not.toContain('⚠️ ⚠️')
-    expect(t).toContain('⚠️ 印なしの警告')
+    expect(t).toContain('印なしの警告')
+  })
+})
+
+describe('【公開】の上部のプロジェクト名（本物の PublishModal を描く）', () => {
+  it.each([
+    ['ふつう', '/Users/me/shop-site', 'shop-site'],
+    ['長い名前', '/Users/me/' + 'very-long-project-name-'.repeat(8), 'very-long-project-name-'.repeat(8)],
+    ['空白入り', '/Users/me/my shop site', 'my shop site'],
+    ['絵文字入り', '/Users/me/🌸お店の紹介サイト🌸', '🌸お店の紹介サイト🌸'],
+  ])('★★★ %s: data-publish-project の中身がフォルダ名と一致し、title がフルパス', async (_n, dir, name) => {
+    const { root } = open({ projectDir: dir })
+    await settle()
+    const els = root.findAll(n => n.props?.['data-publish-project'] !== undefined)
+    expect(els).toHaveLength(1)
+    expect(root.nodeText(els[0])).toBe(name)
+    expect(els[0].props.title).toBe(dir)
   })
 })

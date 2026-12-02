@@ -237,7 +237,7 @@ describe('★★★ 専有型 apprunDedicated:teardown: keptOnly の回は 📡 
       // 鍵を無効にしていないので、鍵の ID が記録から外れると、生きた鍵がどこにも辿れなくなる（印以外の項目も触れない）
       expect(readApprunDedicatedFs(dir).storagePermissionId).toBe('perm-ded')
       expect(wholeRecord()).toEqual(before)
-      // 印は下ろしていない（保存場所は残っている）。「保存場所は残っていませんが…印を消せませんでした」と言い違えない
+      // 印は下ろしていない（保存場所は残っている）。「保存場所は残っていませんが…という記録を消せませんでした」と言い違えない
       expect(reply.executed.join('\n')).not.toContain('保存場所は残っていませんが')
     })
 

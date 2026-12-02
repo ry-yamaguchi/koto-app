@@ -45,19 +45,18 @@ describe('判定の表', () => {
 })
 
 const HEAD_FULL = [
-  '判定: 要確認',
   '上限に近づいています',
-  '※ 量が多いため、次のファイルは確認していません: big.js',
-  '※ 読み込めなかったため、次のファイルは確認していません: bad.html',
-  '※ AIが確認できなかった回があります（2回中1回）。もう一度お試しください',
-  '※ 次のファイルは、確認できていない部分があります: b.html',
-  'credentials.json: 名前からして、秘密が入っていそうなファイルです（中身は確認していません）。公開が不要なら公開されるフォルダから移動してください',
-  'a.sql: 公開するとデータの中身を誰でも見られるようになる種類のファイルです（中身は確認していません）。公開が不要なら公開されるフォルダから移動してください',
+  '※ 量が多く、確認していません: big.js',
+  '※ 読み込めなかったため確認していません: bad.html',
+  '※ 2回中1回、AIが確認できませんでした。再度実行してください。',
+  '※ 確認できていない部分があります: b.html',
+  'credentials.json: 秘密が入っていそうな名前で、中身は確認していません。公開しないなら「公開しないものへ移動」してください。',
+  'a.sql: 中身は確認していませんが、公開するとデータを誰でも見られます。公開しないなら「公開しないものへ移動」してください。',
 ].join('\n')
 const TAIL_FULL = [
-  '※ ファイルが多いため、チェックは一部のファイルにとどまります',
-  '※ 画像・フォント・音声など 1 件は、中身の確認の対象外です',
-  '※ 中身を確認できない種類のファイルです（名前だけで判定しました）: x.xyz',
+  '※ ファイルが多いため、一部しか確認していません',
+  '※ 画像・フォント・音声など 1 件は対象外です',
+  '※ 名前だけで判定しました: x.xyz',
 ].join('\n')
 const FULL_INFO = {
   files: 3, batches: 2, skipped: ['big.js'], unreadable: ['bad.html'], dataLike: ['a.sql'], assets: ['a.png'], others: ['x.xyz'],
@@ -90,8 +89,8 @@ describe('parts の並び（全部 ai: false）', () => {
       },
       {
         text: [
-          '※ AI の指摘のうち、読み取れなかったものが2件あります',
-          `※ AI の指摘が多いため、1回につき${AI_FINDINGS_PER_BATCH}件までを出しています`,
+          '※ 読み取れなかった指摘が2件あります',
+          `※ 指摘が多いため、1回${AI_FINDINGS_PER_BATCH}件までの表示です`,
         ].join('\n'),
         ai: false,
       },
@@ -119,10 +118,10 @@ describe('parts の並び（全部 ai: false）', () => {
     const m = mergeCheckResults([ok()], info())
     expect(m.verdict).toBe('ok')
     expect(m.parts).toEqual([
-      { text: '判定: 問題なし\n（2個のファイルを確認しました）', ai: false },
+      { text: '2個のファイルを確認しました。', ai: false },
       { text: '確認した範囲では、問題は見つかりませんでした。', ai: false },
     ])
-    expect(m.report).toBe('判定: 問題なし\n（2個のファイルを確認しました）\n確認した範囲では、問題は見つかりませんでした。')
+    expect(m.report).toBe('判定: 問題なし\n2個のファイルを確認しました。\n確認した範囲では、問題は見つかりませんでした。')
   })
 
   it('要確認の回は、重い指摘が無くても「問題は見つかりませんでした」を出さない（読めなかった指摘・切った指摘・失敗した回・秘密らしい名前）', () => {
@@ -166,11 +165,13 @@ describe('warning の位置', () => {
     const lines = m.report.split('\n')
     expect(lines[0]).toBe('判定: 要確認')
     expect(lines[1]).toBe('今月の利用量が上限に近づいています')
-    expect(m.parts[0].text.split('\n')[1]).toBe('今月の利用量が上限に近づいています')
+    expect(m.parts[0].text.split('\n')[0]).toBe('今月の利用量が上限に近づいています')
+    // 判定の行は画面の本文（parts）に出さない（枠の見出しが言う）
+    expect(m.parts.some(p => p.text.includes('判定:'))).toBe(false)
   })
   it('warning が無ければ、行は増えない', () => {
     const m = mergeCheckResults([ok([f()])], info())
-    expect(m.report.split('\n')[1]).toMatch(/^（2個のファイルを確認しました）$/)
+    expect(m.report.split('\n')[1]).toMatch(/^2個のファイルを確認しました。$/)
   })
 })
 
@@ -182,7 +183,7 @@ describe('画面に出す指摘の上限と、重なり', () => {
     const bullets = m.report.split('\n').filter(l => l.startsWith('・f'))
     expect(bullets).toHaveLength(AI_FINDINGS_SHOWN)
     // 重さの見出しの下の行としてではなく、独立した注記として出す（出ないのは軽いほう、と分かる文）
-    expect(m.report.split('\n')).toContain(`※ 指摘が多いため、重いものから${AI_FINDINGS_SHOWN}件を出しています（ほか1件）`)
+    expect(m.report.split('\n')).toContain(`※ 重いものから${AI_FINDINGS_SHOWN}件を表示しています（ほか1件）。`)
     expect(m.report).not.toContain('・ほか')
     expect(m.report).not.toContain('f030.html')
   })
@@ -204,13 +205,13 @@ describe('画面に出す指摘の上限と、重なり', () => {
 describe('skip のときの report', () => {
   it('読めなかったファイルの注記がその前、失敗の原文が最後の行', () => {
     const m = mergeCheckResults(
-      [{ state: 'failed', report: 'チェックに失敗しました（インターネットに接続できませんでした）。\n詳細: getaddrinfo ENOTFOUND host', files: ['a.html'] }],
+      [{ state: 'failed', report: 'インターネットに接続できませんでした。接続を確認し、再度お試しください。\n詳細: getaddrinfo ENOTFOUND host', files: ['a.html'] }],
       info({ unreadable: ['x.html'] }),
     )
     expect(m.verdict).toBe('skip')
     const lines = m.report.split('\n')
     expect(lines[lines.length - 1]).toBe('詳細: getaddrinfo ENOTFOUND host')
-    expect(lines[lines.length - 2]).toBe('※ 読み込めなかったため、次のファイルは確認していません: x.html')
+    expect(lines[lines.length - 2]).toBe('※ 読み込めなかったため確認していません: x.html')
     expect(m.parts).toEqual([{ text: m.report, ai: false }])
     expect(m.findings).toEqual([])
   })
@@ -219,17 +220,17 @@ describe('skip のときの report', () => {
   })
 })
 
-describe('report は parts の text を改行でつないだもの', () => {
+describe('report は、判定の行と parts の text を改行でつないだもの', () => {
   it('念のための見出しの行だけが、fold の前に加わる', () => {
     const m = mergeCheckResults([ok([f(), NOTE])], info({ others: ['x.xyz'] }))
     const joined = m.parts.map(p => p.text)
     const at = m.parts.findIndex(p => p.fold)
     expect(at).toBeGreaterThan(0)
-    expect(m.report).toBe([...joined.slice(0, at), '念のため', ...joined.slice(at)].join('\n'))
+    expect(m.report).toBe(['判定: 要確認', ...joined.slice(0, at), '念のため', ...joined.slice(at)].join('\n'))
   })
-  it('念のための指摘が無ければ、parts そのまま', () => {
+  it('念のための指摘が無ければ、判定の行のあとに parts そのまま', () => {
     const m = mergeCheckResults([ok([f()])], info())
-    expect(m.report).toBe(m.parts.map(p => p.text).join('\n'))
+    expect(m.report).toBe(['判定: 要確認', ...m.parts.map(p => p.text)].join('\n'))
   })
 })
 
@@ -260,7 +261,7 @@ describe('指摘は重さの順に並ぶ', () => {
     const m = mergeCheckResults([ok(notes), ok([NOW])], info())
     expect(m.findings[0]).toMatchObject({ severity: 'now', file: 'n.html' })
     expect(m.report).toContain('n.html:5')
-    expect(m.report).toContain(`※ 指摘が多いため、重いものから${AI_FINDINGS_SHOWN}件を出しています（ほか6件）`)
+    expect(m.report).toContain(`※ 重いものから${AI_FINDINGS_SHOWN}件を表示しています（ほか6件）。`)
   })
 })
 
@@ -269,16 +270,16 @@ describe('途中までしか送らなかったファイル', () => {
     const m = mergeCheckResults([ok()], info({ skipped: ['s.js'], partial: ['a.js', 'b.js'] }))
     expect(m.verdict).toBe('warn')
     const lines = m.report.split('\n')
-    const at = lines.indexOf('※ 量が多いため、次のファイルは確認していません: s.js')
+    const at = lines.indexOf('※ 量が多く、確認していません: s.js')
     expect(at).toBeGreaterThan(-1)
-    expect(lines[at + 1]).toBe('※ 量が多いため、次のファイルは途中までしか確認していません: a.js, b.js')
+    expect(lines[at + 1]).toBe('※ 量が多く、途中までしか確認していません: a.js, b.js')
     expect(m.report).not.toContain('問題なし')
   })
   it('途中までのファイルだけがあるとき、AI が ok でも「問題なし」にしない', () => {
     const m = mergeCheckResults([ok()], info({ partial: ['a.js'] }))
     expect(m.verdict).toBe('warn')
     expect(m.report).toContain('判定: 要確認')
-    expect(m.report).toContain('※ 量が多いため、次のファイルは途中までしか確認していません: a.js')
+    expect(m.report).toContain('※ 量が多く、途中までしか確認していません: a.js')
   })
   it('partial が空なら今までどおり（ok・注記なし）', () => {
     const m = mergeCheckResults([ok()], info())

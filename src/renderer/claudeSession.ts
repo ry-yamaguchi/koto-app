@@ -9,6 +9,8 @@
 // ※ 保存した session_id が失効・不在で復元に失敗した場合は、main 側 agent.ts が resume 無しの新規
 //   セッションで1回だけ自己修復リトライするため、行き止まりにはならない。
 
+import { forgetClaudeTurnCost } from './claudeTurnCost'
+
 /** プロジェクトごとのセッションID保存キーの接頭辞。値は Agent SDK の session_id 文字列。 */
 const CLAUDE_SESSION_KEY_PREFIX = 'sakura_claude_session:'
 
@@ -30,6 +32,8 @@ export function getClaudeSessionId(projectDir: string | null | undefined): strin
 /** 指定プロジェクトのセッションIDを保存する（id が空なら保存済みを削除する）。 */
 export function setClaudeSessionId(projectDir: string | null | undefined, id: string | null | undefined): void {
   if (!projectDir) return
+  // 会話を忘れるときは、覚えた費用の合計も消す（次の会話は 0 から始まるため）。消す場所はここだけ。
+  if (!(id && id.trim())) forgetClaudeTurnCost(projectDir)
   try {
     if (id && id.trim()) localStorage.setItem(keyFor(projectDir), id)
     else localStorage.removeItem(keyFor(projectDir))

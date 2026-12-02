@@ -32,7 +32,7 @@ export function AssetUseCheckbox({ checked, count, onChange }: {
   return (
     <label
       className="ml-1 inline-flex items-center gap-1.5 cursor-pointer select-none rounded-md px-1.5 py-1 hover:bg-overlay transition-colors"
-      title="送信するときに、この画像をプロジェクトに入れて使えるようにします"
+      title="送信時に、画像をプロジェクトに入れます"
     >
       <input
         type="checkbox"
@@ -56,7 +56,7 @@ export function AssetUseButton({ onClick }: { onClick: () => void }) {
   return (
     <button
       onClick={onClick}
-      title="この画像をプロジェクトに入れて、アプリで使えるようにします"
+      title="画像をプロジェクトに入れます"
       // **背景は必ず塗る**（2026-08-19 実測）。透かすと、ピンクの吹き出しの上で
       // ピンク文字になり**読めなくなった**（色: rgb(255,85,119) / 地: 同色10%）。
       className="mt-1 self-center whitespace-nowrap rounded-md border bg-base border-line px-2 py-0.5 text-[10px] font-semibold text-ink-secondary hover:border-sakura hover:text-sakura transition-colors"

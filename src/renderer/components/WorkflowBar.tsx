@@ -1,3 +1,4 @@
+import { toolInstallConfirm, HOMEBREW_INSTALL_CONFIRM, RUNTIME_LABEL } from '../runtimeInstall'
 import { useEffect, useRef, useState } from 'react'
 import { planRun } from '../runPlan'
 import { PUBLISH_DIR } from '../../shared/publishRoot'
@@ -290,7 +291,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
   const canUseServer = meta?.target === 'sakura-rental' && !!meta?.publish?.host && !!meta?.publish?.account
 
   // ランタイム導入パネル用のラベル・Homebrew パッケージ名・公式サイト URL
-  const runtimeLabel: Record<'php' | 'node' | 'python3', string> = { php: 'PHP', node: 'Node.js', python3: 'Python' }
+  const runtimeLabel = RUNTIME_LABEL
   const runtimeBrewPkg: Record<'php' | 'node' | 'python3', string> = { php: 'php', node: 'node', python3: 'python' }
   const runtimeDownloadUrl: Record<'php' | 'node' | 'python3', string> = {
     node: 'https://nodejs.org/ja/download',
@@ -337,7 +338,6 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
             type="button"
             onClick={() => { onStopCmd(); setServerRunning(false) }}
             className="rounded-lg px-2 py-1 flex items-center gap-1 hover:bg-overlay transition-colors flex-none text-[11px] text-ink-secondary border border-line"
-            title="「試す」で起動したサーバーを停止します"
           >⏹ サーバー停止</button>
         )}
 
@@ -352,7 +352,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
           <span className="flex flex-col items-start leading-tight">
             <span className="text-xs font-semibold text-ink">公開</span>
             <span className={`text-[10px] ${isPublished ? 'text-brand-green' : 'text-ink-muted'}`}>
-              {isPublished ? '✅ 公開済み' : 'さくらで公開'}
+              {isPublished ? '公開済み' : 'さくらで公開'}
             </span>
           </span>
         </button>
@@ -376,7 +376,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
             type="button"
             onClick={onOpenServer}
             className="rounded-lg px-2 py-1 flex items-center gap-1 hover:bg-overlay transition-colors flex-none text-[11px] text-ink-secondary border border-line"
-            title="さくらのレンタルサーバのファイルを取得・編集・アップロードします"
+            title="サーバのファイルを取得・編集・アップロードします"
           >🗄 サーバ</button>
         )}
 
@@ -386,7 +386,6 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
             type="button"
             onClick={() => setShowTargetMenu(v => !v)}
             className="flex flex-col items-end leading-tight px-2 py-1 rounded-lg hover:bg-overlay transition-colors"
-            title="公開先を変更します"
           >
             <span className="text-[10px] text-ink-muted">公開先 ▾</span>
             <span className="text-[10px] text-ink-secondary whitespace-nowrap">{targetLabel}</span>
@@ -409,7 +408,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
               >
                 {selected ? '✓ ' : ''}{TARGET_PROFILES[id].label}
                 <span className="text-[10px] text-ink-muted ml-1">
-                  {TARGET_PROFILES[id].autoPublish ? '（ここから公開できます）' : '（「公開」からは公開できません）'}
+                  {!TARGET_PROFILES[id].autoPublish && '（「公開」からは公開できません）'}
                 </span>
               </button>
             )
@@ -421,13 +420,15 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
       {showHint && (
         <div className="absolute left-3 top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
           <p className="text-xs text-ink-secondary leading-snug">
-            実行方法が見つかりませんでした。AIチャットで『このアプリの実行方法を教えて』と聞いてみてください
+            実行方法が見つかりませんでした。
           </p>
           <button
             type="button"
             onClick={() => {
               closeHint()
               onFocusChat()
+              // チャット欄に依頼文を入れるだけ（送信はしない）
+              window.dispatchEvent(new CustomEvent('sakura:ask-ai', { detail: { text: 'このアプリの実行方法を教えて' } }))
             }}
             className="mt-2 rounded-md px-2 py-1 text-xs font-semibold sakura-gradient text-white hover:opacity-90 transition-colors"
           >
@@ -440,7 +441,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
       {showPortHint && (
         <div className="absolute left-3 top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
           <p className="text-xs text-ink-secondary leading-snug">
-            サーバーの起動を確認できませんでした。下のターミナルにエラーが出ていないか確認してください
+            サーバーの起動を確認できませんでした。ターミナルのエラーを確認してください。
           </p>
           <button
             type="button"
@@ -464,12 +465,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
                 type="button"
                 onClick={async () => {
                   // 実行前に確認を挟む（所見16。プロジェクト削除等と同様、インストール系は確認を対称にする）。
-                  const ok = await confirm({
-                    title: 'ツールをインストールします',
-                    body: '必要なツールをインストールします。よろしいですか？',
-                    confirmLabel: 'インストールする',
-                    danger: false,
-                  })
+                  const ok = await confirm(toolInstallConfirm(missingRuntime.runtime))
                   if (!ok) return
                   onRunCmd('brew install ' + runtimeBrewPkg[missingRuntime.runtime])
                   setMissingRuntime(null)
@@ -479,24 +475,19 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
                 Homebrew で {runtimeLabel[missingRuntime.runtime]} をインストール
               </button>
               <p className="mt-2 text-[10px] text-ink-muted leading-snug">
-                インストールが終わったら、もう一度「試す」を押してください。
+                終わったら、再度「試す」を押してください。
               </p>
             </>
           ) : (
             <>
               <p className="mt-2 text-[10px] text-ink-muted leading-snug">
-                先に Homebrew（macOS 用のパッケージ管理ツール）が必要です。
+                先に Homebrew（パッケージ管理ツール）が必要です。
               </p>
               <button
                 type="button"
                 onClick={async () => {
                   // 取得スクリプト（curl）の実行前に確認を挟む（所見16。開発ツールをMacへ導入する旨を明示）。
-                  const ok = await confirm({
-                    title: 'Homebrew をインストールします',
-                    body: 'お使いのMacに開発ツール（Homebrew）をインストールします。よろしいですか？',
-                    confirmLabel: 'インストールする',
-                    danger: false,
-                  })
+                  const ok = await confirm(HOMEBREW_INSTALL_CONFIRM)
                   if (!ok) return
                   onRunCmd('/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')
                   setMissingRuntime(null)
@@ -506,7 +497,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
                 Homebrew をインストール
               </button>
               <p className="mt-2 text-[10px] text-ink-muted leading-snug">
-                ※ パスワードの入力を求められる場合があります。導入後はターミナルを開き直す（またはKotoを再起動）と確実です。その後もう一度「試す」を押してください。
+                パスワードを求められることがあります。終わったらターミナルを開き直し、再度「試す」を押してください。
               </p>
             </>
           )}

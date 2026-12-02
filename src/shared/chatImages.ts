@@ -97,12 +97,12 @@ export function withoutImages<T extends Session>(sessions: readonly T[]): T[] {
  */
 export function droppedNote(saved: number, total: number, dir: string): string {
   if (total <= 0) return ''
-  const head = `⚠️ 会話を保存できなかったため、画像${total}枚を会話から外しました。`
+  const head = `会話を保存できず、画像${total}枚が会話から消えました。`
   if (saved <= 0) {
-    return head + '\n画像の書き出しにも失敗したため、この会話を開き直すと画像は表示されません。'
+    return head + '画像の書き出しにも失敗したため、開き直すと画像は表示されません。'
   }
   if (saved < total) {
     return head + `\nうち${saved}枚は「${dir}」へ書き出しました（残り${total - saved}枚は書き出せませんでした）。`
   }
-  return head + `\n画像は「${dir}」へ書き出したので、そちらに残っています。`
+  return head + `\n画像は「${dir}」に書き出しました。`
 }

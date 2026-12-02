@@ -343,7 +343,7 @@ describe('B. 印が付く5か所', () => {
     const r = await runEngineTurn(spec({ images: IMG, twoStageVision: true }), ports)
     expect(r).toEqual({ endedWithError: false })
     expect(marked(log)).toStrictEqual([
-      { role: 'assistant', content: '（画像の読み取りに失敗しました。もう一度お試しください）', toolNote: true, offerRetry: true },
+      { role: 'assistant', content: '画像を読み取れませんでした。再度送信してください。', toolNote: true, offerRetry: true },
     ])
     expect(shown(log).filter(m => m.offerRetry)).toHaveLength(1)
   })
@@ -465,7 +465,7 @@ describe('C. 配線', () => {
     expect(turn).toContain("ports.emit({ kind: 'append', msg: failureBubbleOf(errorPrefix + ports.h.formatChatError(err?.message ?? String(err), 'sakura', err)) })")
     expect(turn).toContain("ports.emit({ kind: attemptIsEmpty ? 'replaceLast' : 'append', msg: failureBubbleOf(streamTimeoutMessage(timedOut)) })")
     expect(turn).toContain("ports.emit({ kind: 'replaceLast', msg: failureBubbleOf(streamTimeoutMessage(visionTimedOut)) })")
-    expect(turn).toContain("ports.emit({ kind: 'replaceLast', msg: failureBubbleOf('（画像の読み取りに失敗しました。もう一度お試しください）') })")
+    expect(turn).toContain("ports.emit({ kind: 'replaceLast', msg: failureBubbleOf('画像を読み取れませんでした。再度送信してください。') })")
     // 応答の時間切れ: 途中の本文があれば後ろに足し、無ければ空の吹き出しを差し替える（本文に時間切れの文を混ぜない）
     expect(turn).toContain(
       "ports.emit(acc.trim()\n          ? { kind: 'append', msg: failureBubbleOf(timeoutNote) }\n"
@@ -474,7 +474,7 @@ describe('C. 配線', () => {
     expect(turn.split('failureBubbleOf(timeoutNote')).toHaveLength(3)
     // 「応答が空」「ツール非対応」の文（利用者に「もう一度」を勧める）も同じ道
     expect(turn).toContain("msg: failureBubbleOf(sawToolMarkup\n")
-    expect(turn).toContain(": '（応答が空でした。もう一度送るか、モデルを変えてお試しください）'),")
+    expect(turn).toContain(": '（応答が空でした。再度送るか、モデルを変えてください）'),")
   })
 
   it('直す前の手組みの形は戻らない', () => {
@@ -533,7 +533,7 @@ describe('D. 失敗の吹き出しを AI の履歴から外す', () => {
       { role: 'user', content: '依頼2' },
       failureBubbleOf('⚠️ 通信に失敗しました'),
       failureBubbleOf('こんにち\n\n' + streamTimeoutMessage('idle'), { thinking: '考え' }),
-      failureBubbleOf('（画像の読み取りに失敗しました。もう一度お試しください）'),
+      failureBubbleOf('画像を読み取れませんでした。再度送信してください。'),
       unexpectedFailureBubble('⚠️ '),
       { role: 'user', content: '依頼3' },
     ]
@@ -766,7 +766,7 @@ describe('E. 「もう一度」を勧める失敗の文は、失敗の吹き出�
     expect(msgs.map(m => m.role)).toEqual(['user', 'assistant'])
     expect(msgs[1]).toMatchObject({
       role: 'assistant', toolNote: true, offerRetry: true,
-      content: '（応答が空でした。もう一度送るか、モデルを変えてお試しください）',
+      content: '（応答が空でした。再度送るか、モデルを変えてください）',
     })
     expect(marked(log)).toHaveLength(1)
   })

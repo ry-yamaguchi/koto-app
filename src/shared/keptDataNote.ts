@@ -34,7 +34,7 @@ export function isTwinKeep(keep: { risk?: unknown; folders?: unknown } | null | 
 /**
  * 保存場所を消さずに残す理由の文（`teardownPlanFor` が結果の note に書く文と、確認・削除の画面が言う文は、同じこれ）。
  *   ・`twin` … 「フォルダ『A』も同じデータを使っています。」
- *   ・`unread` … 「フォルダ『A』の記録を読めないため、同じデータを使っているか確かめられませんでした。」
+ *   ・`unread` … 「フォルダ『A』の記録を読めないため、同じデータを使っているか確認できませんでした。」
  *     （フォルダが分からないときは「ほかのフォルダの記録を読めないため、…」）
  * 理由が読めない値（twin でフォルダが無い・知らない種類）は、確かめられなかった側の文にする（使っていると言い切らない）。
  */
@@ -42,8 +42,8 @@ export function keptDataReasonNote(keep: { risk?: unknown; folders?: unknown } |
   const folders: readonly string[] = Array.isArray(keep?.folders) ? keep.folders : []
   if (isTwinKeep(keep)) return `${folderNamesText(folders)}も同じデータを使っています。`
   return folders.length > 0
-    ? `${folderNamesText(folders)}の記録を読めないため、同じデータを使っているか確かめられませんでした。`
-    : 'ほかのフォルダの記録を読めないため、同じデータを使っているか確かめられませんでした。'
+    ? `${folderNamesText(folders)}の記録を読めないため、同じデータを使っているか確認できませんでした。`
+    : 'ほかのフォルダの記録を読めないため、同じデータを使っているか確認できませんでした。'
 }
 
 /**
@@ -53,7 +53,7 @@ export function keptDataReasonNote(keep: { risk?: unknown; folders?: unknown } |
  * 保存場所を片づけない公開先の「残ります」の文（teardownSupport.ts）も、この1つから作る。
  */
 export function keptDataLine(names: string, reason: string, monthly: boolean): string {
-  return `保存場所${names}とその中のデータは残ります${monthly ? '（消すまで月額が続きます）' : ''}。${reason}`
+  return `保存場所${names}とデータは残ります${monthly ? '（月額が続きます）' : ''}。${reason}`
 }
 
 /**

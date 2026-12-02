@@ -12,7 +12,7 @@ import { buildProjectContext } from '../src/renderer/aiContext'
 // - aiContext.ts: 専有型のキーが無いので、AIへの「公開先: 」行が生の id 'sakura-apprun-dedicated'
 //   のまま渡る。
 // - PublishedListModal.tsx: 'sakura-apprun' の URL が publishStatus.ts と食い違っていた
-//   （複製側 https://secure.sakura.ad.jp/cloud/ ・正 https://secure.sakura.ad.jp/cloud/apprun/）。
+//   （複製側 https://secure.sakura.ad.jp/cloud/ ・正 https://secure.sakura.ad.jp/apprun/shared）。
 //
 // 両方とも複製をやめ、一元定義を import する形に直した。ソースを読んで、複製の表（キー・値）が
 // 戻っていないことを固定する。

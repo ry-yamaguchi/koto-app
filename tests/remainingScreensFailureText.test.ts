@@ -17,18 +17,18 @@ const TEARDOWN = 'teardownFailureText(e)'
 
 const SHAPES: Array<[string, string[]]> = [
   ['zonesCache.ts', [`message: failureText(e, ${RO}) }`]],
-  ['teardown/flow.ts', ['${spec.words.factsUnreadable}: ${failureText(e, { readOnly: true })}']],
+  ['teardown/flow.ts', ['factsUnreadableText(spec.words, failureText(e, { readOnly: true }))']],
   ['teardown/useTeardownFlow.ts', [`spec.failure(${TEARDOWN})`]],
-  ['teardown/projectDelete.ts', ['wrapFailureText(teardownFailureText(e), msg => {', '`${nameOf(t)}: ${msg}`', 'プロジェクトを削除できませんでした: ${trashFailureText(e)}']],
-  ['components/ProjectDeleteDialog.tsx', ['プロジェクトの削除の途中でエラーが発生しました: ${teardownFailureText(e)}']],
-  ['components/SharedTeardownSection.tsx', ['破棄処理でエラーが発生しました: ${teardownFailureText(e)}']],
-  ['components/HanamiiTeardownSection.tsx', ['破棄処理でエラーが発生しました: ${teardownFailureText(e)}']],
+  ['teardown/projectDelete.ts', ['wrapFailureText(teardownFailureText(e), msg => {', '`${nameOf(t)}: ${msg}`', "{ phase: 'trashFailed', steps, message: trashFailureText(e) }"]],
+  ['components/ProjectDeleteDialog.tsx', ['削除の途中でエラーになりました: ${teardownFailureText(e)}']],
+  ['components/SharedTeardownSection.tsx', ['failure(teardownFailureText(e))']],
+  ['components/HanamiiTeardownSection.tsx', ['failure(teardownFailureText(e))']],
   ['components/DedicatedTeardownSection.tsx', [`dedicatedTeardownSpec.failure(${TEARDOWN})`]],
   ['components/NewProjectModal.tsx', ['setError(failureText(e))']],
   ['components/KnowledgeModal.tsx', ['setListError(failureText(e))']],
   ['components/KnowledgeCollectorTab.tsx', [`setSearchError(failureText(e, ${RO}))`, `error: failureText(e, ${RO}) }`, '「${page.title}」: ${failureText(e)}']],
   ['components/KnowledgePacksTab.tsx', ['const message = failureText(e)']],
-  ['components/PublishedListModal.tsx', [`setError(failureText(e, ${RO}))`]],
+  ['components/PublishedListModal.tsx', ["setError(failureTextOr(e, '公開の記録を読み込めませんでした。', { readOnly: true }))"]],
   ['components/PublishedInventoryCard.tsx', [`message: failureText(e, ${RO}), rows: []`]],
   ['components/StorageNotice.tsx', [`message: failureText(e, ${RO}) })`]],
   ['components/CompactNote.tsx', ['setSaveErr(savedFailureNote(e))', 'wrapFailureText(failureText(e), t => `残せませんでした（${t}）`)']],
@@ -55,7 +55,7 @@ describe('残りの画面の失敗の文', () => {
     const text = teardownFailureText(cut)
     expect(text).toBe(failureText(cut, { checkAt: '📡 公開したもの一覧' }))
     // 日本語の文は今までどおり。そのすぐ下に原文（詳細）が付く
-    expect(splitFailureDetail(text).text).toBe('通信が途中で切れました。操作が済んだかは確かめられていません。少し待ってから、📡 公開したもの一覧で状態を確かめてください。')
+    expect(splitFailureDetail(text).text).toBe('通信が途中で切れました。操作が済んだか確認できていません。少し待ってから、📡 公開したもの一覧で状態を確認してください。')
     expect(splitFailureDetail(text).detail).toContain('socket hang up')
     expect(text).not.toContain('もう一度')
     expect(text).not.toContain('Error invoking remote method')
@@ -65,9 +65,9 @@ describe('残りの画面の失敗の文', () => {
     const CALLS: Array<[string, string[]]> = [
       ['teardown/useTeardownFlow.ts', [`spec.failure(${TEARDOWN})`]],
       ['teardown/projectDelete.ts', ['wrapFailureText(teardownFailureText(e), msg => {']],
-      ['components/ProjectDeleteDialog.tsx', ['プロジェクトの削除の途中でエラーが発生しました: ${teardownFailureText(e)}']],
-      ['components/SharedTeardownSection.tsx', ['破棄処理でエラーが発生しました: ${teardownFailureText(e)}']],
-      ['components/HanamiiTeardownSection.tsx', ['破棄処理でエラーが発生しました: ${teardownFailureText(e)}']],
+      ['components/ProjectDeleteDialog.tsx', ['削除の途中でエラーになりました: ${teardownFailureText(e)}']],
+      ['components/SharedTeardownSection.tsx', ['failure(teardownFailureText(e))']],
+      ['components/HanamiiTeardownSection.tsx', ['failure(teardownFailureText(e))']],
       ['components/DedicatedTeardownSection.tsx', [`dedicatedTeardownSpec.failure(${TEARDOWN})`]],
     ]
     for (const [file, shapes] of CALLS) {
@@ -82,23 +82,23 @@ describe('残りの画面の失敗の文', () => {
     const denied = Object.assign(new Error("EACCES: permission denied, rename '/x/app'"), { code: 'EACCES' })
     const t1 = trashFailureText(denied)
     // 自前の固定文に置き換えて捨てていた原文が、詳細として残る
-    expect(splitFailureDetail(t1).text).toBe('フォルダをゴミ箱へ移せません。Finder で権限を確かめてください。')
+    expect(splitFailureDetail(t1).text).toBe('フォルダをゴミ箱へ移せません。Finder で権限を確認してください。')
     expect(splitFailureDetail(t1).detail).toContain('EACCES: permission denied')
     expect(t1).not.toContain('別の場所を選ぶ')
     const cut = Object.assign(new Error("Error invoking remote method 'fs:trashProject': Error: socket hang up"), { code: 'ECONNRESET' })
     const t2 = trashFailureText(cut)
     expect(t2).toBe(failureText(cut, { checkAt: 'Finder のゴミ箱' }))
     expect(splitFailureDetail(t2).detail).toContain('socket hang up')
-    expect(t2).toContain('Finder のゴミ箱で状態を確かめてください')
+    expect(t2).toContain('Finder のゴミ箱で状態を確認してください')
     expect(t2).not.toContain('この画面を開き直して')
-    expect(read('teardown/projectDelete.ts')).toContain('プロジェクトを削除できませんでした: ${trashFailureText(e)}')
+    expect(read('teardown/projectDelete.ts')).not.toContain('削除できませんでした: ${')
   })
 
   it('NewProjectModal: フォルダを作れない失敗は、英語の頭が落ちて日本語の文になる', () => {
     const e = new Error("Error invoking remote method 'fs:createProject': Error: EACCES: permission denied, mkdir '/Volumes/x/app'")
     const text = failureText(e)
     expect(text).not.toContain('Error invoking remote method')
-    expect(text).toContain('このフォルダには書き込めません')
+    expect(text).toContain('フォルダに書き込めません')
   })
 
   it('読み取り（公開先の一覧）の回線断は readOnly の文になる（「もう一度」と言ってよい）', async () => {

@@ -40,7 +40,7 @@ describe('dnsGuidanceLines: ⑧の DNS 案内文（純関数）', () => {
   it('IP を直接開くと 404 になること・ホスト名で開くことを含む', () => {
     const lines = dnsGuidanceLines('app.example.com')
     const joined = lines.join('\n')
-    expect(joined).toContain('404 page not found')
+    expect(joined).toContain('404')
     expect(joined).toContain('ホスト名')
   })
 
@@ -51,8 +51,8 @@ describe('dnsGuidanceLines: ⑧の DNS 案内文（純関数）', () => {
     const lines = dnsGuidanceLines('app.example.com')
     const joined = lines.join('\n')
     expect(joined).toContain('https')
-    expect(joined).toContain('使えるようになる見込み')
-    expect(joined).toContain('確認できていません')
+    expect(joined).toContain('A レコードを設定し、証明書が発行されたあとに開けます。')
+    expect(joined).not.toContain('確認できていません')
     // 直す前の断定に戻っていないこと
     expect(joined, '所要時間を断定している').not.toContain('数分で使えるようになります')
     expect(joined).not.toContain('数分')
@@ -79,7 +79,7 @@ describe('publishHeadline: ⑧の公開結果の見出し（純関数・D-7）',
   it('★★ no-backend（503＝アプリが応答していない）なら、「公開しました」と言わず警告に倒す', () => {
     const h = publishHeadline('no-backend')
     expect(h.tone).toBe('warn')
-    expect(h.text).toBe('⚠️ 公開の処理は完了しましたが、アプリがまだ応答していません')
+    expect(h.text).toBe('公開は完了しましたが、アプリが応答していません')
     // 0.6.21（作者の決定 2026-10-01）: 「手続きは通りました」は「処理は完了しました」に揃えた。直す前の言い方は戻さない
     expect(h.text).not.toContain('手続き')
     expect(h.text).not.toContain('✅')
@@ -94,24 +94,24 @@ describe('publishHeadline: ⑧の公開結果の見出し（純関数・D-7）',
   })
 
   it('★ ok（応答を確認できた）なら「✅ 公開しました」', () => {
-    expect(publishHeadline('ok')).toEqual({ text: '✅ 公開しました', tone: 'ok' })
+    expect(publishHeadline('ok')).toEqual({ text: '公開しました', tone: 'ok' })
   })
 
   it('★ stale / unreachable は、公開の手続き自体は通っているので見出しは「✅ 公開しました」のまま（一文は画面が添える）', () => {
-    expect(publishHeadline('stale')).toEqual({ text: '✅ 公開しました', tone: 'ok' })
-    expect(publishHeadline('unreachable')).toEqual({ text: '✅ 公開しました', tone: 'ok' })
+    expect(publishHeadline('stale')).toEqual({ text: '公開しました', tone: 'ok' })
+    expect(publishHeadline('unreachable')).toEqual({ text: '公開しました', tone: 'ok' })
   })
 
   it('★ 未確認（当てに行く先が無くてとばした）でも「✅ 公開しました」（とばした理由は warnings に載る）', () => {
-    expect(publishHeadline(undefined)).toEqual({ text: '✅ 公開しました', tone: 'ok' })
-    expect(publishHeadline(null)).toEqual({ text: '✅ 公開しました', tone: 'ok' })
+    expect(publishHeadline(undefined)).toEqual({ text: '公開しました', tone: 'ok' })
+    expect(publishHeadline(null)).toEqual({ text: '公開しました', tone: 'ok' })
   })
 
   // D-19: Node アプリなどで、根（/）へ当てて応答があった結果。**警告に倒すのは no-backend だけ**
   // （仕様 A）。中身の新しさまでは確かめていないことは、見出しではなく一文
   // （dedicatedVerifyMessage('responding')）のほうが断る。
   it('★★ responding（応答は確認できた・中身の新しさは未確認）は成功の見た目のまま', () => {
-    expect(publishHeadline('responding')).toEqual({ text: '✅ 公開しました', tone: 'ok' })
+    expect(publishHeadline('responding')).toEqual({ text: '公開しました', tone: 'ok' })
   })
 })
 
@@ -147,13 +147,13 @@ describe('containerStateSummary: いまのコンテナの状態（純関数・D-
   // と同じ形。呼び出し側（publishAppFlow）は引けなければ containerStates を付けないので本来
   // ここへは来ないが、**間違って渡されたときにも嘘を言わない**ことを固定する。
   it('★★ 配列でない（＝引けていない）なら「1つも動いていません」と言い切らない', () => {
-    expect(containerStateSummary(null)).toBe('いまのコンテナの状態を読み取れませんでした（何台動いているかは分かりません）。')
-    expect(containerStateSummary(undefined)).toBe('いまのコンテナの状態を読み取れませんでした（何台動いているかは分かりません）。')
+    expect(containerStateSummary(null)).toBe('コンテナの状態を確認できませんでした。')
+    expect(containerStateSummary(undefined)).toBe('コンテナの状態を確認できませんでした。')
     expect(containerStateSummary(null)).not.toContain('1つも動いていません')
     expect(containerStateSummary(undefined)).not.toContain('1つも動いていません')
     // **「分からない」ことがその場で読めること。**「取得できませんでした」だけだと0件と同じに
     // 読まれうる（2026-09-16 の是正）。直す前の文面に戻っていないことも見る。
-    expect(containerStateSummary(null)).toContain('分かりません')
+    expect(containerStateSummary(null)).toContain('確認できませんでした')
     expect(containerStateSummary(null)).not.toBe('いまのコンテナの状態は取得できませんでした。')
     // 理由（応答の形が違う／HTTP が失敗した）までは断定しない——渡された null がどちらかは
     // この関数からは分からない。理由は呼び出し側が warnings に残す（掟1）。
@@ -162,7 +162,7 @@ describe('containerStateSummary: いまのコンテナの状態（純関数・D-
 
   it('1件なら「いまのコンテナの状態: state（status）」', () => {
     expect(containerStateSummary([{ state: 'running', status: 'healthy' }]))
-      .toBe('いまのコンテナの状態: running（healthy）')
+      .toBe('コンテナの状態: running（healthy）')
     // 0.6.21: 「様子」は「状態」に揃えた。直す前の言い方は戻さない
     expect(containerStateSummary([{ state: 'running', status: 'healthy' }])).not.toContain('様子')
   })
@@ -180,7 +180,7 @@ describe('containerStateSummary: いまのコンテナの状態（純関数・D-
     expect(containerStateSummary([
       { state: 'running', status: 'healthy' },
       { state: 'CrashLoopBackOff', status: 'restarting' },
-    ])).toBe('いまのコンテナの状態: running（healthy）・CrashLoopBackOff（restarting）')
+    ])).toBe('コンテナの状態: running（healthy）・CrashLoopBackOff（restarting）')
   })
 
   it('複数（同じ状態）は「× 台数」にまとめる（台数が多いときに読めなくなるため）', () => {
@@ -188,7 +188,7 @@ describe('containerStateSummary: いまのコンテナの状態（純関数・D-
       { state: 'running', status: 'healthy' },
       { state: 'running', status: 'healthy' },
       { state: 'running', status: 'healthy' },
-    ])).toBe('いまのコンテナの状態: running（healthy） × 3')
+    ])).toBe('コンテナの状態: running（healthy） × 3')
   })
 })
 
@@ -205,7 +205,7 @@ describe('ephemeralDataNote: 書いたデータは残らない（純関数・D-8
   it('★ 消える条件を「公開し直したとき」だけに限らない（再起動でも消える・台数2以上は別のデータ）', () => {
     const text = ephemeralDataNote()
     expect(text).toContain('公開し直した')
-    expect(text).toContain('再起動') // ← ここが抜けると「公開し直さなければ残る」と読まれる
+    expect(text).toContain('自動で入れ替わる') // ← ここが抜けると「公開し直さなければ残る」と読まれる
     expect(text).toContain('台数を2以上')
     expect(text).toContain('保存場所')
     expect(text.length).toBeGreaterThan(0)
@@ -227,7 +227,7 @@ describe('ephemeralDataNote: 書いたデータは残らない（純関数・D-8
   // （2026-09-16 の実機では1分ごとに入れ替わっていた）。主語をはっきりさせる。
   it('★★ 入れ替わるのに利用者の操作が要らないことを、はっきり書く', () => {
     const text = ephemeralDataNote()
-    expect(text, '「自分が再起動しなければ残る」と読まれる').toContain('あなたが何もしなくても')
+    expect(text, '「自分が再起動しなければ残る」と読まれる').toContain('自動で入れ替わる')
   })
 
   // 頻度（1分ごと）は `EACCES` の不具合によるもので、いつもそうなるとは確かめていない（掟1）。

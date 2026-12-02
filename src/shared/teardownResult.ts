@@ -39,7 +39,7 @@ import {
  * 専有型の開き直しの知らせ `resumedNoteOf` も、共通の resumedTeardownNote を通ってここを使う）。警告の文を作る teardownWarningsOf と同じこのファイルに置く——
  * 描く側（TeardownResultView）が import し、書き出しが main の実際の文と食い違わないようにする。
  */
-const REMAINING_WARNING_TAIL = 'できずに残っているものがあります。残っている間は課金が続きます'
+const REMAINING_WARNING_TAIL = 'できずに残っているものがあります。消すまで課金が続きます'
 export const TEARDOWN_REMAINING_WARNING_HEAD = `削除${REMAINING_WARNING_TAIL}`
 export const TEARDOWN_IN_PROGRESS_WARNING_HEAD = '削除の途中で、待ち切れずに止まりました'
 
@@ -58,7 +58,7 @@ export function teardownRemainingHeadFor(verb: '破棄' | '削除'): string {
 }
 
 /** 記録が無い・読めないときの一言（apprunDedicatedActions.ts の RESULT_UNREADABLE と同じ文）。 */
-export const TEARDOWN_RESULT_UNREADABLE = '結果を読み取れませんでした。コントロールパネルで、実際の状態を確かめてください。'
+export const TEARDOWN_RESULT_UNREADABLE = '結果を確認できませんでした。コントロールパネルで確認してください。'
 
 /**
  * 残ったもの1件。
@@ -100,6 +100,10 @@ export type TeardownView = {
   keptOnly?: true
   /** 保存場所を残した成功の回（返り値・記録に残した保存場所の名前がある。`keptOnly` の回も付く）。**true のときだけ付ける**。専有型の見出しが「すべて」と言わないために使う。 */
   keptStorage?: true
+  keptRegistry?: true // 専有型で、コンテナレジストリが残る成功の回（返り値・記録の keptRegistry が真）。true のときだけ付ける。見出しは keptStorage と同じ扱い
+  /** 「記録を外す」（専有型・P-156）が外せなかった回（失敗の回だけ。true のときだけ付ける）。見出しが「削除できませんでした」と言わないために使う。 */
+  markRemovalFailed?: true
+  markRemoved?: true // 「記録を外す」で印だけを外せた回（専有型の成功の回だけ）。📡 の行も外れているので「一覧から削除で消せます」と言わない
 }
 
 /** 記録（main/projectOps.ts の OpResult と同じ形）。renderer の型に依らないよう、ここで最小の形を持つ。 */
@@ -252,7 +256,7 @@ export function teardownWarningsOf(raw: unknown): string[] {
 
   // 専有型の破棄: 待ち切れなかった／消せずに残った。
   if (v.inProgress && typeof v.inProgress === 'object') {
-    pushUnique(out, `${TEARDOWN_IN_PROGRESS_WARNING_HEAD}。しばらくしてから、もう一度削除を実行してください（続きから進みます）。`)
+    pushUnique(out, `${TEARDOWN_IN_PROGRESS_WARNING_HEAD}。しばらくして再度削除してください。続きから進みます。`)
   } else if (v.ok !== true) {
     // 専有型は remaining（4つの ID）＋保存場所（remainingBuckets。無ければ remaining.storageBucket）、HANAMII・共用型は remainingBuckets で返す。
     // 専有型の返り値は remaining を持つので、HANAMII の読みは通らない（専有型が remainingBuckets を返しても、同じ保存場所を二重に言わない）。
@@ -261,7 +265,7 @@ export function teardownWarningsOf(raw: unknown): string[] {
     if (names.length > 0) {
       // 保存場所が入っているときは、削除する前の確かめを添える（ほかのプロジェクトも使っていることがある。Koto は中身を確かめていない）。
       const check = left.some(l => l.kind === 'storage') ? `。${STORAGE_LISTED_CHECK}` : ''
-      pushUnique(out, `${TEARDOWN_REMAINING_WARNING_HEAD}。コントロールパネルから直接削除することもできます: ${names.join('・')}${check}`)
+      pushUnique(out, `${TEARDOWN_REMAINING_WARNING_HEAD}: ${names.join('・')}${check}`)
     }
   }
 
@@ -322,9 +326,7 @@ function callOfFacts(target: string, f: Facts): TeardownCall {
 
 function buildView(target: PublishTargetKind, f: Facts): TeardownView {
   const x = f.fields
-  const dedicated = target === 'sakura-apprun-dedicated'
-  const hanamii = target === 'hanamii'
-  const shared = target === 'sakura-apprun'
+  const dedicated = target === 'sakura-apprun-dedicated', hanamii = target === 'hanamii', shared = target === 'sakura-apprun'
   // 途中になるのは3つ（呼び名は callOfFacts の1つ）。専有型の「待ち切れて止まった」と、HANAMII の「削除を受け付けただけ」と、
   // 「Koto の終了で止まりました」の知らせ（失敗ではない。一覧は空）。ok が先。
   const { stopped } = pendingMarks(target, x)
@@ -347,6 +349,9 @@ function buildView(target: PublishTargetKind, f: Facts): TeardownView {
     ...(f.stoppedByQuit ? { stoppedByQuit: true as const } : {}),
     ...(keptOnlyMark(target, f.ok, x) ? { keptOnly: true as const } : {}),
     ...(f.ok && readKeptStorage(x) ? { keptStorage: true as const } : {}),
+    ...(f.ok && dedicated && x.keptRegistry === true ? { keptRegistry: true as const } : {}),
+    ...(!f.ok && dedicated && x.markRemoval === true ? { markRemovalFailed: true as const } : {}),
+    ...(f.ok && dedicated && x.markRemoved === true ? { markRemoved: true as const } : {}),
   }
 }
 

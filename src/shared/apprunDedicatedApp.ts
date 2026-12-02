@@ -17,6 +17,7 @@
 //   PATCH /clusters/{id}/load_balancer  → PatchClusterLoadBalancerRequest（letsEncryptEmail・ports、どちらも任意）
 
 import { DEFAULT_KEEP } from './imageRetention'
+import { joinFailureDetail, joinRawDetail } from './failureDetail'
 import { readLoadBalancerNodeAddresses } from './apprunDedicatedShapes'
 
 /**
@@ -109,26 +110,26 @@ export type AppSpecValidation = { ok: true } | { ok: false; message: string }
  */
 export function validateAppSpec(spec: ApprunDedicatedAppSpec): AppSpecValidation {
   if (typeof spec.name !== 'string' || !APPLICATION_NAME_PATTERN.test(spec.name)) {
-    return { ok: false, message: `アプリ名は1〜20文字の英数字・_・- で指定してください（受け取った値: ${JSON.stringify(spec.name)}）` }
+    return { ok: false, message: joinFailureDetail(`アプリ名は1〜20文字の英数字・_・- で指定してください。`, `受け取った値: ${JSON.stringify(spec.name)}`) }
   }
   // host は小文字化しない（入力をそのまま検証する。大文字が混じっていればここで弾く）。
   if (typeof spec.host !== 'string' || !HOSTNAME_PATTERN.test(spec.host)) {
-    return { ok: false, message: `ホスト名は小文字の英数字・ハイフン・ドットで指定してください（受け取った値: ${JSON.stringify(spec.host)}）` }
+    return { ok: false, message: joinFailureDetail(`ホスト名は小文字の英数字・ハイフン・ドットで指定してください。`, `受け取った値: ${JSON.stringify(spec.host)}`) }
   }
   if (!Number.isInteger(spec.port) || spec.port < 1 || spec.port > 65535) {
-    return { ok: false, message: `ポート番号は1〜65535の整数で指定してください（受け取った値: ${JSON.stringify(spec.port)}）` }
+    return { ok: false, message: joinFailureDetail(`ポート番号は1〜65535の整数で指定してください。`, `受け取った値: ${JSON.stringify(spec.port)}`) }
   }
   if (!Number.isInteger(spec.cpu) || spec.cpu < 100 || spec.cpu > 64000) {
-    return { ok: false, message: `cpu は100〜64000（mCPU）の整数で指定してください（受け取った値: ${JSON.stringify(spec.cpu)}）` }
+    return { ok: false, message: joinFailureDetail(`cpu は100〜64000（mCPU）の整数で指定してください。`, `受け取った値: ${JSON.stringify(spec.cpu)}`) }
   }
   if (!Number.isInteger(spec.memory) || spec.memory < 128 || spec.memory > 131072) {
-    return { ok: false, message: `memory は128〜131072（MB）の整数で指定してください（受け取った値: ${JSON.stringify(spec.memory)}）` }
+    return { ok: false, message: joinFailureDetail(`memory は128〜131072（MB）の整数で指定してください。`, `受け取った値: ${JSON.stringify(spec.memory)}`) }
   }
   if (!Number.isInteger(spec.fixedScale) || spec.fixedScale < 1 || spec.fixedScale > 50) {
-    return { ok: false, message: `fixedScale は1〜50の整数で指定してください（受け取った値: ${JSON.stringify(spec.fixedScale)}）` }
+    return { ok: false, message: joinFailureDetail(`fixedScale は1〜50の整数で指定してください。`, `受け取った値: ${JSON.stringify(spec.fixedScale)}`) }
   }
   if (!Array.isArray(spec.env) || spec.env.length > MAX_ENV_COUNT) {
-    return { ok: false, message: `環境変数は${MAX_ENV_COUNT}件以下で指定してください（受け取った件数: ${Array.isArray(spec.env) ? spec.env.length : JSON.stringify(spec.env)}）` }
+    return { ok: false, message: joinFailureDetail(`環境変数は${MAX_ENV_COUNT}件以下で指定してください。`, `受け取った件数: ${Array.isArray(spec.env) ? spec.env.length : JSON.stringify(spec.env)}`) }
   }
   for (const e of spec.env) {
     if (!e || typeof e.key !== 'string' || e.key.length === 0) {
@@ -136,7 +137,7 @@ export function validateAppSpec(spec: ApprunDedicatedAppSpec): AppSpecValidation
     }
   }
   if (spec.healthCheckPath !== undefined && !spec.healthCheckPath.startsWith('/')) {
-    return { ok: false, message: `ヘルスチェックのパスは / から始めてください（受け取った値: ${JSON.stringify(spec.healthCheckPath)}）` }
+    return { ok: false, message: joinFailureDetail(`ヘルスチェックのパスは / から始めてください。`, `受け取った値: ${JSON.stringify(spec.healthCheckPath)}`) }
   }
   return { ok: true }
 }
@@ -360,12 +361,12 @@ export function appDeleteNeedsReDeactivation(title: string | null | undefined): 
 export function appDeleteExhaustedMessage(title: string | null | undefined, rawMessage: string): string {
   const lower = (title ?? '').toLowerCase()
   if (lower.includes(APP_DELETE_RETRYABLE_NEEDLES[0])) {
-    return `アプリケーションの削除に失敗しました。有効なバージョンが解消しません。しばらくしてから、もう一度押してください（クラスタなどの課金は続いています）: ${rawMessage}`
+    return joinRawDetail('アプリケーションを削除できませんでした。課金が続くため、しばらくして再度削除してください。', `有効なバージョンが解消しません。${rawMessage}`)
   }
   if (lower.includes(APP_DELETE_RETRYABLE_NEEDLES[1])) {
-    return `アプリケーションの削除に失敗しました。まだコンテナが止まっていません。しばらくしてから、もう一度押してください（アプリは無効化済みです。クラスタなどの課金は続いています）: ${rawMessage}`
+    return joinRawDetail('コンテナが止まらず、アプリケーションを削除できませんでした。課金が続くため、しばらくして再度削除してください。', rawMessage)
   }
-  return `アプリケーションの削除に失敗しました。残っている間は課金が続きます: ${rawMessage}`
+  return joinRawDetail('アプリケーションを削除できませんでした。残っていると課金が続くため、コントロールパネルで確認してください。', rawMessage)
 }
 
 // ── 2026-10-08 検分 L・J: 待ち直しの対象を、5xx・通信の切れと「下位の資源の削除が反映されない」へ広げる ──────────────
@@ -390,8 +391,8 @@ export function appDeleteTransientFailure(status: number | undefined): boolean {
  * （`appDeleteExhaustedMessage` と同じ言い方）。生の応答は末尾に載せる。
  */
 export function appDeleteTransientExhaustedMessage(status: number | undefined, rawMessage: string): string {
-  const what = status === undefined ? 'さくらのクラウドと通信できませんでした' : 'さくらのクラウドが一時的にエラーを返しました'
-  return `アプリケーションの削除に失敗しました。${what}。しばらくしてから、もう一度押してください（クラスタなどの課金は続いています）: ${rawMessage}`
+  const what = status === undefined ? 'さくらのクラウドと通信できず' : 'さくらのクラウドが一時的にエラーを返し'
+  return joinRawDetail(`${what}、アプリケーションを削除できませんでした。課金が続くため、しばらくして再度削除してください。`, rawMessage)
 }
 
 /**
@@ -400,5 +401,5 @@ export function appDeleteTransientExhaustedMessage(status: number | undefined, r
  * `ownLabel` はこの削除の名前（「オートスケーリンググループ」「クラスタ」）、`lowerLabel` は反映を待っていた相手。
  */
 export function lowerResourceExhaustedMessage(ownLabel: string, lowerLabel: string, rawMessage: string): string {
-  return `${ownLabel}の削除に失敗しました。${lowerLabel}の削除がまだ反映されないようです。しばらくしてから、もう一度押してください（残っている間は課金が続きます）: ${rawMessage}`
+  return joinRawDetail(`${lowerLabel}の削除が反映されず、${ownLabel}を削除できませんでした。課金が続くため、しばらくして再度削除してください。`, rawMessage)
 }

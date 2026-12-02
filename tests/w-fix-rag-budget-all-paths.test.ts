@@ -353,7 +353,7 @@ describe('chat/turnRunner.ts の資料検索（ragSearch）: 上限を超えた�
     const out = await ragSearch()('これは何ですか')
     expect(calls).toHaveLength(0) // ★お金の歯止め
     expect(out).not.toBe('') // ''（＝「該当する資料が見つかりませんでした」に言い換わる）にしない
-    expect(out).toBe(`（📚 資料の検索は止めました: ${limitMessage}）`)
+    expect(out).toBe(`（資料の検索は止めました: ${limitMessage}）`)
   })
 
   it('上限内なら、fetch が1回・検索結果の抜粋が返る', async () => {

@@ -50,6 +50,8 @@ export type TeardownWords = {
   doneKeptStorageHeadline?: string
   inProgressHeadline: string
   failedHeadline: string
+  /** 「記録を外す」が外せなかった回（結果の `markRemovalFailed`）の見出し。専有型だけが持つ。無い公開先は `failedHeadline`。 */
+  markRemovalFailedHeadline?: string
   /** 確認の材料（公開の記録）を読めなかったときの失敗の頭。例: '破棄するものの記録を読めませんでした'。 */
   factsUnreadable: string
   /** 消すものが記録に無いとき（幽霊の行）の案内。 */
@@ -68,6 +70,8 @@ export type TeardownFacts<R> = {
   placements: TeardownPlacement[]
   placementsUnreadable: boolean
   placementsUnreadableCause: PlacementsUnreadableCause | null
+  /** 保存場所を読めなかった回の、理由の文（詳細つき。読めたときは付かない）。確認を出さずに断る文（`refusalBeforeConfirm`）が、詳細を落とさず添えるために持つ。 */
+  placementsUnreadableText?: string
   otherTargets: string[]
   otherTargetsUnreadable: boolean
   waitNote: string | null
@@ -109,6 +113,11 @@ export type TeardownInvokeOpts = {
   confirmed: true
   shownPlacements: ShownPlacement[]
   choices?: Readonly<Record<string, boolean>>
+  /**
+   * 「記録を外す」確認（`spec.markRemovalMarks`）で名前を挙げた印。その確認を出した回にだけ付く（付かない回にはキーも作らない）。
+   * main は、記録の印とこの名前が全部一致するときだけ印を外す（掟10）。
+   */
+  shownLeftoverMarks?: string[]
 }
 
 /** 公開先の仕様書。公開先ごとの違いは全部ここに置く（項目の説明は設計書 10.3.3）。 */
@@ -139,6 +148,12 @@ export interface TargetSpec<R, A, Res> {
    * **3つの入口（【公開】の 🗑・📡・プロジェクトの削除）は同じ確認の文の作り手（confirm.ts の buildTeardownConfirm）を通る**ので、これ1つで全部に効く。
    */
   confirmTitleOf?(record: R, placements?: ReadonlyArray<TeardownPlacement | null | undefined> | null): string | null
+  /**
+   * 窓を閉じる警告に出る名前（`words.activityLabel`）を、記録の中身で言い換える。null・無いときは `words.activityLabel` のまま。
+   * 専有型だけが持つ（保存場所だけを消す回に「専有型クラスタの削除」と言わない）。判断は `confirmTitleOf` と同じものを使う。
+   * 終了の確認（main の quitGuard）は記録の op の語（「削除」）だけを言い、クラスタとは言わないので、ここは窓を閉じる警告だけ。
+   */
+  activityLabelOf?(record: R, placements?: ReadonlyArray<TeardownPlacement | null | undefined> | null): string | null
   /**
    * 確認の中に出す選択（チェック）。無い・空なら、選択の無い確認を出す（今までどおり）。共用型の「コンテナレジストリも削除する」。
    * 1件以上あるのに入口が `confirmWithChoices` を渡していなければ、確認も IPC も出さずに失敗の結果にする（選べない確認で破棄させない）。
@@ -185,6 +200,18 @@ export interface TargetSpec<R, A, Res> {
    * 持たない仕様書は、門を通らない（今までどおり確認へ進む）。
    */
   keptNothingResult?(reply: KeptNothingReply): Res
+  /**
+   * 確認を出す前に、何も消せないと分かっている回の断りの文（P-156）。文を返したら、流れは確認も IPC も活動レジストリもキーの読み出しも出さず、`failure(文)` を返す。
+   * null なら確認へ進む。持たない仕様書（共用型・HANAMII）は今までどおり確認へ進む。判断は公開先が持つ（専有型の `dedicatedRefusalBeforeConfirm`）。
+   * 順は「幽霊の行 → 公開先の断り（複製）→ この門 → 何も消さない門 → 確認」。
+   */
+  refusalBeforeConfirm?(facts: TeardownFacts<R>): string | null
+  /**
+   * 「記録を外す」確認を出す回（P-156 の出口）に、確認で名前を挙げる印の名前を返す。出さない回は null。持たない仕様書（共用型・HANAMII）は今までどおり。
+   * 返ったときは、確認の見出し・ボタン・danger・initialFocus・本文の段落（confirm.ts の buildTeardownConfirm）と、窓を閉じる警告の名前（flow.ts）が替わり、
+   * 流れは IPC の opts に `shownLeftoverMarks`（この名前）を載せる。判断は公開先が持つ（専有型の `dedicatedMarkRemovalMarks`）。
+   */
+  markRemovalMarks?(facts: TeardownFacts<R>): string[] | null
   toView(raw: Res): TeardownView
   subscribeProgress?(cb: (message: string) => void): () => void
 }

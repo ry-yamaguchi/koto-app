@@ -52,7 +52,7 @@ describe('H1: 確認は ConfirmModal。「破棄する」と答えなければ�
     await settle()
     await press(screen)
 
-    expect(screen.has('⚠️ HANAMII の公開を破棄します'), '確認（ConfirmModal）が出ていない').toBe(true)
+    expect(screen.has('HANAMII の公開を破棄します'), '確認（ConfirmModal）が出ていない').toBe(true)
     expect(confirmButton(screen), '確認の「破棄する」が無い').toBeDefined()
     expect(teardownCalls(), '確認の前に main へ出ている').toEqual([])
     expect(world.calls.setBusy, '確認の前に窓を閉じる警告へ載っている').toEqual([])
@@ -132,18 +132,18 @@ describe('H1: 確認は ConfirmModal。「破棄する」と答えなければ�
     await press(screen)
 
     const t = confirmText(screen)
-    expect(t).toContain('次を破棄します: HANAMII のプロジェクト『app』')
+    expect(t).toContain('次を破棄します:\n・HANAMII のプロジェクト『app』')
     // 2件あれば2件とも名指しする（名前が出なかった保存場所とデータまで消さない）
     expect(t).toContain(`『${A.bucket}』『${B.bucket}』`)
-    expect(t).toContain('💾 ')
+    expect(t, '名前は先頭の段落が1回言う').not.toContain('のデータも削除します')
     expect(t, 'ほかの公開先で使っていることを言っていない').toContain(PUBLISH_TARGET_LABEL.vercel)
-    expect(t).toContain('保存場所にあるデータの削除は元に戻せません。')
+    expect(t).toContain('保存場所のデータは元に戻せません。')
     // HANAMII は、共用型の「破棄したあとに公開し直すと別のURLになる」を言わない（原本に根拠が無い。10.4.6）
     expect(t, '共用型の URL の文が HANAMII の確認に出ている').not.toContain('別のURLになる')
     expect(t, '直す前の言い方（公開URLは無効になります）が戻っている').not.toContain('公開URLは無効になります')
     // HANAMII は保存場所を片づける公開先（teardownRemovesStorage('hanamii') が true）。残ると言う文は出ない（事実と逆になる）
-    expect(t).toContain('にある、このプロジェクトのデータも削除します。')
-    expect(t, '保存場所のデータが残ると言っている（事実と逆）').not.toContain('とその中のデータは残ります')
+    expect(t).toContain('ほかに使うプロジェクトが無ければ、保存場所も削除します。')
+    expect(t, '保存場所のデータが残ると言っている（事実と逆）').not.toContain('とデータは残ります')
     // HANAMII のプロジェクトを消すと課金が止まるかは、原本で確かめていない
     expect(t, '原本で確かめていない課金の停止を言っている').not.toContain('の課金は止まります')
   })
@@ -154,7 +154,7 @@ describe('H1: 確認は ConfirmModal。「破棄する」と答えなければ�
     const screen = open()
     await settle()
     await press(screen)
-    expect(confirmText(screen)).toContain('次を破棄します: HANAMII のプロジェクト『app』')
+    expect(confirmText(screen)).toContain('次を破棄します:\n・HANAMII のプロジェクト『app』')
     expect(confirmText(screen), '保存場所が無いのに、元に戻せないと断定している').not.toContain('元に戻せません')
     expect(confirmText(screen)).not.toContain('💾')
   })
@@ -175,7 +175,7 @@ describe('H1: 確認は ConfirmModal。「破棄する」と答えなければ�
     await settle()
     await press(screen)
     expect(confirmText(screen), '読めなかったのに名前を挙げている').not.toContain(A.bucket)
-    expect(confirmText(screen)).toContain('保存場所の設定を読めないため、保存場所の削除は行われません。')
+    expect(confirmText(screen)).toContain('保存場所の設定を読めないため、削除されません。')
   })
 
   it('★★ 前回の破棄で保存場所だけが残った記録: 確認は、消えたプロジェクトの名前を挙げて「破棄します」と言わない', async () => {
@@ -184,7 +184,7 @@ describe('H1: 確認は ConfirmModal。「破棄する」と答えなければ�
     const screen = open()
     await settle()
     await press(screen)
-    expect(confirmText(screen)).toContain(`前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。残っている保存場所『${A.bucket}』を削除します。`)
+    expect(confirmText(screen)).toContain(`前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。残っている保存場所『${A.bucket}』を削除します。`)
     expect(confirmText(screen), '消えたプロジェクトの名前を挙げて「破棄します」と言っている').not.toContain('次を破棄します')
   })
 })
@@ -201,7 +201,7 @@ describe('H1: 記録が作られない断りは、その場の結果欄に出る
     expect(teardownCalls(), 'トークンが無いのに main を呼んでいる').toEqual([])
     expect(world.calls.hanamiiTeardownTokens, '使用中のトークンで別のアカウントを呼んでいる（D8）').toEqual([])
     expect(screen.count(HANAMII_KEY_MISSING_MESSAGE), '案内が出ていない／二重に出ている').toBe(1)
-    expect(screen.has('⚠️ 破棄できませんでした')).toBe(true)
+    expect(screen.has('破棄できませんでした')).toBe(true)
     expect(lastBusy(), '断ったあとに窓を閉じる警告が残っている').toEqual([false, '', false, '', '', ''])
     expect(screen.button(ENTRY)?.disabled, '断られたあと入口が押せない').toBe(false)
     expect(world.calls.forgetTarget).toEqual([])
@@ -228,7 +228,7 @@ describe('H1: 記録が作られない断りは、その場の結果欄に出る
     expect(confirmButton(screen), '消すものが無いのに破壊の確認を出している').toBeUndefined()
     expect(teardownCalls()).toEqual([])
     expect(world.calls.setBusy, '消すものが無いのに窓を閉じる警告へ載っている').toEqual([])
-    expect(screen.has('HANAMII のプロジェクトIDが記録に無いため、ここからは削除できません。')).toBe(true)
+    expect(screen.has('HANAMII のプロジェクトIDが記録に無いため、削除できません。')).toBe(true)
   })
 
   it('★★ 公開の記録を読めない: 確認も main も出さず、読めなかったと言う（「消すものが無い」と取り違えない）', async () => {
@@ -240,7 +240,8 @@ describe('H1: 記録が作られない断りは、その場の結果欄に出る
 
     expect(confirmButton(screen)).toBeUndefined()
     expect(teardownCalls()).toEqual([])
-    expect(screen.has('破棄するものの記録を読めませんでした: EIO: 読めません')).toBe(true)
+    expect(screen.has('破棄するものの記録を読めませんでした。何も破棄していません。')).toBe(true)
+    expect(screen.has('EIO: 読めません'), '原文は詳細に残る').toBe(true)
     expect(screen.has('記録が無いため')).toBe(false)
   })
 
@@ -253,7 +254,7 @@ describe('H1: 記録が作られない断りは、その場の結果欄に出る
     confirmButton(screen)!.click()
     await settle()
 
-    expect(screen.count('破棄処理でエラーが発生しました: 通信が切れました')).toBe(1)
+    expect(screen.count('通信が切れました')).toBe(1)
     expect(screen.button(ENTRY)?.disabled, '例外のあと入口が押せないまま').toBe(false)
     expect(screen.button('破棄中…'), '例外のあと「破棄中…」のまま').toBeUndefined()
     expect(lastBusy(), '例外のあと窓を閉じる警告が残っている').toEqual([false, '', false, '', '', ''])
@@ -291,7 +292,7 @@ describe('H1: 記録が作られない断りは、その場の結果欄に出る
     await press(screen)
     confirmButton(screen)!.click()
     await settle()
-    expect(screen.has('⏳ 破棄の途中です'), '前提: 新しい破棄の結果が出ている').toBe(true)
+    expect(screen.has('破棄の途中です'), '前提: 新しい破棄の結果が出ている').toBe(true)
     expect(screen.has(HANAMII_KEY_MISSING_MESSAGE), '新しい破棄を始めたのに、前の断りが残っている').toBe(false)
     expect(world.calls.hanamiiTeardownTokens).toEqual(['tok-gone'])
   })

@@ -234,7 +234,7 @@ describe('★★★ 初回の公開は従来どおり', () => {
     const dir = newProject()
     const r = await publish(dir)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('作られたか確かめられませんでした')
+    expect(r.message).toContain('作られたか確認できませんでした')
     expect(fs.existsSync(path.join(dir, '.sakuraide.json')) ? readMeta(dir).publish?.targets?.hanamii : undefined).toBeUndefined()
   })
 
@@ -275,7 +275,7 @@ describe('★★ 【公開】の状態欄（renderer）も、同じ表に自分�
   const panel = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components/HanamiiPanel.tsx'), 'utf-8')
   it('describeErrorCode の呼び出しは1か所で、記録の設定（recordedHcEnabled）を渡す。main 側の呼び出しも1か所で、送った設定を渡す', () => {
     expect(panel.split('describeErrorCode(').length - 1).toBe(1)
-    expect(panel).toContain('describeErrorCode(status.errorCode, { healthCheckEnabled: recordedHcEnabled })')
+    expect(panel).toContain('describeErrorCode(status?.errorCode, { healthCheckEnabled: recordedHcEnabled })')
     const main = fs.readFileSync(path.join(__dirname, '..', 'src/main/ipc/hanamii.ts'), 'utf-8')
     expect(main.split('describeErrorCode(').length - 1).toBe(1)
     expect(main).toContain('describeErrorCode(code, { healthCheckEnabled })')

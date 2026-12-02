@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import CopyButton from './CopyButton'
 import SakuraLogo from './SakuraLogo'
 import Modal from '../ui/Modal'
 import { getKeyLimit, setKeyLimit, getSettings } from '../usage'
@@ -7,9 +6,11 @@ import { isSubmitEnter } from '../keyInput'
 import { useConfirm } from '../useConfirm'
 import { runRequestCloseCredentials, runEraseVpsKey } from '../confirmedActions'
 import { cleanRemoteError } from '../remoteError'
-import { WEB_SEARCH_SEND_NOTE } from '../../shared/dataDestinationNotes'
-import { KeyTestButton, GithubTestButton, AnthropicTestButton, HanamiiTestButton, VercelTestButton } from './CredentialsTestButtons'
+import { KeyTestButton, GithubTestButton, AnthropicTestButton, HanamiiTestButton, VercelTestButton, CloudTestButton } from './CredentialsTestButtons'
 import { snapshotValues, savedKeyFor } from '../credentialsSaved'
+import Field, { type FieldDef } from './credentials/Field'
+import RegistryCard from './credentials/RegistryCard'
+import WebSearchCard from './credentials/WebSearchCard'
 
 interface Props {
   apiKey: string                       // さくらのAI Engine の現在キー（チャットで使用）
@@ -27,7 +28,6 @@ interface Props {
  */
 export type CredentialGroup = 'first' | 'perTarget' | 'auto'
 
-interface FieldDef { key: string; label: string; secret?: boolean; placeholder?: string }
 export interface ServiceDef {
   id: string; title: string; hint: string; fields: FieldDef[]; group: CredentialGroup
   active?: boolean; budget?: boolean; custom?: boolean
@@ -37,14 +37,14 @@ export interface ServiceDef {
 
 export const SERVICES: ServiceDef[] = [
   {
-    id: 'aiEngine', title: 'さくらのAI Engine', hint: 'チャット・生成で使うAPIキー',
+    id: 'aiEngine', title: 'さくらのAI Engine', hint: 'チャット・生成で使います。',
     active: true, budget: true, group: 'first',
     // placeholder は さくらのAI Engine コントロールパネル上の呼称「アカウントトークン」に合わせる
     // （ユーザー指摘 2026-07-13。HTTPヘッダ上は Bearer だが、利用者がコピーする値の名前で案内する）。
     fields: [{ key: 'apiKey', label: 'APIキー', secret: true, placeholder: 'アカウントトークン' }],
   },
   {
-    id: 'cloud', title: 'さくらのクラウド', hint: 'IaaS API のアクセストークンとシークレット', group: 'perTarget',
+    id: 'cloud', title: 'さくらのクラウド', hint: '', group: 'perTarget',
     helpUrl: 'https://manual.sakura.ad.jp/cloud/api/apikey.html',
     fields: [
       { key: 'token', label: 'アクセストークン', secret: true },
@@ -52,7 +52,7 @@ export const SERVICES: ServiceDef[] = [
     ],
   },
   {
-    id: 'registry', title: 'コンテナレジストリ（push用・自動管理）', hint: '【公開】→「さくらのAppRun」で自動作成・保存されます。通常は手入力不要です。',
+    id: 'registry', title: 'コンテナレジストリ', hint: '公開時に自動で作られます。入力は不要です。',
     custom: true, group: 'auto',
     fields: [
       { key: 'name', label: 'レジストリ名', placeholder: '例: myreg（→ myreg.sakuracr.jp）' },
@@ -61,7 +61,7 @@ export const SERVICES: ServiceDef[] = [
     ],
   },
   {
-    id: 'vps', title: 'さくらのVPS', hint: '公開先（SSH）の接続情報（秘密鍵はKotoが自動生成・管理します）', group: 'auto',
+    id: 'vps', title: 'さくらのVPS', hint: '公開先（SSH）の接続情報', group: 'auto',
     fields: [
       { key: 'host', label: 'ホスト名/IP', placeholder: '例: xxx.vs.sakura.ne.jp または IPアドレス' },
       { key: 'port', label: 'ポート番号（既定22）', placeholder: '22' },
@@ -69,12 +69,12 @@ export const SERVICES: ServiceDef[] = [
     ],
   },
   {
-    id: 'hanamii', title: 'HANAMII（国産のクラウドサービス）', hint: '【公開】→「HANAMII」で使うAPIトークン（hnm_…）。HANAMII の管理画面で発行します。',
+    id: 'hanamii', title: 'HANAMII（国産のクラウドサービス）', hint: 'HANAMII の管理画面で発行します。',
     active: true, group: 'perTarget',
     fields: [{ key: 'apiKey', label: 'APIトークン', secret: true, placeholder: 'hnm_…' }],
   },
   {
-    id: 'vercel', title: 'Vercel（海外のクラウドサービス）', hint: '【公開】→Vercel で使うトークン。',
+    id: 'vercel', title: 'Vercel（海外のクラウドサービス）', hint: '',
     helpUrl: 'https://vercel.com/account/tokens',
     active: true, group: 'perTarget',
     fields: [
@@ -83,12 +83,12 @@ export const SERVICES: ServiceDef[] = [
     ],
   },
   {
-    id: 'github', title: '💾 GitHubに保存（バックアップ・共有）', hint: 'GitHub で発行するトークンが要ります（作り方は下の「🔰 トークン（PAT）の取得手順」）',
+    id: 'github', title: '💾 GitHubに保存（バックアップ・共有）', hint: '作り方は下の「トークン（PAT）の取得手順」を開いてください。',
     active: true, group: 'perTarget',
     fields: [{ key: 'apiKey', label: '個人アクセストークン（PAT）', secret: true, placeholder: 'github_pat_…' }],
   },
   {
-    id: 'anthropic', title: 'Claude（Anthropic API）', hint: '登録すると、Claude を選んだプロジェクトと、使う AI をまだ選んでいないプロジェクト（設定の「IDEモードで使う AI」が Claude のとき）で Claude を使います。キーは Claude Console（platform.claude.com）で発行します。',
+    id: 'anthropic', title: 'Claude（Anthropic API）', hint: 'Claude を選んだプロジェクトで使います。未選択のプロジェクトは、設定の既定に従います。',
     active: true, group: 'perTarget',
     fields: [{ key: 'apiKey', label: 'APIキー', secret: true, placeholder: 'sk-ant-…' }],
   },
@@ -163,7 +163,7 @@ export async function runSaveWithUnreadableCheck(
 }
 
 export const UNREADABLE_SAVE_CONFIRM_MESSAGE =
-  'このまま保存すると、読み取れなかった元のキーや設定は失われます。よろしいですか？'
+  '読み取れなかった元のキーや設定は失われます。'
 
 // ── W-59（2026-09-27決定）: 接続テストの失敗に付く英語の頭（Error invoking remote method '…': Error: ）は
 // cleanRemoteError（src/renderer/remoteError.ts・初回案内の接続テストと共通の1つ）で取り除く。
@@ -426,7 +426,7 @@ export async function activateCloudKey(id: string): Promise<{ ok: boolean; messa
   const token = (entry.values?.token ?? '').trim()
   const secret = (entry.values?.secret ?? '').trim()
   if (!token || !secret) {
-    return { ok: false, message: 'キーの token/secret が空です' }
+    return { ok: false, message: 'アクセストークンまたはシークレットが空です。認証情報で入力してください。' }
   }
   parsed.cloud.activeId = id
   try {
@@ -493,29 +493,6 @@ function migrate(old: any, apiKey: string): Store {
   return s
 }
 
-function Field({ def, value, onChange }: { def: FieldDef; value: string; onChange: (v: string) => void }) {
-  const [show, setShow] = useState(false)
-  return (
-    <div>
-      <label className="text-[11px] font-medium text-ink-secondary">{def.label}</label>
-      <div className="mt-1 flex items-center gap-1.5">
-        <input
-          type={def.secret && !show ? 'password' : 'text'}
-          value={value}
-          onChange={e => onChange(e.target.value)}
-          placeholder={def.placeholder}
-          className="flex-1 bg-surface border border-line rounded-lg px-3 py-2 text-sm text-ink placeholder-ink-muted outline-none focus:border-sakura transition-colors"
-        />
-        {def.secret && (
-          <button onClick={() => setShow(s => !s)} className="text-xs text-ink-muted hover:text-ink w-8 h-8 rounded-lg hover:bg-overlay flex-none" title={show ? '隠す' : '表示'}>
-            {show ? '🙈' : '👁'}
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
 /**
  * AIキーの月間上限コントロール。
  * _limit のエンコード: ''=既定 / 'x'=無制限 / 'a:'+数字=金額（'a:' だけ＝金額モードで空欄）
@@ -569,11 +546,11 @@ function VpsKeyStatus({ hasKey, onClear }: { hasKey: boolean; onClear: () => voi
     <div className="flex items-center gap-2">
       {hasKey ? (
         <>
-          <span className="text-[11px] text-brand-green font-medium">🔑 鍵は自動生成・暗号化保存されています</span>
+          <span className="text-[11px] text-brand-green font-medium">鍵は作成済みです</span>
           <button onClick={onClear} className="text-[11px] text-ink-muted hover:text-brand-red">消去</button>
         </>
       ) : (
-        <span className="text-[11px] text-ink-muted">未生成（「🚀 公開」→さくらのVPSの「手順1 接続」で生成できます）</span>
+        <span className="text-[11px] text-ink-muted">未生成</span>
       )}
     </div>
   )
@@ -587,8 +564,8 @@ function AnthropicKeyGuide() {
       </summary>
       <div className="text-[11px] text-ink-secondary leading-relaxed mt-2 space-y-1.5">
         <p className="bg-elevated border border-line rounded-lg px-2.5 py-2">
-          ⚠️ <b className="text-ink-secondary">claude.ai のアカウント・サブスクとは別体系です。</b>
-          platform.claude.com（Claude Console）は<b className="text-ink-secondary">従量課金</b>で、事前にクレジットの購入が必要です。
+          <b className="text-ink-secondary">claude.ai のサブスクとは別です。</b>
+          Claude Console は<b className="text-ink-secondary">従量課金</b>で、先にクレジットの購入が必要です。
         </p>
         <ol className="list-decimal pl-4 space-y-1">
           <li>
@@ -620,7 +597,7 @@ function GithubPatGuide() {
             </a> を開く（GitHubへのログインが必要です）
           </li>
           <li>「Generate new token」をクリック</li>
-          <li>Repository access: 「All repositories」を選択（Koto が新しいリポジトリを作るため、これを選んでください）</li>
+          <li>Repository access: 「All repositories」を選択（Koto が新しいリポジトリを作るのに必要）</li>
           <li>Permissions で「Contents」を Read and write、「Administration」を Read and write に設定</li>
           <li>生成されたトークン（<span className="font-mono">github_pat_…</span>）をコピーして上の欄に貼り付け</li>
         </ol>
@@ -811,6 +788,12 @@ export default function CredentialsModal({ apiKey, onSetApiKey, onClose }: Props
     const e = st.entries.find(x => x.id === st.activeId) ?? st.entries[0]
     return e?.values?.apiKey ?? ''
   }
+  /** Web検索の欄の保存されている値（接続テストと比べる形）。setSingleKey と同じ項目を指す。 */
+  const singleSaved = (id: string): string | null => {
+    const st = svc(id)
+    const e = st.entries.find(x => x.id === st.activeId) ?? st.entries[0]
+    return e ? savedKeyOf(e.id, 'apiKey') : null
+  }
   const setSingleKey = (id: string, v: string) => {
     setDirty(true)
     setStore(prev => {
@@ -916,7 +899,7 @@ export default function CredentialsModal({ apiKey, onSetApiKey, onClose }: Props
             {/* さくらのVPS は公開機能（手順2 初期セットアップ／手順3 公開）としては開発中（targetProfiles で
                 非表示）。V1a時点では「手順1 接続」（鍵認証での疎通確認）のみ利用できる。 */}
             {def.id === 'vps' && (
-              <p className="text-[11px] text-brand-yellow mt-0.5">※ VPSでの公開機能は開発中です（現在は「🚀 公開」→さくらのVPSの「手順1 接続」のみ利用できます）</p>
+              <p className="text-[11px] text-brand-yellow mt-0.5">使えるのは、【公開】の「手順1 接続」だけです。</p>
             )}
           </div>
           <button onClick={() => addEntry(def.id)} className="text-xs font-medium text-sakura hover:underline flex-none">＋ 追加</button>
@@ -951,6 +934,7 @@ export default function CredentialsModal({ apiKey, onSetApiKey, onClose }: Props
               {def.id === 'github' && <GithubTestButton apiKey={e.values.apiKey ?? ''} saved={savedKeyOf(e.id, 'apiKey')} />}
               {def.id === 'anthropic' && <AnthropicTestButton apiKey={e.values.apiKey ?? ''} saved={savedKeyOf(e.id, 'apiKey')} />}
               {def.id === 'hanamii' && <HanamiiTestButton token={e.values.apiKey ?? ''} saved={savedKeyOf(e.id, 'apiKey')} />}
+              {def.id === 'cloud' && <CloudTestButton token={e.values.token ?? ''} secret={e.values.secret ?? ''} saved={savedKeyOf(e.id, 'token', 'secret')} />}
               {def.id === 'vercel' && <VercelTestButton token={e.values.apiKey ?? ''} teamId={e.values.teamId ?? ''} saved={savedKeyOf(e.id, 'apiKey', 'teamId')} />}
               {def.id === 'vps' && (
                 <VpsKeyStatus
@@ -958,9 +942,9 @@ export default function CredentialsModal({ apiKey, onSetApiKey, onClose }: Props
                   onClear={async () => {
                     await runEraseVpsKey(
                       e.id,
-                      '再生成が必要になります。よろしいですか？',
+                      '再生成が必要になります。',
                       {
-                        confirm: (body) => confirm({ title: '鍵を消去します', body, confirmLabel: '消去する', danger: true }),
+                        confirm: (body) => confirm({ title: '鍵を消去します', body, ...(e.label.trim() !== '' ? { target: { label: 'さくらのVPS', name: e.label } } : {}), confirmLabel: '消去する', danger: true }),
                         erase: async (entryId) => { await clearVpsKeypair(entryId) },
                       },
                     )
@@ -979,104 +963,21 @@ export default function CredentialsModal({ apiKey, onSetApiKey, onClose }: Props
     )
   }
 
-  // コンテナレジストリ（【公開】→AppRun が自動作成・保存。ここでは読み取り専用で状況表示）
+  // コンテナレジストリ・Web検索のカードは credentials/ へ切り出した（このファイルが大きすぎるため）
   const renderRegistryCard = () => (
-    <div key="registry" className="bg-surface/40 border border-line rounded-xl p-4 space-y-3">
-      <div>
-        <h3 className="text-sm font-semibold text-ink">コンテナレジストリ（自動管理）</h3>
-        <p className="text-[11px] text-ink-muted mt-0.5">
-          【公開】→「さくらのAppRun」で自動作成・保存されます。通常は操作不要です。
-        </p>
-      </div>
-      {regInfo ? (
-        <div className="bg-elevated border border-line rounded-lg p-3 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] text-brand-green font-medium">登録済み</span>
-            <button
-              onClick={async () => {
-                await window.electronAPI.registry.clearKey()
-                await refreshRegInfo()
-                window.dispatchEvent(new Event('sakura:credentials-changed'))
-              }}
-              className="text-[11px] text-ink-muted hover:text-brand-red transition-colors"
-              title="登録済みのレジストリ認証を消去します（トラブル時用。次回の【公開】で再作成されます）"
-            >消去</button>
-          </div>
-          <div className="space-y-1.5 text-xs">
-            <div className="flex items-center gap-2">
-              <span className="text-ink-muted flex-none w-16">サーバ</span>
-              <span className="text-ink font-mono break-all">{regInfo.name}.sakuracr.jp</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-ink-muted flex-none w-16">ユーザー</span>
-              <span className="text-ink font-mono break-all">{regInfo.user}</span>
-            </div>
-            {/* ── パスワードは見えるようにする（2026-08-22 Ryosuke 指摘）──────
-                ここだけ 👁 が無く、**利用者が自分の持ち物を取り出せなかった**。
-                ほかのキーは利用者が発行して手元に控えがあるが、**この値は Koto が
-                自動生成したもので Koto の中にしか存在しない**。見えないままだと、
-                docker で自分のイメージを取ることも、Koto を離れることもできない。 */}
-            <div className="flex items-center gap-2">
-              <span className="text-ink-muted flex-none w-16">パスワード</span>
-              <span className="text-ink font-mono break-all flex-1 select-text">{showRegPw ? regInfo.password : '••••••••'}</span>
-              <button
-                onClick={() => setShowRegPw(v => !v)}
-                className="flex-none text-[11px] text-ink-muted hover:text-ink"
-                title={showRegPw ? '隠す' : '表示'}
-              >{showRegPw ? '🙈 隠す' : '👁 表示'}</button>
-              <CopyButton text={regInfo.password} title="パスワードをコピー" />
-            </div>
-            <p className="text-[10px] text-ink-muted leading-relaxed">
-              この値は Koto が作って保存したもので、<b>ほかのどこにもコピーがありません</b>。
-              ご自身で <code>docker login {regInfo.name}.sakuracr.jp</code> するときにも使えます。
-            </p>
-          </div>
-        </div>
-      ) : (
-        <p className="text-[11px] text-ink-muted">未登録</p>
-      )}
-    </div>
+    <RegistryCard key="registry" regInfo={regInfo} showRegPw={showRegPw} setShowRegPw={setShowRegPw}
+      onClear={async () => {
+        await window.electronAPI.registry.clearKey()
+        await refreshRegInfo()
+        window.dispatchEvent(new Event('sakura:credentials-changed'))
+      }} />
   )
 
-  // Web検索（Tavily / Brave のキーと優先順位を1枠に統合）
   const renderWebSearchCard = () => (
-    <div key="websearch" className="bg-surface/40 border border-line rounded-xl p-4 space-y-3">
-      <div>
-        <h3 className="text-sm font-semibold text-ink">Web検索</h3>
-        <p className="text-[11px] text-ink-muted mt-0.5">
-          AIチャットの検索機能に使用。<b className="text-ink-secondary">どちらか一方の登録でOK</b>です。
-        </p>
-        <p className="text-[11px] text-ink-muted mt-0.5">{WEB_SEARCH_SEND_NOTE}</p>
-      </div>
-      <Field
-        def={{ key: 'apiKey', label: 'Tavily APIキー（無料 月1,000回・クレカ不要 / app.tavily.com）', secret: true, placeholder: 'tvly-…' }}
-        value={singleKey('tavily')}
-        onChange={v => setSingleKey('tavily', v)}
-      />
-      <Field
-        def={{ key: 'apiKey', label: 'Brave Search APIキー（毎月$5のクレジットで約1,000回 / brave.com/search/api）', secret: true, placeholder: '発行したAPIキーを貼り付け' }}
-        value={singleKey('braveSearch')}
-        onChange={v => setSingleKey('braveSearch', v)}
-      />
-      <div>
-        <label className="text-[11px] font-medium text-ink-secondary">優先して使うサービス（未登録側は自動でもう一方を使用）</label>
-        <div className="flex gap-1.5 mt-1">
-          {([['tavily', 'Tavily'], ['brave', 'Brave']] as [SearchProvider, string][]).map(([p, label]) => (
-            <button
-              key={p}
-              onClick={() => changeSearchPref(p)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                searchPref === p
-                  ? 'sakura-gradient text-white border-transparent'
-                  : 'bg-surface text-ink-secondary border-line hover:text-ink hover:border-sakura'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
+    <WebSearchCard key="websearch"
+      tavilyKey={singleKey('tavily')} onTavilyKey={v => setSingleKey('tavily', v)} tavilySaved={singleSaved('tavily')}
+      braveKey={singleKey('braveSearch')} onBraveKey={v => setSingleKey('braveSearch', v)} braveSaved={singleSaved('braveSearch')}
+      searchPref={searchPref} onSearchPref={changeSearchPref} />
   )
 
   // 【UX-A・判断10】グループ見出し付きで並べる（まず必要 → 公開先ごとに必要 → 開発中・自動管理）。
@@ -1140,7 +1041,7 @@ export default function CredentialsModal({ apiKey, onSetApiKey, onClose }: Props
 
         <div className="px-6 pb-6 space-y-4">
           <p className="text-[11px] text-ink-muted bg-surface border border-line rounded-lg px-3 py-2">
-            🔒 入力した値は <b className="text-ink-secondary">Macのキーチェーンで暗号化して保存</b>されます。
+            入力した値は <b className="text-ink-secondary">Macのキーチェーンで暗号化して保存</b>されます。
           </p>
 
           {/* ── 読めなかったことを、はっきり言う（2026-08-19 実機・W-58で2026-09-27に画面上に1回だけへ変更）──
@@ -1150,10 +1051,9 @@ export default function CredentialsModal({ apiKey, onSetApiKey, onClose }: Props
               以前はカードごと（6枚）に同じ長文を繰り返していたので、画面の上に1回だけにした。 */}
           {unreadable && (
             <div className="rounded-xl border border-brand-red/60 bg-surface p-3 text-xs text-ink leading-relaxed select-text">
-              ⚠️ <b>保存されているキーや設定を読み取れませんでした。</b>
-              別のバージョンの Koto で保存した可能性があります。
-              下の欄は空に見えますが、<b className="text-brand-red">このまま「保存」を押すと元のキーや設定は消えます</b>。
+              <b>保存されたキーや設定を読み取れません。</b>
               元のバージョンの Koto で開くと読めることがあります。
+              <b className="text-brand-red">「保存」を押すと元の内容は消えます</b>。
             </div>
           )}
 
@@ -1162,7 +1062,7 @@ export default function CredentialsModal({ apiKey, onSetApiKey, onClose }: Props
           <div className="flex items-center gap-2 pt-1">
             <button onClick={requestClose} className="flex-1 py-2.5 rounded-xl text-sm font-medium text-ink-secondary bg-surface border border-line hover:text-ink transition-colors">閉じる</button>
             <button onClick={onSaveClick} className="flex-1 py-2.5 rounded-xl text-sm font-semibold sakura-gradient text-white hover:opacity-90 transition-opacity">
-              {saved ? '✓ 保存しました' : '保存'}
+              {saved ? '保存しました' : '保存'}
             </button>
           </div>
         </div>

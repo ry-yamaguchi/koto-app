@@ -35,7 +35,7 @@ describe('installDependencies の失敗の見出し', () => {
     ['EAI_AGAIN', 'npm error code EAI_AGAIN\nnpm error network request to https://registry.npmjs.org/zzz failed', 'インターネットに接続できませんでした'],
     ['ETIMEDOUT（時間切れ）', 'npm error code ETIMEDOUT\nnpm error network request to https://registry.npmjs.org/zzz failed', '時間内に返事がありませんでした'],
     ['ENOSPC（ディスクの空き）', 'npm error code ENOSPC\nnpm error nospc ENOSPC: no space left on device, write', 'ディスクの空きが足りません'],
-    ['EACCES（権限）', 'npm error code EACCES\nnpm error syscall mkdir\nnpm error path /Users/me/app/node_modules\nnpm error EACCES: permission denied', 'このフォルダには書き込めません'],
+    ['EACCES（権限）', 'npm error code EACCES\nnpm error syscall mkdir\nnpm error path /Users/me/app/node_modules\nnpm error EACCES: permission denied', 'フォルダに書き込めません'],
   ])('%s: 見分けた文が見出し。package.json の書き間違いとは言わない', async (_name, stderr, headline) => {
     const r = await runInstall(stderr)
     expect(r.ok).toBe(false)

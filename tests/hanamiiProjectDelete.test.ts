@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// ── 段階1（1d）E の H3: プロジェクト削除（Sidebar）の「公開も一緒に破棄する」を、本物の流れ・本物の main・偽の HANAMII/偽の保存場所に通す ─────
+// ── 段階1（1d）E の H3: プロジェクト削除（Sidebar）の「公開を停止し削除する」を、本物の流れ・本物の main・偽の HANAMII/偽の保存場所に通す ─────
 // 設計書: docs/teardown-unify-plan.md の 10.4.4 の H3・10.4.9 の E（H3）。作者の決定 D4=1: 公開先ごとに共通の ConfirmModal を出してから実行する。
 // teardown/projectDelete.ts の teardownPublished（Sidebar から切り出した関数）を、偽の confirm と偽の window.electronAPI で呼ぶ。
 //   ・戻り値は公開先ごとの結果（ProjectDeleteStep）。失敗の説明は failureLinesOf で取り出す（空のときだけ、移してよい。判断は projectDeletePlan.ts の
@@ -215,10 +215,10 @@ describe('H3 プロジェクト削除の HANAMII: 確認の答えが true のと
     expect(o.danger).toBe(true)
     expect(o.title).toBe('HANAMII の公開を破棄します')
     expect(o.confirmLabel).toBe('破棄する')
-    expect(o.body).toContain(`対象のプロジェクト: 『${path.basename(dir)}』`)
-    expect(o.body).toContain("次を破棄します: HANAMII のプロジェクト『myapp』・保存場所『koto-data-x』にある、このプロジェクトのデータ")
-    expect(o.body).toContain('保存場所にあるデータの削除は元に戻せません')
-    expect(o.body).toContain('▲ Vercel でも使っているため、そちらで公開中のアプリのデータも消えます')
+    expect(o.target).toEqual({ label: 'プロジェクト', name: path.basename(dir) }); expect(o.body).not.toContain('プロジェクト: 『')
+    expect(o.body).toContain("次を破棄します:\n・HANAMII のプロジェクト『myapp』\n・保存場所『koto-data-x』のデータ")
+    expect(o.body).toContain('保存場所のデータは元に戻せません')
+    expect(o.body).toContain('▲ Vercel でも使っているため、そのアプリのデータも消えます')
     expect(o.body).not.toContain('URL')
     expect(o.body).not.toContain('課金は止まります')
   })
@@ -319,8 +319,8 @@ describe('H3 公開先ごとに順に扱う（専有型の枝は、移しただ�
     const c = fakeConfirm(true)
     const failed = await run(['sakura-apprun-dedicated'], c.confirm)
     expect(failed).toHaveLength(1)
-    expect(failed[0]).toContain('専有型は、この画面からは削除できません。')
-    expect(failed[0]).toContain('専有型タブの「手順6 作ったものを削除する」（または 📡 公開したもの一覧の「🗑 削除」）') // V1（3B-7）: 専有型の行のボタンの名前で案内する
+    expect(failed[0]).toContain('削除できません。')
+    expect(failed[0]).toContain('専有型タブの手順6「すべて削除する」で削除し、再度お試しください。')
     expect(c.opened).toEqual([])
     expect(h.calls).toEqual([])
     expect(win.cloudCalls).toEqual([])
@@ -368,7 +368,7 @@ describe('H3 プロジェクト削除の HANAMII: 済んだ回（ok:true）の�
     expect(failureLinesOf(steps)).toEqual([])
     const got = warningsOf(steps)
     expect(got).toHaveLength(1)
-    expect(got[0].warnings.join('\n')).toContain('保存場所のアクセスキーを1件、無効にできませんでした')
+    expect(got[0].warnings.join('\n')).toContain('アクセスキー1件を無効にできませんでした')
   })
 
   it('★★ 全部きれいに片づいた回・やめた回・失敗した回は、渡さない（失敗は message が言う。二重に言わない）', async () => {
@@ -393,7 +393,7 @@ describe('H3 プロジェクト削除の HANAMII: 済んだ回（ok:true）の�
     const accepted = await runSteps(['hanamii'], fakeConfirm(true).confirm)
     expect(accepted).toHaveLength(1)
     expect(accepted[0]).toMatchObject({ target: 'hanamii', kind: 'failed', line: `${HANAMII}: ${HANAMII_DELETION_ACCEPTED_WARNING}`, words: hanamiiTeardownSpec.words, view: { ok: false, state: 'inProgress' } })
-    expect(await runSteps(['sakura-apprun-dedicated'], fakeConfirm(true).confirm)).toEqual([{ target: 'sakura-apprun-dedicated', kind: 'failed', line: expect.stringContaining('専有型は、この画面からは削除できません。'), view: null, words: null }])
+    expect(await runSteps(['sakura-apprun-dedicated'], fakeConfirm(true).confirm)).toEqual([{ target: 'sakura-apprun-dedicated', kind: 'failed', line: expect.stringContaining('削除できません。'), view: null, words: null }])
     expect(await runSteps(['vercel', 'sakura-rental'], fakeConfirm(true).confirm)).toEqual([])
   })
 })

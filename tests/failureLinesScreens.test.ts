@@ -58,17 +58,19 @@ describe('描き口の配線（ソースの形。当て先は一意）', () => {
   it('ErrorBlock 2つは、文を FailureLines で描き、コピーは failureCopyNow を通す', () => {
     for (const f of ['renderer/components/DedicatedOpsParts.tsx', 'renderer/components/teardown/TeardownResultView.tsx']) {
       const src = read(f)
-      once(src, '<FailureLines text={msg} />')
+      // 帯の見た目（📡）は FailureLines へ詳細の行の class を渡す（0.6.41）。箱の見た目（既定）は渡さない
+      // 📡 の結果欄（TeardownResultView）は、storageRetryHint を出す回だけ「再度破棄してください。」の行を外した文（shown）を描く。コピーは msg 全部（下の failureCopyNow）
+      const drawn = f.endsWith('TeardownResultView.tsx') ? '<FailureLines text={shown}' : '<FailureLines text={msg}'
+      expect(src.split(drawn).length - 1, f).toBe(1)
       once(src, 'failureCopyNow(msg).then(t => navigator.clipboard.writeText(t))')
       expect(src, f).not.toContain('select-text">{msg}</p>')
       expect(src, f).not.toContain('navigator.clipboard.writeText(msg)')
     }
   })
 
-  it('認証情報の接続テストの span（Claude・HANAMII・Vercel）は FailureLines で描く（CredentialsTestButtons.tsx）', () => {
+  it('認証情報の接続テストの失敗・注意は、6つとも ErrorBand（FailureLines を内部で通る）で描く（2026-12-01 に FailureLines の直書きから変更）', () => {
     const src = read('renderer/components/CredentialsTestButtons.tsx')
-    expect(src.split('❌ <FailureLines text={detail} />').length - 1).toBe(3)
-    once(src, '⚠️ <FailureLines text={detail} />')
+    expect(src).not.toContain('<FailureLines')
     expect(src).not.toContain('select-text">❌ {detail}</span>')
     expect(src).not.toContain('select-text">⚠️ {detail}</span>')
   })

@@ -378,7 +378,7 @@ export function ensureSessionProject(
 
   const entry = ensureEntry(workspaceDir)
   const target = entry.sessions.find(s => s.id === id)
-  if (!target) return { ok: false, message: 'この会話がまだ登録されていません。少し待ってからもう一度お試しください' }
+  if (!target) return { ok: false, message: '会話を登録中です。少し待って、再度お試しください。' }
 
   // 既にこのセッション専用のプロジェクトがあり、実在するなら作り直さない。
   if (target.projectDir && fs.existsSync(target.projectDir)) {

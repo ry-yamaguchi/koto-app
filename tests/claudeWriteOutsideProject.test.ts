@@ -205,7 +205,7 @@ describe('Claude の Write/Edit: 毎回確認（confirm）', () => {
     approvals.answer = false
     const r = await run(PUBLIC, 'confirm', 'Write', w(`${PUBLIC}/index.html`))
     expect(approvals.calls).toHaveLength(1)
-    expect(approvals.calls[0]).toEqual({ turnId: 't-outside', dir: PROJECT, label: '✏️ ファイルの保存（public/index.html）' })
+    expect(approvals.calls[0]).toEqual({ turnId: 't-outside', dir: PROJECT, label: 'ファイルの保存（public/index.html）' })
     expect(r.behavior).toBe('deny')
     expect((r as any).message).toBe(writeDenialMessage('write_file', JSON.stringify({ path: 'public/index.html' })))
   })
@@ -221,7 +221,7 @@ describe('Claude の Write/Edit: 毎回確認（confirm）', () => {
     approvals.answer = true
     const r = await run(PUBLIC, 'confirm', 'Write', w(`${PROJECT}/server.js`))
     expect(approvals.calls).toHaveLength(1)
-    expect(approvals.calls[0].label).toBe('✏️ ファイルの保存（server.js）')
+    expect(approvals.calls[0].label).toBe('ファイルの保存（server.js）')
     expect(r).toEqual({ behavior: 'allow' })
   })
 
@@ -229,7 +229,7 @@ describe('Claude の Write/Edit: 毎回確認（confirm）', () => {
     approvals.answer = false
     const r = await run(PUBLIC, 'confirm', 'Edit', e(`${PUBLIC}/app.js`))
     expect(approvals.calls).toHaveLength(1)
-    expect(approvals.calls[0].label).toBe('✏️ ファイルの編集（public/app.js）')
+    expect(approvals.calls[0].label).toBe('ファイルの編集（public/app.js）')
     expect(r.behavior).toBe('deny')
   })
 
@@ -240,22 +240,22 @@ describe('Claude の Write/Edit: 毎回確認（confirm）', () => {
     await run(PUBLIC, 'confirm', 'Write', w(`${PROJECT}/index.html`))
     await run(PUBLIC, 'confirm', 'Write', w(`${PUBLIC}/index.html`))
     expect(approvals.calls).toHaveLength(2)
-    expect(approvals.calls[0].label).toBe('✏️ ファイルの保存（index.html）')
-    expect(approvals.calls[1].label).toBe('✏️ ファイルの保存（public/index.html）')
+    expect(approvals.calls[0].label).toBe('ファイルの保存（index.html）')
+    expect(approvals.calls[1].label).toBe('ファイルの保存（public/index.html）')
     expect(approvals.calls[0].label).not.toBe(approvals.calls[1].label)
   })
 
   it('相対パス index.html（＝作業フォルダ public/ の中）の承認の文は public/index.html。断った文も同じパス', async () => {
     approvals.answer = false
     const r = await run(PUBLIC, 'confirm', 'Write', w('index.html'))
-    expect(approvals.calls[0].label).toBe('✏️ ファイルの保存（public/index.html）')
+    expect(approvals.calls[0].label).toBe('ファイルの保存（public/index.html）')
     expect((r as any).message).toBe(writeDenialMessage('write_file', JSON.stringify({ path: 'public/index.html' })))
   })
 
   it('public/ の無いプロジェクト（作業フォルダ＝プロジェクト直下）の表示は、これまでと変わらない', async () => {
     approvals.answer = true
     await run(PROJECT, 'confirm', 'Write', w(`${PROJECT}/src/app.js`))
-    expect(approvals.calls[0].label).toBe('✏️ ファイルの保存（src/app.js）')
+    expect(approvals.calls[0].label).toBe('ファイルの保存（src/app.js）')
   })
 })
 

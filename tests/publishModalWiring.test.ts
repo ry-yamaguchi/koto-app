@@ -103,8 +103,8 @@ describe('PublishModal.tsx: 公開先ラベルを書き写さず PUBLISH_TARGET_
     // 文の中身は publishStatus.ts の pendingPublishMessage（tests/publishPendingView.test.ts が3通りを固定）。
     // 画面はその戻り値をそのまま出す（文を書き写さない・掟10）。
     expect(s).toContain('{pendingPublishMessage(pendingView)}')
-    expect(s).not.toContain('への公開が完了前に中断された可能性があります')
-    expect(read('src/renderer/publishStatus.ts')).toContain('${PUBLISH_TARGET_LABEL[view.pending.target]}への公開が完了前に中断された可能性があります')
+    expect(s).not.toContain('への公開が中断された可能性があります')
+    expect(read('src/renderer/publishStatus.ts')).toContain('${PUBLISH_TARGET_LABEL[view.pending.target]}への公開が中断された可能性があります')
   })
 })
 

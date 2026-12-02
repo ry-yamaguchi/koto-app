@@ -14,7 +14,7 @@ describe('AiMessage plain - 失敗の詳細の行', () => {
 
   it('文は本文の大きさ、詳細は小さい行で、「詳細: 」の文字が付く', () => {
     const h = html(shown, { plain: true })
-    expect(h).toContain('⚠️ インターネットに接続できませんでした。接続を確かめてから、もう一度送信してください。')
+    expect(h).toContain('インターネットに接続できませんでした。接続を確かめてから、もう一度送信してください。')
     expect(h).toMatch(/<span class="[^"]*text-\[10px\][^"]*select-text">詳細: getaddrinfo ENOTFOUND api\.ai\.sakura\.ad\.jp<\/span>/)
     // 詳細は文の側には残らない（「詳細:」は小さい行の中の1か所だけ）
     expect(h.split('詳細:').length).toBe(2)
@@ -23,7 +23,8 @@ describe('AiMessage plain - 失敗の詳細の行', () => {
 
   it('詳細の無い一言は今までどおり文字のまま', () => {
     const h = html('✏️ ファイルを保存しました', { plain: true })
-    expect(h).toContain('✏️ ファイルを保存しました')
+    expect(h).toContain('ファイルを保存しました') // 文の頭の印は外れる（2026-12-01）
+    expect(h).not.toContain('✏️')
     expect(h).not.toContain('<span')
   })
 

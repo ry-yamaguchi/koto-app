@@ -29,7 +29,7 @@ describe('Sidebar: ダイアログを開く口は 3 つのまま。開くだけ�
 
   it('★★★ <ProjectDeleteDialog は 1 か所だけ。key・projectDir に同じパスを渡し、閉じる口は setConfirmProjDelete(null)、後始末は afterProjectDeleted', () => {
     expect(sidebar.match(/<ProjectDeleteDialog\b/g)).toHaveLength(1)
-    expect(sidebar).toMatch(/\{confirmProjDelete && \(\s*<ProjectDeleteDialog\s+key=\{confirmProjDelete\}\s+projectDir=\{confirmProjDelete\}\s+onClose=\{\(\) => setConfirmProjDelete\(null\)\}\s+onDeleted=\{afterProjectDeleted\}\s*\/>\s*\)\}/)
+    expect(sidebar).toMatch(/\{confirmProjDelete && \(\s*<ProjectDeleteDialog\s+key=\{confirmProjDelete\}\s+projectDir=\{confirmProjDelete\}\s+onClose=\{\(\) => setConfirmProjDelete\(null\)\}\s+onDeleted=\{afterProjectDeleted\}\s+notify=\{notify\}\s*\/>\s*\)\}/)
     expect(sidebar).toContain("import ProjectDeleteDialog from './ProjectDeleteDialog'")
   })
 

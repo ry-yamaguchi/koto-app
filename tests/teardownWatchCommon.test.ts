@@ -7,7 +7,7 @@ import {
 } from '../src/renderer/teardown/watch'
 import { TEARDOWN_REMAINING_WARNING_HEAD, TEARDOWN_IN_PROGRESS_WARNING_HEAD } from '../src/shared/teardownResult'
 import { PUBLISH_TARGET_LABEL } from '../src/renderer/publishStatus'
-import { clockText } from '../src/shared/opsText'
+import { clockText, opWarningText } from '../src/shared/opsText'
 import type { ProjectOpsApi } from '../src/renderer/projectOpsView'
 import type { TeardownWords } from '../src/renderer/teardown/types'
 import type { PublishTargetKind } from '../src/shared/publishMeta'
@@ -722,16 +722,16 @@ function recordOf(raw: unknown, target: PublishTargetKind = 'sakura-apprun-dedic
 }
 
 describe('resumedTeardownNote: 見出し・一言・警告', () => {
-  it('★ 見出しは「🔔 {動詞}の結果（HH:MM に終わりました）」（T162。「です」と句点なし）。動詞は公開先の言葉（破棄／削除）で、手本の「手順6」は言わない', () => {
+  it('★ 見出しは「{動詞}の結果（HH:MM終了）」（T162。「です」と句点なし）。動詞は公開先の言葉（破棄／削除）で、手本の「手順6」は言わない', () => {
     const rec = record({ finishedAt: new Date(2026, 9, 9, 9, 5).getTime() })
-    expect(resumedTeardownNote(WORDS('破棄'), rec).headline).toBe(`🔔 破棄の結果（${clockText(rec.finishedAt)} に終わりました）`)
-    expect(resumedTeardownNote(WORDS('削除'), rec).headline).toBe(`🔔 削除の結果（09:05 に終わりました）`)
+    expect(resumedTeardownNote(WORDS('破棄'), rec).headline).toBe(`破棄の結果（${clockText(rec.finishedAt)}終了）`)
+    expect(resumedTeardownNote(WORDS('削除'), rec).headline).toBe(`削除の結果（09:05終了）`)
     expect(resumedTeardownNote(WORDS('削除'), rec).headline).not.toContain('手順')
   })
 
   it('終わった時刻が無い記録は、時刻の言い回しごと省く。finishedAt は null', () => {
     const n = resumedTeardownNote(WORDS('破棄'), record({ finishedAt: undefined }))
-    expect(n.headline).toBe('🔔 破棄の結果')
+    expect(n.headline).toBe('破棄の結果')
     expect(n.finishedAt).toBeNull()
   })
 
@@ -744,13 +744,13 @@ describe('resumedTeardownNote: 見出し・一言・警告', () => {
 
   it('★ 中身の無い警告（空の文）は出さない（「⚠️ 」だけの行にしない）', () => {
     const n = resumedTeardownNote(WORDS('破棄'), record({ result: { ok: true, message: '成功しました', warnings: ['', '別の知らせ'] } }))
-    expect(n.warnings).toEqual(['⚠️ 別の知らせ'])
+    expect(n.warnings).toEqual(['別の知らせ'])
   })
 
   it('★★ 成功なのに止まったものが記録にある（一覧を出さない回）: 「削除の途中で…」の警告は落とさない', () => {
     const rec = recordOf({ ok: true, executed: [], message: '', inProgress: { loadBalancerID: 'l1' } })
     expect(rec.result!.warnings.some(w => w.startsWith(TEARDOWN_IN_PROGRESS_WARNING_HEAD))).toBe(true)
-    expect(resumedTeardownNote(WORDS('削除'), rec).warnings).toEqual(rec.result!.warnings.map(w => `⚠️ ${w}`))
+    expect(resumedTeardownNote(WORDS('削除'), rec).warnings).toEqual(rec.result!.warnings.map(w => `${w}`))
   })
 
   it('startedAt・finishedAt・ok・message は記録のまま', () => {
@@ -762,13 +762,13 @@ describe('resumedTeardownNote: 見出し・一言・警告', () => {
   it('★ 結果が無い記録: 読み取れなかった旨を言い、ok は false、警告は無い', () => {
     const n = resumedTeardownNote(WORDS('破棄'), record({ result: undefined }))
     expect(n.ok).toBe(false)
-    expect(n.message).toBe('結果を読み取れませんでした。コントロールパネルで、実際の状態を確かめてください。')
+    expect(n.message).toBe('結果を確認できませんでした。コントロールパネルで確認してください。')
     expect(n.warnings).toEqual([])
   })
 
-  it('★ 警告は ⚠️ を付けた1行にする（印が付いていれば二重に付けない）', () => {
+  it('★ 警告は印を付けない（付いていれば外す。注意は枠と色が言う）', () => {
     const n = resumedTeardownNote(WORDS('破棄'), record({ result: { ok: true, warnings: ['月額が続きます', '⚠️ 鍵の無効化に失敗しました', '※ 注意です'] } }))
-    expect(n.warnings).toEqual(['⚠️ 月額が続きます', '⚠️ 鍵の無効化に失敗しました', '※ 注意です'])
+    expect(n.warnings).toEqual(['月額が続きます', '鍵の無効化に失敗しました', '注意です'])
   })
 
   it('★★ 専有型: 残ったものの一覧を結果欄が出すので、「削除できずに残っています」の警告は重ねない。main の実際の文で確かめる', () => {
@@ -791,9 +791,9 @@ describe('resumedTeardownNote: 見出し・一言・警告', () => {
     const w1 = `${TEARDOWN_REMAINING_WARNING_HEAD}。何かが残っているらしい`
     const w2 = `${TEARDOWN_IN_PROGRESS_WARNING_HEAD}。もう一度`
     const noNames = record({ target: 'sakura-apprun-dedicated', handler: 'apprunDedicated:teardown', result: { ok: false, message: '失敗', warnings: [w1], extra: { remaining: {} } } })
-    expect(resumedTeardownNote(WORDS('削除'), noNames).warnings).toEqual([`⚠️ ${w1}`])
+    expect(resumedTeardownNote(WORDS('削除'), noNames).warnings).toEqual([`${w1}`])
     const emptyList = record({ target: 'sakura-apprun-dedicated', handler: 'apprunDedicated:teardown', result: { ok: false, message: '失敗', warnings: [w2], extra: { inProgress: {} } } })
-    expect(resumedTeardownNote(WORDS('削除'), emptyList).warnings).toEqual([`⚠️ ${w2}`])
+    expect(resumedTeardownNote(WORDS('削除'), emptyList).warnings).toEqual([`${w2}`])
   })
 
   it('★★ 残ったものの一覧があっても、ほかの知らせは落とさない', () => {
@@ -801,7 +801,7 @@ describe('resumedTeardownNote: 見出し・一言・警告', () => {
       target: 'sakura-apprun-dedicated', handler: 'apprunDedicated:teardown',
       result: { ok: false, message: '失敗', warnings: [`${TEARDOWN_REMAINING_WARNING_HEAD}。コントロールパネルから: x`, '別の知らせ'], extra: { remaining: { clusterID: 'c1' } } },
     })
-    expect(resumedTeardownNote(WORDS('削除'), rec).warnings).toEqual(['⚠️ 別の知らせ'])
+    expect(resumedTeardownNote(WORDS('削除'), rec).warnings).toEqual(['別の知らせ'])
   })
 
   it('★★ HANAMII など保存場所を残した回: 月額の警告は一覧が無いので、そのまま知らせに載る', () => {
@@ -809,25 +809,25 @@ describe('resumedTeardownNote: 見出し・一言・警告', () => {
     expect(rec.result!.warnings.length).toBeGreaterThan(0)
     // main の月額の警告は ⚠️ 付きで届く（二重に付けない）。
     expect(rec.result!.warnings.every(w => w.startsWith('⚠️'))).toBe(true)
-    expect(resumedTeardownNote(WORDS('破棄'), rec).warnings).toEqual(rec.result!.warnings)
+    expect(resumedTeardownNote(WORDS('破棄'), rec).warnings).toEqual(rec.result!.warnings.map(opWarningText)) // 画面の側は印を外す
   })
 
   it('★★ message に含まれる文の警告は重ねない（結果欄が message をそのまま出す）。含まれない警告は残す', () => {
     const accepted = 'HANAMII が削除を受け付けましたが、まだ終わっていません。'
     const rec = record({ result: { ok: false, message: accepted, warnings: [accepted, '別の知らせ'] } })
-    expect(resumedTeardownNote(WORDS('破棄'), rec).warnings).toEqual(['⚠️ 別の知らせ'])
+    expect(resumedTeardownNote(WORDS('破棄'), rec).warnings).toEqual(['別の知らせ'])
     const other = record({ result: { ok: false, message: '失敗しました', warnings: ['月額が続きます'] } })
-    expect(resumedTeardownNote(WORDS('破棄'), other).warnings).toEqual(['⚠️ 月額が続きます'])
+    expect(resumedTeardownNote(WORDS('破棄'), other).warnings).toEqual(['月額が続きます'])
   })
 
   it('message が空のとき、空でない警告は落とさない（空の message にはどの文も含まれる、という誤読をしない）', () => {
     const rec = record({ result: { ok: true, message: '', warnings: ['月額が続きます'] } })
-    expect(resumedTeardownNote(WORDS('破棄'), rec).warnings).toEqual(['⚠️ 月額が続きます'])
+    expect(resumedTeardownNote(WORDS('破棄'), rec).warnings).toEqual(['月額が続きます'])
   })
 
   it('公開先が分からない記録（target が unknown）でも読める（一覧の判断はしないが、落ちない）', () => {
     const rec = record({ target: 'unknown', handler: 'test:hold', result: { ok: false, message: '失敗', warnings: [`${TEARDOWN_REMAINING_WARNING_HEAD}。x`] } })
-    expect(resumedTeardownNote(WORDS('破棄'), rec).warnings).toEqual([`⚠️ ${TEARDOWN_REMAINING_WARNING_HEAD}。x`])
+    expect(resumedTeardownNote(WORDS('破棄'), rec).warnings).toEqual([`${TEARDOWN_REMAINING_WARNING_HEAD}。x`])
   })
 })
 
@@ -838,11 +838,11 @@ describe('resumedTeardownNote: 見出し・一言・警告', () => {
 describe('N2: resumedTeardownNote — 「Koto の終了で止まりました」の知らせは「に終わりました」と言わない', () => {
   const FINISHED = new Date(2026, 9, 10, 14, 9).getTime()
 
-  it.each(TARGETS)('★★ %s: 見出しは「🔔 {動詞}は、Koto の終了で止まりました（HH:MM ごろ）」。「の結果」「に終わりました」は言わない。本物の知らせの記録で確かめる', target => {
+  it.each(TARGETS)('★★ %s: 見出しは「{動詞}は、Koto の終了で止まりました（HH:MM ごろ）」。「の結果」「に終わりました」は言わない。本物の知らせの記録で確かめる', target => {
     const rec = stoppedNotice(DIR, target, FINISHED)
     for (const verb of ['破棄', '削除'] as const) {
       const n = resumedTeardownNote(WORDS(verb), rec)
-      expect(n.headline, verb).toBe(`🔔 ${verb}は、Koto の終了で止まりました（14:09 ごろ）`)
+      expect(n.headline, verb).toBe(`${verb}は、Koto の終了で止まりました（14:09 ごろ）`)
       expect(n.headline).not.toContain('に終わりました')
       expect(n.headline).not.toContain('の結果')
       expect(n).toMatchObject({ ok: false, finishedAt: FINISHED, message: stoppedNextStep(target), warnings: [], stoppedByQuit: true })
@@ -852,17 +852,17 @@ describe('N2: resumedTeardownNote — 「Koto の終了で止まりました」�
   it('時刻が読めない知らせは、時刻の言い回しごと省く（「ごろ」だけが残らない）', () => {
     const rec = stoppedNotice(DIR, 'sakura-apprun-dedicated', FINISHED)
     const noTime = { ...rec, finishedAt: undefined } as unknown as ProjectOpRecordShape
-    expect(resumedTeardownNote(WORDS('削除'), noTime).headline).toBe('🔔 削除は、Koto の終了で止まりました')
+    expect(resumedTeardownNote(WORDS('削除'), noTime).headline).toBe('削除は、Koto の終了で止まりました')
   })
 
-  it('★★ 知らせでない記録の見出しは今までのまま（「の結果（HH:MM に終わりました）」）。stoppedByQuit のキーも無い', () => {
+  it('★★ 知らせでない記録の見出しは今までのまま（「の結果（HH:MM終了）」）。stoppedByQuit のキーも無い', () => {
     const rec = record({ finishedAt: FINISHED })
     const n = resumedTeardownNote(WORDS('削除'), rec)
-    expect(n.headline).toBe('🔔 削除の結果（14:09 に終わりました）')
+    expect(n.headline).toBe('削除の結果（14:09終了）')
     expect('stoppedByQuit' in n).toBe(false)
     // extra.stoppedByQuit が true でない（偽の知らせにならない）
     const fake = record({ finishedAt: FINISHED, result: { ok: false, message: 'x', extra: { stoppedByQuit: 'true' } } })
-    expect(resumedTeardownNote(WORDS('削除'), fake).headline).toBe('🔔 削除の結果（14:09 に終わりました）')
+    expect(resumedTeardownNote(WORDS('削除'), fake).headline).toBe('削除の結果（14:09終了）')
   })
 
   it('★★ 知らせの記録は、その公開先の持ち場の画面に1件だけ届き、出した画面が ack すると消える。別の公開先・別のプロジェクトの持ち場には届かず、ack もしない（掟11）', async () => {

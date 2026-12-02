@@ -29,7 +29,7 @@ export const PUBLISH_TARGET_LABEL: Record<PublishTargetKind, string> = {
  */
 export const PUBLISH_TARGET_CONSOLE: Record<PublishTargetKind, string> = {
   hanamii: 'https://hanamii.jp/',
-  'sakura-apprun': 'https://secure.sakura.ad.jp/cloud/apprun/',
+  'sakura-apprun': 'https://secure.sakura.ad.jp/apprun/shared',
   // 専有型の専用ページ URL は未確認なので推測しない（掟1）。専有型パネルが既に入口として
   // 使っているクラウドのコントロールパネルを指す。
   'sakura-apprun-dedicated': 'https://secure.sakura.ad.jp/cloud/',
@@ -244,10 +244,12 @@ export function judgePendingPublish(
  */
 export function pendingPublishMessage(view: PendingPublishView): string | null {
   if (view.kind === 'running') {
-    return `⏳ ${PUBLISH_TARGET_LABEL[view.pending.target]}への公開が進んでいます。この画面を閉じても、公開は最後まで進みます（Koto を終了すると途中で止まります）。公開状況に記録されるのは、成功したときだけです。`
+    const at = new Date(view.pending.startedAt)
+    const since = Number.isNaN(at.getTime()) ? '' : `（${at.getHours()}時${at.getMinutes()}分開始）`
+    return `${PUBLISH_TARGET_LABEL[view.pending.target]}の公開処理中です。Koto を終了すると停止します。${since}`
   }
   if (view.kind === 'interrupted') {
-    return `⚠️ 前回、${PUBLISH_TARGET_LABEL[view.pending.target]}への公開が完了前に中断された可能性があります。実際に公開されたか、下の公開状況や公開先の管理画面でご確認ください。`
+    return `前回の${PUBLISH_TARGET_LABEL[view.pending.target]}への公開が中断された可能性があります。公開先で確認してください。`
   }
   return null
 }

@@ -3,7 +3,7 @@ import FailureLines from './FailureLines'
 import { useEffect, useRef, useState } from 'react'
 import { storageNeedForScan, memorySitesFor, memorySitesNotWarned, shouldOfferStorage, STORAGE_PORTABLE_NOTE, type PublishTarget, type StorageNeed } from '../../shared/storageNeed'
 import {
-  askAiRewritePlan, rewriteCheckLine, rewriteCheckDone, storageNoticeHeadline, describeWriteSite,
+  askAiRewritePlan, rewriteCheckLine, rewriteCheckDone, storageNoticeHeadline, storageNeedNoteLine, describeWriteSite,
   storagePreparedText, dataLayerUpdateLine, STORAGE_REWRITE_REMAINING, STORAGE_REWRITE_MAYBE_REMAINING,
 } from '../../shared/storageNoticeText'
 import {
@@ -13,7 +13,7 @@ import {
   LEFTOVER_DATA_SKIP_LABEL, LEFTOVER_DATA_SKIP_NOTE,
   LEFTOVER_DATA_ASK_AI_NOTE, LEFTOVER_DATA_SKIP_LATER_NOTE, type LeftoverDataFile,
 } from '../../shared/leftoverData'
-import { BUCKET_NAME_REUSE_RULE, type FileWriteSite } from '../../shared/objectStorage'
+import { type FileWriteSite } from '../../shared/objectStorage'
 import { BUCKET_MONTHLY_YEN } from '../../shared/cloudCost'
 import { getStorageMode } from './StorageSettings'
 import { NEW_BUCKET, canPrepare, createBucketListController, emptyBucketList, placementMissing, type BucketListController, type BucketListState } from '../storageChoice'
@@ -130,13 +130,12 @@ function dataLayerNoteWhen(at: number): string {
  * 覚えてある1行を、画面に出す形にする（純関数）。**いつ調べた話かを必ず添える。**
  *
  * 添えないと「いま koto-data がどうなっているか」の断定に読める（指摘17）。
- * そのあと公開すれば main が差し替えることがある、というところまで書く。
+ * 「（9月25日 14:30 時点）」と時点だけを添える（2026-12-01 画面の文を短くした）。
  */
 export function dataLayerNoteText(note: DataLayerNote | null | undefined): string {
   if (!note || typeof note.line !== 'string' || note.line.length === 0) return ''
   if (!Number.isFinite(note.at)) return ''
-  return `${note.line}（${dataLayerNoteWhen(note.at)} に調べたときの記録です。`
-    + 'そのあとに公開すると、Koto が新しいバージョンへ差し替えることがあります。）'
+  return `${note.line}（${dataLayerNoteWhen(note.at)} 時点）`
 }
 
 /** 覚えてある1行を、そのまま画面に出せる形で読む（時点つき。無ければ空文字）。 */
@@ -213,6 +212,60 @@ export function rememberLayerLine(projectDir: string | null, layer: DataLayerRes
 }
 
 /**
+ * 保存場所の枠の頭: 見出し・理由の1文・書き込みの場所の行（描くだけ）。
+ * 保存場所を用意済みで書き直しが残る回（断定の版）は、理由の1文を出さない。見出し（書き直しが残っています）と
+ * 「ファイルへの書き込み: 場所」の行が言っていて、同じことを3回言っていた（storageNeedNoteLine）。
+ */
+export function NeedLines({ need, placement, files, memoryFiles }: {
+  need: StorageNeed; placement: boolean; files: FileWriteSite[]; memoryFiles: FileWriteSite[]
+}) {
+  const warn = need.kind === 'will-lose-data'
+  // 理由が「メモリだけに持っていそう」という推定だけのときは、見出しもその下の1行も断定しない
+  const guess = need.kind === 'will-lose-data' && need.memoryOnly === true
+  // 見出しの下の1行。断定の版（STORAGE_REWRITE_REMAINING）は見出しと同じことを言うので空にしてある（2026-10-09）。
+  // 空のときは段落ごと出さない（空の <p> を置かない）。
+  const rewriteLine = guess ? STORAGE_REWRITE_MAYBE_REMAINING : STORAGE_REWRITE_REMAINING
+  const note = storageNeedNoteLine(need, { hasPlacement: placement })
+  return (
+    <>
+      <p className="text-sm font-semibold text-ink">
+        {storageNoticeHeadline({ hasPlacement: placement, warn, guess })}
+      </p>
+      {/* **保存場所はできたが、書き直しが残っている。** 残りの作業を1行で示す */}
+      {placement && warn && rewriteLine && (
+        <p className="text-xs text-ink leading-relaxed select-text">{rewriteLine}</p>
+      )}
+      {note && <p className="text-xs text-ink-secondary leading-relaxed select-text">{note}</p>}
+
+      {warn && files.length > 0 && (
+        <p className="text-[11px] text-ink-muted leading-relaxed select-text">
+          ファイルへの書き込み: {files.slice(0, 3).map(describeWriteSite).join('、')}
+          {files.length > 3 ? `、ほか${files.length - 3}件` : ''}
+        </p>
+      )}
+      {/* メモリだけに持っている場所も、**ファイルに書き込んでいる箇所と同じ見せ方**で出す
+          （ファイル名と行番号。新しい見せ方を作らない・2026-10-01）。
+          警告の理由に数える場合だけ memoryFiles に入っている */}
+      {warn && memoryFiles.length > 0 && (
+        <p className="text-[11px] text-ink-muted leading-relaxed select-text">
+          メモリだけのデータ: {memoryFiles.slice(0, 3).map(describeWriteSite).join('、')}
+          {memoryFiles.length > 3 ? `、ほか${memoryFiles.length - 3}件` : ''}
+        </p>
+      )}
+    </>
+  )
+}
+
+/** 用意するときの確認の枠の、費用の1文（描くだけ。金額と「日割はありません」は、お金の確認なので落とさない）。 */
+export function CreateCostSentence() {
+  return (
+    <p className="text-xs text-ink leading-relaxed">
+      新しく作ると、<span className="font-semibold">月額{BUCKET_MONTHLY_YEN}円（税込）</span>がかかります。日割はありません。
+    </p>
+  )
+}
+
+/**
  * **枠が変わっても消してはいけない行**（2026-09-25 検分の指摘36）。
  *
  * ⚠️ 目印を置けなかった警告は**お金と破棄に関わる**（目印が無いと、同じ保存場所を
@@ -224,12 +277,27 @@ export function rememberLayerLine(projectDir: string | null, layer: DataLayerRes
  *
  * **素のテキストで出す**（掟5。Markdown 記法は使わない）。
  */
-export function KeptLines({ markerNote, dataLayerLine, checkLine }: { markerNote: string; dataLayerLine: string; checkLine: string }) {
+export function KeptLines({ markerNote, dataLayerLine, checkLine, askBeside }: {
+  markerNote: string; dataLayerLine: string; checkLine: string
+  /** 確かめた結果が「メモリに保持しているデータがある」のとき、文の右に置く「AIに依頼」。 */
+  askBeside?: { onClick: () => void; busy: boolean } | null
+}) {
   return (
     <>
-      {markerNote && <p className="text-[11px] text-brand-yellow leading-relaxed select-text">⚠️ <FailureLines text={markerNote} /></p>}
+      {markerNote && <p className="text-[11px] text-brand-yellow leading-relaxed select-text"><FailureLines text={markerNote} /></p>}
       {dataLayerLine && <p className="text-[11px] text-ink-secondary leading-relaxed select-text">{dataLayerLine}</p>}
-      {checkLine && <p className="text-[11px] text-ink-secondary leading-relaxed select-text">{checkLine}</p>}
+      {checkLine && (
+        <div className="flex items-start gap-2">
+          <p className="text-[11px] text-ink-secondary leading-relaxed select-text min-w-0">{checkLine}</p>
+          {askBeside && (
+            <button
+              onClick={askBeside.onClick}
+              disabled={askBeside.busy}
+              className="flex-none border border-line rounded-lg px-2 py-0.5 text-[11px] text-ink-secondary hover:border-sakura hover:text-sakura disabled:opacity-40"
+            >AIに依頼</button>
+          )}
+        </div>
+      )}
     </>
   )
 }
@@ -246,6 +314,8 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
   /** 「書き直せたか確かめる」の結果（1行）。**押すまでは何も出さない。** */
   const [checkLine, setCheckLine] = useState('')
   const [checking, setChecking] = useState(false)
+  /** 確かめた結果が ✅ で、警告にはしないがメモリだけにデータを持つ場所が残っているとき、その場所（「AIに依頼」の依頼文に入れる）。 */
+  const [besideSites, setBesideSites] = useState<FileWriteSite[]>([])
   /** 「🔎 書き直せたか確かめる」が ✅ を返したか。**文面からは判断しない**（掟10）。 */
   const [rewriteDone, setRewriteDone] = useState(false)
   /** 書き直したあとに残った「中身のある古いデータ」。**画面にファイル名は出さない。** */
@@ -530,6 +600,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
         // **「済んだ」にも「まだ」にも倒さない。** 調べられなかっただけである
         setCheckLine(rewriteCheckLine(null))
         setRewriteDone(false)
+        setBesideSites([])
         return
       }
       setFiles(scan.writesFiles)
@@ -547,7 +618,9 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
         truncated: scan.truncated === true,
       }
       setCheckLine(rewriteCheckLine(result))
-      setRewriteDone(rewriteCheckDone(result))
+      const done = rewriteCheckDone(result)
+      setRewriteDone(done)
+      setBesideSites(done ? result.memoryNotWarned : [])
       // **書き直せたときだけ、古いデータを探す。** まだ書き直せていない段階では
       // 「参照されていない」が正しく出ないし、そもそも書き直しが先である（2026-09-24）。
       // 判断も探しに行く先も、開いた直後（useEffect）とまったく同じ道を通す
@@ -557,6 +630,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
     } catch {
       setCheckLine(rewriteCheckLine(null))
       setRewriteDone(false)
+      setBesideSites([])
     } finally { setChecking(false) }
   }
 
@@ -572,7 +646,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
    * **用意できなければ、文面は送らない。** 送れば必ず失敗する頼みごとになる。
    * 送る・送らないの判断は `askAiRewritePlan`（純関数）に集めてある。
    */
-  const askAi = async () => {
+  const askAi = async (only?: { memory: FileWriteSite[] }) => {
     if (!projectDir || asking) return
     setAsking(true)
     setError('')
@@ -585,7 +659,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
       setDataLayerLine(rememberLayerLine(projectDir, layer))
       // **メモリだけに持っている場所も渡す**（2026-10-01）。ファイルへの書き込みと同じく、
       // Koto が見つけた場所をそのまま入れる（渡さないと AI は自分の記憶で答える）
-      const plan = askAiRewritePlan(files, layer, memoryFiles)
+      const plan = only ? askAiRewritePlan([], layer, only.memory) : askAiRewritePlan(files, layer, memoryFiles)
       if (!plan.send) { setError(plan.error); return }
       // **Koto が見つけた場所と、実際に置いたファイルに合わせた書き方を渡す。**
       // 渡さないと AI は自分の記憶で答え、「完了しました」と言い切る
@@ -654,6 +728,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
   // 記録にある保存場所が、実際に存在するか（判定は placementMissing 1つ。一覧が読めて、サイトの利用開始も
   // 確かめられた回だけ判断する。その回なら一覧が0件でも「無い」と確かめられている）
   const missing = placementMissing(placement?.bucket, bucketList)
+  const askBeside = besideSites.length > 0 ? { onClick: () => { void askAi({ memory: besideSites }) }, busy: asking } : null
 
   if (!need || need.kind === 'none') {
     // 「書き直せたか確かめる」を押した直後に問題が消えることがある。
@@ -663,7 +738,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
     // ⚠️ 目印を置けなかった警告も同じ枠に出す（**お金と破棄に関わる**・指摘36）
     return (markerNote || checkLine || dataLayerLine) ? (
       <div className="rounded-xl border border-line bg-surface p-3 space-y-1">
-        <KeptLines markerNote={markerNote} dataLayerLine={dataLayerLine} checkLine={checkLine} />
+        <KeptLines markerNote={markerNote} dataLayerLine={dataLayerLine} checkLine={checkLine} askBeside={askBeside} />
       </div>
     ) : null
   }
@@ -672,10 +747,10 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
   if (need.kind === 'target-provides') {
     return (
       <div className="rounded-xl border border-line bg-surface p-3 space-y-1">
-        <p className="text-xs text-ink-secondary leading-relaxed">💾 {need.note}</p>
+        <p className="text-xs text-ink-secondary leading-relaxed">{need.note}</p>
         {/* **ここでも消さない。** 公開先を選び直しただけで警告が消えては、置けなかった
             目印の話が誰にも届かない（3つの枠で同じものを出す・指摘36） */}
-        <KeptLines markerNote={markerNote} dataLayerLine={dataLayerLine} checkLine={checkLine} />
+        <KeptLines markerNote={markerNote} dataLayerLine={dataLayerLine} checkLine={checkLine} askBeside={askBeside} />
       </div>
     )
   }
@@ -683,39 +758,9 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
   const warn = need.kind === 'will-lose-data'
   // 理由が「メモリだけに持っていそう」という推定だけのときは、見出しもその下の1行も断定しない
   const guess = need.kind === 'will-lose-data' && need.memoryOnly === true
-  // 見出しの下の1行。断定の版（STORAGE_REWRITE_REMAINING）は見出しと同じことを言うので空にしてある（2026-10-09）。
-  // 空のときは段落ごと出さない（空の <p> を置かない）。
-  const rewriteLine = guess ? STORAGE_REWRITE_MAYBE_REMAINING : STORAGE_REWRITE_REMAINING
   return (
     <div className={`rounded-xl border p-4 space-y-2 ${warn && !placement ? 'border-brand-yellow/70 bg-surface' : 'border-line bg-surface'}`}>
-      <p className="text-sm font-semibold text-ink">
-        {storageNoticeHeadline({
-          hasPlacement: !!placement,
-          warn,
-          guess,
-        })}
-      </p>
-      {/* **保存場所はできたが、書き直しが残っている。** 残りの作業を1行で示す */}
-      {placement && warn && rewriteLine && (
-        <p className="text-xs text-ink leading-relaxed select-text">{rewriteLine}</p>
-      )}
-      <p className="text-xs text-ink-secondary leading-relaxed select-text">{need.note}</p>
-
-      {warn && files.length > 0 && (
-        <p className="text-[11px] text-ink-muted leading-relaxed select-text">
-          ファイルに書き込んでいる箇所: {files.slice(0, 3).map(describeWriteSite).join('、')}
-          {files.length > 3 ? `、ほか${files.length - 3}件` : ''}
-        </p>
-      )}
-      {/* メモリだけに持っている場所も、**ファイルに書き込んでいる箇所と同じ見せ方**で出す
-          （ファイル名と行番号。新しい見せ方を作らない・2026-10-01）。
-          警告の理由に数える場合だけ memoryFiles に入っている */}
-      {warn && memoryFiles.length > 0 && (
-        <p className="text-[11px] text-ink-muted leading-relaxed select-text">
-          メモリだけにデータを持っている箇所: {memoryFiles.slice(0, 3).map(describeWriteSite).join('、')}
-          {memoryFiles.length > 3 ? `、ほか${memoryFiles.length - 3}件` : ''}
-        </p>
-      )}
+      <NeedLines need={need} placement={!!placement} files={files} memoryFiles={memoryFiles} />
 
       {/* 用意済み: いまどこに保存されるのかを示す。**費用は増えない**ことも伝える */}
       {placement ? (
@@ -727,23 +772,18 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
           {/* **記録はあるが実在しない**ことがある（削除した名前は同じ月のうちは作り直せない） */}
           {missing && (
             <p className="text-[11px] text-brand-yellow leading-relaxed select-text">
-              ⚠️ この保存場所は見つかりません。{BUCKET_NAME_REUSE_RULE}
-              下から選び直してください。
+              保存場所が見つかりません。下から選び直してください。
             </p>
           )}
           <p className="text-[11px] text-ink-muted leading-relaxed select-text">
-            このプロジェクトのデータは {placement.prefix} の下に入ります。公開しても追加の費用はかかりません。
+            データは {placement.prefix} の下に入ります。追加の費用はかかりません。
           </p>
           <p className="text-[11px] text-ink-muted leading-relaxed">{STORAGE_PORTABLE_NOTE}</p>
         </div>
       ) : (
         <div className="rounded-lg border border-line p-3 space-y-1">
           <p className="text-xs text-ink leading-relaxed">
-            保存場所を用意すると、公開したあともデータが残ります。
-            <span className="font-semibold">月額{BUCKET_MONTHLY_YEN}円（税込）</span>がかかります。
-          </p>
-          <p className="text-[11px] text-ink-muted leading-relaxed">
-            すでに保存場所がある場合、追加の費用はかかりません（ほかのプロジェクトと共有します）。
+            保存場所を用意すると、データが残ります。
           </p>
           <p className="text-[11px] text-ink-muted leading-relaxed">{STORAGE_PORTABLE_NOTE}</p>
         </div>
@@ -753,7 +793,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
           保存場所の欄に出す（確認の中には重ねない）。理由は捨てない（キー未登録なら、それが直し方になる） */}
       {bucketList.listFailed && (
         <div className="space-y-1">
-          <p className="text-[11px] text-brand-yellow leading-relaxed select-text">⚠️ 保存場所の一覧を確かめられませんでした。</p>
+          <p className="text-[11px] text-brand-yellow leading-relaxed select-text">保存場所の一覧を確認できませんでした。</p>
           {bucketList.listError && (
             <p className="text-[11px] text-ink-secondary leading-relaxed select-text"><FailureLines text={bucketList.listError} /></p>
           )}
@@ -761,7 +801,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
             onClick={() => { void bucketListRef.current?.reload() }}
             disabled={bucketList.loading}
             className="border border-line rounded-lg px-3 py-1.5 text-xs text-ink-secondary hover:border-sakura hover:text-sakura disabled:opacity-40"
-          >もう一度確かめる</button>
+          >再確認</button>
         </div>
       )}
 
@@ -769,10 +809,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
       {(!placement || missing) && shouldOfferStorage(need) && (
         confirming ? (
           <div className="rounded-lg border border-brand-yellow/70 p-3 space-y-2">
-            <p className="text-xs text-ink leading-relaxed">
-              保存場所を用意します。すでにある場合はそれを使うので費用は増えません。
-              新しく作る場合は<span className="font-semibold">月額{BUCKET_MONTHLY_YEN}円（税込）</span>がかかります（日割はありません）。
-            </p>
+            <CreateCostSentence />
             {/* **すでにある保存場所を選べば費用は増えない。** 既定でそちらを選んでおく */}
             {bucketList.buckets.length > 0 && (
               <div className="space-y-1">
@@ -781,7 +818,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
                   <label key={b} className="flex items-center gap-2 text-xs text-ink cursor-pointer">
                     <input type="radio" name="koto-bucket" checked={bucketList.chosen === b} onChange={() => bucketListRef.current?.pick(b)} />
                     <span className="font-mono">{b}</span>
-                    <span className="text-[11px] text-ink-muted">すでにあります（費用は増えません）</span>
+                    <span className="text-[11px] text-ink-muted">費用は増えません</span>
                   </label>
                 ))}
                 <label className="flex items-center gap-2 text-xs text-ink cursor-pointer">
@@ -791,16 +828,12 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
                 </label>
               </div>
             )}
-            <p className="text-[11px] text-ink-muted leading-relaxed">
-              共有／専用の既定は「設定 → データの保存」で変えられます（いまは
-              {getStorageMode() === 'dedicated' ? 'プロジェクトごとに分ける' : 'まとめて保存'}）。
-            </p>
             <div className="flex gap-2">
               <button
                 onClick={prepare}
                 disabled={!canPrepare(bucketList, busy)}
                 className="bg-sakura text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-40"
-              >{busy ? '用意しています…' : bucketList.loading ? '保存場所を確かめています…' : '用意する（費用に同意）'}</button>
+              >{busy ? '用意しています…' : bucketList.loading ? '保存場所を確認しています…' : '用意する（費用に同意）'}</button>
               <button
                 onClick={() => setConfirming(false)}
                 disabled={busy}
@@ -816,14 +849,14 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
         )
       )}
 
-      {done && <p className="text-[11px] text-ink-secondary leading-relaxed select-text">✅ {done}</p>}
-      {error && <p className="text-[11px] text-brand-red leading-relaxed select-text">⚠️ <FailureLines text={error} /></p>}
+      {done && <p className="text-[11px] text-brand-green leading-relaxed select-text">{done}</p>}
+      {error && <p className="text-[11px] text-brand-red leading-relaxed select-text"><FailureLines text={error} /></p>}
       {/* **どの枠でも消えない3行**（指摘36）:
           ・⚠️ 用意はできたが目印を置けなかった（黙ると、あとで巻き込まれて消えたときに
             手がかりが1つも残らない・指摘9・14）
           ・koto-data を差し替えたか・触れなかったか（閉じても残る・指摘15）
           ・🔎 調べ直した結果（warn が消えたあとも残す） */}
-      <KeptLines markerNote={markerNote} dataLayerLine={dataLayerLine} checkLine={checkLine} />
+      <KeptLines markerNote={markerNote} dataLayerLine={dataLayerLine} checkLine={checkLine} askBeside={askBeside} />
 
       {/*
         書き直しの導線（2026-09-24 検分で並びを変えた）。
@@ -845,12 +878,11 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
             onClick={() => { void recheck() }}
             disabled={checking}
             className="border border-line rounded-lg px-3 py-1.5 text-xs text-ink-secondary hover:border-sakura hover:text-sakura disabled:opacity-40"
-          >{checking ? '確かめています…' : '🔎 書き直せたか確かめる'}</button>
+          >{checking ? '確認中…' : '🔎 書き直せたか確かめる'}</button>
         </div>
-        <p className="text-[11px] text-ink-muted leading-relaxed">
-          {warn ? 'チャットに AI へのお願いが入ります（中身は AI 向けの指示です）。送信すると AI が作業を始めます。' : ''}
-          書き直してもらったあとは「🔎 書き直せたか確かめる」で、実際に直ったかを調べられます。
-        </p>
+        {warn && (
+          <p className="text-[11px] text-ink-muted leading-relaxed">{LEFTOVER_DATA_ASK_AI_NOTE}</p>
+        )}
       </div>
 
       {/*

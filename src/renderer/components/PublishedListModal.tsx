@@ -1,27 +1,30 @@
-import { failureText } from '../../shared/failureText'
-import FailureLines from './FailureLines'
+import { failureTextOr } from '../../shared/failureText'
+import FailureLines, { FAILURE_DETAIL_CLASS_LARGE } from './FailureLines'
 import React, { useCallback, useEffect, useState } from 'react'
-import CopyButton from './CopyButton'
 import Modal from '../ui/Modal'
 import { getWorkspaceDir } from '../workspace'
-import { formatPublishedAt, PUBLISH_TARGET_CONSOLE, type PublishTargetKind } from '../publishStatus'
+import { PUBLISH_TARGET_CONSOLE, PUBLISH_TARGET_LABEL, type PublishTargetKind } from '../publishStatus'
 import { clearPublishRecord } from '../publishRecord'
 import { useConfirm } from '../useConfirm'
 import { runForgetPublishRecord } from '../confirmedActions'
-import { buildPublishedIndex, groupPublishedByTarget, type PublishedEntry, type PublishedGroup } from '../publishedIndex'
+import { buildPublishedIndex, groupPublishedByTarget, isRowListed, type PublishedEntry, type PublishedGroup } from '../publishedIndex'
 import { teardownSupport } from '../../shared/teardownSupport'
 import { resumeHanamiiDeletionsIn } from '../teardown/hanamiiResume'
 // HANAMII・共用型（さくらのAppRun）・専有型の 🗑 は、どれも共通の「破棄の流れ」（teardown/・段階1の1b・段階2の2b-2・段階3B）。
 // 確認の文・実行・窓を閉じる警告・進み具合・結果は共通の部品が受け持つ。公開先ごとの違いは仕様書（teardown/targets/ の hanamii.ts・shared.ts・dedicated.ts）に1つずつ。
 // この一覧は押せる場所と、行・結果の置き場だけを持つ。
 import TeardownRow from './teardown/TeardownRow'
-import TeardownResultView from './teardown/TeardownResultView'
+import TeardownResultView, { BAND_HEADLINE_CLASS } from './teardown/TeardownResultView'
 import ManualTeardownNote from './teardown/ManualTeardownNote'
-import KeptNothingHint, { LIST_ROW_FORGET_HINT } from './teardown/KeptNothingHint'
-import PublishedInventoryCard from './PublishedInventoryCard'
+import KeptNothingHint from './teardown/KeptNothingHint'
+import OutcomeBand from './teardown/OutcomeBand'
+import SectionHeading from '../ui/SectionHeading'
+import PublishedListRow from './PublishedListRow'
+import { OPEN_BUTTON_CLASS } from '../ui/openButton'
+import { teardownBandToneOf } from '../teardown/headline'
 import { CONTROL_PANEL_URL } from './ServicePrincipalSection'
 import { hanamiiTeardownSpec, HANAMII_KEY_MISSING_MESSAGE } from '../teardown/targets/hanamii'
-import { sharedTeardownSpec, SHARED_KEY_MISSING_MESSAGE } from '../teardown/targets/shared'
+import { sharedTeardownSpec, SHARED_KEY_MISSING_MESSAGE, SHARED_NOTHING_TO_DO_HEADLINE } from '../teardown/targets/shared'
 import { dedicatedTeardownSpec, DEDICATED_LIST_KEY_MISSING_MESSAGE } from '../teardown/targets/dedicated'
 import type { TeardownFlowOutcome } from '../teardown/useTeardownFlow'
 // 「📡 公開したもの一覧」モーダル（表示メニューから開く・2026-07-31 ユーザー要望）。
@@ -29,26 +32,24 @@ import type { TeardownFlowOutcome } from '../teardown/useTeardownFlow'
 // 目的: サービス側で障害が起きたときなどに「自分は HANAMII に何を公開していたか」をすぐ確認する。
 // **ここに出るのは Koto がローカルに持つ公開の記録**で、各サービスの現在の状態ではない。
 // その代わりAPIキーもネットワークも使わないため、サービスが落ちていても開ける（この機能の主目的）。
-// 「いま公開中か」の正解はサービス側にしか無いので、その旨を画面に明示し管理画面へ誘導する。
+// 「いま公開中か」の正解はサービス側にしか無いので、公開先ごとの管理画面へのリンクを置く。
+// 2026-12-01 作者決定で説明の区画を外した。公開先ごとの管理画面へのリンクは残す。「💰 費用と上限」の入口は窓の下のボタン。
 
 /**
  * 専有型の削除で、アプリ・ロードバランサ・オートスケーリンググループ・クラスタは消えたが、保存場所だけが片づかなかったとき。
  * 公開の記録（＝この一覧の行）は保存場所まで片づくまで残る（D1=1・0.6.22）ので、この行の 🗑 で押し直せる。文の中のボタン名は行のボタンの名前（`words.rowButton`）と同じ。
  */
-const LIST_STORAGE_RETRY_HINT = `保存場所だけが残りました。この行の「${dedicatedTeardownSpec.words.rowButton}」をもう一度押すと、残った保存場所だけを削除します。専有型タブの手順6「すべて削除する」からも削除できます。`
+const LIST_STORAGE_RETRY_HINT = `保存場所が残っています。再度「${dedicatedTeardownSpec.words.rowButton}」を押してください。`
 
 /**
  * 共用型（さくらのAppRun）の削除で、アプリは消えたが保存場所だけが片づかなかったとき。公開の記録（＝この一覧の行）は、`publish.targets` に行があれば
- * 失敗の回は残るので、行から押し直せる。ただし state.json にだけ記録がある旧い行（publish.targets に共用型が無い）は、アプリを消した時点で
- * 一覧が作られなくなる。そのとき押し直せる場所（共用型の節の 🗑）を教える。
+ * 失敗の回は残るので、行から押し直せる（文は作者の手本のとおり。ボタンの名前は行のボタン `words.rowButton` と同じ）。ただし state.json にだけ記録がある旧い行
+ * （publish.targets に共用型が無い）は、アプリを消した時点で一覧が作られなくなる。そのとき押し直せる場所（共用型の節の 🗑）へは、すぐ下の「プロジェクトを開く」が連れていく。
  */
-const LIST_SHARED_STORAGE_RETRY_HINT = '保存場所だけが残った場合、この行が一覧から消えることがあります。もう一度削除するには、下の「このプロジェクトを開く」から 📦 さくらのAppRun の「🗑 破棄する（削除）」を押してください（残った保存場所だけを削除します）。'
+const LIST_SHARED_STORAGE_RETRY_HINT = `保存場所が消えませんでした。再度「${sharedTeardownSpec.words.rowButton}」を押してください。`
 
-/** 「一覧から削除」のツールチップが言う、先に消す操作＝その行の 🗑 のボタン名（専有型は「🗑 削除」・HANAMII と共用型は「🗑 破棄」）。ボタンの無い公開先（レンタルサーバ・Vercel）は上の案内に従う。 */
-const ROW_BUTTON: Partial<Record<PublishTargetKind, string>> = {
-  'sakura-apprun-dedicated': dedicatedTeardownSpec.words.rowButton, 'sakura-apprun': sharedTeardownSpec.words.rowButton, hanamii: hanamiiTeardownSpec.words.rowButton,
-}
-const forgetTitle = (t: PublishTargetKind): string => `記録だけを消します。公開したもの自体は消えません（先に${ROW_BUTTON[t] ? `「${ROW_BUTTON[t]}」を押してください` : '上の案内のとおり、サービス側で消してください'}）`
+/** 「一覧から削除」のツールチップ。 */
+const FORGET_TITLE = '記録を消去'
 
 /**
  * 公開先ごとの管理画面の表示名（「実際の状態はこちらで確認してください」の誘導先）。
@@ -56,16 +57,18 @@ const forgetTitle = (t: PublishTargetKind): string => `記録だけを消しま�
  * Record<PublishTargetKind, string> なので、種類を足したときの足し忘れは tsc が検知する。
  */
 const CONSOLE_LABEL: Record<PublishTargetKind, string> = {
-  hanamii: 'HANAMII の管理画面',
-  'sakura-apprun': 'さくらのクラウド コントロールパネル',
+  hanamii: '管理画面',
+  'sakura-apprun': 'コントロールパネル',
   // 専有型は共用型と同じ入口（D-3・2026-09-11 Ryosuke 決定。専用 URL は未確認なので推測しない）
-  'sakura-apprun-dedicated': 'さくらのクラウド コントロールパネル',
-  'sakura-rental': 'さくらのレンタルサーバ コントロールパネル',
-  vercel: 'Vercel のダッシュボード',
+  'sakura-apprun-dedicated': 'コントロールパネル',
+  'sakura-rental': 'コントロールパネル',
+  vercel: 'ダッシュボード',
 }
 
-export default function PublishedListModal({ onClose, onOpenProject }: {
+export default function PublishedListModal({ onClose, onOpenProject, onOpenCost }: {
   onClose: () => void
+  /** 窓の下の「💰 費用と上限」を押したとき。新しい窓を開く（App.tsx が、この一覧を閉じて開く）。 */
+  onOpenCost: () => void
   /** 一覧から「開く」を押したときにそのプロジェクトを開く（App.tsx が currentDir を切り替える）。 */
   onOpenProject: (dir: string) => void
 }) {
@@ -74,26 +77,15 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
   const [workspace, setWorkspace] = useState('')
   /** 破棄の実行中の行キー。二重押しを防ぐ。 */
   const [busyKey, setBusyKey] = useState<string | null>(null)
-  /** 破棄の結果（成功・失敗とも画面に残す）。 */
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
-  /**
-   * 専有型の 🗑（＝手順6と同じ「すべて削除」）の結果。**行の外**（一覧の上）に出す——削除が全部片づくと main が公開の記録を消し、
-   * 行が一覧から消えるため、結果を行に持たせると見えなくなる。閉じて開き直したときに記録から読み戻した結果も、ここに入る。
-   */
+  /** 専有型の 🗑 の結果。**行の外**（おしらせ）に出す——全部片づくと main が公開の記録を消し、行が消えるため。開き直したときに記録から読み戻した結果も入る。 */
   const [dedicatedOutcome, setDedicatedOutcome] = useState<{ entry: PublishedEntry; outcome: TeardownFlowOutcome } | null>(null)
-  /**
-   * HANAMII の 🗑 の結果。専有型と同じく**行の外**（一覧の上）に出す——全部片づくと main が公開の記録を消し、行が一覧から消えるため。
-   * 閉じて開き直したときに記録から読み戻した結果も、ここに入る。別の行の破棄が始まったら、その行の onBusyChange が片づける。
-   */
+  /** HANAMII の 🗑 の結果（専有型と同じく行の外）。別の行の破棄が始まったら、その行の onBusyChange が片づける。 */
   const [hanamiiOutcome, setHanamiiOutcome] = useState<{ entry: PublishedEntry; outcome: TeardownFlowOutcome } | null>(null)
-  /**
-   * 共用型（さくらのAppRun）の 🗑 の結果。HANAMII と同じく**行の外**（一覧の上）に出す——全部片づくと main が公開の記録を消し、行が一覧から消えるため。
-   * 閉じて開き直したときに記録から読み戻した結果も、ここに入る。別の行の破棄が始まったら、その行の onBusyChange が片づける。
-   */
+  /** 共用型（さくらのAppRun）の 🗑 の結果（HANAMII と同じく行の外）。 */
   const [sharedOutcome, setSharedOutcome] = useState<{ entry: PublishedEntry; outcome: TeardownFlowOutcome } | null>(null)
 
   /**
-   * 一覧からそのプロジェクトを開く。**行の「プロジェクトを開く」も、結果欄の「このプロジェクトを開く」も、この1つの処理**
+   * 一覧からそのプロジェクトを開く。**行の「プロジェクトを開く」も、結果欄の「プロジェクトを開く」も、この1つの処理**
    * （App.tsx が currentDir を切り替え、この一覧は閉じる）。
    */
   const openProject = (dir: string) => { onOpenProject(dir); onClose() }
@@ -103,7 +95,7 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
   const reload = useCallback(async (ws?: string) => {
     const dir = ws ?? workspace ?? await getWorkspaceDir()
     const r = await window.electronAPI.fs.publishedRecords(dir)
-    if (!r.ok) { setError(r.message ?? '公開記録を読み込めませんでした'); setGroups([]); return }
+    if (!r.ok) { setError(r.message ?? '公開の記録を読み込めませんでした。'); setGroups([]); return }
     setError(null)
     setGroups(groupPublishedByTarget(buildPublishedIndex(r.projects)))
   }, [workspace])
@@ -117,7 +109,7 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
         setWorkspace(ws); void resumeHanamiiDeletionsIn(ws) // 受け付けの印があるプロジェクトの続きを自動で確かめる（結果は処理の記録に乗る）
         await reload(ws)
       } catch (e: any) {
-        if (!cancelled) { setError(failureText(e, { readOnly: true })); setGroups([]) }
+        if (!cancelled) { setError(failureTextOr(e, '公開の記録を読み込めませんでした。', { readOnly: true })); setGroups([]) }
       }
     })()
     return () => { cancelled = true }
@@ -136,8 +128,8 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
    * 赤くはしない（記録を消すだけ）が、押し直せなくなることがあるので、Return で選ばれるのはキャンセル。
    */
   const forgetRecord = async (e: PublishedEntry) => {
-    await runForgetPublishRecord(`「${e.projectName}」の公開の記録を一覧から削除します。公開したものは残ります。`, {
-      confirm: (body) => confirm({ title: '一覧から削除しますか', body, confirmLabel: '一覧から削除', danger: false, initialFocus: 'cancel' }),
+    await runForgetPublishRecord('記録を消去します。公開されたものは消えません。', {
+      confirm: (body) => confirm({ title: '一覧から削除しますか', body, target: { label: PUBLISH_TARGET_LABEL[e.target], name: e.projectName }, confirmLabel: '一覧から削除', danger: false, initialFocus: 'cancel' }),
       forget: async () => { try { await clearPublishRecord(e.dir, e.target) } finally { await reload() } },
     })
   }
@@ -145,53 +137,13 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
   const total = groups?.reduce((n, g) => n + g.entries.length, 0) ?? 0
 
   /**
-   * 一覧の1行。**行の見た目はここだけが持つ**（共用型・HANAMII・専有型で同じ）。違うのは 🗑 のボタンと、行の下に出すもの
+   * 一覧の1行。**行の見た目は PublishedListRow だけが持つ**（共用型・HANAMII・専有型で同じ）。違うのは 🗑 のボタンと、行の下に出すもの
    * （削除中の進み具合）だけ——それは呼び出し側が渡す。
    * `rowBusy` はこの行の削除が走っているか。走っている間は「一覧から削除」も押せない——削除の最中に公開の記録だけを
    * 消すと、途中で止まったとき 🗑 で押し直せなくなり、行が消えたあとは一覧の実行中の印も戻らない。
    */
   const renderRow = (e: PublishedEntry, teardownButton: React.ReactNode, below: React.ReactNode, rowBusy = false) => (
-    <div className="border-t border-line pt-1.5 first:border-t-0 first:pt-0 space-y-1.5">
-      <div className="flex items-center gap-2 text-xs">
-        <div className="min-w-0 flex-1">
-          <div className="text-ink truncate" title={e.dir}>{e.projectName}</div>
-          <div className="text-ink-muted truncate">
-            {e.dateUnknown ? '公開済み（日時不明）' : `${formatPublishedAt(e.publishedAt) ?? ''} 公開`}
-            {e.url ? <span className="ml-1.5 select-text">{e.url}</span> : null}
-          </div>
-        </div>
-        <div className="flex items-center gap-1 flex-none">
-          {e.url && (
-            <>
-              <a
-                href={e.url}
-                className="text-[11px] border border-line rounded-md px-1.5 py-0.5 text-ink-muted hover:text-ink hover:border-sakura whitespace-nowrap"
-                title={e.url}
-              >サイトを開く ↗</a>
-              <CopyButton text={e.url} title="公開URLをコピー" />
-            </>
-          )}
-          <button
-            onClick={() => openProject(e.dir)}
-            className="text-[11px] border border-line rounded-md px-1.5 py-0.5 text-ink-muted hover:text-ink hover:border-sakura whitespace-nowrap"
-            title={e.dir}
-          >プロジェクトを開く</button>
-          {/* ここから直接止められるようにする（2026-08-09 Ryosuke の要望）。 */}
-          {teardownButton}
-          {/* ── 記録だけを片づける（2026-08-15 Ryosuke 指摘）──────────────
-              キーを失くした・向こうで消した等で**破棄できない**ことがある。
-              そのとき記録だけが残り続け、この一覧に幽霊が並ぶ。
-              **実体は消えない**ので、押す前にそう伝える。 */}
-          <button
-            onClick={() => forgetRecord(e)}
-            disabled={rowBusy}
-            className="text-[11px] border border-line rounded-md px-1.5 py-0.5 text-ink-muted hover:text-ink hover:border-sakura disabled:opacity-40 whitespace-nowrap"
-            title={forgetTitle(e.target)}
-          >一覧から削除</button>
-        </div>
-      </div>
-      {below}
-    </div>
+    <PublishedListRow entry={e} teardownButton={teardownButton} below={below} rowBusy={rowBusy} forgetTitle={FORGET_TITLE} onOpenProject={openProject} onForget={forgetRecord} />
   )
 
   return (
@@ -201,112 +153,105 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
       panelClassName="relative bg-base border border-line rounded-2xl shadow-xl w-[42rem] max-w-[92vw] flex flex-col"
     >
         <div className="flex items-center justify-between px-5 py-3 border-b border-line flex-none">
-          <h2 id="published-list-title" className="text-sm font-semibold text-ink">📡 公開したもの一覧</h2>
-          <button onClick={onClose} aria-label="閉じる" className="text-ink-muted hover:text-ink text-sm" title="閉じる">✕</button>
+          <h2 id="published-list-title" className="text-lg font-bold text-ink">📡 公開したもの一覧</h2>
+          <button onClick={onClose} aria-label="閉じる" className="w-8 h-8 -mr-2 rounded-lg text-ink-secondary hover:text-ink hover:bg-ink/[0.08] text-[16px] leading-none" title="閉じる">✕</button>
         </div>
 
-        <div className="overflow-y-auto px-5 py-4 space-y-4">
-          {/* この一覧が何であって何でないかを最初に明示する（誤解すると危険なため） */}
-          <div className="rounded-xl border border-line bg-surface p-4 text-xs text-ink-secondary leading-relaxed">
-            Koto から公開したときの<b className="text-ink">記録</b>です。サービス側で削除したものも記録には残るため、
-            <b className="text-ink">いま実際に公開中かどうかは各サービスの管理画面でご確認ください</b>。
-            サービスに障害が出ているときでも開けます。
-            <div className="mt-1 text-ink-muted">対象: {workspace || '（プロジェクトを置くフォルダを取得中）'}</div>
-          </div>
-
-          {/* さくら側にあるものと、かかっている費用（棚卸し）。押したときだけ問い合わせる（勝手に通信しない）。 */}
-          <PublishedInventoryCard workspace={workspace} />
-
-          {result && (
-            <div className={`rounded-xl border p-4 text-xs leading-relaxed select-text ${result.ok ? 'border-line bg-surface text-ink' : 'border-brand-red/60 bg-surface text-ink'}`}>
-              <span className="whitespace-pre-wrap">{result.ok ? '✅ ' : '⚠️ '}{result.text}</span>
+        {/* 縦スクロールの箱は padding を持たない。おしらせの区画と記録の棚が、それぞれ持つ。 */}
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
+          {/* おしらせ: 破棄の結果。1回の操作で1本の帯（専有型・HANAMII・共用型のどれか）。無いときは見出しの右に「（なし）」だけ。 */}
+          <section className="flex-none px-5 py-4 space-y-1.5">
+            <div className="flex items-baseline gap-2">
+              <SectionHeading text="おしらせ" />
+              {!dedicatedOutcome && !hanamiiOutcome && !sharedOutcome && <span className="text-sm text-ink-secondary">（なし）</span>}
             </div>
-          )}
 
-          {/* 専有型の 🗑（＝手順6と同じ「すべて削除」）の結果。HANAMII・共用型と同じ共通の結果の部品（TeardownResultView）。行が消えても残る。
-              保存場所だけが残った失敗には、押し直せる行のボタンの案内と、このプロジェクトを開くボタンを添える。 */}
-          {dedicatedOutcome && (
-            <div className="rounded-xl border border-line bg-surface p-4 space-y-1.5 text-xs leading-relaxed" data-dedicated-outcome>
-              <p className="font-semibold text-ink">{dedicatedOutcome.entry.projectName}（{dedicatedOutcome.entry.label}）</p>
-              <TeardownResultView
-                view={dedicatedOutcome.outcome.view} notes={dedicatedOutcome.outcome.notes} words={dedicatedTeardownSpec.words}
-                retryHint="この一覧の 🗑 削除"
-                serviceConsoleUrl={PUBLISH_TARGET_CONSOLE['sakura-apprun-dedicated']} storageConsoleUrl={CONTROL_PANEL_URL}
-                storageRetryHint={LIST_STORAGE_RETRY_HINT}
-                storageRetryAction={{ label: 'このプロジェクトを開く', onClick: () => openProject(dedicatedOutcome.entry.dir) }}
-              />
-              <KeptNothingHint outcome={dedicatedOutcome.outcome} />
-            </div>
-          )}
-
-          {/* HANAMII の 🗑 の結果。共通の結果の部品（TeardownResultView）。行が消えても残る。 */}
-          {hanamiiOutcome && (
-            <div className="rounded-xl border border-line bg-surface p-4 space-y-1.5 text-xs leading-relaxed" data-hanamii-outcome>
-              <p className="font-semibold text-ink">{hanamiiOutcome.entry.projectName}（{hanamiiOutcome.entry.label}）</p>
-              <TeardownResultView
-                view={hanamiiOutcome.outcome.view} notes={hanamiiOutcome.outcome.notes} words={hanamiiTeardownSpec.words}
-                retryHint="この一覧の 🗑 破棄"
-                serviceConsoleUrl={PUBLISH_TARGET_CONSOLE.hanamii} storageConsoleUrl={CONTROL_PANEL_URL}
-              />
-              <KeptNothingHint outcome={hanamiiOutcome.outcome} />
-            </div>
-          )}
-
-          {/* 共用型（さくらのAppRun）の 🗑 の結果。HANAMII と同じ共通の結果の部品。行が消えても残る。
-              保存場所だけが残った失敗には、押し直せる場所（このプロジェクトを開く）を添える（専有型と同じ形）。
-              消すものが記録に無かった回（nothingToDo）は失敗ではないので、中立の知らせにして、この行を片づける口を教える。 */}
-          {sharedOutcome && (
-            <div className="rounded-xl border border-line bg-surface p-4 space-y-1.5 text-xs leading-relaxed" data-shared-outcome>
-              <p className="font-semibold text-ink">{sharedOutcome.entry.projectName}（{sharedOutcome.entry.label}）</p>
-              {sharedOutcome.outcome.nothingToDo === true ? (
-                <p className="text-ink-secondary select-text" data-shared-nothing-to-do>
-                  {sharedOutcome.outcome.view.message} {LIST_ROW_FORGET_HINT}
-                </p>
-              ) : (
+            {/* 専有型の 🗑 の結果。共通の結果の部品（TeardownResultView）。保存場所だけが残った失敗には、押し直せる行の案内と「プロジェクトを開く」を添える。 */}
+            {dedicatedOutcome && (
+              <OutcomeBand tone={teardownBandToneOf({ view: dedicatedOutcome.outcome.view, nothingToDo: dedicatedOutcome.outcome.nothingToDo, notes: dedicatedOutcome.outcome.notes })} data-dedicated-outcome>
+                <p className="text-[15px] font-bold text-ink">{dedicatedOutcome.entry.projectName}（{dedicatedOutcome.entry.label}）</p>
                 <TeardownResultView
-                  view={sharedOutcome.outcome.view} notes={sharedOutcome.outcome.notes} words={sharedTeardownSpec.words}
-                  retryHint="この一覧の 🗑 破棄"
-                  serviceConsoleUrl={PUBLISH_TARGET_CONSOLE['sakura-apprun']} storageConsoleUrl={CONTROL_PANEL_URL}
-                  storageRetryHint={LIST_SHARED_STORAGE_RETRY_HINT}
-                  storageRetryAction={{ label: 'このプロジェクトを開く', onClick: () => openProject(sharedOutcome.entry.dir) }}
+                  look="band"
+                  view={dedicatedOutcome.outcome.view} notes={dedicatedOutcome.outcome.notes} words={dedicatedTeardownSpec.words}
+                  retryHint="「🗑 削除」"
+                  serviceConsoleUrl={PUBLISH_TARGET_CONSOLE['sakura-apprun-dedicated']} storageConsoleUrl={CONTROL_PANEL_URL}
+                  storageRetryHint={LIST_STORAGE_RETRY_HINT}
+                  storageRetryAction={{ label: 'プロジェクトを開く', onClick: () => openProject(dedicatedOutcome.entry.dir) }}
                 />
-              )}
-              <KeptNothingHint outcome={sharedOutcome.outcome} />
-            </div>
-          )}
+                <KeptNothingHint outcome={dedicatedOutcome.outcome} rowListed={isRowListed(groups, dedicatedOutcome.entry)} />
+              </OutcomeBand>
+            )}
 
-          {groups === null && <div className="text-xs text-ink-muted">読み込んでいます…</div>}
+            {/* HANAMII の 🗑 の結果。共通の結果の部品（TeardownResultView）。行が消えても残る。 */}
+            {hanamiiOutcome && (
+              <OutcomeBand tone={teardownBandToneOf({ view: hanamiiOutcome.outcome.view, nothingToDo: hanamiiOutcome.outcome.nothingToDo, notes: hanamiiOutcome.outcome.notes })} data-hanamii-outcome>
+                <p className="text-[15px] font-bold text-ink">{hanamiiOutcome.entry.projectName}（{hanamiiOutcome.entry.label}）</p>
+                <TeardownResultView
+                  look="band"
+                  view={hanamiiOutcome.outcome.view} notes={hanamiiOutcome.outcome.notes} words={hanamiiTeardownSpec.words}
+                  retryHint="「🗑 破棄」"
+                  serviceConsoleUrl={PUBLISH_TARGET_CONSOLE.hanamii} storageConsoleUrl={CONTROL_PANEL_URL}
+                />
+                <KeptNothingHint outcome={hanamiiOutcome.outcome} rowListed={isRowListed(groups, hanamiiOutcome.entry)} />
+              </OutcomeBand>
+            )}
 
-          {error && (
-            <div className="rounded-xl border border-line bg-surface p-4 text-xs text-ink select-text">読み込みに失敗しました: <FailureLines text={error} /></div>
-          )}
+            {/* 共用型（さくらのAppRun）の 🗑 の結果。HANAMII と同じ共通の結果の部品。行が消えても残る。
+                保存場所だけが残った失敗には、押し直せる場所（プロジェクトを開く）を添える（専有型と同じ形）。
+                消すものが記録に無かった回（nothingToDo）は失敗ではないので、中立の知らせにして、この行を片づける口を教える。 */}
+            {sharedOutcome && (
+              <OutcomeBand tone={teardownBandToneOf({ view: sharedOutcome.outcome.view, nothingToDo: sharedOutcome.outcome.nothingToDo, notes: sharedOutcome.outcome.notes })} data-shared-outcome>
+                <p className="text-[15px] font-bold text-ink">{sharedOutcome.entry.projectName}（{sharedOutcome.entry.label}）</p>
+                {sharedOutcome.outcome.nothingToDo === true ? (
+                  <p className={`${BAND_HEADLINE_CLASS} text-ink select-text`} data-shared-nothing-to-do>{SHARED_NOTHING_TO_DO_HEADLINE}</p>
+                ) : (
+                  <TeardownResultView
+                    look="band"
+                    view={sharedOutcome.outcome.view} notes={sharedOutcome.outcome.notes} words={sharedTeardownSpec.words}
+                    retryHint="「🗑 破棄」"
+                    serviceConsoleUrl={PUBLISH_TARGET_CONSOLE['sakura-apprun']} storageConsoleUrl={CONTROL_PANEL_URL}
+                    storageRetryHint={LIST_SHARED_STORAGE_RETRY_HINT}
+                    storageRetryAction={{ label: 'プロジェクトを開く', onClick: () => openProject(sharedOutcome.entry.dir) }}
+                  />
+                )}
+                <KeptNothingHint outcome={sharedOutcome.outcome} rowListed={isRowListed(groups, sharedOutcome.entry)} />
+              </OutcomeBand>
+            )}
+          </section>
 
-          {groups !== null && total === 0 && !error && (
-            <div className="rounded-xl border border-line bg-surface p-4 text-xs text-ink-secondary leading-relaxed">
-              公開の記録がまだありません。【公開】から公開すると、ここに記録が残ります。
-              <div className="mt-1 text-ink-muted">
-                ※ 別のパソコンや各サービスの管理画面から公開したものは、ここには表示されません。
+          {/* 記録: 窓の幅いっぱいの灰の棚。公開先ごとの見出しと、公開1件ごとの白いカード（PublishedListRow） */}
+          <section className="flex-1 bg-shelf border-t border-line px-5 pt-4 pb-5">
+            <SectionHeading text="記録" />
+            {groups === null && <div className="mt-3 text-sm text-ink-secondary">読み込んでいます…</div>}
+
+            {error && (
+              <OutcomeBand tone="red" className="mt-3"><FailureLines text={error} detailClassName={FAILURE_DETAIL_CLASS_LARGE} /></OutcomeBand>
+            )}
+
+            {groups !== null && total === 0 && !error && (
+              <div className="mt-3 text-sm text-ink-secondary leading-relaxed">
+                公開されたものはありません。
               </div>
-            </div>
-          )}
+            )}
 
+            <div className="mt-3 space-y-5">
           {groups?.map(g => (
-            <div key={g.target} className="rounded-xl border border-line bg-surface p-4">
-              <div className="flex items-center justify-between mb-2">
-                <div className="text-xs font-semibold text-ink">{g.label}<span className="ml-1.5 text-ink-muted font-normal">{g.entries.length}件</span></div>
+            <div key={g.target}>
+              <div className="flex items-baseline justify-between gap-3 mb-2">
+                <div className="text-[15px] font-bold text-ink">{g.label}<span className="ml-2 text-sm text-ink-secondary font-normal">{g.entries.length}件</span></div>
                 {CONSOLE_LABEL[g.target] && (
                   // 外部リンクは <a href>（main の will-navigate が既定ブラウザへ流す。AppRunPanel と同じ作法）
                   <a
                     href={PUBLISH_TARGET_CONSOLE[g.target]}
-                    className="text-[11px] text-ink-muted hover:text-sakura underline"
+                    className="text-sm text-ink-secondary hover:text-ink underline underline-offset-4"
                     title={PUBLISH_TARGET_CONSOLE[g.target]}
                   >{CONSOLE_LABEL[g.target]}を開く ↗</a>
                 )}
               </div>
               {/* この公開先は Koto から止められない、と先に伝える（消す場所も添える）。
                   「できません」だけで終わらせると、課金が続くものを放置させることになる。 */}
-              <ManualTeardownNote target={g.target} className="mb-2" />
-              <div className="space-y-1.5">
+              <ManualTeardownNote target={g.target} className="mb-2" large />
+              <div className="flex flex-col gap-2">
                 {g.entries.map((e, i) => {
                   const rowKey = `${e.dir}-${e.target}`
                   // 🗑 のある行（TeardownRow）は状態を持つ部品（フック状態・開いている確認ダイアログ）なので、key に**添字を含めない**（rowKey を直接使う）。
@@ -329,9 +274,9 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
                         onBusyChange={busy => {
                           setBusyKey(prev => (busy ? rowKey : (prev === rowKey ? null : prev)))
                           // 新しい削除が始まった（あるいは走っているのを見つけた）ら、前の結果は片づける。
-                          if (busy) { setResult(null); setDedicatedOutcome(null); setHanamiiOutcome(null); setSharedOutcome(null) }
+                          if (busy) { setDedicatedOutcome(null); setHanamiiOutcome(null); setSharedOutcome(null) }
                         }}
-                        onOutcome={(entry, outcome) => { setResult(null); setDedicatedOutcome({ entry, outcome }) }}
+                        onOutcome={(entry, outcome) => { setDedicatedOutcome({ entry, outcome }) }}
                         onFinished={() => reload()}
                         render={({ button, below, busy }) => renderRow(e, button, below, busy)}
                       />
@@ -349,9 +294,9 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
                         onBusyChange={busy => {
                           setBusyKey(prev => (busy ? rowKey : (prev === rowKey ? null : prev)))
                           // 新しい破棄が始まった（あるいは走っているのを見つけた）ら、前の結果は片づける。
-                          if (busy) { setResult(null); setDedicatedOutcome(null); setHanamiiOutcome(null); setSharedOutcome(null) }
+                          if (busy) { setDedicatedOutcome(null); setHanamiiOutcome(null); setSharedOutcome(null) }
                         }}
-                        onOutcome={(entry, outcome) => { setResult(null); setHanamiiOutcome({ entry, outcome }) }}
+                        onOutcome={(entry, outcome) => { setHanamiiOutcome({ entry, outcome }) }}
                         onFinished={() => reload()}
                         render={({ button, below, busy }) => renderRow(e, button, below, busy)}
                       />
@@ -370,9 +315,9 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
                         onBusyChange={busy => {
                           setBusyKey(prev => (busy ? rowKey : (prev === rowKey ? null : prev)))
                           // 新しい破棄が始まった（あるいは走っているのを見つけた）ら、前の結果は片づける。
-                          if (busy) { setResult(null); setDedicatedOutcome(null); setHanamiiOutcome(null); setSharedOutcome(null) }
+                          if (busy) { setDedicatedOutcome(null); setHanamiiOutcome(null); setSharedOutcome(null) }
                         }}
-                        onOutcome={(entry, outcome) => { setResult(null); setSharedOutcome({ entry, outcome }) }}
+                        onOutcome={(entry, outcome) => { setSharedOutcome({ entry, outcome }) }}
                         onFinished={() => reload()}
                         render={({ button, below, busy }) => renderRow(e, button, below, busy)}
                       />
@@ -385,10 +330,13 @@ export default function PublishedListModal({ onClose, onOpenProject }: {
               </div>
             </div>
           ))}
+            </div>
+          </section>
         </div>
 
-        <div className="px-5 py-3 border-t border-line flex-none flex justify-end">
-          <button onClick={onClose} className="text-xs border border-line rounded-lg px-3 py-1.5 text-ink-secondary hover:text-ink hover:border-sakura">閉じる</button>
+        <div className="px-5 py-3 border-t border-line flex-none flex items-center justify-between gap-3">
+          <button onClick={onOpenCost} className={OPEN_BUTTON_CLASS} data-open-cost>💰 費用と上限</button>
+          <button onClick={onClose} className="text-sm border border-line rounded-lg px-4 py-[6px] text-ink hover:bg-ink/[0.08]">閉じる</button>
         </div>
         {confirmElement}
     </Modal>

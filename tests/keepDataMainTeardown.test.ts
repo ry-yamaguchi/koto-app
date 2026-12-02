@@ -187,7 +187,7 @@ describe('teardownStorageForProject: keepData の保存場所は、確認のあ�
     expect(storageCalls()).toEqual([])
     expect(r).toMatchObject({
       ok: true, reason: 'done',
-      done: [{ bucket: A, deletedBucket: false, note: 'フォルダ『broken-env』の記録を読めないため、同じデータを使っているか確かめられませんでした。', keptReasons: { ownFiles: false, usedByOthers: false }, keptData: true }],
+      done: [{ bucket: A, deletedBucket: false, note: 'フォルダ『broken-env』の記録を読めないため、同じデータを使っているか確認できませんでした。', keptReasons: { ownFiles: false, usedByOthers: false }, keptData: true }],
     })
   })
 

@@ -49,7 +49,7 @@ describe('computeDedicatedFormErrors: 欄ごとに独立して判定する', () 
     expect(computeDedicatedFormErrors({ ...VALID_INPUT, ports: [{ port: 0, protocol: 'http' }] }).ports)
       .toBe('ポート番号は1〜65535で指定してください')
     expect(computeDedicatedFormErrors({ ...VALID_INPUT, ports: [{ port: 5950, protocol: 'http' }] }).ports)
-      .toContain('は予約されており使えません')
+      .toContain('は使えません。')
   })
 
   it('ゾーン未入力で zone にエラー', () => {
@@ -187,14 +187,14 @@ describe('手順2: サービスプリンシパルの手順を「詳しい手順�
     expect(stepBAt).toBeGreaterThan(stepAAt)
 
     // 既定で見える1行の説明。
-    expect(block).toContain('コントロールパネルで一度だけ作ります。作り方は「詳しい手順を見る」。')
+    expect(block).toContain('コントロールパネルで作成します。使い回せます。')
   })
 
   it('既存の内容（コントロールパネルのリンク・ロール欄のコピーボタン・存在確認できない旨）は残っている', () => {
     expect(spSection).toContain('href={CONTROL_PANEL_URL}')
     expect(spSection).toContain('<CopyButton text={ROLE_TEXT}')
-    // 2026-10-09 画面の文を短くする（T030）: 「ここでは」「IAM APIが使えないため」を外し、形式だけ確認できる旨に替えた。
-    expect(spSection).toContain('確認できるのは形式（12桁の数字）だけです。存在するかどうかは、クラスタを作るときに分かります。')
+    // 2026-12-01: 「確認できるのは形式だけ」の注は外した（間違った ID は手順5の作成で止まり、何も作られない）。
+    expect(spSection).not.toContain('確認できるのは形式（12桁の数字）だけです')
     expect(spSection).not.toContain('存在するかどうかはここでは確認できません')
     expect(spAll).not.toContain('実在するかどうかはここでは確認できません') // 0.6.21（作者の決定 2026-10-01）: 「実在確認」は「存在確認」に揃えた。直す前の言い方は戻さない
   })
@@ -237,8 +237,8 @@ describe('手順5: 詳細設定（ポート・ノード数）を <details> に�
     expect(diagramAt).toBeGreaterThan(lbAt)
     expect(buttonAt).toBeGreaterThan(diagramAt)
 
-    // 折りたたみの見出し直下の1文。
-    expect(block).toContain('既定は、ポートが 80/443、ノード数が最小1・最大1です。')
+    // 折りたたみの見出し直下の「既定は…」の1文は、入力欄にその値が入っているので外した（2026-12-01）。
+    expect(block).not.toContain('既定は、ポートが 80/443、ノード数が最小1・最大1です。')
   })
 
   // F-1（2026-09-16）: 手順5の Let's Encrypt メール欄は削除した（手順8に一本化）。
@@ -255,7 +255,7 @@ describe('手順5: 詳細設定（ポート・ノード数）を <details> に�
   it('★ 公開ポートの一覧の下に、80/443 を消してはいけない理由が1行ある（G-1-c）', () => {
     const portAt = panel.indexOf('<label className="text-[11px] font-medium text-ink-secondary">公開ポート</label>')
     const nodesAt = panel.indexOf('ノード数 min', portAt)
-    const noteAt = panel.indexOf('は消さないでください', portAt)
+    const noteAt = panel.indexOf('80 と 443 は公開に必要です。', portAt)
     expect(portAt).toBeGreaterThan(-1)
     // ポート一覧の下（+ ポートを追加 ボタンより後）・ノード数欄より前にある。
     expect(noteAt).toBeGreaterThan(portAt)

@@ -278,7 +278,7 @@ export async function uploadDocument(apiKey: string, args: RagUploadArgs): Promi
     // 120 秒の時間切れは、ファイルの大きさがいちばん多い原因なので、その手がかりを言う文を残す（原文は詳細に）
     const name = (e as { name?: unknown } | null)?.name
     if (name === 'TimeoutError' || name === 'AbortError') {
-      throw new Error(withFailureDetail('アップロードがタイムアウトしました。ファイルサイズを確認し、しばらくしてから再度お試しください。', e))
+      throw new Error(withFailureDetail('アップロードが時間切れになりました。ファイルサイズを確認して、再度お試しください。', e))
     }
     throw new Error(connectionFailureMessage(e, 'アップロードに失敗しました', { checkAt: '📚 資料の一覧' }))
   }

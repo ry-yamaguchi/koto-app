@@ -112,7 +112,7 @@ describe('cloud:ensureRegistry: 一覧を読めなかった回は、新しいレ
     const before = recorded()
     reg.list = { status: 200, ok: true, data }
     const r = await ensureRegistry(EVENT, dir)
-    expect(r).toMatchObject({ ok: false, message: expect.stringContaining('読み取れませんでした') })
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining('確認できませんでした') })
     expect(r.message).toContain('作っていません')
     expect(reg.calls).toEqual(['listContainerRegistries'])
     expect(reg.saved).toEqual([])

@@ -10,7 +10,7 @@ import path from 'node:path'
 // 押せる場所と、実行中の印・終わったあとの取り直しだけ。確認の文・窓を閉じる警告・キー・IPC の呼び形は、流れと仕様書が持つ。
 //   ・確認は共通の ConfirmModal（選択つき）。答えが「破棄する」でなければ、外へ1本も出ない（さくらのクラウドへも保存場所へも）
 //   ・実行中は窓を閉じる警告が載り（公開と同じ文）、終われば外れる
-//   ・結果は共通の結果欄（✅ 破棄しました・警告の枠）。画面は公開の記録（📡 の行）に一度も触れない——消すのは main の1か所
+//   ・結果は共通の結果欄（破棄しました・警告の枠）。画面は公開の記録（📡 の行）に一度も触れない——消すのは main の1か所
 //   ・出る要求を1本の並び（h.calls）で見る（ソースの文字列は読まない・掟10）
 // 画面は偽の React（tests/appRunPanelRt.ts）の上で本当に動かす。main 側の偽（client・保存場所・鍵）は tests/sharedTeardownHarness.ts、
 // 画面の取り付けは tests/sharedSectionHarness.ts。
@@ -77,7 +77,7 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 確認', () => {
     expect(H.publishedTargets()).toEqual(['sakura-apprun'])
     expect(stateKinds(H.dir)).toEqual(['apprun-app', 'bucket'])
     expect(v.button(TEARDOWN_BUTTON).props.disabled, 'やめたあとに押せない').toBe(false)
-    expect(v.text()).not.toContain('✅ 破棄しました')
+    expect(v.text()).not.toContain('破棄しました')
     expect(v.text()).not.toContain('破棄できませんでした')
     expect(H.win.publishMetaCalls).toEqual([])
   })
@@ -86,10 +86,11 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 確認', () => {
     const v = H.mount()
     await settle()
     const c = await H.pressAndWaitConfirm(v)
-    expect(c.props.body).toContain(`対象のプロジェクト: 『${path.basename(H.dir)}』`)
-    expect(c.props.body).toContain('次を破棄します: AppRun アプリ『myapp』・保存場所『koto-data-a』にある、このプロジェクトのデータ')
-    expect(c.props.body).toContain('この操作は元に戻せません。')
-    expect(c.props.body).toContain(`🔗 ${urlChangesOnTeardownNotice()}`)
+    expect(c.props.target).toEqual({ label: 'プロジェクト', name: path.basename(H.dir) })
+    expect(c.props.body).not.toContain('プロジェクト: 『')
+    expect(c.props.body).toContain('次を破棄します:\n・AppRun アプリ『myapp』\n・保存場所『koto-data-a』のデータ')
+    expect(c.props.body).toContain('元に戻せません。')
+    expect(c.props.body).toContain(urlChangesOnTeardownNotice())
     // 原本で確かめていない課金の停止は言わない
     expect(c.props.body).not.toContain('の課金は止まります')
     // T069: 旧い赤い確認の文（「（作成済みリソース）」つき）は、共通の確認に置き換わって出ない
@@ -139,7 +140,7 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 確認', () => {
     await settle()
     const c = await H.pressAndWaitConfirm(v)
     expect(c.props.choices).toEqual([])
-    expect(c.props.body).toContain(`⚠️ ${registryUnknownNotice()}`)
+    expect(c.props.body).toContain(`${registryUnknownNotice()}`)
     c.props.onCancel()
     await settle()
   })
@@ -177,7 +178,7 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 破棄 → 結果', 
     const v = H.mount()
     await settle()
     await H.pressAndConfirm(v)
-    await until(() => v.text().includes('✅ 破棄しました'), '結果が届かない')
+    await until(() => v.text().includes('破棄しました'), '結果が届かない')
     await settle()
 
     expect(h.calls.slice(0, 3)).toEqual([DELETE_APP, 'listContainerRegistries', DELETE_REGISTRY])
@@ -185,7 +186,7 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 破棄 → 結果', 
     expect(h.calls.indexOf(DELETE_APP)).toBeLessThan(h.calls.indexOf(`deleteBucket ${A}`))
     // IPC は新しい呼び形で1回（認証の印・確認の印・レジストリの選択・確認した時点の名前）
     expect(H.win.teardownArgs).toEqual([[H.dir, { heldByMain: true }, { confirmed: true, deleteRegistry: true, registryName: 'myreg', shownPlacements: SHOWN_A }]])
-    expect(v.text()).toContain('✅ 破棄しました')
+    expect(v.text()).toContain('破棄しました')
     expect(v.text()).not.toContain('破棄できませんでした')
     // 公開の記録（📡 の行）は main が消した。画面は publishMeta に1回も触れていない。
     expect(H.publishedTargets()).toEqual([])
@@ -204,7 +205,7 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 破棄 → 結果', 
     expect(H.win.busy.at(-1), '実行中の窓を閉じる警告が載っていない').toEqual(CLOSE_WARNING_CALL)
     expect(v.button(TEARDOWN_BUTTON).props.disabled, '破棄が走っているのに、もう一度押せる').toBe(true)
     gate.open()
-    await until(() => v.text().includes('✅ 破棄しました'), '結果が届かない')
+    await until(() => v.text().includes('破棄しました'), '結果が届かない')
     expect(H.win.busy.at(-1), '終わったのに窓を閉じる警告が残っている').toEqual(CLOSE_WARNING_CLEARED)
     expect(v.button(TEARDOWN_BUTTON).props.disabled).toBe(false)
   })
@@ -217,7 +218,7 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 破棄 → 結果', 
     await settle()
     expect(v.confirm()!.props.choiceValues).toEqual({ deleteRegistry: false })
     c.props.onConfirm()
-    await until(() => v.text().includes('✅ 破棄しました'), '結果が届かない')
+    await until(() => v.text().includes('破棄しました'), '結果が届かない')
 
     expect(h.calls).not.toContain(DELETE_REGISTRY)
     expect(h.calls).not.toContain('listContainerRegistries')
@@ -235,7 +236,7 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 破棄 → 結果', 
     const v = H.mount()
     await settle()
     await H.pressAndConfirm(v)
-    await until(() => v.text().includes('✅ 破棄しました'), '結果が届かない')
+    await until(() => v.text().includes('破棄しました'), '結果が届かない')
     expect(h.calls).not.toContain(DELETE_REGISTRY)
     expect(h.calls).not.toContain('listContainerRegistries')
     expect(H.win.teardownArgs[0][2]).toEqual({ confirmed: true, deleteRegistry: false, registryName: 'myreg', shownPlacements: SHOWN_A })
@@ -257,10 +258,10 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 破棄 → 結果', 
     await settle()
     const c = await H.pressAndWaitConfirm(v, EXPIRED_BUTTON, { exact: true })
     expect(c.props.title).toBe('さくらのAppRun の公開を破棄します')
-    expect(c.props.body).toContain('次を破棄します: AppRun アプリ『myapp』・保存場所『koto-data-a』にある、このプロジェクトのデータ')
+    expect(c.props.body).toContain('次を破棄します:\n・AppRun アプリ『myapp』\n・保存場所『koto-data-a』のデータ')
     expect(c.props.body, '入口が違うと確認の文が変わる').toBe(bodyOfS1)
     c.props.onConfirm()
-    await until(() => v.text().includes('✅ 破棄しました'), '結果が届かない')
+    await until(() => v.text().includes('破棄しました'), '結果が届かない')
     expect(h.calls.slice(0, 3)).toEqual([DELETE_APP, 'listContainerRegistries', DELETE_REGISTRY])
     expect(H.win.teardownArgs).toEqual([[H.dir, { heldByMain: true }, { confirmed: true, deleteRegistry: true, registryName: 'myreg', shownPlacements: SHOWN_A }]])
     expect(H.win.publishMetaCalls).toEqual([])
@@ -288,7 +289,7 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 破棄 → 結果', 
     delete h.fail[`listAllKeys ${A}`]
     h.calls.length = 0
     await H.pressAndConfirm(v)
-    await until(() => v.text().includes('✅ 破棄しました'), '押し直しの結果が届かない')
+    await until(() => v.text().includes('破棄しました'), '押し直しの結果が届かない')
     expect(h.calls).not.toContain(DELETE_APP) // アプリは消えている
     expect(h.calls).toEqual(expect.arrayContaining(STORAGE_A))
     expect(H.publishedTargets()).toEqual([])
@@ -306,7 +307,7 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 破棄 → 結果', 
     expect(H.win.askAi[0]).toContain('破棄')
     // アプリを消せたと分からない失敗は、AppRun の管理画面へ案内する
     const serviceLink = RT.findAll(v.tree(), (n: any) => n.type === 'a' && n.props['data-teardown-service-console'] !== undefined)
-    expect(serviceLink.map((n: any) => n.props.href)).toEqual(['https://secure.sakura.ad.jp/cloud/apprun/'])
+    expect(serviceLink.map((n: any) => n.props.href)).toEqual(['https://secure.sakura.ad.jp/apprun/shared'])
   })
 
   it('★★ キー未登録: main が外へ出さずに断る。結果は失敗で、行（公開の記録）はそのまま', async () => {
@@ -315,18 +316,18 @@ describe('S1 手順6の 🗑 → 流れ → 本物の main: 破棄 → 結果', 
     await settle()
     await H.pressAndConfirm(v)
     await until(() => v.text().includes('破棄できませんでした'), '失敗の結果が届かない')
-    expect(v.text()).toContain('APIキー未登録')
+    expect(v.text()).toContain('APIキーが未登録です')
     expect(h.calls).toEqual([])
     expect(H.publishedTargets()).toEqual(['sakura-apprun'])
   })
 
-  it('★★ IPC 自体が投げた回（画面の外で起きる失敗）: 「破棄処理でエラーが発生しました」を結果に出す。実行中の印は下りる', async () => {
+  it('★★ IPC 自体が投げた回（画面の外で起きる失敗）: 失敗の文だけを結果に出す。実行中の印は下りる', async () => {
     H.failTeardownWith(new Error('接続が切れました（テスト）'))
     const v = H.mount()
     await settle()
     await H.pressAndConfirm(v)
     await until(() => v.text().includes('破棄できませんでした'), '失敗の結果が届かない')
-    expect(v.text()).toContain('破棄処理でエラーが発生しました: 接続が切れました（テスト）')
+    expect(v.text()).toContain('接続が切れました（テスト）')
     expect(H.win.busy.at(-1)).toEqual(CLOSE_WARNING_CLEARED)
     expect(v.button(TEARDOWN_BUTTON).props.disabled).toBe(false)
   })
@@ -363,7 +364,7 @@ describe('S1: 終わったあと、画面の状態を取り直す（実行を始
     expect(v.text()).toContain(staleImagesButton)
     const before = { ...H.win.reads }
     await H.pressAndConfirm(v)
-    await until(() => v.text().includes('✅ 破棄しました'), '結果が届かない')
+    await until(() => v.text().includes('破棄しました'), '結果が届かない')
     await settle()
     expect(hasRollback(v), '破棄したのに公開URLの節が残っている').toBe(0)
     expect(v.text(), '破棄したのに「（更新）」のまま（公開済みを取り直していない）').not.toContain('🚀 公開する（更新）')
@@ -391,7 +392,7 @@ describe('S1: 終わったあと、画面の状態を取り直す（実行を始
     c.props.onToggleChoice('deleteRegistry', false)
     await settle()
     c.props.onConfirm()
-    await until(() => v.text().includes('✅ 破棄しました'), '結果が届かない')
+    await until(() => v.text().includes('破棄しました'), '結果が届かない')
     await settle()
     expect(v.text()).toContain(staleImagesButton)
   })

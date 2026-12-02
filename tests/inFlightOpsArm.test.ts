@@ -64,7 +64,7 @@ describe('A0 前の Koto が残した「走っている」は、止まった回�
     expect(disk.stopped[K].runs.map(r => r.endedBy)).toEqual(['quit'])
     expect(disk.stopped[K].noticeSeen).toBe(false)
     const last = getOps(K).last!
-    expect(last.result).toMatchObject({ ok: false, message: 'もう一度削除を押すと、続きから進みます。', extra: { stoppedByQuit: true } })
+    expect(last.result).toMatchObject({ ok: false, message: '再度削除すると、続きから進みます。', extra: { stoppedByQuit: true } })
     expect(last.finishedAt).toBe(NOW - 300 * SEC)
     expect(getOps('/Users/yamada/Documents/projects/other')).toEqual({ running: null, last: null, earlier: [] }) // 別のプロジェクトには出ない
   })

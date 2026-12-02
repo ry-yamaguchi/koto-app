@@ -233,7 +233,7 @@ describe('最初にキャンセルへフォーカスを置く、お金に触れ�
 
   it('★★★ AppRunDedicatedPanel.tsx: 専有型の公開。呼び出しの形ごと（作成の確認は danger: true なので足さない）', () => {
     const src = read('components/AppRunDedicatedPanel.tsx')
-    expect(src).toContain("const ok = await confirm({ title: '専有型にアプリを公開します', body: confirmMessage, confirmLabel: '公開する', danger: false, initialFocus: 'cancel' })")
+    expect(src).toContain("const ok = await confirm({ title: '専有型にアプリを公開します', body: confirmMessage, target: { label: 'プロジェクト', name: projectNameOf(projectDir) }, confirmLabel: '公開する', danger: false, initialFocus: 'cancel' })")
     expect(countOf(src, "initialFocus: 'cancel'")).toBe(1)
     expect(src).not.toContain("confirmLabel: '公開する', danger: false })")
     expect(src).toContain("confirmLabel: '作成する', danger: true })")

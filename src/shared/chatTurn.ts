@@ -20,10 +20,10 @@
 import { type ChatEvent } from './chatEvents'
 // 失敗の吹き出し（「もう一度送る」の印つき・表示専用）は、ここ1か所で作る。
 import { failureBubbleOf, undoEmptyBubble, requestTextOf, requestBubbleOf } from './chatFailure'
-import { streamTimeoutMessage, compactTimeoutMessage, isSdkTimeoutError, type StreamTimeoutKind } from './chatTimeouts'
+import { streamTimeoutMessage, compactTimeoutDetail, isSdkTimeoutError, type StreamTimeoutKind } from './chatTimeouts'
 import { isToolError } from './toolExecCore'
 import { stripRemoteHead } from './failureText'
-import { wrapFailureText } from './failureDetail'
+import { joinFailureDetail, wrapFailureText } from './failureDetail'
 // 実行できなかった操作の呼び名は、実行中の見出しと**同じ表**から作る（掟10）。
 import { toolActionName, unexecutedToolsNote } from './aiToolsCore'
 // W-47: 既定モデル（Kimi K2.7 Code）を使っている最中は、その名前を「切り替えて」の案内に出さない。
@@ -286,11 +286,11 @@ export async function runCompact(
   // 予算の上限に達しているときは作らない（まとめのために上限を超えない）。
   if (!(await ports.usage.check()).allowed) {
     // W-6: 止まる基準はキーごとの上限なので、案内先も ⚙️ 設定ではなく 認証情報 にそろえる。
-    return { error: '今月のさくらのAI Engine の利用額が上限に達しているため、まとめを作れません（上限は 認証情報（⇧⌘,）で、キーごとに変えられます）。' }
+    return { error: '利用額が上限に達しているため、まとめを作れません。上限は認証情報で変えられます。' }
   }
   // 材料には**書き込み・実行の実況も混ぜる**（どのファイルを変えたかは本文に残らない）。
   const { system, user } = ports.h.compactPrompt(plan.base, ports.h.compactSource(history, plan.from, plan.to))
-  ports.emit({ kind: 'status', value: '🗂 これまでの内容をまとめています…' })
+  ports.emit({ kind: 'status', value: 'これまでの内容をまとめています…' })
   try {
     const res = await ports.chatOnce({
       apiKey,
@@ -306,7 +306,7 @@ export async function runCompact(
       res.usage?.completion_tokens ?? (await ports.usage.estimate(res.content ?? '')),
     )
     const text = ports.h.acceptSummary(res.content ?? '')
-    if (!text) return { error: `「${ports.h.modelLabel(model)}」から空の返事が返ってきました。別のモデルでお試しください。` }
+    if (!text) return { error: `「${ports.h.modelLabel(model)}」の返事が空でした。別のモデルでお試しください。` }
     return { msg: { role: 'assistant', content: text, summary: { upTo: plan.to, mark: plan.mark } } }
   } catch (e: any) {
     // ⏹ 停止はエラーではない。まとめ以外の失敗（ネットワーク断・空応答等）と区別して返す
@@ -337,7 +337,9 @@ async function compactIfNeeded(
   if ('msg' in r) return r.msg
   // 時間切れも「まとめが作れなかった」ぶんは同じ扱い（黙って続ける・1度だけ警告）。
   // 違うのは理由の文言だけなので、ここで日本語に直してから同じ道へ合流させる。
-  const reason = 'timedOut' in r ? compactTimeoutMessage() : r.error
+  // 時間切れは、理由の文（「再度お試しください」で終わる）を本文に載せない——次の操作が2回出るため。秒数と回数は詳細へ送る。
+  const timedOutNow = 'timedOut' in r
+  const reason = timedOutNow ? '' : (r as { error: string }).error
   // ここへ来た時点で、送る量は予算を超えている＝**古いやり取りの一部が送れていない**。
   // 黙って忘れられるより、やり直せる手があることを1度だけ伝える。
   if (await ports.compactWarnOnce()) {
@@ -346,8 +348,13 @@ async function compactIfNeeded(
       msg: {
         role: 'assistant', toolNote: true,
         // 原文（詳細）は最後の行に残し、「そのため…」の前に挟まない。
-        content: wrapFailureText(reason, t => `⚠️ ${t}
-そのため、古いやり取りの一部はAIへ送れていません。上の【🗂 まとめる】でやり直せます。`),
+        content: timedOutNow
+          ? joinFailureDetail(
+            'まとめを作れませんでした。古いやり取りの一部はAIへ送れていません。【🗂 まとめる】を押してください。',
+            compactTimeoutDetail(),
+          )
+          : wrapFailureText(reason, t => `${t}
+古いやり取りの一部はAIへ送れていません。【🗂 まとめる】を押してください。`),
       },
     })
   }
@@ -487,11 +494,11 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
     const pagesBlock = await quiet(() => ports.fetchPagesBlock(ports.h.extractUrls(text)), '')
     // 実際にIDEが検索するときだけ「🔍 Web検索中…」を出す（autoSearchBlock の起動条件と一致させる）
     const willSearch = !!search && ports.h.extractUrls(text).length === 0 && ports.h.wantsWebSearch(text)
-    if (willSearch) ports.emit({ kind: 'status', value: '🔍 Web検索中…' })
+    if (willSearch) ports.emit({ kind: 'status', value: 'Web検索中…' })
     const searchBlock = await quiet(() => ports.autoSearchBlock(text, search), '')
     ports.emit({ kind: 'status', value: '' })
     // 📚 資料の自動注入（設定されていれば）。searchBlock と同じ「取得中はstatusNoteを出す」パターン。
-    if (ports.buildRagBlock) ports.emit({ kind: 'status', value: '📚 資料を確認しています…' })
+    if (ports.buildRagBlock) ports.emit({ kind: 'status', value: '資料を確認しています…' })
     const ragBlock = ports.buildRagBlock ? await quiet(() => ports.buildRagBlock!(text), '') : ''
     ports.emit({ kind: 'status', value: '' })
 
@@ -518,7 +525,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
      */
     const readImagesAsText = async (attemptIsEmpty = false): Promise<string | null> => {
       const visionModel = await ports.vision.defaultModel()
-      ports.emit({ kind: 'status', value: '🖼 画像を読み取っています…' })
+      ports.emit({ kind: 'status', value: '画像を読み取っています…' })
       const visionMessages: ApiMsg[] = [
         { role: 'system', content: 'あなたは画像読み取り係です。添付画像の内容を客観的に詳しく説明してください（画面の構成要素、表示されている文言やエラーメッセージ、状態、気になる点）。修正案や次の行動の提案は書かないでください。' },
         {
@@ -555,8 +562,8 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
       // 2段階visionハンドオフ：まず視覚モデルに画像だけ読み取らせ（ツール無し）、
       // その説明文を本来のモデル（ツール使用可）へのプレーンテキストとして渡す。
       const visionModel = await ports.vision.defaultModel()
-      ports.emit({ kind: 'append', msg: { role: 'assistant', content: `🖼 画像を「${ports.h.modelLabel(visionModel)}」で読み取り、「${ports.h.modelLabel(useModel)}」で実行します。`, toolNote: true } })
-      ports.emit({ kind: 'status', value: '🖼 画像を読み取っています…' })
+      ports.emit({ kind: 'append', msg: { role: 'assistant', content: `画像を「${ports.h.modelLabel(visionModel)}」で読み取り、「${ports.h.modelLabel(useModel)}」で実行します。`, toolNote: true } })
+      ports.emit({ kind: 'status', value: '画像を読み取っています…' })
       const visionMessages: ApiMsg[] = [
         { role: 'system', content: 'あなたは画像読み取り係です。添付画像の内容を客観的に詳しく説明してください（画面の構成要素、表示されている文言やエラーメッセージ、状態、気になる点）。修正案や次の行動の提案は書かないでください。' },
         {
@@ -595,7 +602,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
         return { endedWithError: false } // やり直しの案内で終える（⚠️ を立てるほどではない）
       }
       if (!descAcc.trim()) {
-        ports.emit({ kind: 'replaceLast', msg: failureBubbleOf('（画像の読み取りに失敗しました。もう一度お試しください）') })
+        ports.emit({ kind: 'replaceLast', msg: failureBubbleOf('画像を読み取れませんでした。再度送信してください。') })
         return { endedWithError: false } // やり直しの案内で終える（⚠️ を立てるほどではない）
       }
       userContent = apiText + '\n\n# 添付画像の内容（AIによる読み取り）\n' + descAcc
@@ -604,8 +611,8 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
       ports.emit({
         kind: 'append',
         msg: hasImages
-          ? { role: 'assistant', content: `🖼 画像があるため、このメッセージは「${ports.h.modelLabel(useModel)}」で処理します。` }
-          : { role: 'assistant', content: `🔀 ツール作業のため「${ports.h.modelLabel(useModel)}」で実行します。`, toolNote: true },
+          ? { role: 'assistant', content: `画像があるため、このメッセージは「${ports.h.modelLabel(useModel)}」で処理します。` }
+          : { role: 'assistant', content: `ツールが使える「${ports.h.modelLabel(useModel)}」で実行します。`, toolNote: true },
       })
     }
 
@@ -753,7 +760,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
             kind: 'append',
             msg: {
               role: 'assistant',
-              content: `🖼 「${ports.h.modelLabel(useModel)}」は画像を受け取れませんでした。`
+              content: `「${ports.h.modelLabel(useModel)}」は画像を受け取れませんでした。`
                 + `「${ports.h.modelLabel(fallback)}」で読み取ります（次からは最初からそうします）。`,
               toolNote: true,
             },
@@ -834,7 +841,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
           ports.emit({ kind: 'routed', value: capable }) // B: この会話では以降もこのモデルで実行（再試行を省く）
           ports.emit({ kind: 'removeLast' }) // 試行の吹き出しを除去
           // 切替を明示（表示のみ・APIへは送らない）
-          ports.emit({ kind: 'append', msg: { role: 'assistant', content: `🔀 この作業にはツールが必要なため、「${ports.h.modelLabel(capable)}」に切り替えて実行します。`, toolNote: true } })
+          ports.emit({ kind: 'append', msg: { role: 'assistant', content: `ツールが使える「${ports.h.modelLabel(capable)}」で実行します。`, toolNote: true } })
           continue // 同じ依頼(apiMessages)を、ツール対応モデル＋構造化ツールで正規ループ実行
         }
       }
@@ -848,8 +855,8 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
             // W-47: いま使っているモデル（useModel）が既定（Kimi K2.7 Code）なら、その名前は出さない
             // （もう選んでいるのに、と迷わせるため）。「ツールを使えるもの」という条件は残す。
             msg: failureBubbleOf(sawToolMarkup
-              ? `（このモデルはツール（ファイル参照など）が必要な操作に対応していません。${useModel === DEFAULT_MODEL ? 'ツールを使える別のモデルに切り替えてお試しください' : 'モデルを「Kimi K2.7 Code」などに切り替えてお試しください'}）`
-              : '（応答が空でした。もう一度送るか、モデルを変えてお試しください）'),
+              ? `（このモデルはファイル操作などに対応していません。${useModel === DEFAULT_MODEL ? '別のモデルに切り替えてください' : 'モデルを「Kimi K2.7 Code」などに切り替えてください'}）`
+              : '（応答が空でした。再度送るか、モデルを変えてください）'),
           })
         } else {
           // ── 「変えた」と言っているのに、書き込みが1度も走っていない ──────────
@@ -874,7 +881,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
             // 確認中の印は吹き出しでなく一時ステータスで（2026-08-30 実機・v0.4.5 の作り直し:
             // ⚠️ の吹き出しが確認のたび会話に積まれてうるさかった。結末は下の分岐——実行・
             // 標準の警告・ℹ️ の事実——が必ず何かを残すので、途中経過は消えてよい）
-            ports.emit({ kind: 'status', value: '実際に変更が必要か確かめています…' })
+            ports.emit({ kind: 'status', value: '変更が必要か確認しています…' })
             apiMessages.push({ role: 'assistant', content: r.content })
             // 答え直し（この下の continue）のあとの返事は、**このターン内の1回目の返事**とも比較して
             // 案内定型文を取り除く（roadmap #12。stripRepeatedGuidance の比較相手は従来「前のターンの
@@ -913,7 +920,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
             // Koto には判定できないので、**事実だけ**を短く添える（利用者が
             // 「更新済みです」という答えと突き合わせて矛盾に気づける・2026-08-30 実機）。
             // W-50: 「ターン」は内部用語で通じない → 「今回の依頼」に言い換える。
-            ports.emit({ kind: 'append', msg: { role: 'assistant', content: 'ℹ️ 今回の依頼では、ファイルは変わっていません。', toolNote: true } })
+            ports.emit({ kind: 'append', msg: { role: 'assistant', content: 'ファイルは変わっていません。', toolNote: true } })
           }
         }
         break
@@ -928,11 +935,9 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
           msg: {
             role: 'assistant',
             content: (r.content ? r.content + '\n\n' : '') +
-              '⚠️ ファイルの内容が大きすぎて、AIの一度の出力に収まりませんでした。\n' +
-              '・変更を小さめに分けて依頼する（例: 「まず○○の部分だけ直して」）\n' +
+              'ファイルが大きすぎて、AIの一度の出力に収まりませんでした。' +
               // W-47: いま使っているモデルが既定（Kimi K2.7 Code）なら、その名前は出さない。
-              `・${useModel === DEFAULT_MODEL ? '別のモデルに切り替えて試す' : '別のモデル（Kimi K2.7 Code など）に切り替えて試す'}\n` +
-              'のいずれかをお試しください。',
+              `変更を小さく分けて頼むか、${useModel === DEFAULT_MODEL ? '別のモデルに切り替えてください。' : '別のモデル（Kimi K2.7 Code など）に切り替えてください。'}`,
           },
         })
         break
@@ -951,10 +956,8 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
           msg: {
             role: 'assistant',
             content: (r.content ? r.content + '\n\n' : '') +
-              '⚠️ AIが同じ操作を繰り返しているため中断しました。\n' +
-              '・依頼をもう少し具体的に伝える\n' +
-              `・${useModel === DEFAULT_MODEL ? '別のモデルに切り替える' : '別のモデル（Kimi K2.7 Code など）に切り替える'}\n` +
-              'のいずれかをお試しください。',
+              'AIが同じ操作を繰り返したため中断しました。' +
+              `依頼を具体的にするか、${useModel === DEFAULT_MODEL ? '別のモデルに切り替えてください。' : '別のモデル（Kimi K2.7 Code など）に切り替えてください。'}`,
           },
         })
         break
@@ -965,7 +968,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
           kind: 'replaceLast',
           msg: {
             role: 'assistant',
-            content: (r.content ? r.content + '\n\n' : '') + '（作業が長くなったのでいったん区切りました。続きから再開できます）',
+            content: (r.content ? r.content + '\n\n' : '') + '（作業が長くなったので区切りました）',
             offerContinue: true,
           },
         })
@@ -1036,10 +1039,10 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
       if (ran.some(done => !done)) {
         const body = [
           ...noteLines.filter((_, i) => ran[i]),
-          ...(deniedAny ? ['⛔ 許可されなかったため、実行していない操作があります。'] : []),
+          ...(deniedAny ? ['許可されなかったため、実行していない操作があります。'] : []),
           // 「⛔ 許可されなかった」「⏹ 停止した」との書き分けは保つ（別の出来事である）。
           ...(failedActions.length ? [unexecutedToolsNote(failedActions)] : []),
-          ...(stoppedInTools ? ['⏹ 停止したため、残りの操作は実行していません。'] : []),
+          ...(stoppedInTools ? ['停止したため、残りの操作は実行していません。'] : []),
         ].join('\n')
         ports.emit({ kind: 'replaceLast', msg: { role: 'assistant', content: r.content ? r.content + '\n\n' + body : body, toolNote: true } })
       }

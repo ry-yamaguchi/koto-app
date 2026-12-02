@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 
-// ── 段階2（2d）S4: プロジェクト削除（Sidebar）の「公開も一緒に破棄する」の共用型（さくらのAppRun）の枝を、
+// ── 段階2（2d）S4: プロジェクト削除（Sidebar）の「公開を停止し削除する」の共用型（さくらのAppRun）の枝を、
 //    本物の流れ・本物の main（cloud:teardown・cloud:teardownRecord）・偽の client／偽の保存場所に通す ──────────────────────
 // 設計書: docs/teardown-unify-plan.md の 10.7.9 の S4・10.7.12 の S4・10.7.16 末尾の親の判断（2026-10-10 → 0.6.24 A-5 で改めた）。teardown/projectDelete.ts の teardownPublished（Sidebar から切り出した関数）を、偽の confirm／confirmWithChoices と偽の window.electronAPI で呼ぶ。
 //   ・戻り値は公開先ごとの結果（ProjectDeleteStep）。失敗の説明は failureLinesOf で取り出す（空のときだけ移してよい。判断は tests/projectDeletePlan.test.ts と
@@ -309,7 +309,7 @@ describe('S4 共用型: 破棄できなかった回は失敗に積む（積ま�
     h.creds = null
     const r = await run(['sakura-apprun'], fakeAsk(true))
     expect(r.failed).toHaveLength(1)
-    expect(r.failed[0]).toContain('APIキー未登録')
+    expect(r.failed[0]).toContain('APIキーが未登録です')
     expect(h.calls).toEqual([])
   })
 
@@ -325,7 +325,7 @@ describe('S4 共用型: 破棄できなかった回は失敗に積む（積ま�
     const r = await run(['sakura-apprun', 'sakura-apprun-dedicated'], fakeAsk(true))
     expect(r.failed).toHaveLength(2)
     expect(r.failed[0]).toContain(`${SHARED}: `)
-    expect(r.failed[1]).toContain('専有型は、この画面からは削除できません。')
+    expect(r.failed[1]).toContain('削除できません。')
     expect(win.teardownCalls).toHaveLength(1)
   })
 })
@@ -382,7 +382,7 @@ describe('S4 HANAMII が済んでいなければ共用型へ進まない（0.6.2
     expect(ask.withChoices).toHaveLength(1)
     const body = ask.withChoices[0].body
     expect(body).toContain(`${HANAMII} でも使っているため`)
-    expect(body).toContain('そちらで公開中のアプリのデータも消えます')
+    expect(body).toContain('そのアプリのデータも消えます')
     expect(h.calls).toContain('deleteBucket koto-data-a')
   })
 

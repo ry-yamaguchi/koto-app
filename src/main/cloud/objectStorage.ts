@@ -23,6 +23,8 @@ import type { CloudCredentials } from './auth'
 import { sigv4Authorization, canonicalQuery, sha256hex, amzDateOf } from '../../shared/sigv4'
 import { parseListResponse } from '../../shared/objectStorage'
 import { parsePermissions } from '../../shared/storageKeys'
+import { withHttpDetail } from '../../shared/failureText'
+import { joinFailureDetail } from '../../shared/failureDetail'
 
 /** オブジェクトストレージAPI のベースURL（ゾーンは固定。サイトはこの下で分岐）。 */
 export function objectStorageBase(zone = 'is1a'): string {
@@ -86,7 +88,7 @@ export class ObjectStorageClient {
   /** サイト一覧。**アーカイブプランは用途が違う**ので、選ぶのは呼び出し側。 */
   async listSites(): Promise<StorageSite[]> {
     const r = await this.api('GET', 'fed/v1/clusters')
-    if (!r.ok) throw new Error(`サイト一覧を取得できませんでした（HTTP ${r.status}）`)
+    if (!r.ok) throw Object.assign(new Error(withHttpDetail('サイトの一覧を取得できませんでした。', { status: r.status })), { status: r.status, data: r.data ?? r.text })
     return ((r.data as any)?.data ?? []) as StorageSite[]
   }
 
@@ -108,12 +110,29 @@ export class ObjectStorageClient {
   }
 
   /**
+   * サイトの利用の状態を3つで返す。原本（オブジェクトストレージ API v1.7.1）の GET /account は
+   * 200＝利用中・401＝認証に失敗・404＝サイトアカウントが見つかりません・default＝不明なエラー。
+   * **404 だけが「利用開始前」**で、ほかの失敗（401・403・500・通信の失敗）は「確かめられなかった」。
+   * `isSiteReady` は変えない（ほかの呼び出しの振る舞いを変えないため）。
+   */
+  async siteState(siteId: string): Promise<'ready' | 'not-started' | 'unknown'> {
+    try {
+      const r = await this.api('GET', `${siteId}/v2/account`)
+      if (r.status === 200) return 'ready'
+      if (r.status === 404) return 'not-started'
+      return 'unknown'
+    } catch {
+      return 'unknown'
+    }
+  }
+
+  /**
    * サイトの利用を開始する。**これが月額課金の始まり。**
    * 呼ぶ前に必ず利用者の同意を取ること（AppRun のレジストリ作成と同じ扱い）。
    */
   async startSite(siteId: string): Promise<void> {
     const r = await this.api('POST', `${siteId}/v2/account`)
-    if (!r.ok) throw new Error(`サイトの利用を開始できませんでした（HTTP ${r.status}）: ${r.text.slice(0, 200)}`)
+    if (!r.ok) throw new Error(withHttpDetail('サイトの利用を開始できませんでした。', { status: r.status, body: r.text.slice(0, 200) }))
   }
 
   /**
@@ -128,7 +147,7 @@ export class ObjectStorageClient {
     if (!r.ok) {
       throw new Error(
         r.status === 403
-          ? '保存場所の一覧を見る権限がありません。さくらのクラウドのAPIキーに「オブジェクトストレージ」の権限があるか確認してください。'
+          ? withHttpDetail('保存場所の一覧を見る権限がありません。さくらのクラウドのAPIキーに「オブジェクトストレージ」の権限があるか確認してください。', { status: r.status, body: r.data ?? r.text })
           : `保存場所の一覧を取得できませんでした（HTTP ${r.status}）`
       )
     }
@@ -152,7 +171,7 @@ export class ObjectStorageClient {
     })
     // 409 は「すでにある」ことが多い。共有バケットでは正常な経路なので通す（削除した名前を同じ月に作り直したときも 409）
     if (!r.ok && r.status !== 409) {
-      throw new Error(`保存場所を作れませんでした（HTTP ${r.status}）: ${r.text.slice(0, 200)}`)
+      throw new Error(withHttpDetail('保存場所を作れませんでした。', { status: r.status, body: r.text.slice(0, 200) }))
     }
     return { status: r.status, text: r.text.slice(0, 300) }
   }
@@ -160,7 +179,7 @@ export class ObjectStorageClient {
   /** バケットを消す。**呼ぶ前に必ず shared/objectStorage.ts の判断を通すこと。** */
   async deleteBucket(bucket: string): Promise<void> {
     const r = await this.api('DELETE', `fed/v1/buckets/${encodeURIComponent(bucket)}`)
-    if (!r.ok) throw new Error(`保存場所を削除できませんでした（HTTP ${r.status}）: ${r.text.slice(0, 200)}`)
+    if (!r.ok) throw new Error(withHttpDetail('保存場所を削除できませんでした。', { status: r.status, body: r.text.slice(0, 200) }))
   }
 
   /** 読み書き用のキーを発行する。**secret はこの戻り値でしか読めない。** */
@@ -169,14 +188,14 @@ export class ObjectStorageClient {
       display_name: displayName,
       bucket_controls: [{ bucket_name: bucket, can_read: true, can_write: true }],
     })
-    if (!perm.ok) throw new Error(`パーミッションを作れませんでした（HTTP ${perm.status}）: ${perm.text.slice(0, 200)}`)
+    if (!perm.ok) throw new Error(withHttpDetail('パーミッションを作れませんでした。', { status: perm.status, body: perm.text.slice(0, 200) }))
     const permissionId = String((perm.data as any)?.data?.id ?? '')
 
     const key = await this.api('POST', `${siteId}/v2/permissions/${encodeURIComponent(permissionId)}/keys`)
-    if (!key.ok) throw new Error(`アクセスキーを発行できませんでした（HTTP ${key.status}）: ${key.text.slice(0, 200)}`)
+    if (!key.ok) throw new Error(withHttpDetail('アクセスキーを発行できませんでした。', { status: key.status, body: key.text.slice(0, 200) }))
     const d = (key.data as any)?.data ?? {}
     if (!d.id || !d.secret) {
-      throw new Error('アクセスキーの応答に必要な値がありません。')
+      throw new Error(joinFailureDetail('アクセスキーを発行できませんでした。', '応答に必要な値がありません。'))
     }
     return { accessKey: String(d.id), secretKey: String(d.secret), permissionId }
   }
@@ -190,7 +209,7 @@ export class ObjectStorageClient {
    */
   async listPermissions(siteId: string): Promise<{ id: string; displayName: string }[]> {
     const r = await this.api('GET', `${siteId}/v2/permissions`)
-    if (!r.ok) throw new Error(`パーミッションの一覧を取得できませんでした（HTTP ${r.status}）`)
+    if (!r.ok) throw new Error(withHttpDetail('パーミッションの一覧を取得できませんでした。', { status: r.status }))
     return parsePermissions(r.data)
   }
 
@@ -198,7 +217,7 @@ export class ObjectStorageClient {
   async deletePermission(siteId: string, permissionId: string): Promise<void> {
     const r = await this.api('DELETE', `${siteId}/v2/permissions/${encodeURIComponent(permissionId)}`)
     if (!r.ok && r.status !== 404) {
-      throw new Error(`パーミッションを削除できませんでした（HTTP ${r.status}）`)
+      throw new Error(withHttpDetail('パーミッションを削除できませんでした。', { status: r.status }))
     }
   }
 }
@@ -258,14 +277,14 @@ export async function putObject(auth: S3Auth, bucket: string, key: string, body:
   if (opts.contentType) extra['content-type'] = opts.contentType
   if (opts.publicRead) extra['x-amz-acl'] = 'public-read'
   const r = await s3(auth, 'PUT', bucket, key, { body, extra })
-  if (!r.ok) throw new Error(`保存できませんでした（HTTP ${r.status}）: ${r.text.slice(0, 200)}`)
+  if (!r.ok) throw new Error(withHttpDetail('保存できませんでした。', { status: r.status, body: r.text.slice(0, 200) }))
 }
 
 /** オブジェクトを消す。 */
 export async function deleteObject(auth: S3Auth, bucket: string, key: string) {
   const r = await s3(auth, 'DELETE', bucket, key)
   if (!r.ok && r.status !== 204 && r.status !== 404) {
-    throw new Error(`削除できませんでした（HTTP ${r.status}）`)
+    throw new Error(withHttpDetail('削除できませんでした。', { status: r.status }))
   }
 }
 
@@ -284,7 +303,7 @@ export async function listAllKeys(auth: S3Auth, bucket: string, prefix = ''): Pr
     if (prefix) query.prefix = prefix
     if (token) query['continuation-token'] = token
     const r = await s3(auth, 'GET', bucket, '', { query })
-    if (!r.ok) throw new Error(`中身を確認できませんでした（HTTP ${r.status}）`)
+    if (!r.ok) throw new Error(withHttpDetail('中身を確認できませんでした。', { status: r.status }))
     // 解析は shared/objectStorage.ts（テスト済み）。ここで書くと二重になる
     const parsed = parseListResponse(r.text)
     keys.push(...parsed.keys)
@@ -292,5 +311,5 @@ export async function listAllKeys(auth: S3Auth, bucket: string, prefix = ''): Pr
     token = parsed.nextToken
   }
   // ここに来るのは異常。**「全部見た」と偽らない**（偽ると利用者のデータを消す）
-  throw new Error('中身が多すぎて確認しきれませんでした。安全のため削除を中止します。')
+  throw new Error('中身が多すぎて確認しきれないため、削除していません。')
 }

@@ -12,7 +12,7 @@ import type { PublishTargetKind } from '../src/renderer/publishStatus'
 export const DIR = '/work/myapp'
 export const view = (warnings: string[] = []): TeardownView => ({ ok: true, state: 'done', appDeleted: true, executed: [], message: '', remaining: [], inProgress: [], warnings, stageTimings: null })
 export const done = (target: PublishTargetKind, warnings: string[] = []): ProjectDeleteStep => ({ target, kind: 'done', view: view(warnings), words: SHARED_TEARDOWN_WORDS })
-export const nothing = (target: PublishTargetKind): ProjectDeleteStep => ({ target, kind: 'nothingToDo', message: '公開されていないため、破棄するものはありません。' })
+export const nothing = (target: PublishTargetKind): ProjectDeleteStep => ({ target, kind: 'nothingToDo', message: '破棄するものはありません。' })
 export const failed = (target: PublishTargetKind): ProjectDeleteStep => ({ target, kind: 'failed', line: `${target}: 失敗（テスト）`, view: null, words: null })
 export const cancelled = (target: PublishTargetKind): ProjectDeleteStep => ({ target, kind: 'cancelled', line: `${target}: 破棄をキャンセルしました` })
 export const facts = (over: Partial<ProjectDeleteFacts> = {}): ProjectDeleteFacts =>
@@ -51,6 +51,6 @@ export function harness(init: {
 }
 export const TRASH = ['runningOp', 'exists', 'trash']
 /** main の断りの文（fs:trashProject の twinsGone）そのまま。 */
-export const TWINS_GONE_MESSAGE = '同じ公開の記録を持つフォルダが見つからなくなったため、移していません。もう一度「ゴミ箱に移動」を押すと、破棄から始めます。'
+export const TWINS_GONE_MESSAGE = '同じ公開の記録を持つフォルダが見つからなくなったため、削除していません。再度「🗑 ゴミ箱に移動」を押すと、破棄から始めます。'
 /** いま走っている操作（publishMeta:runningOp の戻り）。公開先の既定は HANAMII。 */
 export const RUNNING = (op: RunningOpEntry['op'], target: RunningOpEntry['target'] = 'hanamii'): RunningOpEntry => ({ op, target })

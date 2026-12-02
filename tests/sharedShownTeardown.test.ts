@@ -44,8 +44,8 @@ const storageCalls = () => h.calls.filter(c => /^(connect|listAllKeys|deleteKeys
 /** そのバケットへ出た要求（一覧・データ削除・バケット削除）。 */
 const touching = (bucket: string) => h.calls.filter(c => c === `listAllKeys ${bucket}` || c === `deleteKeys ${bucket}` || c === `deleteBucket ${bucket}`)
 const gone = (bucket: string) => [`listAllKeys ${bucket}`, `deleteKeys ${bucket}`, `deleteBucket ${bucket}`]
-const SKIP_CHANGED = (b: string) => `確認のあとで保存場所の記録が変わったため、保存場所『${b}』は削除していません。`
-const SKIP_UNNAMED = (b: string) => `確認で保存場所の名前を挙げられなかったため、保存場所『${b}』は削除していません。`
+const SKIP_CHANGED = (b: string) => `確認後に記録が変わった保存場所『${b}』は削除していません。`
+const SKIP_UNNAMED = (b: string) => `確認に出なかった保存場所『${b}』は削除していません。`
 
 describe('T-F1 共用型: 確認で見せていない保存場所への要求は0件', () => {
   it('★★★ 確認は A だけ名指しし、そのあとで env.json に B が足された → 要求は A だけ・B は0件・ok:false・残りに B・行は残る', async () => {
@@ -61,7 +61,7 @@ describe('T-F1 共用型: 確認で見せていない保存場所への要求は
     expect(reply.remainingBuckets).toEqual([B])
     expect(reply.skippedBuckets).toEqual([B])
     expect(reply.message).toContain(SKIP_CHANGED(B))
-    expect(reply.message).toContain(`保存場所『${B}』が残っています（消すまで月額が続きます）`)
+    expect(reply.message).not.toContain('が残っています') // 残りの名前は、結果の一覧が言う（2026-12-01）
     // 行（公開の記録）が残る＝押し直せる。消した A だけが記録から外れ、B は env.json にも state にも残る
     expect(publishTargets(dir)['sakura-apprun']).toBeDefined()
     expect(envBuckets(dir)).toEqual([B])
@@ -200,7 +200,7 @@ describe('残りの数え方（remainingBuckets）: 止まった1件・その後
     expect(touching(D)).toEqual([])
     expect(reply.message).toContain('テスト用の失敗')
     expect(reply.message).toContain(SKIP_CHANGED(C))
-    expect(reply.message).toContain(`保存場所『${B}』『${D}』『${C}』が残っています`)
+    expect(reply.message).not.toContain('が残っています')
     expect(envBuckets(dir)).toEqual([B, C, D]) // 消えた A だけが外れる
   })
 

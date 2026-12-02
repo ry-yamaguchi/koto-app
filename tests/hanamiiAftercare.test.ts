@@ -324,8 +324,8 @@ describe('★★★ READY を確かめられなかったときは、古い鍵を
     expect(h.deleted, '前の版の READY を見て古い鍵を消した').toEqual([])
     expect(r.url).toBeUndefined()
     expect(r.warnings).toHaveLength(1)
-    expect(r.warnings[0]).toContain('確かめられませんでした')
-    expect(r.warnings[0]).toContain('古いアクセスキーは、新しいバージョンの起動を確認できるまで削除せずに残しています')
+    expect(r.warnings[0]).toContain('起動を確認できませんでした')
+    expect(r.warnings[0]).toContain('古いアクセスキーは残っています')
     // 0.6.21（作者の決定 2026-10-01）: 「鍵」は「アクセスキー」、「片づける」は「削除」、「動いた」は「起動」に揃えた。直す前の言い方は戻さない
     expect(r.warnings[0]).not.toContain('古い鍵')
     // 消し損ねた鍵の識別子は返る（旧い画面の互換。使わない）
@@ -343,13 +343,13 @@ describe('★★★ READY を確かめられなかったときは、古い鍵を
     expect(r.deployState).toBe('pending')
     expect(r.readyState).toBe('BUILDING')
     expect(h.deleted).toEqual([])
-    expect(r.warnings[0]).toContain('まだ起動していません')
+    expect(r.warnings[0]).toContain('起動しませんでした')
     expect(r.warnings[0]).not.toContain('まだ動いていません') // 0.6.21: 直す前の言い方は戻さない
     expect(r.warnings[0]).toContain('状態: BUILDING')
     // 記録にも警告が載る（開き直した画面が読む）
     const res = (await getOps(projectDir)).last.result
     expect(res.ok).toBe(true)
-    expect(res.warnings[0]).toContain('まだ起動していません')
+    expect(res.warnings[0]).toContain('起動しませんでした')
     expect(res.extra.deployState).toBe('pending')
   })
 
@@ -393,7 +393,7 @@ describe('★★★ READY を確かめられなかったときは、古い鍵を
     expect(stateGets()).toBe(1)                // 何度聞いても同じ答えなので、繰り返さない
     expect(h.deleted).toEqual([])
     expect(r.warnings[0]).toContain('HTTP 404')
-    expect(r.warnings[0]).toContain('古いアクセスキーは、新しいバージョンの起動を確認できるまで削除せずに残しています')
+    expect(r.warnings[0]).toContain('古いアクセスキーは残っています')
     expect(r.warnings[0]).not.toContain('古い鍵') // 0.6.21: 直す前の言い方は戻さない
   })
 
@@ -449,7 +449,7 @@ describe('★★★ READY を確かめられなかったときは、古い鍵を
     expect(r.deployState).toBe('unknown')
     expect(stateGets()).toBe(0)
     expect(h.deleted).toEqual([])
-    expect(r.warnings[0]).toContain('今回の公開の ID（deployment ID）')
+    expect(r.warnings[0]).toContain('公開IDを取得できませんでした')
     expect(r.warnings[0]).not.toContain('公開の番号') // 0.6.21: 「番号」（ID のこと）は「ID」に揃えた。直す前の言い方は戻さない
   })
 
@@ -472,7 +472,7 @@ describe('★★★ READY を確かめられなかったときは、古い鍵を
     expect(r.url).toBe(URL_LIVE)
     expect(r.warnings).toHaveLength(1)
     expect(r.warnings[0]).toContain('古いアクセスキーを削除できませんでした')
-    expect(r.warnings[0]).toContain('新しいバージョンの起動は確認できています')
+    expect(r.warnings[0]).toContain('次回の公開で再度削除します')
     expect(r.warnings[0]).not.toContain('古い鍵を片づけられませんでした') // 0.6.21: 直す前の言い方は戻さない
     expect(r.storagePermissionId).toBe('perm-new')
     // URL は記録に書かれている
@@ -494,7 +494,7 @@ describe('★★ 後段も鍵（withProjectLock）の中: 待っている間は�
     const snap = await getOps(projectDir)
     expect(snap.last).toBeNull()
     expect(snap.running).toMatchObject({ op: '公開', target: 'hanamii', running: true })
-    expect(snap.running.progress.label).toContain('起動するのを待っています')
+    expect(snap.running.progress.label).toContain('起動を待っています')
     expect(await handler('publishMeta:runningOp')({}, projectDir)).toEqual({ op: '公開', target: 'hanamii' })
 
     // 待っている間の2回目は断られる。**古い鍵を消す側（この公開の後段）と、新しく鍵を発行する側が交錯しない**
@@ -567,7 +567,7 @@ describe('★★★ HANAMII の公開: 同意済みの保存場所に目印を�
     expect(h.markers).toEqual([])
   })
 
-  it('★★ 目印を置けなくても公開は止めない。結果の warnings に1行（.koto-keep と理由・「公開は続けました」）。古い鍵の片づけも進む', async () => {
+  it('★★ 目印を置けなくても公開は止めない。結果の warnings に1行（.koto-keep と理由・「再度公開すると置き直します」）。古い鍵の片づけも進む', async () => {
     setupProject()
     h.markerThrows = true
     h.detailQueue = [detail(NEW, 'READY')]
@@ -579,7 +579,7 @@ describe('★★★ HANAMII の公開: 同意済みの保存場所に目印を�
     expect(r.warnings).toHaveLength(1)
     expect(r.warnings[0]).toContain('.koto-keep')
     expect(r.warnings[0]).toContain('保存場所に書けませんでした（テスト）')
-    expect(r.warnings[0]).toContain('公開は続けました')
+    expect(r.warnings[0]).toContain('再度公開すると置き直します')
     expect(r.storagePermissionId).toBeUndefined()
   })
 
@@ -601,7 +601,7 @@ describe('★★★ HANAMII の公開: 同意済みの保存場所に目印を�
     r = await republish()
     expect(r.deployState).toBe('pending')
     expect(r.warnings).toHaveLength(2)
-    expect(r.warnings[0]).toContain('確かめられませんでした')
+    expect(r.warnings[0]).toContain('起動を確認できませんでした')
     expect(r.warnings[1]).toContain('.koto-keep')
 
     // 状態を取れない
@@ -615,7 +615,9 @@ describe('★★★ HANAMII の公開: 同意済みの保存場所に目印を�
     h.detailQueue = [detail(NEW, 'ERROR', { errorCode: 'BUILD_FAILED' })]
     r = await republish()
     expect(r.deployState).toBe('error')
-    expect(r.warnings).toHaveLength(1)
-    expect(r.warnings[0]).toContain('.koto-keep')
+    // 古いアクセスキーが残る件は、主の文から警告の行へ分けた（落とさない・2026-12-01）
+    expect(r.warnings).toHaveLength(2)
+    expect(r.warnings[0]).toContain('古いアクセスキーは残っています')
+    expect(r.warnings[1]).toContain('.koto-keep')
   })
 })

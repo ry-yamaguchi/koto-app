@@ -135,7 +135,7 @@ describe('「資料に聞く」の回答（KnowledgeAnswer）', () => {
 
   it('当たった資料が無いときは、見つからなかったと言う', () => {
     const h = answer('回答', [])
-    expect(h).toContain('当てはまる資料は見つかりませんでした')
+    expect(h).toContain('該当する資料はありません')
     expect(h).not.toContain('見つかったところ')
   })
 
@@ -163,9 +163,9 @@ describe('公開前セキュリティチェックの結果（SecurityReportBody�
     expect(h).not.toContain('<strong')
     expect(h).not.toContain('<ul')
     expect(h).not.toContain('<code')
-    // 判定の行・件数の行・指摘の行（Koto が書く）は、そのまま出る
-    expect(h).toContain('判定: 要確認')
-    expect(h).toContain('（3個のファイルを確認しました）')
+    // 件数の行・指摘の行（Koto が書く）は、そのまま出る。判定の行は枠の見出しが言うので本文には出さない
+    expect(h).not.toContain('判定: 要確認')
+    expect(h).toContain('3個のファイルを確認しました。')
     expect(h).toContain('app.js:3')
   })
 

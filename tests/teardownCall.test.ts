@@ -63,11 +63,11 @@ describe('teardownStateOf: 結果欄の見出しの3つへの畳み方', () => {
 
 describe('teardownCallLine: 開き直しの知らせの、結果の一言', () => {
   it('★★★ 済んだ・途中・失敗を言い分ける。受け付けただけの回に「失敗しました」と言わない', () => {
-    expect(teardownCallLine('done', 'ok message')).toEqual({ text: '✅ 成功しました。 ok message', tone: 'ok' })
-    expect(teardownCallLine('doneWithWarnings', '')).toEqual({ text: '✅ 成功しました。', tone: 'ok' })
-    expect(teardownCallLine('inProgress', '受け付けました')).toEqual({ text: '⏳ 途中です。 受け付けました', tone: 'wait' })
-    expect(teardownCallLine('failed', '断られた')).toEqual({ text: '⚠️ 失敗しました。 断られた', tone: 'fail' })
-    expect(teardownCallLine('failed', '')).toEqual({ text: '⚠️ 失敗しました。', tone: 'fail' })
+    expect(teardownCallLine('done', 'ok message')).toEqual({ text: '成功しました。ok message', tone: 'ok' })
+    expect(teardownCallLine('doneWithWarnings', '')).toEqual({ text: '成功しました。', tone: 'ok' })
+    expect(teardownCallLine('inProgress', '受け付けました')).toEqual({ text: '途中です。受け付けました', tone: 'wait' })
+    expect(teardownCallLine('failed', '断られた')).toEqual({ text: '失敗しました。断られた', tone: 'fail' })
+    expect(teardownCallLine('failed', '')).toEqual({ text: '失敗しました。', tone: 'fail' })
   })
 
   it('★★ 「Koto の終了で止まりました」の知らせは一言を足さず、次の操作の案内（message）だけを出す。案内が無ければ何も出さない', () => {
@@ -114,7 +114,7 @@ describe('resultCallOf: 記録から読む。結果欄の見出し（TeardownVie
   })
 
   it('★★ 成功の記録は、警告が無ければ done・警告があれば doneWithWarnings', () => {
-    expect(resultCallOf(HANAMII, record({ ok: true, appDeleted: true, executed: ['✅ 破棄しました'] }))).toBe('done')
+    expect(resultCallOf(HANAMII, record({ ok: true, appDeleted: true, executed: ['破棄しました'] }))).toBe('done')
     expect(resultCallOf(SHARED, record({ ok: true, executed: ['アプリを削除しました'], keptBucketName: 'koto-data-bucket' }))).toBe('doneWithWarnings')
   })
 
@@ -140,7 +140,7 @@ describe('resultCallOf: 記録から読む。結果欄の見出し（TeardownVie
     const replies: [PublishTargetKind, unknown][] = [
       [HANAMII, ACCEPTED_REPLY],
       [HANAMII, FAILED_REPLY],
-      [HANAMII, { ok: true, appDeleted: true, executed: ['✅ 破棄しました'] }],
+      [HANAMII, { ok: true, appDeleted: true, executed: ['破棄しました'] }],
       [HANAMII, { ok: false, appDeleted: true, remainingBuckets: ['koto-data-x'], message: '保存場所を消せませんでした' }],
       [DEDICATED, { ok: false, inProgress: { loadBalancerID: 'lb1' }, message: '待ち切れませんでした' }],
       [DEDICATED, { ok: false, remaining: { applicationID: 'app1' }, message: 'アプリの削除に失敗しました' }],

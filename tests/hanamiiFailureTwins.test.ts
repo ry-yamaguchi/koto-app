@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { splitFailureDetail } from '../src/shared/failureDetail'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -56,11 +57,12 @@ describe('★★★ 接続の試験・ワークスペース一覧・状態・ロ
   })
   it('testConnection: 401・403 の特別な文は残る', async () => {
     script = () => jsonRes(401, { error: { code: 'unauthorized', message: 'x' } })
-    expect((await new HanamiiClient({ token: TOKEN }).testConnection()).message).toBe('認証に失敗しました（HANAMII のトークンを確認してください）')
+    // 文は変えず、その下に番号と相手の本文の理由を詳細として残す（P-160）
+    expect(splitFailureDetail((await new HanamiiClient({ token: TOKEN }).testConnection()).message!)).toEqual({ text: '認証に失敗しました。トークンを確認してください。', detail: 'HTTP 401 x' })
   })
   it('listWorkspaces: 401/403 の特別な文は残り、ほかは理由つき／HTML は添えない／200＋本文 error は code', async () => {
     script = () => jsonRes(403, { error: { code: 'forbidden', message: 'x' } })
-    expect((await call('hanamii:listWorkspaces', TOKEN)).message).toBe('認証に失敗しました（HANAMII のトークンを確認してください）')
+    expect(splitFailureDetail((await call('hanamii:listWorkspaces', TOKEN)).message)).toEqual({ text: '認証に失敗しました。トークンを確認してください。', detail: 'HTTP 403 x' })
     script = () => jsonRes(500, { error: { code: 'internal', message: '内部の都合' } })
     expect((await call('hanamii:listWorkspaces', TOKEN)).message).toBe('取得に失敗しました（HTTP 500）: 内部の都合')
     script = () => jsonRes(502, HTML)
@@ -108,14 +110,15 @@ describe('★★★ 公開のあとに新しい版が ERROR: errorCode は表を
     for (const code of ['check_error', 'build_error', 'deploy_error', 'health_error']) {
       const r = await run(code)
       expect(r.deployState).toBe('error')
-      expect(r.message, code).toContain(`（エラーコード: ${code}）。${describeErrorCode(code)}`)
+      // 説明（直し方の案内を含む）は詳細へ。主の文は短く
+      expect(r.message, code).toContain('新しいバージョンを起動できませんでした。\n詳細: ')
+      expect(r.message, code).toContain(`${describeErrorCode(code)} エラーコード: ${code}`)
     }
   })
   it('表に無い値: コードをそのまま見せ、説明は足さない（推測しない）', async () => {
     const r = await run('SOMETHING_NEW')
-    expect(r.message).toContain('（エラーコード: SOMETHING_NEW）。')
     expect(r.message).not.toContain('エラーコード: SOMETHING_NEW。')
-    expect(r.message).toBe('HANAMII が新しいバージョンを起動できませんでした（エラーコード: SOMETHING_NEW）。HANAMII の管理画面でログを確かめてください。')
+    expect(r.message).toBe('新しいバージョンを起動できませんでした。\n詳細: エラーコード: SOMETHING_NEW')
   })
 })
 

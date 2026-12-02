@@ -15,6 +15,7 @@
 // そのプロジェクト分の月額が増えるので、選ぶときは費用を必ず示すこと。
 
 import { keptDataReasonNote } from './keptDataNote'
+import { joinFailureDetail } from './failureDetail'
 
 /** バケットの持ち方。 */
 export type BucketMode = 'shared' | 'dedicated'
@@ -120,12 +121,6 @@ export function isValidBucketName(name: string): boolean {
 }
 
 /**
- * さくらの仕様を、利用者向けの言い方にしたもの。保存場所の名前の再利用について、画面の文で共通に使う。
- * 文を手で複製しない（食い違いのもとになる）。
- */
-export const BUCKET_NAME_REUSE_RULE = 'さくらでは、削除した保存場所と同じ名前は、削除した月のうちは作り直せません。'
-
-/**
  * 作成を頼んだのに一覧に無かった保存場所の説明（純関数）。3つの入口（保存場所の用意・設定の「新しく作る」・
  * 公開の apply）で共通。作成 API を呼ぶ順序・一覧での存在確認は呼び出し側のまま、ここは文だけを組み立てる。
  *
@@ -154,13 +149,18 @@ export function bucketNotListedMessage(opts: {
   omitHead?: boolean
 }): string {
   const { bucket, status, responseText, nextStep, extra, omitHead } = opts
-  const detail = `${responseText ? ' ' + responseText : ''}${extra ? '／' + extra : ''}`
+  // 応答は文に混ぜず、詳細（「詳細を表示」）へ送る
+  const detail = `作成の応答: HTTP ${status}${responseText ? ' ' + responseText : ''}${extra ? '／' + extra : ''}`
   if (status === 409) {
-    return `${omitHead ? '' : `保存場所『${bucket}』を作れませんでした。`}この名前は、ほかで使われているか、今月削除した名前です。`
-      + `${BUCKET_NAME_REUSE_RULE}${nextStep}（作成の応答: HTTP 409${detail}）`
+    return joinFailureDetail(
+      `${omitHead ? '' : `保存場所『${bucket}』を作れませんでした。`}この名前は、ほかで使われているか、削除後十分な時間が経過していません。${nextStep}`,
+      detail,
+    )
   }
-  return `${omitHead ? '作成を頼みましたが、' : `保存場所『${bucket}』を作成しましたが、`}一覧にまだ出ていません。しばらく待ってからお試しください。`
-    + `（作成の応答: HTTP ${status}${detail}）`
+  return joinFailureDetail(
+    `${omitHead ? '作成を頼みましたが、' : `保存場所『${bucket}』を作成しましたが、`}一覧にまだ出ていません。しばらく待って再度お試しください。`,
+    detail,
+  )
 }
 
 /**
@@ -424,13 +424,13 @@ export function teardownPlanFor(placement: StoragePlacement, allKeys: string[], 
     return {
       deleteBucket: true,
       deletePrefix: placement.prefix,
-      note: 'このプロジェクト専用の保存場所ごと削除しました。中のデータはすべて失われ、月額の課金も止まります。',
+      note: '保存場所も削除しました。月額の課金も止まります。', // データを削除したことは、行の前半（storageTeardownDoneLine・deleteDescription）が言う
     }
   }
   return {
     deleteBucket: true,
     deletePrefix: placement.prefix,
-    note: '保存場所ごと削除しました。月額の課金も止まります。',
+    note: '保存場所も削除しました。月額の課金も止まります。',
   }
 }
 
@@ -476,10 +476,10 @@ export function publicUrlFor(s3Endpoint: string, bucket: string, key: string): s
  */
 export function storageCostNote(mode: BucketMode, monthlyYen: number): string {
   if (mode === 'dedicated') {
-    return `新しいプロジェクトは、公開のとき専用の保存場所を作れます。1つ月額${monthlyYen}円（税込）で、作る前に金額を確認します。`
+    return `公開のとき専用の保存場所を作れます。1つ月額${monthlyYen}円（税込）で、作る前に確認します。`
   }
-  return `ほかのプロジェクトと共有の保存場所を使います。追加の費用はかかりません（保存場所全体で月額${monthlyYen}円）。`
-    + 'ただし、公開したアプリのアクセスキーが漏れると、同じ保存場所にあるほかのプロジェクトのデータにもアクセスできてしまいます。'
+  return 'ほかのプロジェクトと共有の保存場所を使います（追加の費用はかかりません）。'
+    + 'アクセスキーが漏れると、ほかのプロジェクトのデータにもアクセスできてしまいます。'
 }
 
 /**

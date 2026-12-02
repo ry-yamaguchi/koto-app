@@ -1,4 +1,5 @@
 import type { DedicatedVerifyOutcome } from './publishVerify'
+import { joinFailureDetail } from './failureDetail'
 
 // publishLabels.ts — 公開ボタンの文言を1箇所に決める（委譲仕様 UX-E・判断8）。
 //
@@ -21,7 +22,7 @@ export function publishButtonLabel(published: boolean): string {
 // （「このプロジェクトのコンテナレジストリを探し直し…」）と揃えた。
 export function publishFailureHintText(hint: string | undefined): string | null {
   if (hint === 'reset-registry') {
-    return 'コンテナレジストリの接続情報が古い可能性があります。共用型タブの「レジストリを設定し直す」を押してから、もう一度お試しください。'
+    return joinFailureDetail('共用型タブの「レジストリを設定し直す」を押して、再度公開してください。', 'コンテナレジストリの接続情報が古い可能性があります。')
   }
   return null
 }
@@ -39,16 +40,54 @@ export function publishFailureHintText(hint: string | undefined): string | null 
 //
 // ── 所要時間を断定しない（D-13 B・2026-09-16）───────────────────────────────────
 // ここだけが「A レコードを向けてから**数分で**使えるようになります」と断定しており、
-// README・使い方ガイド・CHANGELOG・計画書（「発行にかかる時間は確認できていない」）と
+// 当時の README・使い方ガイド・CHANGELOG・計画書（「発行にかかる時間は確認できていない」）と
 // 食い違っていた。**画面の文言だけが断定している**状態で、しかも画面は利用者がいちばん
 // 早く読む場所である。実際のさくらのサーバーで発行を通したことはまだ無いので、
-// 他の文書と同じ「確認できていない」に揃える（掟1・掟9）。
+// 他の文書と同じ「確認できていない」に揃える（掟1・掟9）。いまの README・使い方ガイドは所要時間を書かず、
+// 証明書の発行が未検証であることだけを言う。
 export function dnsGuidanceLines(host: string): string[] {
   const shown = host.trim() || 'ホスト名'
   return [
-    `⚠️ この IP をブラウザで直接開くと「404 page not found」になります。必ず https://${shown}/ のように、上のアドレス（ホスト名）で開いてください。`,
-    'https は、DNS の A レコードを向けたあとに使えるようになる見込みです（証明書は Let\'s Encrypt が自動で発行します）。それまでは開けません。発行にかかる時間は、実際のさくらのサーバーでまだ確認できていません。',
+    `IP を直接開くと 404 になります。ホスト名（https://${shown}/）で開いてください。`,
+    'https は、A レコードを設定し、証明書が発行されたあとに開けます。',
   ]
+}
+
+/**
+ * 手順8「公開中」の1行（純関数）。版と日時が続けて読めてしまわないよう、日時は括弧に入れる
+ * （「バージョン 12026/11/18 14:22:00」と読めていた）。日時は渡された形（画面は toLocaleString('ja-JP')）のまま。
+ */
+export function publishedLineText(rec: { hosts?: string[] | null; activeVersion?: number | null; appPublishedAt?: string | null }, formatDate: (iso: string) => string): string {
+  const host = rec.hosts?.[0] ?? '（ホスト名不明）'
+  const version = rec.activeVersion ?? '不明'
+  const at = rec.appPublishedAt ? formatDate(rec.appPublishedAt) : '公開日時不明'
+  return `公開中: https://${host}/　バージョン ${version}（${at}）`
+}
+
+/**
+ * 公開の結果の枠が、DNS の案内（A レコード・IP・404・https）を出さなくてよいか（純関数・2026-12-02）。
+ *
+ * 「公開中」の枠（記録 `appRecord`）が、結果と同じホスト名・同じ IP を出しているときだけ true。
+ * そのとき DNS の案内は同じ画面に2回出ることになるので、結果の枠では出さない。
+ * **IP の案内が画面から消える回を作らない**: 記録が無い・ホスト名が違う・どちらかの IP が空・IP の組が違う回は false
+ * （結果の枠が出す。「公開中」の枠は、IP が空のとき「IP がまだ付いていません」を出すので、同じ案内とは言えない）。
+ */
+export function liveBlockCoversResultDns(
+  rec: { applicationID?: string | null; hosts?: string[] | null; lbAddresses?: string[] | null } | null | undefined,
+  resultHost: string,
+  resultIps: readonly string[] | null | undefined,
+): boolean {
+  if (!rec || !rec.applicationID) return false
+  const liveHost = rec.hosts?.[0]
+  if (!liveHost || liveHost !== resultHost.trim()) return false
+  const live = rec.lbAddresses ?? []
+  const result = resultIps ?? []
+  if (live.length === 0 || result.length === 0) return false
+  const a = new Set(live)
+  const b = new Set(result)
+  if (a.size !== b.size) return false
+  for (const ip of a) if (!b.has(ip)) return false
+  return true
 }
 
 // publishHeadline — ⑧の公開結果の見出しを1箇所に決める（D-7・2026-09-16 実機で判明）。
@@ -81,7 +120,7 @@ export function publishHeadline(
   verify: DedicatedVerifyOutcome | null | undefined,
 ): { text: string; tone: 'ok' | 'warn' } {
   if (verify === 'no-backend') {
-    return { text: '⚠️ 公開の処理は完了しましたが、アプリがまだ応答していません', tone: 'warn' }
+    return { text: '公開は完了しましたが、アプリが応答していません', tone: 'warn' }
   }
   // D-19b（2026-09-16 の検分）: 404・502・504 のような**失敗応答**も、見出しを警告に倒す。
   // 直す前は「503 以外の応答はすべて `responding`」だったため、**ホスト名の振り分けが効かず
@@ -89,9 +128,9 @@ export function publishHeadline(
   // が出ていた（利用者から見てページは開けない）。**届いたことを、開けることの証拠にしない。**
   // 「応答していません」とは書かない——応答は返っている（返ってきたのがエラーである）。
   if (verify === 'error-status') {
-    return { text: '⚠️ 公開の処理は完了しましたが、公開先がエラーを返しています', tone: 'warn' }
+    return { text: '公開は完了しましたが、公開先がエラーを返しています', tone: 'warn' }
   }
-  return { text: '✅ 公開しました', tone: 'ok' }
+  return { text: '公開しました', tone: 'ok' }
 }
 
 // ephemeralDataNote — ⑧の説明に添える「書いたデータは残らない」の注意（D-8・2026-09-16）。
@@ -120,8 +159,15 @@ export function publishHeadline(
 // 以前の末尾は「共用型の『保存場所』のような仕組みが要ります」で、**専有型から見た言い方**
 // だった。共用型の公開画面（AppRunPanel.tsx）でも同じ1文を出すため、どちらで読んでも
 // 通じる言い方にする（文言を複製せず、この関数を両方から呼ぶ・掟10）。
+const EPHEMERAL_TEXT = 'アプリがフォルダに書いたデータは残りません。残したいデータは「保存場所」やデータベースに置いてください。'
+const EPHEMERAL_DETAIL = 'コンテナは公開し直したときのほか、自動で入れ替わることがあり、そのたびに元の状態へ戻ります。台数を2以上にすると、コンテナごとに別のデータになります。'
+/** 画面用（文＋詳細。描くのは FailureLines。詳細は「詳細を表示」で開く）。 */
 export function ephemeralDataNote(): string {
-  return 'アプリが自分のフォルダに書いたデータは残りません。コンテナ（実行環境）は、公開し直したときのほか、あなたが何もしなくても入れ替わる（再起動する）ことがあり、そのたびに公開したときの状態へ戻ります。台数を2以上にすると、コンテナごとに別のデータになります。残したい入力は、「保存場所」（オブジェクトストレージ）やデータベースなど、コンテナの外に置いてください。'
+  return joinFailureDetail(EPHEMERAL_TEXT, EPHEMERAL_DETAIL)
+}
+/** 確認の窓用（詳細を開く部品が無いので、詳細も文として続ける）。 */
+export function ephemeralDataConfirmText(): string {
+  return `${EPHEMERAL_TEXT}${EPHEMERAL_DETAIL}`
 }
 
 // containerStateSummary — ⑧の「いまのコンテナの状態」を1行にする（D-8・2026-09-16 実機）。
@@ -152,7 +198,7 @@ export function containerStateSummary(
   states: { state: string; status: string }[] | null | undefined,
 ): string {
   // 配列ですらない＝何台動いているかは分からない。**0件に倒さない。**
-  if (!Array.isArray(states)) return 'いまのコンテナの状態を読み取れませんでした（何台動いているかは分かりません）。'
+  if (!Array.isArray(states)) return 'コンテナの状態を確認できませんでした。'
   const list = states
   // 0件＝どのノードでもコンテナが動いていない。**「取得できなかった」ではなく「動いていない」**
   // （原本の形で読めた結果が0件のときだけ、呼び出し側がここへ空配列を渡す）。
@@ -163,7 +209,7 @@ export function containerStateSummary(
     counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   const parts = [...counts.entries()].map(([k, n]) => (n > 1 ? `${k} × ${n}` : k))
-  return `いまのコンテナの状態: ${parts.join('・')}`
+  return `コンテナの状態: ${parts.join('・')}`
 }
 
 // showDnsGuidanceExpanded — DNS の案内（IP・コピー・dnsGuidanceLines）を最初から開いて見せてよいか

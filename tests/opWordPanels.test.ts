@@ -33,9 +33,9 @@ function running(op: '作成' | '削除' | '公開', target: OpTarget, handler: 
 
 describe('HANAMII の画面の部品', () => {
   it('★★ 走っている枠（OpProgressCard）: HANAMII の破棄は「破棄が進んでいます」、公開・作成はそのまま', () => {
-    expect(text(html(createElement(OpProgressCard, { rec: running('削除', 'hanamii', 'hanamii:teardown') })))).toContain('⏳ 破棄が進んでいます')
-    expect(text(html(createElement(OpProgressCard, { rec: running('公開', 'hanamii', 'hanamii:publish') })))).toContain('⏳ 公開が進んでいます')
-    expect(text(html(createElement(OpProgressCard, { rec: running('作成', 'hanamii', 'hanamii:create') })))).toContain('⏳ 作成が進んでいます')
+    expect(text(html(createElement(OpProgressCard, { rec: running('削除', 'hanamii', 'hanamii:teardown') })))).toContain('破棄が進んでいます')
+    expect(text(html(createElement(OpProgressCard, { rec: running('公開', 'hanamii', 'hanamii:publish') })))).toContain('公開が進んでいます')
+    expect(text(html(createElement(OpProgressCard, { rec: running('作成', 'hanamii', 'hanamii:create') })))).toContain('作成が進んでいます')
   })
 
   it('★★★ 別の操作の1行（OpForeignNote）: 共用型の破棄は「破棄・さくらのAppRun」、専有型は「削除・さくらのAppRun 専有型」', () => {

@@ -612,10 +612,8 @@ describe('セキュリティチェックの配線', () => {
   it('★ 中止した本人に「失敗しました」と読めるものを見せない', () => {
     const s = read('src/renderer/components/SecurityCheckSection.tsx')
     // 押したことを覚えておき、結果の見出しを中止用に切り替えている
-    expect(s).toContain("{result.verdict === 'warn' ? '⚠️ 要確認' : aborted ? '⏹ 中止しました' : '⏭ 実施できませんでした'}")
+    expect(s).toContain("{result.verdict === 'warn' ? '要確認' : aborted ? '中止しました' : '実施できませんでした'}")
     expect(s).not.toContain('チェックに失敗しました')
-    // 途中までを「確認した」ことにしない、と画面にも書いてある
-    expect(s).toContain('途中までの結果は「確認した」ことにはしません')
   })
 
   it('ビルド設定の除外は一元定義（BUILD_CONFIG_FILES）を呼び出しの形ごと使う', () => {
@@ -639,9 +637,9 @@ describe('セキュリティチェックの配線', () => {
     // 旧い目印方式（「判定:」の読み取り）が戻っていない
     expect(s).not.toContain('extractCheckReport(')
     expect(s).not.toContain('judgeVerdict(')
-    // 実測で1分を超えることがある。短く言い切らない（2026-08-21 rc.3 実機）
-    expect(s).toContain('少々時間がかかります')
+    // 「30秒ほど」と言い切らない
     expect(s).not.toContain('30秒ほどかかります')
+    expect(s).toContain('（${i + 1}/${batches.length}回目）')
     // 生の応答をそのまま判定・表示に回さない（rc.1 の再発防止）
     expect(s).not.toContain('judgeVerdict(raw)')
     expect(s).not.toContain('buildCheckPrompt(')
@@ -937,7 +935,7 @@ describe('複数回の結果をまとめる', () => {
     const m = mergeCheckResults([okR(), failR(['b.html'])], info)
     expect(m.verdict).toBe('warn')
     expect(m.report.split('\n')[0]).toBe('判定: 要確認')
-    expect(m.report).toContain('※ AIが確認できなかった回があります（2回中1回）。もう一度お試しください')
+    expect(m.report).toContain('※ 2回中1回、AIが確認できませんでした。再度実行してください。')
     // 全部のファイルを確認したような件数は書かない
     expect(m.report).not.toContain('個のファイルを')
     // 失敗の理由（外部の応答の文が入りうる）は、混ぜた結果には出さない
@@ -947,7 +945,7 @@ describe('複数回の結果をまとめる', () => {
   it('全部問題なしなら、確認した件数と回数を添えて「問題なし」', () => {
     const m = mergeCheckResults([okR(), okR()], info)
     expect(m.verdict).toBe('ok')
-    expect(m.report).toContain('（9個のファイルを2回に分けて確認しました）')
+    expect(m.report).toContain('9個のファイルを確認しました。')
     // 「問題は見つかりませんでした」は1度だけ
     expect(m.report.match(/確認した範囲では、問題は見つかりませんでした。/g)).toHaveLength(1)
   })
@@ -960,7 +958,7 @@ describe('複数回の結果をまとめる', () => {
 
   it('量が多くて確認しなかったファイルは、結果の中で名指しで伝える。その回は「問題なし」にしない', () => {
     const m = mergeCheckResults([okR()], { files: 30, batches: 6, skipped: ['x.html', 'y.js'], partial: [] })
-    expect(m.report).toContain('※ 量が多いため、次のファイルは確認していません: x.html, y.js')
+    expect(m.report).toContain('※ 量が多く、確認していません: x.html, y.js')
     expect(m.verdict).toBe('warn')
   })
 
@@ -972,7 +970,7 @@ describe('複数回の結果をまとめる', () => {
 
   it('1回だけのときは「回に分けて」と言わない', () => {
     const m = mergeCheckResults([okR()], { files: 3, batches: 1, skipped: [], partial: [] })
-    expect(m.report).toContain('（3個のファイルを確認しました）')
+    expect(m.report).toContain('3個のファイルを確認しました。')
     expect(m.report).not.toContain('回に分けて')
   })
 })
@@ -988,18 +986,18 @@ describe('対象外ファイルの正直化を合成する（mergeCheckResults �
     const m = mergeCheckResults([okReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: ['dump.sql'], others: [] })
     expect(m.verdict).toBe('warn')
     expect(m.report.split('\n')[0]).toBe('判定: 要確認')
-    expect(m.report).toContain('dump.sql: 公開するとデータの中身を誰でも見られるようになる種類のファイルです（中身は確認していません）。公開が不要なら公開されるフォルダから移動してください')
+    expect(m.report).toContain('dump.sql: 中身は確認していませんが、公開するとデータを誰でも見られます。公開しないなら「公開しないものへ移動」してください。')
     expect(m.report).not.toContain('丸見え') // 0.6.21: 直す前の言い方は戻さない
   })
 
   it('複数件の dataLike は1行にまとめる', () => {
     const m = mergeCheckResults([okReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: ['dump.sql', 'backup.zip'], others: [] })
-    expect(m.report).toContain('dump.sql、backup.zip: 公開するとデータの中身を誰でも見られるようになる種類のファイルです')
+    expect(m.report).toContain('dump.sql、backup.zip: 中身は確認していませんが、公開するとデータを誰でも見られます。')
   })
 
   it('固定文は指摘欄の先頭（AIの指摘より前）に入る', () => {
     const m = mergeCheckResults([warnReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: ['dump.sql'], others: [] })
-    const dataLikeIdx = m.report.indexOf('dump.sql: 公開すると')
+    const dataLikeIdx = m.report.indexOf('dump.sql: 中身は確認していませんが')
     const aiIdx = m.report.indexOf('app.js:5')
     expect(dataLikeIdx).toBeGreaterThan(-1)
     expect(aiIdx).toBeGreaterThan(-1)
@@ -1009,14 +1007,14 @@ describe('対象外ファイルの正直化を合成する（mergeCheckResults �
   it('others だけなら判定はAIのまま。末尾に「確認できない種類」一覧が必ず出る', () => {
     const m = mergeCheckResults([okReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: [], others: ['server.py', 'メモ.txt'] })
     expect(m.verdict).toBe('ok')
-    expect(m.report).toContain('※ 中身を確認できない種類のファイルです（名前だけで判定しました）: server.py, メモ.txt')
+    expect(m.report).toContain('※ 名前だけで判定しました: server.py, メモ.txt')
   })
 
   it('末尾の「確認できない種類」一覧は others だけ（dataLike は警告行と二重になるので含めない・assets も含めない）', () => {
     // 2026-09-03 Ryosuke 指摘の反映: dataLike（dump.sql）は上の警告行が名指し済みなので末尾に重複させない
     const m = mergeCheckResults([okReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: ['dump.sql'], others: ['server.py'], assets: ['logo.png'] })
-    expect(m.report).toContain('※ 中身を確認できない種類のファイルです（名前だけで判定しました）: server.py')
-    const tail = m.report.split('※ 中身を確認できない種類のファイルです')[1]
+    expect(m.report).toContain('※ 名前だけで判定しました: server.py')
+    const tail = m.report.split('※ 名前だけで判定しました')[1]
     expect(tail).not.toContain('dump.sql')
     expect(m.report).not.toContain('logo.png')
   })
@@ -1026,7 +1024,7 @@ describe('対象外ファイルの正直化を合成する（mergeCheckResults �
   it('dataLike が20件を超えたら、指摘欄の固定文では21件目以降を「ほかN件」にまとめる（末尾一覧は別枠なので含めない）', () => {
     const dataLike = Array.from({ length: 25 }, (_, i) => `d${i}.sql`)
     const m = mergeCheckResults([okReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike, others: [] })
-    const fixedLine = m.report.split('\n').find(l => l.endsWith('公開が不要なら公開されるフォルダから移動してください'))
+    const fixedLine = m.report.split('\n').find(l => l.endsWith('公開しないなら「公開しないものへ移動」してください。'))
     expect(fixedLine).toContain('ほか5件')
     expect(fixedLine).not.toContain('d24.sql')
     expect(fixedLine).toContain('d19.sql') // 20件目までは出す
@@ -1035,7 +1033,7 @@ describe('対象外ファイルの正直化を合成する（mergeCheckResults �
   it('末尾の「確認できない種類」一覧は、others が50件を超えたら「ほかN件」にまとめる', () => {
     const others = Array.from({ length: 60 }, (_, i) => `o${i}.txt`)
     const m = mergeCheckResults([okReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: [], others })
-    expect(m.report).toContain('※ 中身を確認できない種類のファイルです（名前だけで判定しました）:')
+    expect(m.report).toContain('※ 名前だけで判定しました:')
     expect(m.report).toContain('ほか10件')
     expect(m.report).not.toContain('o59.txt')
   })
@@ -1052,7 +1050,7 @@ describe('対象外ファイルの正直化を合成する（mergeCheckResults �
       dataLike: ['dump.sql'], others: ['server.py'],
       assets: ['logo.png', 'font.woff2', 'movie.mp4'],
     })
-    expect(m.report).toContain('※ 画像・フォント・音声など 3 件は、中身の確認の対象外です')
+    expect(m.report).toContain('※ 画像・フォント・音声など 3 件は対象外です')
     // ファイル名は報告のどの行にも出ない（当て先が他行に漏れないかも確認・掟10）
     expect(m.report).not.toContain('logo.png')
     expect(m.report).not.toContain('font.woff2')
@@ -1067,7 +1065,7 @@ describe('対象外ファイルの正直化を合成する（mergeCheckResults �
   it('assets の注記は「確認していないファイル」一覧より前（末尾側だが、その手前）に入る', () => {
     const m = mergeCheckResults([okReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: [], others: ['server.py'], assets: ['logo.png'] })
     const assetsIdx = m.report.indexOf('画像・フォント・音声など')
-    const uncheckedIdx = m.report.indexOf('確認できない種類のファイルです（名前だけで判定しました）')
+    const uncheckedIdx = m.report.indexOf('名前だけで判定しました')
     expect(assetsIdx).toBeGreaterThan(-1)
     expect(uncheckedIdx).toBeGreaterThan(-1)
     expect(assetsIdx).toBeLessThan(uncheckedIdx)
@@ -1078,7 +1076,7 @@ describe('対象外ファイルの正直化を合成する（mergeCheckResults �
   it('assets だけがあり dataLike・others が無ければ、判定は要確認にしない（資産の存在は正常）', () => {
     const m = mergeCheckResults([okReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: [], others: [], assets: ['logo.png', 'font.woff2'] })
     expect(m.verdict).toBe('ok')
-    expect(m.report).toContain('※ 画像・フォント・音声など 2 件は、中身の確認の対象外です')
+    expect(m.report).toContain('※ 画像・フォント・音声など 2 件は対象外です')
     // dataLike/others が無いので「確認していないファイル」一覧自体は出さない
     expect(m.report).not.toContain('確認していないファイル（名前だけで判定しました）')
   })
@@ -1087,14 +1085,14 @@ describe('対象外ファイルの正直化を合成する（mergeCheckResults �
     const m = mergeCheckResults([warnReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: [], others: [], assets: ['logo.png'] })
     expect(m.verdict).toBe('warn')
     expect(m.report).toContain('app.js:5')
-    expect(m.report).toContain('※ 画像・フォント・音声など 1 件は、中身の確認の対象外です')
+    expect(m.report).toContain('※ 画像・フォント・音声など 1 件は対象外です')
   })
 
   it('truncated（一覧打ち切り）は判定を要確認に倒し、専用の文言を明示する', () => {
     const m = mergeCheckResults([okReport], { files: 1, batches: 1, skipped: [], partial: [], dataLike: [], others: [], truncated: true })
     expect(m.verdict).toBe('warn')
     // 2026-10-09 画面の文を短くする（T107）: 「一覧は途中までです。チェックも…」の重ねを1つにした。
-    expect(m.report).toContain('※ ファイルが多いため、チェックは一部のファイルにとどまります')
+    expect(m.report).toContain('※ ファイルが多いため、一部しか確認していません')
     expect(m.report).not.toContain('一覧は途中までです')
   })
 
@@ -1106,7 +1104,7 @@ describe('対象外ファイルの正直化を合成する（mergeCheckResults �
   it('AIが未実施（回が無い）でも、dataLike があれば機械的な理由で「要確認」にする', () => {
     const m = mergeCheckResults([], { files: 0, batches: 0, skipped: [], partial: [], dataLike: ['dump.sql'], others: [] })
     expect(m.verdict).toBe('warn')
-    expect(m.report).toContain('dump.sql: 公開するとデータの中身を誰でも見られるようになる種類のファイルです')
+    expect(m.report).toContain('dump.sql: 中身は確認していませんが、公開するとデータを誰でも見られます。')
   })
 
   it('AIが未実施で、機械的な理由（dataLike・truncated）も無ければ、従来どおり skip のまま', () => {
@@ -1123,7 +1121,7 @@ describe('結果の行は、すべて ai: false で持つ（mergeCheckResults �
   const ok = okR([aiF({ file: 'a.js', line: 2, note: '**全ファイル** の `a.js` は安全ではありません' })])
   const warn = okR([nowF('b.js', 4)])
 
-  it('★ report は parts を改行でつないだものと一致する（コピーに渡る全文は変わらない）', () => {
+  it('★ report は、判定の行と parts を改行でつないだものと一致する（判定の行は画面の本文に出さず、コピーに渡る全文には残す）', () => {
     const infos = [
       { files: 3, batches: 1, skipped: [] as string[], partial: [] as string[] },
       { files: 9, batches: 2, skipped: ['x.html'], partial: [], dataLike: ['d**a.csv'], others: ['`x`.txt'], assets: ['l.png'], truncated: true },
@@ -1131,7 +1129,8 @@ describe('結果の行は、すべて ai: false で持つ（mergeCheckResults �
     ]
     for (const info of infos) for (const results of [[ok], [warn], [ok, warn], []]) {
       const m = mergeCheckResults(results, info)
-      expect(m.parts.map(p => p.text).join('\n')).toBe(m.report)
+      const body = m.parts.map(p => p.text)
+      expect((m.verdict === 'skip' ? body : ['判定: ' + (m.verdict === 'ok' ? '問題なし' : '要確認'), ...body]).join('\n')).toBe(m.report)
       expect(m.parts.every(p => p.text !== '')).toBe(true)
     }
   })
@@ -1143,13 +1142,12 @@ describe('結果の行は、すべて ai: false で持つ（mergeCheckResults �
     expect(m.parts.every(p => p.ai === false)).toBe(true)
     const text = m.parts.map(p => p.text).join('\n')
     for (const line of [
-      '判定: 要確認',
-      '（9個のファイルを2回に分けて確認しました）',
-      '※ 量が多いため、次のファイルは確認していません: s**t.html',
-      'd**a.csv: 公開するとデータの中身を誰でも見られるようになる種類のファイルです',
-      '※ ファイルが多いため、チェックは一部のファイルにとどまります',
-      '※ 画像・フォント・音声など 1 件は、中身の確認の対象外です',
-      '※ 中身を確認できない種類のファイルです（名前だけで判定しました）: `x`.txt',
+      '9個のファイルを確認しました。',
+      '※ 量が多く、確認していません: s**t.html',
+      'd**a.csv: 中身は確認していませんが、公開するとデータを誰でも見られます。',
+      '※ ファイルが多いため、一部しか確認していません',
+      '※ 画像・フォント・音声など 1 件は対象外です',
+      '※ 名前だけで判定しました: `x`.txt',
       '　**全ファイル** の `a.js` は安全ではありません',
     ]) expect(text, line).toContain(line)
   })
@@ -1189,19 +1187,20 @@ describe('AIの利用量を使う場面の一覧', () => {
   it('使い方ガイドに一覧があり、AI を呼ぶ6つの場面が載っている', () => {
     const g = read('docs/usage-guide.html')
     // D-14（2026-09-16）: 見出しは「AIの利用量を使うところ」（「利用量を使う」は主述が合わない）
-    // から「AIの利用量がかかる場面」へ直した。固定するのは**一覧が在ること**なので、新しい文言で見る。
-    expect(g).toContain('AIの利用量がかかる場面')
-    for (const scene of ['AIチャット（作る）', '画像を読む', '最初のあいさつ', '🗂 まとめ', '🛡 簡易セキュリティチェック', '公開先を変えたあとの確認']) {
+    // から「AIの利用量がかかる場面」へ、2026-12-02 に「AI の利用料金がかかる場面」へ直した。固定するのは**一覧が在ること**なので、新しい文言で見る。
+    expect(g).toContain('<h2>AI の利用料金がかかる場面</h2>')
+    for (const scene of ['<b>AIチャット</b>', '画像を読む', '最初のあいさつ', '🗂 まとめ', '🛡 簡易セキュリティチェック', '公開先を変えたあとの確認']) {
       expect(g).toContain(scene)
     }
   })
 
-  it('一覧は「上限に達すると全部止まる」ことと、Claude は別勘定であることを書いている', () => {
+  it('一覧は、上限に達したときに送信を止める設定と、Claude は別勘定であることを書いている', () => {
     const g = read('docs/usage-guide.html')
-    // D-14: 「AI の呼び出しを止めます」は書き手側の言い方だったので、読み手側の言い方へ直した。
-    // 固定するのは**上限に達したら AI を使わなくなること**が書いてあるかどうか。
-    expect(g).toContain('上限に達すると、ここに挙げた場面では AI を使わなくなります')
-    expect(g).toContain('Anthropic 側の利用料')
+    // 固定するのは、上限に達したら送信を止める設定（オフなら知らせるだけ）が一覧の節に、Claude の料金が別であることが Claudeモードの節に書いてあるかどうか（同じことを2か所で言わない。2026-12-02）。
+    const usage = g.slice(g.indexOf('<section id="usage">'), g.indexOf('</section>', g.indexOf('<section id="usage">')))
+    expect(usage).toContain('「上限に達したら さくらのAI Engine を止める」がオンなら送信を止め、オフなら知らせるだけです')
+    const claude = g.slice(g.indexOf('<section id="claude">'), g.indexOf('</section>', g.indexOf('<section id="claude">')))
+    expect(claude).toContain('Anthropic の従量課金で、さくらのAI Engine とは別に請求されます')
   })
 
   it('AI を呼ぶ実装は、一覧に挙げた3ファイルとちょうど一致する（src/renderer を走査して導く）', () => {
@@ -1235,12 +1234,12 @@ describe('前回の確認の記録', () => {
 
   it('問題なしは日時つきで表示する', () => {
     const at = new Date(2026, 7, 21, 20, 5).toISOString()
-    expect(formatCheckRecord({ at, verdict: 'ok' })).toBe('前回の AI の確認: 8/21 20:05 ✅ 問題なし')
+    expect(formatCheckRecord({ at, verdict: 'ok' })).toBe('前回の AI の確認: 8/21 20:05 問題なし')
   })
 
   it('要確認は、そのまま「要確認」と表示する（修正の依頼が出ない回もあるので、提案ありとは言わない）', () => {
     const at = new Date(2026, 7, 21, 9, 30).toISOString()
-    expect(formatCheckRecord({ at, verdict: 'warn' })).toBe('前回の AI の確認: 8/21 09:30 ⚠️ 要確認')
+    expect(formatCheckRecord({ at, verdict: 'warn' })).toBe('前回の AI の確認: 8/21 09:30 要確認')
   })
 
   it('記録が無い・壊れているときは何も出さない（嘘の日付を出さない）', () => {

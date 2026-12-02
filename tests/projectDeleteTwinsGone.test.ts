@@ -85,9 +85,9 @@ describe('★★★ main の断り（覆う複製が見つからなくなった�
     expect(await moveProjectToTrash(DIR, steps, deps, ['hanamii'])).toEqual({ phase: 'twinsGone', steps, message: TWINS_GONE_MESSAGE })
   })
 
-  it('対照: ふつうの失敗は trashFailed（文の頭は今のまま）。TwinsGoneError は Error の一種だが、クラスで見分ける', async () => {
-    const { deps } = harness({ trashThrows: 'EPERM（テスト）' })
-    expect(await moveProjectToTrash(DIR, [], deps, [])).toEqual({ phase: 'trashFailed', steps: [], message: 'プロジェクトを削除できませんでした: EPERM（テスト）' })
+  it('対照: ふつうの失敗は trashFailed（前置きは付けない）。TwinsGoneError は Error の一種だが、クラスで見分ける', async () => {
+    const { deps } = harness({ trashThrows: '移せませんでした（テスト）。' })
+    expect(await moveProjectToTrash(DIR, [], deps, [])).toEqual({ phase: 'trashFailed', steps: [], message: '移せませんでした（テスト）。' })
     expect(new TwinsGoneError('x')).toBeInstanceOf(Error)
   })
 
@@ -144,7 +144,7 @@ describe('★★★ main の断り（覆う複製が見つからなくなった�
   })
 
   it('★★ 対照: ふつうの失敗（trashFailed）は材料を読み直さない（facts は null のまま・readFacts は呼ばれない）', async () => {
-    const { h, deps } = harness({ trashThrows: 'EPERM（テスト）', nextFacts: noTwin() })
+    const { h, deps } = harness({ trashThrows: '移せませんでした（テスト）。', nextFacts: noTwin() })
     const r = await pressProjectDelete(DIR, { plan: planProjectDeleteTeardown(noTwin()), run: null, seen: noTwin() }, true, deps)
     expect(r.run.phase).toBe('trashFailed')
     expect(r.facts).toBeNull()

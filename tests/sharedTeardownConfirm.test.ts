@@ -51,7 +51,7 @@ afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); delete (glob
 
 /** 確認の本文の「次を破棄します」に並ぶ保存場所の名前（『A』『B』）を、並びのまま取り出す。 */
 function bucketsNamedInList(body: string): string[] {
-  const m = /保存場所((?:『[^』]+』)+)にある、このプロジェクトのデータ/.exec(body)
+  const m = /保存場所((?:『[^』]+』)+)のデータ/.exec(body)
   return m ? [...m[1].matchAll(/『([^』]+)』/g)].map(x => x[1]) : []
 }
 

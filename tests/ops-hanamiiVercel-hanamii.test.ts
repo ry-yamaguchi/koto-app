@@ -104,11 +104,11 @@ describe('HanamiiPanel: 画面はもう READY を待たない・アクセスキ�
     await settle()
     screen.button('🚀 公開する')!.click()
     await settle()
-    expect(screen.has('✅ 公開できました。新しいバージョンが起動したことを確かめました。')).toBe(true)
+    expect(screen.has('公開できました。')).toBe(true)
     // 0.6.21（作者の決定 2026-10-01）: 「動いた」は「起動した」、「版」は「バージョン」に揃えた。直す前の言い方は戻さない
     expect(screen.has('新しい版が動いた')).toBe(false)
     expect(screen.has('https://app-test.example.test')).toBe(true)
-    expect(screen.has('状態: ✅ 公開済み')).toBe(true)
+    expect(screen.has('公開済み')).toBe(true)
     expect(world.calls.setInterval).toBe(0)
   })
 
@@ -129,7 +129,7 @@ describe('HanamiiPanel: 画面はもう READY を待たない・アクセスキ�
 
     const again = open()
     await settle()
-    expect(again.has('✅ 公開できました。新しいバージョンが起動したことを確かめました。')).toBe(true)
+    expect(again.has('公開できました。')).toBe(true)
     expect(again.button('🗑 この公開を破棄する'), '公開できたのに、開き直した画面が破棄の入口を出していない').toBeDefined()
   })
 })
@@ -145,7 +145,7 @@ describe('HanamiiPanel: 公開の結果の言い分け（確かめていない�
     await settle()
     screen.button('🚀 公開する')!.click()
     await settle()
-    expect(screen.has('公開の依頼は受け付けられましたが、新しいバージョンが起動したとは確かめられていません')).toBe(true)
+    expect(screen.has('公開は受け付けられましたが、起動を確認できていません')).toBe(true)
     expect(screen.has('まだ起動していません')).toBe(true)
     expect(screen.has('まだ動いていません')).toBe(false) // 0.6.21: 直す前の言い方は戻さない
     expect(screen.has('公開できました。新しいバージョンが起動したことを確かめました'), '確かめていないのに「起動した」と言っている').toBe(false)
@@ -161,7 +161,7 @@ describe('HanamiiPanel: 公開の結果の言い分け（確かめていない�
     await settle()
     screen.button('🚀 公開する')!.click()
     await settle()
-    expect(screen.has('新しいバージョンが起動したとは確かめられていません')).toBe(true)
+    expect(screen.has('起動を確認できていません')).toBe(true)
     expect(screen.has('新しいバージョンが起動したかを確かめられませんでした')).toBe(true)
     expect(screen.has('公開できました。新しいバージョンが起動したことを確かめました')).toBe(false)
   })
@@ -179,7 +179,7 @@ describe('HanamiiPanel: 公開の結果の言い分け（確かめていない�
     expect(screen.count('HANAMII が新しいバージョンを起動できませんでした'), '失敗の理由が出ていない／二重に出ている').toBe(1)
     expect(screen.has('AIに相談する')).toBe(true)
     expect(screen.has('公開できました'), '起動に失敗したのに成功と言っている').toBe(false)
-    expect(screen.has('公開の依頼が受け付けられました'), '起動に失敗したのに「受け付けられた」だけを見出しにしている').toBe(false)
+    expect(screen.has('公開を受け付けました'), '起動に失敗したのに「受け付けられた」だけを見出しにしている').toBe(false)
   })
 
   it('★★ 待つ時間のうちに動かなかった回は、状態が公開処理中のまま。「↻ 状態を更新」で取り直せば、公開済みになる', async () => {
@@ -190,7 +190,7 @@ describe('HanamiiPanel: 公開の結果の言い分け（確かめていない�
     screen.button('🚀 公開する')!.click()
     world.statusReply = { ok: true, url: null, readyState: 'BUILDING', errorCode: null, runtime: null }
     await settle()
-    expect(screen.has('HANAMII が公開処理中です')).toBe(true)
+    expect(screen.has('公開処理中')).toBe(true)
     expect(screen.button('公開中…')?.disabled, '公開処理中の間は押せない').toBe(true)
 
     // HANAMII 側で動き出した
@@ -199,7 +199,7 @@ describe('HanamiiPanel: 公開の結果の言い分け（確かめていない�
     expect(refresh, '取り直す口が無い（BUILDING のまま固まる）').toBeDefined()
     refresh!.click()
     await settle()
-    expect(screen.has('状態: ✅ 公開済み')).toBe(true)
+    expect(screen.has('公開済み')).toBe(true)
     expect(screen.button('🚀 公開する（更新）')?.disabled, '動いたのに、公開が押せないまま').toBe(false)
   })
 
@@ -210,7 +210,7 @@ describe('HanamiiPanel: 公開の結果の言い分け（確かめていない�
     world.statusReply = { ok: false, message: '通信できません' }
     screen.button('↻ 状態を更新')!.click()
     await settle()
-    expect(screen.has('HANAMII の状態を取得できませんでした')).toBe(true)
+    expect(screen.has('状態を取得できませんでした')).toBe(true)
   })
 
   it('★★ koto-data を差し替えた知らせ（executed）は、成功の知らせとして出す。🤖 AIに相談する は付けない', async () => {
@@ -226,13 +226,13 @@ describe('HanamiiPanel: 公開の結果の言い分け（確かめていない�
 
   it('★ 「⚠️」で始まる知らせに、印を二重に付けない', async () => {
     published()
-    world.publishReply = { ...READY, executed: ['⚠️ 保存場所の記録は残しています'] }
+    world.publishReply = { ...READY, executed: ['保存場所の記録は残しています'] }
     const screen = open()
     await settle()
     screen.button('🚀 公開する')!.click()
     await settle()
-    expect(screen.has('⚠️ 保存場所の記録は残しています')).toBe(true)
-    expect(screen.has('⚠️ ⚠️')).toBe(false)
+    expect(screen.has('保存場所の記録は残しています')).toBe(true)
+    expect(screen.has('️')).toBe(false)
   })
 
   it('★★ 公開名の衝突は、閉じて開き直しても、名前を変えて公開し直すカードが出る', async () => {
@@ -241,7 +241,7 @@ describe('HanamiiPanel: 公開の結果の言い分け（確かめていない�
 
     const screen = open()
     await settle()
-    expect(screen.has('この公開名（app）は既に使われています'), '衝突のカードが、開き直した画面に出ていない').toBe(true)
+    expect(screen.has('公開名『app』は使われています'), '衝突のカードが、開き直した画面に出ていない').toBe(true)
     const retry = screen.buttons().find(b => b.text.includes('に変えて公開し直す'))
     expect(retry).toBeDefined()
     retry!.click()
@@ -267,14 +267,14 @@ describe('HanamiiPanel: 破棄の進み具合と結果（閉じて開き直し�
   it('★★★ 破棄が終わると「破棄しました」と、片づけた内容・残った知らせが出る。設定の projectId と公開記録を片づける', async () => {
     world.teardownReply = {
       ok: true, appDeleted: true,
-      executed: ['保存場所『koto-data-test』のデータを削除しました — 中のデータごと削除', '⚠️ アクセスキーを1件だけ無効にできませんでした'],
+      executed: ['保存場所『koto-data-test』のデータを削除しました — 中のデータごと削除', 'アクセスキーを1件だけ無効にできませんでした'],
     }
     const screen = await startTeardownFromPanel()
     await settle()
 
-    expect(screen.count('✅ 破棄しました')).toBe(1)
+    expect(screen.count('破棄しました')).toBe(1)
     expect(screen.has('保存場所『koto-data-test』のデータを削除しました')).toBe(true)
-    expect(screen.count('⚠️ アクセスキーを1件だけ無効にできませんでした'), '残った知らせが出ていない／二重に出ている').toBe(1)
+    expect(screen.count('アクセスキーを1件だけ無効にできませんでした'), '残った知らせが出ていない／二重に出ている').toBe(1)
     expect(world.calls.hanamiiTeardown).toEqual([[PROJECT_ID, DIR]])
     // 設定の projectId・公開記録の片づけは **main が済ませる**（hanamii:teardown）。画面は書かない
     // （画面が書くと、記録の再生で、そのあとに公開し直した新しい公開の記録まで消える・下の ★★★ の再生のテスト）
@@ -292,9 +292,9 @@ describe('HanamiiPanel: 破棄の進み具合と結果（閉じて開き直し�
 
     const screen = open()
     await settle()
-    expect(screen.has('⏳ 破棄が進んでいます')).toBe(true)
-    expect(screen.has('🗑 HANAMII のプロジェクトを破棄しています…')).toBe(true)
-    expect(screen.has('この画面を閉じても、処理は最後まで進みます')).toBe(true)
+    expect(screen.has('破棄が進んでいます')).toBe(true)
+    expect(screen.has('HANAMII のプロジェクトを破棄しています…')).toBe(true)
+    expect(screen.has('画面を閉じても破棄は進みます')).toBe(true)
     expect(screen.button('破棄中…')?.disabled, '破棄が走っているのに、公開が押せる').toBe(true)
     expect(screen.button(CONFIRM)?.disabled, '破棄が走っているのに、もう一度破棄が押せる').toBe(true)
 
@@ -329,7 +329,7 @@ describe('HanamiiPanel: 破棄の進み具合と結果（閉じて開き直し�
 
     const screen = open()
     await settle()
-    expect(screen.has('✅ 破棄しました')).toBe(true)
+    expect(screen.has('破棄しました')).toBe(true)
     expect(screen.has('保存場所『koto-data-test』のデータを削除しました')).toBe(true)
     expect(screen.button(CONFIRM), '破棄が終わったのに、破棄の入口が残っている').toBeUndefined()
     // 開き直した画面は、記録を書かない（再生された古い破棄の結果で、いまの記録を消さないため）
@@ -348,7 +348,7 @@ describe('HanamiiPanel: 破棄の進み具合と結果（閉じて開き直し�
     world.teardownReply = { ok: true, appDeleted: true, executed: [] }
     await world.api.hanamii.teardown(DIR, { token: 'test-only-placeholder-token' }, { confirmed: true, projectId: PROJECT_ID })
     await settle()
-    expect(screen.has('✅ 破棄しました'), '前提: 記録から破棄の結果が出ている').toBe(true)
+    expect(screen.has('破棄しました'), '前提: 記録から破棄の結果が出ている').toBe(true)
     expect(screen.button(CONFIRM), '前提: 消えた表示になっている').toBeUndefined()
     late.resolve()                            // 古い projectId がいまごろ届く
     await settle()
@@ -366,14 +366,14 @@ describe('HanamiiPanel: 破棄の進み具合と結果（閉じて開き直し�
     const screen = open()
     await settle()
     // 共通の結果欄（TeardownResultView）: 見出し・main の文・残った保存場所の一覧（月額が続く）・コントロールパネルへの導線
-    expect(screen.has('⚠️ 破棄できませんでした')).toBe(true)
+    expect(screen.has('破棄できませんでした')).toBe(true)
     expect(screen.has('保存場所を削除できませんでした（消すまで月額が続きます）')).toBe(true)
     expect(screen.has('保存場所『koto-data-test』（月額が続きます）'), '残った保存場所の一覧が出ていない').toBe(true)
     expect(screen.has('保存場所は片づけられませんでした')).toBe(false) // 0.6.21: 「片づける」は「削除」に揃えた。直す前の言い方は戻さない
     expect(screen.has('消すまで月額が続きます'), '残ったものの月額が続くことを見逃している').toBe(true)
     expect(screen.has('コントロールパネルを開く')).toBe(true)
     expect(screen.has('AIに相談する')).toBe(true)
-    expect(screen.has('✅ 破棄しました')).toBe(false)
+    expect(screen.has('破棄しました')).toBe(false)
     // もう一度 🗑 を押して保存場所の片づけをやり直せるよう、入口と記録は残す
     expect(screen.button(CONFIRM), '案内した「もう一度」の入口が消えている').toBeDefined()
     expect(world.calls.forgetTarget, '保存場所が残っているのに、公開記録を消している').toEqual([])
@@ -410,14 +410,14 @@ describe('HanamiiPanel: 破棄の進み具合と結果（閉じて開き直し�
     await settle()
     world.teardownReply = { ok: true, appDeleted: true, executed: [] }
     await pressAndConfirm(screen)
-    expect(screen.has('✅ 破棄しました'), '前提: 破棄が終わっている').toBe(true)
+    expect(screen.has('破棄しました'), '前提: 破棄が終わっている').toBe(true)
     // R2: 同じ画面で HANAMII に公開し直す（新しい projectId。main が公開の記録へ書く）
     world.meta.publish.hanamii.projectId = 'prj_new'
     world.meta.publish.targets = { hanamii: { publishedAt: '2026-09-30T00:00:00.000Z', url: 'https://new.example.test' } }
     world.publishReply = { ...READY, projectId: 'prj_new' }
     screen.button('🚀 公開する')!.click()
     await settle()
-    expect(screen.has('✅ 公開できました。新しいバージョンが起動したことを確かめました。'), '前提: 公開し直せている').toBe(true)
+    expect(screen.has('公開できました。'), '前提: 公開し直せている').toBe(true)
     // 前提: F がまだ見られていないので、R1・R2 は「見た」にされていない（＝開き直すと再生される）
     expect(getOps(DIR).earlier.length + (getOps(DIR).last ? 1 : 0), '前提: 見られていない記録が残っている（再生される）').toBeGreaterThanOrEqual(3)
 
@@ -441,12 +441,12 @@ describe('HanamiiPanel: 破棄の進み具合と結果（閉じて開き直し�
     await world.api.hanamii.teardown(DIR, { token: 'test-only-placeholder-token' }, { confirmed: true, projectId: PROJECT_ID })
     const first = open()
     await settle()
-    expect(first.has('✅ 破棄しました')).toBe(true)
+    expect(first.has('破棄しました')).toBe(true)
     first.unmount()
     expect(getOps(DIR).last).toBeNull()
     const second = open()
     await settle()
-    expect(second.has('✅ 破棄しました')).toBe(false)
+    expect(second.has('破棄しました')).toBe(false)
   })
 })
 
@@ -560,7 +560,7 @@ describe('★★★ HanamiiPanel: 開いたまま別のプロジェクトへ切�
     await switchTo(screen, DIR_B)
     expect(screen.button('🚀 公開する（更新）'), 'B に公開中のアプリがあるのに「公開する」と出ている（破棄が終わった印が残っている）').toBeDefined()
     expect(screen.button(CONFIRM), 'B の破棄の入口が出ていない').toBeDefined()
-    expect(screen.has('状態: ✅ 公開済み'), 'B の状態が出ていない').toBe(true)
+    expect(screen.has('公開済み'), 'B の状態が出ていない').toBe(true)
   })
 
   it('★★ 破棄の途中で切り替わっても、前の破棄の結果は、いまの画面（別のプロジェクト）の表示を消さない', async () => {
@@ -606,7 +606,7 @@ describe('★★ HanamiiPanel: 破棄の入口は main の鍵だけで止める�
     world.statusReply = { ...BUILDING }
     const screen = open()
     await settle()
-    expect(screen.has('⏳ HANAMII が公開処理中です…'), '前提: 状態が BUILDING').toBe(true)
+    expect(screen.has('公開処理中…'), '前提: 状態が BUILDING').toBe(true)
     // 公開は BUILDING のあいだ押せない（従来どおり）。破棄は押せる（以前は破棄のボタンに disabled は無かった）
     expect(screen.button('公開中…')?.disabled, '前提: 公開は押せない').toBe(true)
     expect(screen.button(CONFIRM)?.disabled, '止まったままの版を、この画面から破棄できない').toBe(false)

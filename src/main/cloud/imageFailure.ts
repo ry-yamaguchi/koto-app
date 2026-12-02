@@ -4,6 +4,7 @@
 // と取り違えやすい。回線が切れていても `no such host` が出て、レジストリが消えたときと同じに見えるため。
 // 失敗の種類は shared/failureText.ts の classifyFailure が決め、ここは「その種類のとき、どの文を出すか」だけを持つ。
 import { classifyFailure, failureText, withFailureDetail, type FailureTextOptions } from '../../shared/failureText'
+import { joinFailureDetail } from '../../shared/failureDetail'
 import { looksLikeRegistryProblem } from '../../shared/registryTrouble'
 import { probeOnline } from '../net/onlineProbe'
 
@@ -49,17 +50,19 @@ export interface ImageFailureResult {
   hint?: 'reset-registry'
 }
 
-const BUILD_SENTENCE = 'アプリのビルド（Docker）に失敗しました。よくある原因: Dockerfile の記述ミス、存在しないライブラリ名、対応していないベースイメージ。'
-const LOGIN_SENTENCE = 'レジストリへのログインに失敗しました。下の「レジストリを設定し直す」で push 用のパスワードを作り直してから、もう一度お試しください。'
-const PUSH_SENTENCE = 'レジストリへのプッシュに失敗しました。インターネット接続を確認して、もう一度お試しください。'
-const REGISTRY_SENTENCE = 'コンテナレジストリへプッシュできませんでした。'
-  + '削除された、または接続情報が古い可能性があります。'
-  + '下の「レジストリを設定し直す」を押してから、もう一度お試しください。'
-const BUILTIN_SENTENCE = 'アプリのビルドに失敗しました。よくある原因: package.json の記述ミス、存在しないライブラリ名、対応していないベースイメージ。'
+const BUILD_SENTENCE = 'アプリのビルドに失敗しました。Dockerfile を確認してください。'
+const LOGIN_SENTENCE = '「レジストリを設定し直す」を押して、再度公開してください。'
+const LOGIN_DETAIL = 'レジストリへのログインに失敗しました。push 用のパスワードを作り直します。'
+const PUSH_SENTENCE = 'レジストリへ送信できませんでした。接続を確認し、再度公開してください。'
+const PUSH_DETAIL = 'レジストリへのプッシュに失敗しました。'
+const REGISTRY_SENTENCE = '「レジストリを設定し直す」を押して、再度公開してください。'
+const REGISTRY_DETAIL = 'コンテナレジストリへプッシュできませんでした。削除された、または接続情報が古い可能性があります。'
+const BUILTIN_SENTENCE = 'アプリのビルドに失敗しました。package.json を確認してください。'
+const BUILD_DETAIL = 'よくある原因: 記述ミス、存在しないライブラリ名、対応していないベースイメージ。'
 
 /** つながっているのに回線系の失敗だったときは、今までの見立ての文に原文を詳細として添える。 */
-function withReachable(sentence: string, networkLike: boolean, raw: string | undefined): string {
-  return networkLike ? withFailureDetail(sentence, raw) : sentence
+function withReachable(sentence: string, hintDetail: string, networkLike: boolean, raw: string | undefined): string {
+  return networkLike ? withFailureDetail(sentence, raw) : joinFailureDetail(sentence, hintDetail)
 }
 
 /** エキスパート（Docker）: docker build の失敗。 */
@@ -67,21 +70,21 @@ export async function dockerBuildFailure(log: string, deps: ImageFailureDeps = {
   const v = await diagnoseImageFailure(log, { readOnly: true }, deps)
   // コンテナの中の npm の権限・空きの失敗は、手元のフォルダのせいではない（Dockerfile を直す）ので、手元のファイルの文にしない
   if (v.handled && !classifyFailure(log).kind.startsWith('fs-')) return { ok: false, message: v.message, detail: log }
-  return { ok: false, message: BUILD_SENTENCE, detail: log }
+  return { ok: false, message: joinFailureDetail(BUILD_SENTENCE, BUILD_DETAIL), detail: log }
 }
 
 /** エキスパート（Docker）: docker login の失敗。回線断のときに「パスワードを作り直して」と案内しない。 */
 export async function dockerLoginFailure(message: string, deps: ImageFailureDeps = {}): Promise<ImageFailureResult> {
   const v = await diagnoseImageFailure(message, { readOnly: true }, deps)
   if (v.handled) return { ok: false, message: v.message, detail: message }
-  return { ok: false, hint: 'reset-registry', message: withReachable(LOGIN_SENTENCE, v.networkLike, message), detail: message }
+  return { ok: false, hint: 'reset-registry', message: withReachable(LOGIN_SENTENCE, LOGIN_DETAIL, v.networkLike, message), detail: message }
 }
 
 /** エキスパート（Docker）: docker push の失敗。 */
 export async function dockerPushFailure(log: string, deps: ImageFailureDeps = {}): Promise<ImageFailureResult> {
   const v = await diagnoseImageFailure(log, {}, deps)
   if (v.handled) return { ok: false, message: v.message, detail: log }
-  return { ok: false, message: withReachable(PUSH_SENTENCE, v.networkLike, log), detail: log }
+  return { ok: false, message: withReachable(PUSH_SENTENCE, PUSH_DETAIL, v.networkLike, log), detail: log }
 }
 
 /**
@@ -102,7 +105,7 @@ export async function builtinBuildFailure(
   return {
     ok: false,
     ...(registryTrouble ? { hint: 'reset-registry' as const } : {}),
-    message: registryTrouble ? withReachable(REGISTRY_SENTENCE, verdict.networkLike, built.message) : BUILTIN_SENTENCE,
+    message: registryTrouble ? withReachable(REGISTRY_SENTENCE, REGISTRY_DETAIL, verdict.networkLike, built.message) : joinFailureDetail(BUILTIN_SENTENCE, BUILD_DETAIL),
     detail,
   }
 }

@@ -57,25 +57,25 @@ function mount(view: ReturnType<typeof toTeardownView> | null) {
 }
 
 describe('手順6の結果欄の見出し（専有型）', () => {
-  it('★★★ keptOnly: 「⚠️ 削除していません」。「✅ すべて削除しました」「✅ 削除しました」は出ない。月額の警告は出る', () => {
+  it('★★★ keptOnly: 「削除していません」。「すべて削除しました」「削除しました」は出ない。月額の警告は出る', () => {
     const t = mount(toTeardownView(DEDICATED, KEPT_ONLY_REPLY)).text()
-    expect(t).toContain('⚠️ 削除していません')
+    expect(t).toContain('削除していません')
     expect(t).not.toContain('すべて削除しました')
-    expect(t).not.toContain('✅ 削除しました')
+    expect(t).not.toContain('削除しました')
     expect(t).toContain('月額')
     expect(t).not.toContain('AIに相談する')
   })
 
-  it('★★★ 保存場所を残し、ほかは消した回（keptOnly でない・理由は問わない）: 「✅ 削除しました」。「すべて」と言わない', () => {
+  it('★★★ 保存場所を残し、ほかは消した回（keptOnly でない・理由は問わない）: 「削除しました」。「すべて」と言わない', () => {
     const t = mount(toTeardownView(DEDICATED, KEPT_BUT_DELETED_REPLY)).text()
-    expect(t).toContain('✅ 削除しました')
+    expect(t).toContain('削除しました')
     expect(t).not.toContain('すべて削除しました')
     expect(t).not.toContain('削除していません')
   })
 
-  it('★★★ 何も残さず全部消えた回は「✅ すべて削除しました」のまま（dedicatedTeardownGolden.test.ts:380 の期待）', () => {
+  it('★★★ 何も残さず全部消えた回は「すべて削除しました」のまま（dedicatedTeardownGolden.test.ts:380 の期待）', () => {
     const t = mount(toTeardownView(DEDICATED, ALL_GONE_REPLY)).text()
-    expect(t).toContain('✅ すべて削除しました')
+    expect(t).toContain('すべて削除しました')
     expect(t).not.toContain('削除していません')
   })
 })

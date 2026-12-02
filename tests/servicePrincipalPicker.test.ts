@@ -58,7 +58,7 @@ describe('候補が0: 欄はいまと同じ（一覧も「入れました」も�
     for (const value of ['', '999999999999']) {
       const html = render([], value)
       expect(html).toContain(ACCOUNT_MISMATCH_NOTE)
-      expect(html).toContain('別のさくらのアカウント、または別のプロジェクトで作った ID は使えません')
+      expect(html).toContain('別のアカウント・別のプロジェクトで作った ID は使えません')
     }
   })
 })
@@ -66,15 +66,15 @@ describe('候補が0: 欄はいまと同じ（一覧も「入れました」も�
 describe('候補が1つ: 欄に入れた旨を添える', () => {
   it('欄がその ID のとき: 前のプロジェクト名つきの一文と、アカウントの注意。ラジオは出さない', () => {
     const html = render([A], ID_A)
-    expect(html).toContain('前のプロジェクト（Landingtest）で使った ID を入れました。違うときは書き換えてください。')
-    expect(html).toContain('別のさくらのアカウント、または別のプロジェクトで作った ID は使えません')
+    expect(html).toContain('前のプロジェクト「Landingtest」で使った ID を入れました。')
+    expect(html).toContain('別のアカウント・別のプロジェクトで作った ID は使えません')
     expect(radios(html)).toHaveLength(0)
   })
 
   it('利用者が書き換えたあとは「入れました」を消す（もう正しくない）が、アカウントの注意は残る', () => {
     const html = render([A], '999999999999')
     expect(html).not.toContain('入れました')
-    expect(html).toContain('別のさくらのアカウント、または別のプロジェクトで作った ID は使えません')
+    expect(html).toContain('別のアカウント・別のプロジェクトで作った ID は使えません')
   })
 
   it('欄が空のときも「入れました」とは言わない（入っていないのに入れたと言わない）', () => {
@@ -91,7 +91,7 @@ describe('候補が複数: ID とプロジェクト名を並べて選べる', ()
     expect(html).toContain('Landingtest')
     expect(html).toContain('blog・shop')
     expect(html).toContain('別の ID を入力する')
-    expect(html).toContain('別のさくらのアカウント、または別のプロジェクトで作った ID は使えません')
+    expect(html).toContain('別のアカウント・別のプロジェクトで作った ID は使えません')
     // 選ばれているのは1つだけ。それは A（欄の値と同じ候補）
     const checked = checkedRadios(html)
     expect(checked).toHaveLength(1)
@@ -118,18 +118,10 @@ describe('候補が複数: ID とプロジェクト名を並べて選べる', ()
     }
   })
 
-  it('「いちばん最近更新された記録」の印は先頭の候補だけに付く（根拠はファイルの更新時刻。「いちばん新しい ID」とは言わない）', () => {
+  it('先頭の候補に「いちばん最近更新された記録」の印を付けない（先頭が選ばれた状態で出るので、文では言わない）', () => {
     const html = render([A, B], ID_A)
-    expect((html.match(/いちばん最近更新された記録/g) ?? []).length).toBe(1)
-    expect(html.indexOf('いちばん最近更新された記録')).toBeLessThan(html.indexOf(ID_B))
-    // 直す前の言い方（ID の新しさと読める）へ戻っていない
-    expect(html).not.toContain('いちばん新しい記録')
-    expect(html).not.toContain('いちばん新しい')
-  })
-
-  it('更新時刻が分からない先頭の候補には、その印を付けない（根拠が無いのに「最近更新」と言わない）', () => {
-    const html = render([{ ...A, updatedAtMs: null }, B], ID_A)
     expect(html).not.toContain('いちばん最近更新された記録')
+    expect(html).not.toContain('いちばん新しい')
   })
 
   it('ラジオは同じグループ名でまとまり、画面に複数あっても他と混ざらない（useId）', () => {

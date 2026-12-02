@@ -27,6 +27,7 @@
 //   指す形で更新できる）。
 
 import type { AdoptionPreview, AppRunSettings } from '../../shared/publishImport'
+import { joinFailureDetail } from '../../shared/failureDetail'
 import type { EnvSpec } from './spec'
 import { normalizeSpecName, validateSpec } from './spec'
 import { registrySubdomainLabel, type EnvState } from './state'
@@ -60,7 +61,7 @@ export type AdoptInput = {
  */
 export function adoptionBlocker(settings: AppRunSettings): string | null {
   if (typeof settings?.port !== 'number' || !(settings.port > 0)) {
-    return '公開されていたときのポートが読み取れませんでした。このアプリは引き継げません（別のアプリとして公開することはできます）。'
+    return 'ポートを読み取れないため、引き継げません。別のアプリとして公開できます。'
   }
   return null
 }
@@ -77,10 +78,11 @@ export function adoptionWarnings(settings: AppRunSettings): string[] {
   if (keys.length) {
     // ⚠️ Koto は秘密の値を送る口を持たない（`buildComponents` は env だけを載せる）。
     // PATCH は components を丸ごと差し替えるので、**いま設定されている秘密は残らない**。
-    notes.push(`⚠️ このアプリにはシークレット環境変数が ${keys.length} 件（${keys.join(', ')}）ありますが、`
-      + '**Koto からは送れない**ため、引き継いで公開すると失われます。'
-      + 'シークレットでなくてよい値は `.sakura-cloud/env.json` の env に書けます。'
-      + 'シークレットのまま使いたい値があるなら、引き継がずに「別物として公開する」を選んでください。')
+    notes.push(joinFailureDetail(
+      `シークレット環境変数 ${keys.length} 件（${keys.join(', ')}）は Koto から送れず、引き継ぐと失われます。`
+        + '残したい場合は「別物として公開する」を選んでください。',
+      'シークレットでなくてよい値は、.sakura-cloud/env.json の env に書けます。',
+    ))
   }
   // ⚠️ **「破棄すると本物のアプリが消える」はここに書かない**（2026-08-25 Ryosuke 指摘）。
   // 引き継いだかどうかに関係なく、Koto の破棄はそのプロジェクトが公開したものを消す。
@@ -252,8 +254,7 @@ export function adoptedFiles(input: AdoptInput):
     // 静かに書き換わる（健康診断の場所・入れ物の名前）。断って、行き先を添える（掟1）。
     return {
       ok: false,
-      reason: `このアプリの設定は、Koto がそのまま引き継げない形でした（${v.errors.join(' / ')}）。`
-        + '「別のアプリとして公開する」なら取り込めます。',
+      reason: joinFailureDetail('設定を引き継げません。「別のアプリとして公開する」を選んでください。', v.errors.join(' / ')),
     }
   }
   const json = (o: unknown) => JSON.stringify(o, null, 2) + '\n'

@@ -84,7 +84,7 @@ export function requestBubbleOf(rawText: string, images: string[]): RequestBubbl
 }
 
 /** 想定外の失敗の文。例外の原文は出さない（英語の頭やパスが画面に出るため）。 */
-export const UNEXPECTED_FAILURE_TEXT = 'Koto の内部で問題が起きました。もう一度お試しください。'
+export const UNEXPECTED_FAILURE_TEXT = 'Koto の内部で問題が起きました。再度お試しください。'
 
 /**
  * 想定外の失敗（main のループが投げた・画面と main の通信が失敗した）の吹き出し。

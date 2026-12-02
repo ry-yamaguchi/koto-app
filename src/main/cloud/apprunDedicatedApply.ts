@@ -25,7 +25,7 @@ import { readApprunDedicatedFs, writeApprunDedicatedRecordFs } from '../publishM
 import type { ApprunDedicatedRecord } from '../../shared/publishMeta'
 import { readKeptOnly } from '../../shared/keptOnly'
 // 通信の失敗の文は詳細（原文）を最後の1行に持つ。あとに文が続く所では wrapFailureText で詳細を最後へ移す
-import { wrapFailureText } from '../../shared/failureDetail'
+import { joinFailureDetail, joinRawDetail, wrapFailureText } from '../../shared/failureDetail'
 import {
   readLimits, readClusters, readClusterId, readAsgId, readLoadBalancerId,
   readClusterRows, readClusterIDs, readAsgRows, readAsgIDs, readAsgIdRows, readLoadBalancerRows, readLoadBalancerIDs, readLoadBalancerIdRows,
@@ -81,30 +81,30 @@ export type ClusterSpecValidation = { ok: true } | { ok: false; message: string 
 /** createClusterFlow への入力を検証する（画面側の入力チェックと同じ基準・5-2/5-5/5-6）。 */
 export function validateClusterSpec(spec: ApprunDedicatedClusterSpec): ClusterSpecValidation {
   if (typeof spec.name !== 'string' || !CLUSTER_NAME_RE.test(spec.name)) {
-    return { ok: false, message: `クラスタ名は1〜20文字の英数字・_・- で指定してください（受け取った値: ${JSON.stringify(spec.name)}）` }
+    return { ok: false, message: joinFailureDetail(`クラスタ名は1〜20文字の英数字・_・- で指定してください。`, `受け取った値: ${JSON.stringify(spec.name)}`) }
   }
   if (!Array.isArray(spec.ports) || spec.ports.length === 0) {
     return { ok: false, message: '公開ポートを1つ以上指定してください' }
   }
   for (const p of spec.ports) {
     if (!p || !Number.isInteger(p.port) || p.port < 1 || p.port > 65535) {
-      return { ok: false, message: `ポート番号は1〜65535の整数で指定してください（受け取った値: ${JSON.stringify(p?.port)}）` }
+      return { ok: false, message: joinFailureDetail(`ポート番号は1〜65535の整数で指定してください。`, `受け取った値: ${JSON.stringify(p?.port)}`) }
     }
     if (p.protocol !== 'http' && p.protocol !== 'https') {
-      return { ok: false, message: `protocol は 'http' か 'https' のみです（受け取った値: ${JSON.stringify(p.protocol)}）` }
+      return { ok: false, message: joinFailureDetail(`protocol は 'http' か 'https' のみです。`, `受け取った値: ${JSON.stringify(p.protocol)}`) }
     }
     if (isReservedPort(p.port)) {
-      return { ok: false, message: `ポート ${RESERVED_PORT_RANGE[0]}-${RESERVED_PORT_RANGE[1]} は予約されており使えません（指定値: ${p.port}）` }
+      return { ok: false, message: `ポート ${RESERVED_PORT_RANGE[0]}-${RESERVED_PORT_RANGE[1]} は使えません。` }
     }
   }
   if (!Number.isInteger(spec.minNodes) || spec.minNodes < 1 || spec.minNodes > 10) {
-    return { ok: false, message: `ノード数（min）は1〜10の整数で指定してください（受け取った値: ${JSON.stringify(spec.minNodes)}）` }
+    return { ok: false, message: joinFailureDetail(`ノード数（min）は1〜10の整数で指定してください。`, `受け取った値: ${JSON.stringify(spec.minNodes)}`) }
   }
   if (!Number.isInteger(spec.maxNodes) || spec.maxNodes < 1 || spec.maxNodes > 10) {
-    return { ok: false, message: `ノード数（max）は1〜10の整数で指定してください（受け取った値: ${JSON.stringify(spec.maxNodes)}）` }
+    return { ok: false, message: joinFailureDetail(`ノード数（max）は1〜10の整数で指定してください。`, `受け取った値: ${JSON.stringify(spec.maxNodes)}`) }
   }
   if (spec.minNodes > spec.maxNodes) {
-    return { ok: false, message: `ノード数は min ≦ max にしてください（min:${spec.minNodes} > max:${spec.maxNodes}）` }
+    return { ok: false, message: joinFailureDetail('ノード数は min ≦ max にしてください。', `min:${spec.minNodes} > max:${spec.maxNodes}`) }
   }
   if (typeof spec.servicePrincipalID !== 'string' || !isServicePrincipalId(spec.servicePrincipalID)) {
     return { ok: false, message: 'servicePrincipalID は12桁の数字で指定してください' }
@@ -204,7 +204,7 @@ function recordOrStop(
   if (wrote) return null
   return {
     ok: false, stage: 'record',
-    message: `${label}は作成されました（ID『${id}』）が、記録に書き込めませんでした。このIDを控えて、コントロールパネルで確認してください。`,
+    message: `${label}は作成されましたが、記録できませんでした。ID『${id}』をコントロールパネルで確認してください。`,
     ...ids,
   }
 }
@@ -264,7 +264,7 @@ export async function createClusterFlow(
   // 1. 同意の確認（費用への同意＝consentedAt。confirmedとは別の意味）。
   const record = readApprunDedicatedFs(projectDir)
   if (!record.consentedAt) {
-    return { ok: false, stage: 'consent', message: '費用の同意が記録されていません。手順4で同意してから作成してください。' }
+    return { ok: false, stage: 'consent', message: '手順4で費用に同意してください。' }
   }
 
   // 1.2. 入力検証（L・2026-09-10 レビューの修理・バッチ3）。画面側でも同じ基準で検証しているが、
@@ -278,7 +278,7 @@ export async function createClusterFlow(
   if (record.clusterID || record.asgID || record.loadBalancerID) {
     return {
       ok: false, stage: 'existing',
-      message: `このプロジェクトには作られたものの記録があります（クラスタID『${record.clusterID ?? '(記録なし)'}』）。手順6で削除してから作成してください。`,
+      message: '作成済みです。作り直すには、手順6で削除してください。',
       clusterID: record.clusterID ?? null,
       asgID: record.asgID ?? null,
       loadBalancerID: record.loadBalancerID ?? null,
@@ -289,7 +289,7 @@ export async function createClusterFlow(
   if (!writeApprunDedicatedRecordFs(projectDir, {})) {
     return {
       ok: false, stage: 'record',
-      message: '記録ファイル（.sakuraide.json）に書き込めないため作成を始めません。フォルダの権限を確認してください。',
+      message: '記録ファイル .sakuraide.json に書き込めないため、作成しません。フォルダの権限を確認してください。',
     }
   }
 
@@ -297,24 +297,24 @@ export async function createClusterFlow(
   opts.onStage?.(STAGE.createCluster)
   const limitsRes = await getLimits(auth, baseUrl, { readOnly: true })
   if (!limitsRes.ok) {
-    return { ok: false, stage: 'limits', message: `上限を確認できませんでした: ${limitsRes.message}` }
+    return { ok: false, stage: 'limits', message: wrapFailureText(limitsRes.message, t => `上限を確認できませんでした。${t}`) }
   }
   const clusterLimit = readLimits(limitsRes.data).clusterCount
   if (typeof clusterLimit !== 'number') {
     return {
       ok: false, stage: 'limits',
-      message: `上限（clusterCount）を応答から読み取れませんでした（応答の形が想定と違います）。生の応答: ${JSON.stringify(limitsRes.data)}`,
+      message: joinFailureDetail('上限を確認できませんでした。', `応答の形が想定と違います。${JSON.stringify(limitsRes.data)}`),
     }
   }
   const listRes = await listClusters(auth, baseUrl, { readOnly: true })
   if (!listRes.ok) {
-    return { ok: false, stage: 'limits', message: `既存クラスタ数を確認できませんでした: ${listRes.message}` }
+    return { ok: false, stage: 'limits', message: wrapFailureText(listRes.message, t => `既存クラスタ数を確認できませんでした。${t}`) }
   }
   const current = countClusters(listRes.data)
   if (current >= clusterLimit) {
     return {
       ok: false, stage: 'limits',
-      message: `クラスタは最大${clusterLimit}個です。いま${current}個あります。`,
+      message: `クラスタ数が上限の${clusterLimit}個に達しています。`,
     }
   }
 
@@ -333,13 +333,13 @@ export async function createClusterFlow(
       if (stop) return stop
       return {
         ok: false, stage: 'cluster-create',
-        message: `クラスタ作成の応答を受け取れませんでしたが、同じ名前のクラスタが見つかったので記録しました（ID『${found.clusterID}』）。元のエラー: ${clusterRes.message}`,
+        message: joinFailureDetail(`クラスタ作成の応答を確認できませんでしたが、同じ名前のクラスタ『${found.clusterID}』が見つかったため記録しました。`, clusterRes.message),
         clusterID: found.clusterID,
       }
     }
     return {
       ok: false, stage: 'cluster-create',
-      message: wrapFailureText(clusterRes.message, t => `クラスタの作成に失敗しました: ${t}\n作られたかどうか確認できませんでした。コントロールパネルで『${spec.name}』が無いことを確認してください。`),
+      message: joinFailureDetail(`クラスタの作成に失敗し、作られたか確認できませんでした。コントロールパネルで『${spec.name}』が無いか確認してください。`, clusterRes.message),
     }
   }
   const clusterID = readClusterId(clusterRes.data)
@@ -359,13 +359,13 @@ export async function createClusterFlow(
       if (stop) return stop
       return {
         ok: false, stage: 'cluster-create',
-        message: `クラスタを作成しましたが、応答からIDを取り出せませんでした。同じ名前のクラスタが見つかったので記録しました（ID『${found.clusterID}』）。`,
+        message: `クラスタを作成しましたが、IDを取得できませんでした。同じ名前のクラスタ『${found.clusterID}』を記録しました。`,
         clusterID: found.clusterID,
       }
     }
     return {
       ok: false, stage: 'cluster-create',
-      message: `クラスタを作成しましたが、応答からIDを取り出せませんでした。作成の要求は通っているため、課金が始まっている可能性があります。さくらのクラウドのコントロールパネルで『${spec.name}』を確認し、不要なら削除してください。`,
+      message: `クラスタを作成しましたが、IDを取得できませんでした。課金が始まっている可能性があるため、コントロールパネルで『${spec.name}』を確認し、不要なら削除してください。`,
     }
   }
   // POSTが成功しIDが取れた時点で記録する（getClusterの結果を待たない。上のコメント参照）。
@@ -385,7 +385,7 @@ export async function createClusterFlow(
   if (!verifyClusterRes.ok) {
     return {
       ok: false, stage: 'cluster-verify',
-      message: `クラスタの作成を確認できませんでした（作成のAPI応答は成功でした。クラスタID『${clusterID}』は記録済みです）: ${verifyClusterRes.message}`,
+      message: joinFailureDetail(`クラスタの作成を確認できませんでした。ID『${clusterID}』は記録しました。`, verifyClusterRes.message),
       clusterID,
     }
   }
@@ -401,13 +401,13 @@ export async function createClusterFlow(
       if (stop) return stop
       return {
         ok: false, stage: 'asg-create',
-        message: `オートスケーリンググループ作成の応答を受け取れませんでしたが、同じ名前のASGが見つかったので記録しました（ID『${found.asgID}』）。元のエラー: ${asgRes.message}`,
+        message: joinFailureDetail(`オートスケーリンググループ作成の応答を確認できませんでしたが、同じ名前のオートスケーリンググループ『${found.asgID}』が見つかったため記録しました。`, asgRes.message),
         clusterID, asgID: found.asgID,
       }
     }
     return {
       ok: false, stage: 'asg-create',
-      message: wrapFailureText(asgRes.message, t => `オートスケーリンググループの作成に失敗しました: ${t}\n作られたかどうか確認できませんでした。コントロールパネルで『${spec.name}』が無いことを確認してください。`),
+      message: joinFailureDetail(`オートスケーリンググループの作成に失敗し、作られたか確認できませんでした。コントロールパネルで『${spec.name}』が無いか確認してください。`, asgRes.message),
       clusterID,
     }
   }
@@ -417,7 +417,7 @@ export async function createClusterFlow(
       ok: false, stage: 'asg-create',
       // A（2026-09-17）: クラスタは既にclusterIDとして記録済み（手順6の節は出る）。ここは
       // 名前探しを足さず、課金への言及だけを加える（経路を増やさないほうが安全。仕様書参照）。
-      message: `オートスケーリンググループを作成しましたが、応答からIDを取り出せませんでした。作成の要求は通っているため、課金が始まっている可能性があります。さくらのクラウドのコントロールパネルで『${spec.name}』を確認し、不要なら削除してください。`,
+      message: `オートスケーリンググループを作成しましたが、IDを取得できませんでした。課金が始まっている可能性があるため、コントロールパネルで『${spec.name}』を確認し、不要なら削除してください。`,
       clusterID,
     }
   }
@@ -429,7 +429,7 @@ export async function createClusterFlow(
   if (!verifyAsgRes.ok) {
     return {
       ok: false, stage: 'asg-verify',
-      message: `オートスケーリンググループの作成を確認できませんでした（作成のAPI応答は成功でした。ASG ID『${asgID}』は記録済みです）: ${verifyAsgRes.message}`,
+      message: joinFailureDetail(`オートスケーリンググループの作成を確認できませんでした。ID『${asgID}』は記録しました。`, verifyAsgRes.message),
       clusterID, asgID,
     }
   }
@@ -448,13 +448,13 @@ export async function createClusterFlow(
       if (stop) return stop
       return {
         ok: false, stage: 'lb-create',
-        message: `ロードバランサ作成の応答を受け取れませんでしたが、同じ名前のロードバランサが見つかったので記録しました（ID『${found.loadBalancerID}』）。元のエラー: ${lbRes.message}`,
+        message: joinFailureDetail(`ロードバランサ作成の応答を確認できませんでしたが、同じ名前のロードバランサ『${found.loadBalancerID}』が見つかったため記録しました。`, lbRes.message),
         clusterID, asgID, loadBalancerID: found.loadBalancerID,
       }
     }
     return {
       ok: false, stage: 'lb-create',
-      message: wrapFailureText(lbRes.message, t => `ロードバランサの作成に失敗しました: ${t}\n作られたかどうか確認できませんでした。コントロールパネルで『${spec.name}』が無いことを確認してください。`),
+      message: joinFailureDetail(`ロードバランサの作成に失敗し、作られたか確認できませんでした。コントロールパネルで『${spec.name}』が無いか確認してください。`, lbRes.message),
       clusterID, asgID,
     }
   }
@@ -464,7 +464,7 @@ export async function createClusterFlow(
       ok: false, stage: 'lb-create',
       // A（2026-09-17）: クラスタ・ASGは既に記録済み（手順6の節は出る）。ここも名前探しは足さず、
       // 課金への言及だけを加える（経路を増やさないほうが安全。仕様書参照）。
-      message: `ロードバランサを作成しましたが、応答からIDを取り出せませんでした。作成の要求は通っているため、課金が始まっている可能性があります。さくらのクラウドのコントロールパネルで『${spec.name}』を確認し、不要なら削除してください。`,
+      message: `ロードバランサを作成しましたが、IDを取得できませんでした。課金が始まっている可能性があるため、コントロールパネルで『${spec.name}』を確認し、不要なら削除してください。`,
       clusterID, asgID,
     }
   }
@@ -480,12 +480,12 @@ export async function createClusterFlow(
   if (!lbFound) {
     return {
       ok: false, stage: 'lb-verify',
-      message: `ロードバランサの作成を確認できませんでした（作成のAPI応答は成功でした。ID『${loadBalancerID}』は記録済みです）${verifyLbListRes.ok ? '' : `: ${verifyLbListRes.message}`}`,
+      message: joinFailureDetail(`ロードバランサの作成を確認できませんでした。ID『${loadBalancerID}』は記録しました。`, verifyLbListRes.ok ? '' : verifyLbListRes.message),
       clusterID, asgID, loadBalancerID,
     }
   }
 
-  return { ok: true, stage: 'done', message: '作成できました。', clusterID, asgID, loadBalancerID }
+  return { ok: true, stage: 'done', message: '', clusterID, asgID, loadBalancerID }
 }
 
 // ── teardownFlow ─────────────────────────────────────────────────────
@@ -535,8 +535,8 @@ export type TeardownFlowResult = {
   appDeleted?: boolean
   /**
    * 削除は受け付けられた（204、または404+`deleting:true`）が、**待ち切れず（timeout）に
-   * 止まった**ときだけ立つ（#39）。画面はこれを見て「削除中です。しばらくして手順6をもう一度
-   * 押してください」の黄色い注意を出す（残っています＝失敗、の赤い表示とは区別する）。
+   * 止まった**ときだけ立つ（#39）。画面はこれを見て、見出し「削除中です」と「しばらくして再度…を
+   * 押してください」の黄色い注意を出す（残っています＝失敗、の赤い表示とは区別する。再度の案内は画面が言うので、message には書かない）。
    */
   inProgress?: { applicationID?: string; loadBalancerID?: string; asgID?: string; clusterID?: string }
   /**
@@ -562,6 +562,12 @@ export type TeardownFlowResult = {
   skippedBuckets?: string[]
   /** 成功した回のうち、計算資源を消さず、保存場所をデータごと全部残した回だけ true（判断は `shared/keptOnly.ts`。立てるのは `ipc/apprunDedicatedTeardown.ts` の保存場所の片づけ）。結果の見出しが「削除していません」と言い分ける。 */
   keptOnly?: true
+  /** この回に計算資源を消し終え、コンテナレジストリが残る（月額が続く）回だけ true。専有型の削除はレジストリに触れない。結果の見出しが「すべて削除しました」と言わない（文の作り手は `shared/dedicatedRegistryNote.ts`。立てるのは `ipc/apprunDedicatedTeardown.ts`）。 */
+  keptRegistry?: true
+  /** 「記録を外す」（P-156 の出口）で、保存場所の印だけを外した回。何も削除していない（`keptOnly` も立つ）が、押し直すものも無いので 📡 の行は外す。 */
+  markRemoved?: true
+  /** 「記録を外す」を試みた回の印（外せなかった回〔確認のあとで記録が変わった・書けなかった〕に付く。見出しが「記録を外せませんでした」と言い分ける）。 */
+  markRemoval?: true
 }
 
 /**
@@ -589,11 +595,13 @@ export type TeardownFlowResult = {
  */
 export function shouldForgetPublishRecord(s: {
   hadPublishRecord: boolean
-  result: { ok: boolean; appDeleted?: boolean; keptOnly?: unknown } | null | undefined
+  result: { ok: boolean; appDeleted?: boolean; keptOnly?: unknown; markRemoved?: unknown } | null | undefined
 }): boolean {
   if (!s.hadPublishRecord || !s.result) return false
   // `appDeleted` は見ない（D1=1）。`ok === true` だけ: 計算資源も保存場所も片づいた回。
   // ただし何も消さなかった回（`keptOnly`。真偽値の true だけを読む）は行を残す。見出しが「削除していません」と言うのに行が消えると、押し直す口が無くなる。
+  // 例外: 「記録を外す」で印だけを外した回（`markRemoved === true`）は、押し直すものが無いので行も外す（残すと、プロジェクトの削除が幽霊の行で止まったままになる）。
+  if (s.result.ok === true && s.result.markRemoved === true) return true
   return s.result.ok === true && !readKeptOnly(s.result)
 }
 
@@ -757,7 +765,7 @@ export function appDeactivateWaitProgressMessage(elapsedMs: number): string {
  * アプリの削除の要求（DELETE）が 5xx・通信の切れで通らなかったため、待ってからやり直すときの進み具合の一文（純関数・2026-10-08 検分 L）。
  */
 export function appDeleteTransientWaitProgressMessage(elapsedMs: number): string {
-  return `アプリの削除の要求が通らなかったため、待ってからやり直しています${waitElapsedSuffix(elapsedMs)}…`
+  return `アプリを削除できなかったため、再試行しています${waitElapsedSuffix(elapsedMs)}…`
 }
 
 /**
@@ -838,7 +846,7 @@ async function waitOrStop(
   if (wait.ok) return null
   return {
     ok: false, executed,
-    message: `${label}の削除を受け付けましたが、まだ削除中です。しばらくして手順6をもう一度押してください`,
+    message: `${label}を削除中です。`,
     remaining, inProgress,
   }
 }
@@ -884,7 +892,7 @@ async function ensureApplicationDeactivated(
     if (updateRes.status === 404) return { ok: true }
     return {
       ok: false,
-      message: `アプリケーションのバージョンを無効化できませんでした: ${updateRes.message}`,
+      message: joinRawDetail('アプリケーションのバージョンを無効化できませんでした。', updateRes.message),
     }
   }
 
@@ -901,7 +909,7 @@ async function ensureApplicationDeactivated(
   if (!wait.ok) {
     return {
       ok: false,
-      message: 'アプリケーションのバージョンを無効化しましたが、無効になったことを確認できませんでした（待機がタイムアウトしました）。コントロールパネルで確認してください。',
+      message: '無効化を確認できませんでした。コントロールパネルで確認してください。',
     }
   }
 
@@ -1030,7 +1038,7 @@ export async function attemptDeleteApplication(
       if (!containersWait.ok) {
         // 時間切れでも関門にはしない。待ちは成功率を上げるためのものなので、そのままDELETEを試す。
         opts.onStage?.(STAGE.teardownApp, UNMEASURED) // 上限まで待った時間を含む＝ふつうにかかる時間ではない
-        executed.push(`アプリケーション『${applicationID}』のコンテナが止まるのを待ちましたが、時間切れになりました。そのまま削除を試みます。`)
+        executed.push(`アプリケーション『${applicationID}』のコンテナが止まらないまま、削除を試みます。`)
       }
     }
 
@@ -1047,7 +1055,7 @@ export async function attemptDeleteApplication(
       )
       if (stop) return stop
       clearAppRecord()
-      executed.push(`アプリケーション『${applicationID}』を削除しました（消えたことを確認）`)
+      executed.push(`アプリケーション『${applicationID}』を削除しました`)
       return null
     }
     if (res.status === 404) {
@@ -1055,7 +1063,7 @@ export async function attemptDeleteApplication(
       if (!listRes.ok) {
         return {
           ok: false, executed,
-          message: `アプリケーションの削除に失敗しました（404）。一覧でも確認できなかったため、残っていて課金が続いている可能性があります: ${listRes.message}`,
+          message: joinFailureDetail('アプリケーションの削除を確認できませんでした。残っていると課金が続くため、コントロールパネルで確認してください。', listRes.message),
           remaining,
         }
       }
@@ -1064,13 +1072,13 @@ export async function attemptDeleteApplication(
       if (present) {
         return {
           ok: false, executed,
-          message: `アプリケーションの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+          message: joinFailureDetail('アプリケーションの削除に失敗しました。コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
           remaining,
         }
       }
       opts.onStage?.(STAGE.teardownApp, UNMEASURED) // 既に消えていた（時間は測れていない）
       clearAppRecord()
-      executed.push(`アプリケーション『${applicationID}』は既に存在しませんでした（記録から外しました）`)
+      executed.push(`アプリケーション『${applicationID}』は既にありませんでした。記録を消去しました`)
       return null
     }
     if (res.status === 400) {
@@ -1114,7 +1122,7 @@ export async function attemptDeleteApplication(
     }
     return {
       ok: false, executed,
-      message: `アプリケーションの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+      message: joinFailureDetail('アプリケーションの削除に失敗しました。コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
       remaining,
     }
   }
@@ -1139,7 +1147,7 @@ async function attemptDeleteLoadBalancer(
     )
     if (stop) return stop
     writeApprunDedicatedRecordFs(projectDir, { loadBalancerID: null, lbAddresses: null })
-    executed.push(`ロードバランサ『${loadBalancerID}』を削除しました（消えたことを確認）`)
+    executed.push(`ロードバランサ『${loadBalancerID}』を削除しました`)
     return null
   }
   if (res.status === 404) {
@@ -1147,7 +1155,7 @@ async function attemptDeleteLoadBalancer(
     if (!listRes.ok) {
       return {
         ok: false, executed,
-        message: `ロードバランサの削除に失敗しました（404）。一覧でも確認できなかったため、残っていて課金が続いている可能性があります: ${listRes.message}`,
+        message: joinFailureDetail('ロードバランサの削除を確認できませんでした。残っていると課金が続くため、コントロールパネルで確認してください。', listRes.message),
         remaining,
       }
     }
@@ -1157,7 +1165,7 @@ async function attemptDeleteLoadBalancer(
     if (!readLoadBalancerIDs(listRes.data).includes(loadBalancerID)) {
       opts.onStage?.(STAGE.teardownLb, UNMEASURED) // 既に消えていた（時間は測れていない）
       writeApprunDedicatedRecordFs(projectDir, { loadBalancerID: null, lbAddresses: null })
-      executed.push(`ロードバランサ『${loadBalancerID}』は既に存在しませんでした（記録から外しました）`)
+      executed.push(`ロードバランサ『${loadBalancerID}』は既にありませんでした。記録を消去しました`)
       return null
     }
     // ここから先は「まだある」と分かっている。`deleting` を読むために行そのものを引く
@@ -1174,18 +1182,18 @@ async function attemptDeleteLoadBalancer(
       )
       if (stop) return stop
       writeApprunDedicatedRecordFs(projectDir, { loadBalancerID: null, lbAddresses: null })
-      executed.push(`ロードバランサ『${loadBalancerID}』を削除しました（消えたことを確認）`)
+      executed.push(`ロードバランサ『${loadBalancerID}』を削除しました`)
       return null
     }
     return {
       ok: false, executed,
-      message: `ロードバランサの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+      message: joinFailureDetail('ロードバランサの削除に失敗しました。コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
       remaining,
     }
   }
   return {
     ok: false, executed,
-    message: `ロードバランサの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+    message: joinFailureDetail('ロードバランサの削除に失敗しました。コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
     remaining,
   }
 }
@@ -1214,7 +1222,7 @@ async function attemptDeleteAsg(
     if (recoveries >= 5) {
       return {
         ok: false, executed,
-        message: 'オートスケーリンググループの削除を繰り返し試みましたが完了しませんでした。コントロールパネルで確認してください。',
+        message: 'オートスケーリンググループを削除できませんでした。コントロールパネルで確認してください。',
         remaining,
       }
     }
@@ -1230,7 +1238,7 @@ async function attemptDeleteAsg(
       )
       if (stop) return stop
       writeApprunDedicatedRecordFs(projectDir, { asgID: null })
-      executed.push(`オートスケーリンググループ『${asgID}』を削除しました（消えたことを確認）`)
+      executed.push(`オートスケーリンググループ『${asgID}』を削除しました`)
       return null
     }
     if (res.status === 404) {
@@ -1238,7 +1246,7 @@ async function attemptDeleteAsg(
       if (!listRes.ok) {
         return {
           ok: false, executed,
-          message: `オートスケーリンググループの削除に失敗しました（404）。一覧でも確認できなかったため、残っていて課金が続いている可能性があります: ${listRes.message}`,
+          message: joinFailureDetail('オートスケーリンググループの削除を確認できませんでした。残っていると課金が続くため、コントロールパネルで確認してください。', listRes.message),
           remaining,
         }
       }
@@ -1246,7 +1254,7 @@ async function attemptDeleteAsg(
       if (!readAsgIDs(listRes.data).includes(asgID)) {
         opts.onStage?.(STAGE.teardownAsg, UNMEASURED) // 既に消えていた（時間は測れていない）
         writeApprunDedicatedRecordFs(projectDir, { asgID: null })
-        executed.push(`オートスケーリンググループ『${asgID}』は既に存在しませんでした（記録から外しました）`)
+        executed.push(`オートスケーリンググループ『${asgID}』は既にありませんでした。記録を消去しました`)
         return null
       }
       const row = readAsgRows(listRes.data).find(r => r.asgID === asgID)
@@ -1261,12 +1269,12 @@ async function attemptDeleteAsg(
         )
         if (stop) return stop
         writeApprunDedicatedRecordFs(projectDir, { asgID: null })
-        executed.push(`オートスケーリンググループ『${asgID}』を削除しました（消えたことを確認）`)
+        executed.push(`オートスケーリンググループ『${asgID}』を削除しました`)
         return null
       }
       return {
         ok: false, executed,
-        message: `オートスケーリンググループの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+        message: joinFailureDetail('オートスケーリンググループの削除に失敗しました。ロードバランサが削除されているか、コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
         remaining,
       }
     }
@@ -1277,7 +1285,7 @@ async function attemptDeleteAsg(
         if (!listRes.ok) {
           return {
             ok: false, executed,
-            message: `オートスケーリンググループの削除に失敗しました（ロードバランサが残っています）。ロードバランサの一覧でも確かめられませんでした: ${listRes.message}`,
+            message: joinRawDetail('ロードバランサが残っているため、オートスケーリンググループを削除できなかった可能性があります。残っていると課金が続くため、コントロールパネルで確認してください。', listRes.message),
             remaining,
           }
         }
@@ -1286,9 +1294,7 @@ async function attemptDeleteAsg(
         if (lbRows === null) {
           return {
             ok: false, executed,
-            message: 'オートスケーリンググループの削除に失敗しました（ロードバランサが残っているようです）。'
-              + 'ロードバランサの一覧の形が想定と違うため、残っているかどうか確かめられませんでした。'
-              + `コントロールパネルで確認してください（残っている間は課金が続きます）: ${res.message}`,
+            message: joinRawDetail('ロードバランサが残っているため、オートスケーリンググループを削除できなかった可能性があります。残っていると課金が続くため、コントロールパネルで確認してください。', res.message),
             remaining,
           }
         }
@@ -1308,7 +1314,7 @@ async function attemptDeleteAsg(
           continue
         }
         writeApprunDedicatedRecordFs(projectDir, { loadBalancerID: found.loadBalancerID })
-        executed.push(`ロードバランサ『${found.loadBalancerID}』がまだ残っていたため、記録に戻しました`)
+        executed.push(`ロードバランサ『${found.loadBalancerID}』が残っていました`)
         if (found.deleting === true) {
           // 残っていた LB を待つ時間は、LB の段に数える。ただし**削除中だった LB の残りの待ち**なので保存はしない。
           opts.onStage?.(STAGE.teardownLb, UNMEASURED)
@@ -1321,25 +1327,25 @@ async function attemptDeleteAsg(
           )
           if (stop) return stop
           writeApprunDedicatedRecordFs(projectDir, { loadBalancerID: null, lbAddresses: null })
-          executed.push(`ロードバランサ『${found.loadBalancerID}』を削除しました（消えたことを確認）`)
+          executed.push(`ロードバランサ『${found.loadBalancerID}』を削除しました`)
           recoveries++
           continue // LBが消えた。ASGのDELETEを再試行する。
         }
         return {
           ok: false, executed,
-          message: 'ロードバランサが残っているため削除できません。手順6をもう一度押すと、そこから削除します',
+          message: 'ロードバランサが残っているため削除できません。再度削除してください。',
           remaining: { loadBalancerID: found.loadBalancerID, asgID, clusterID },
         }
       }
       return {
         ok: false, executed,
-        message: `オートスケーリンググループの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+        message: joinFailureDetail('オートスケーリンググループの削除に失敗しました。ロードバランサが削除されているか、コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
         remaining,
       }
     }
     return {
       ok: false, executed,
-      message: `オートスケーリンググループの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+      message: joinFailureDetail('オートスケーリンググループの削除に失敗しました。ロードバランサが削除されているか、コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
       remaining,
     }
   }
@@ -1366,7 +1372,7 @@ async function attemptDeleteCluster(
     if (recoveries >= 5) {
       return {
         ok: false, executed,
-        message: 'クラスタの削除を繰り返し試みましたが完了しませんでした。コントロールパネルで確認してください。',
+        message: 'クラスタを削除できませんでした。コントロールパネルで確認してください。',
         remaining,
       }
     }
@@ -1382,7 +1388,7 @@ async function attemptDeleteCluster(
       )
       if (stop) return stop
       writeApprunDedicatedRecordFs(projectDir, { clusterID: null, name: null, zone: null, workerServiceClassPath: null, lbServiceClassPath: null, createdAt: null, lbAddresses: null })
-      executed.push(`クラスタ『${clusterID}』を削除しました（消えたことを確認）`)
+      executed.push(`クラスタ『${clusterID}』を削除しました`)
       return null
     }
     if (res.status === 404) {
@@ -1390,7 +1396,7 @@ async function attemptDeleteCluster(
       if (!listRes.ok) {
         return {
           ok: false, executed,
-          message: `クラスタの削除に失敗しました（404）。一覧でも確認できなかったため、残っていて課金が続いている可能性があります: ${listRes.message}`,
+          message: joinFailureDetail('クラスタの削除を確認できませんでした。残っていると課金が続くため、コントロールパネルで確認してください。', listRes.message),
           remaining,
         }
       }
@@ -1399,13 +1405,13 @@ async function attemptDeleteCluster(
       if (present) {
         return {
           ok: false, executed,
-          message: `クラスタの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+          message: joinFailureDetail('クラスタの削除に失敗しました。オートスケーリンググループが削除されているか、コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
           remaining,
         }
       }
       opts.onStage?.(STAGE.teardownCluster, UNMEASURED) // 既に消えていた（時間は測れていない）
       writeApprunDedicatedRecordFs(projectDir, { clusterID: null, name: null, zone: null, workerServiceClassPath: null, lbServiceClassPath: null, createdAt: null, lbAddresses: null })
-      executed.push(`クラスタ『${clusterID}』は既に存在しませんでした（記録から外しました）`)
+      executed.push(`クラスタ『${clusterID}』は既にありませんでした。記録を消去しました`)
       return null
     }
     if (res.status === 409) {
@@ -1415,7 +1421,7 @@ async function attemptDeleteCluster(
         if (!listRes.ok) {
           return {
             ok: false, executed,
-            message: `クラスタの削除に失敗しました（オートスケーリンググループが残っています）。一覧でも確かめられませんでした: ${listRes.message}`,
+            message: joinRawDetail('オートスケーリンググループが残っているため、クラスタを削除できなかった可能性があります。残っていると課金が続くため、コントロールパネルで確認してください。', listRes.message),
             remaining,
           }
         }
@@ -1424,9 +1430,7 @@ async function attemptDeleteCluster(
         if (asgRows === null) {
           return {
             ok: false, executed,
-            message: 'クラスタの削除に失敗しました（オートスケーリンググループが残っているようです）。'
-              + 'オートスケーリンググループの一覧の形が想定と違うため、残っているかどうか確かめられませんでした。'
-              + `コントロールパネルで確認してください（残っている間は課金が続きます）: ${res.message}`,
+            message: joinRawDetail('オートスケーリンググループが残っているため、クラスタを削除できなかった可能性があります。残っていると課金が続くため、コントロールパネルで確認してください。', res.message),
             remaining,
           }
         }
@@ -1446,7 +1450,7 @@ async function attemptDeleteCluster(
           continue
         }
         writeApprunDedicatedRecordFs(projectDir, { asgID: found.asgID })
-        executed.push(`オートスケーリンググループ『${found.asgID}』がまだ残っていたため、記録に戻しました`)
+        executed.push(`オートスケーリンググループ『${found.asgID}』が残っていました`)
         if (found.deleting === true) {
           // 残っていた ASG を待つ時間は、ASG の段に数える。ただし**削除中だった ASG の残りの待ち**なので保存はしない。
           opts.onStage?.(STAGE.teardownAsg, UNMEASURED)
@@ -1459,25 +1463,25 @@ async function attemptDeleteCluster(
           )
           if (stop) return stop
           writeApprunDedicatedRecordFs(projectDir, { asgID: null })
-          executed.push(`オートスケーリンググループ『${found.asgID}』を削除しました（消えたことを確認）`)
+          executed.push(`オートスケーリンググループ『${found.asgID}』を削除しました`)
           recoveries++
           continue // ASGが消えた。クラスタのDELETEを再試行する。
         }
         return {
           ok: false, executed,
-          message: 'オートスケーリンググループが残っているため削除できません。手順6をもう一度押すと、そこから削除します',
+          message: 'オートスケーリンググループが残っているため削除できません。再度削除してください。',
           remaining: { asgID: found.asgID, clusterID },
         }
       }
       return {
         ok: false, executed,
-        message: `クラスタの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+        message: joinFailureDetail('クラスタの削除に失敗しました。オートスケーリンググループが削除されているか、コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
         remaining,
       }
     }
     return {
       ok: false, executed,
-      message: `クラスタの削除に失敗しました。残っている間は課金が続きます: ${res.message}`,
+      message: joinFailureDetail('クラスタの削除に失敗しました。オートスケーリンググループが削除されているか、コントロールパネルで確認してください。残っていると課金が続きます。', res.message),
       remaining,
     }
   }
@@ -1550,7 +1554,7 @@ export async function teardownFlow(
   }
 
   if (!hasApplication && !hasCluster && !hasAsg && !hasLb) {
-    return { ok: true, executed, message: '記録がありません（このプロジェクトでは何も作られていません）。', remaining: {} }
+    return { ok: true, executed, message: '削除するものはありません。', remaining: {} }
   }
 
   // ── アプリケーション（D-2b-2・12-1「破棄の順序はアプリ→LB→ASG→クラスタ」。LB/ASG/クラスタより先） ──
@@ -1559,7 +1563,7 @@ export async function teardownFlow(
       // 親のIDが記録に無いと一覧を引けない（本来起きない想定だが、最後の砦として検知する）。
       return {
         ok: false, executed,
-        message: `アプリケーション『${record.applicationID}』の削除に必要なクラスタのIDが記録にありません。コントロールパネルで確認してください。`,
+        message: `クラスタIDの記録が無く、アプリケーション『${record.applicationID}』を削除できません。コントロールパネルで確認してください。`,
         remaining: { applicationID: record.applicationID as string, clusterID: record.clusterID ?? undefined },
       }
     }
@@ -1577,7 +1581,7 @@ export async function teardownFlow(
       // 親のIDが記録に無いと URL を組み立てられない（本来起きない想定だが、最後の砦として検知する）。
       return {
         ok: false, executed,
-        message: `ロードバランサ『${record.loadBalancerID}』の削除に必要なクラスタ/ASGのIDが記録にありません。コントロールパネルで確認してください。`,
+        message: `クラスタとオートスケーリンググループのIDの記録が無く、ロードバランサ『${record.loadBalancerID}』を削除できません。コントロールパネルで確認してください。`,
         remaining: { loadBalancerID: record.loadBalancerID as string, asgID: record.asgID ?? undefined, clusterID: record.clusterID ?? undefined },
       }
     }
@@ -1593,7 +1597,7 @@ export async function teardownFlow(
     if (!hasCluster) {
       return {
         ok: false, executed,
-        message: `ASG『${record.asgID}』の削除に必要なクラスタのIDが記録にありません。コントロールパネルで確認してください。`,
+        message: `クラスタIDの記録が無く、オートスケーリンググループ『${record.asgID}』を削除できません。コントロールパネルで確認してください。`,
         remaining: { asgID: record.asgID as string, clusterID: record.clusterID ?? undefined },
       }
     }
@@ -1609,7 +1613,7 @@ export async function teardownFlow(
 
   return {
     ok: true, executed,
-    message: '削除の要求はすべて受け付けられ、一覧から消えたことを確認しました。コントロールパネルでもご確認ください。',
+    message: '一覧から消えたことを確認しました。',
     remaining: {},
   }
 }

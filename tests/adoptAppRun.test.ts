@@ -60,7 +60,7 @@ describe('引き継げるかを決める', () => {
     expect(b).toContain('ポート')
     expect(b).toContain('引き継げません')
     // 行き止まりにしない（別物としてなら公開できる）
-    expect(b).toContain('別のアプリとして公開する')
+    expect(b).toContain('別のアプリとして公開できます')
   })
 })
 
@@ -222,9 +222,9 @@ describe('破棄で「置き場も削除する」の最初の状態', () => {
 
   it('使い手がいるときの断りは、全文で固定（名前・消すとアプリが動かなくなること・月額と、チェックを入れる条件）', () => {
     expect(sharedRegistryNote('scheduleapp', ['reminder', 'landingTEST', 'landingtest-2', 'Tsukaisute']))
-      .toBe('ほかのプロジェクト（reminder ほか3件）も、このコンテナレジストリ『scheduleapp』を使っています。'
+      .toBe('ほかのプロジェクト（reminder ほか3件）も、コンテナレジストリ『scheduleapp』を使っています。'
         + '消すと、それらのアプリが動かなくなります。'
-        + '消してよいと分かっているときだけ、チェックを入れてください（月額220円・税込が止まります）。')
+        + '消してよいときだけ、チェックを入れてください（月額220円・税込が止まります）。')
     // 理由を言う順: 使い手が分かっていれば使い手、いなければ作った・借りた
     expect(registryChoiceNote({ origin: 'owned', registryName: 'x', users: ['a'] })).toBe(sharedRegistryNote('x', ['a']))
     expect(registryChoiceNote({ origin: 'owned', registryName: 'x', users: [] })).toBeNull()
@@ -242,17 +242,17 @@ describe('破棄で「置き場も削除する」の最初の状態', () => {
     const note = adoptedRegistryNote('sample-app')
     // 全文で固定する。引き継ぎも、記録の無いプロジェクトの公開で借りたもの（ふつう Koto が別のプロジェクトのために作ったもの）も、この文
     // （旧い文は「Koto が作ったものではありません」。借りたものは Koto が作ったものなので、画面が事実と違うことを言っていた）
-    expect(note).toBe('このコンテナレジストリ『sample-app』は、このプロジェクトのために作ったものではありません。'
-      + 'ほかのアプリのイメージも入っている場合、消すとそれらが動かなくなります。'
-      + '消してよいと分かっているときだけ、チェックを入れてください（月額220円・税込が止まります）。')
+    expect(note).toBe('コンテナレジストリ『sample-app』は、このプロジェクト用に作ったものではありません。'
+      + 'ほかのアプリも使っていると、消すと動かなくなります。'
+      + '消してよいときだけ、チェックを入れてください（月額220円・税込が止まります）。')
     expect(note).not.toContain('Koto が作ったものではありません')
   })
 
   it('作ったか分からないものも、外した理由を言う（借り物とは別の文。作ったと分からないだけで、借りたとは言わない）', () => {
     const note = unknownOriginRegistryNote('sample-app')
-    expect(note).toBe('このコンテナレジストリ『sample-app』を、このプロジェクトのために作ったか分かりません。'
-      + 'ほかのアプリも使っている場合、消すとそれらが動かなくなります。'
-      + '消してよいと分かっているときだけ、チェックを入れてください（月額220円・税込が止まります）。')
+    expect(note).toBe('コンテナレジストリ『sample-app』を、このプロジェクト用に作ったか分かりません。'
+      + 'ほかのアプリも使っていると、消すと動かなくなります。'
+      + '消してよいときだけ、チェックを入れてください（月額220円・税込が止まります）。')
     expect(note).not.toContain('作ったものではありません')
     // 言う相手: owned は言うことが無い（既定がオンなので）
     expect(registryOriginNote('owned', 'sample-app')).toBeNull()
@@ -340,7 +340,7 @@ describe('破棄で「置き場も削除する」の最初の状態', () => {
   // プロジェクト削除のダイアログは、コンテナレジストリの注記（「残します」）を持たない（段階3A の 3A-5b。10.9.18 の D=1）。
   // 開いたときに読んだ写しで言うと、続く確認でチェックを入れた回と食い違う。置き場を残すか消すかは、続く共用型の確認の選択の欄が言う
   // （借り物の既定はオフ・外した理由と月額は仕様書 shared.ts が出す。下のテスト）。同じ事実は 1 つの画面で 1 回（掟5の2）。
-  // 「公開も一緒に破棄する」を外したときの「コンテナレジストリの月額220円が、消すまで続きます」は、消さない選択を確認に出さないので残す。
+  // 「公開を停止し削除する」を外したときの「コンテナレジストリの月額220円が、消すまで続きます」は、消さない選択を確認に出さないので残す。
   // ただし、言うのは「このプロジェクトのために Koto が作った（owned）レジストリがあり、ほかのプロジェクトが借りていない」ときだけ
   // （2026-10-19、0.6.22-rc.1 の実機。共用型の行があるだけで言うと、記録の無いプロジェクトにも言ってしまう）。判断は projectDeletePlan.ts の ownRegistryBillingNote。
   it('プロジェクトごと削除のダイアログは、レジストリの注記も cloud.registryName の読みも持たない（選ぶのは続く確認）', () => {
@@ -384,7 +384,7 @@ describe('プロジェクトごと削除するときの断り（3A-5b: 関数 pr
     expect(registryDeleteDefault({ registryName: 'sample-app', origin: 'adopted', otherUsers: 0 })).toBe(false)
     const note = adoptedRegistryNote('sample-app')
     expect(note).toContain('sample-app')
-    expect(note).toContain('このプロジェクトのために作ったものではありません')
+    expect(note).toContain('このプロジェクト用に作ったものではありません')
     expect(note).toContain(`月額${REGISTRY_MONTHLY_YEN}円`)
   })
 
@@ -557,7 +557,7 @@ describe('引き継ぎで書くファイル', () => {
       const r = adoptedFiles({ ...input, settings: bad })
       expect(r.ok).toBe(false)
       if (r.ok) return
-      expect(r.reason).toContain('そのまま引き継げない形')
+      expect(r.reason).toContain('設定を引き継げません')
       // 行き止まりにしない
       expect(r.reason).toContain('別のアプリとして公開する')
     }

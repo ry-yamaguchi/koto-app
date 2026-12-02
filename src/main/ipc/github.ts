@@ -22,7 +22,7 @@ export function registerGithubHandlers(_deps: IpcDeps) {
   ipcMain.handle('github:test', async (_, token: string) => {
     if (!token) return { ok: false, message: 'GitHub のトークンが未登録です' }
     const r = await new GithubClient({ token }).testConnection()
-    if (!r.ok) return { ok: false, message: r.message ?? describeUserError(r.status ?? 0) }
+    if (!r.ok) return { ok: false, message: r.message ?? describeUserError(r.status ?? 0, r.data) }
     return { ok: true, login: r.login }
   })
 
@@ -37,7 +37,7 @@ export function registerGithubHandlers(_deps: IpcDeps) {
       if (!r.ok) return { ok: false, message: describeCreateRepoError(r.status, r.data) }
       const fullName = (r.data as any)?.full_name
       if (typeof fullName !== 'string' || !fullName) {
-        return { ok: false, message: 'リポジトリは作成されましたが、応答から名前を取得できませんでした' }
+        return { ok: false, message: 'リポジトリは作成されましたが、名前を取得できませんでした。GitHub で確認してください。' }
       }
       return { ok: true, repoFullName: fullName }
     } catch (e: any) {
@@ -76,7 +76,7 @@ export function registerGithubHandlers(_deps: IpcDeps) {
     const parsed = splitRepoFullName(repoFullName)
     if (!parsed) return { ok: false, message: '保存先のリポジトリが正しく設定されていません' }
     const r = await new GithubClient({ token }).testConnection()
-    if (!r.ok) return { ok: false, message: r.message ?? describeUserError(r.status ?? 0) }
+    if (!r.ok) return { ok: false, message: r.message ?? describeUserError(r.status ?? 0, r.data) }
     return { ok: true, login: r.login }
   })
 }

@@ -195,7 +195,7 @@ function createWindow() {
         defaultId: 1,
         cancelId: 2,
         message: '処理を実行中です',
-        detail: closeBlockingDetail || `${closeBlockingLabel || '処理'}が進行中です。いま閉じると中断されます。よろしいですか？`,
+        detail: closeBlockingDetail || `${closeBlockingLabel || '処理'}が進行中です。いま閉じると中断されます。`,
       })
       if (response !== 0) return // 0（閉じる側）だけ進む。キャンセル（1）も想定外の値も閉じない
       // 中断を承諾 → busyを解除して閉じ直す（次の再入で未保存確認に進む or そのまま終了）
@@ -216,7 +216,7 @@ function createWindow() {
       defaultId: 0,
       cancelId: 2,
       message: '未保存の変更があります',
-      detail: '保存していない編集内容を、保存してから終了しますか？',
+      detail: '保存してから終了しますか？',
     })
     if (response === 0) {
       // 保存してから終了：レンダラに全保存を依頼し、完了後に閉じる
@@ -398,6 +398,7 @@ function buildMenu() {
         // 「公開したもの一覧」: プロジェクトを開いていなくても見られるようメニューへ置く
         // （サービス側の障害時に「何を公開していたか」を確認する用途・2026-07-31 ユーザー要望）。
         { label: '公開したもの一覧…', click: () => sendToWindow(mainWindow, 'menu:open-published') },
+        { label: '費用と上限…', click: () => sendToWindow(mainWindow, 'menu:open-cost') },
         { type: 'separator' },
         { role: 'reload', label: '再読み込み' },
         ...(isDev ? [{ role: 'toggleDevTools', label: '開発者ツール' } as MenuItemConstructorOptions] : []),
@@ -518,8 +519,7 @@ function warnAlreadyRunningAndQuit(): void {
     type: 'warning',
     title: 'Koto はすでに起動しています',
     message: 'Koto はすでに起動しています。',
-    detail: '同じ設定を2つのアプリが同時に使うと、APIキーなどの保存が壊れることがあります。'
-      + '先に起動している Koto を終了してから、開き直してください。',
+    detail: '先に起動している Koto を終了してから、開き直してください。',
     buttons: ['閉じる'],
   })
   app.quit()

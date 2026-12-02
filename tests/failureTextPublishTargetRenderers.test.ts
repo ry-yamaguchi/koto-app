@@ -36,9 +36,9 @@ describe('詳細の行を分けて描く', () => {
 
   it('★ GitHub 保存の結果（SaveResultLine）: ❌ の文の下に詳細が別の行で出る。成功の行には出ない', () => {
     const out = html(createElement(SaveResultLine, { ok: false, text: SHOWN }))
-    expect(out).toContain('❌ インターネットに接続できませんでした')
+    expect(out).toContain('インターネットに接続できませんでした')
     expect(out).toMatch(/<span class="[^"]*">詳細: getaddrinfo ENOTFOUND api\.github\.com<\/span>/)
-    expect(html(createElement(SaveResultLine, { ok: true, text: '保存しました（3件のファイル）' }))).not.toContain('詳細:')
+    expect(html(createElement(SaveResultLine, { ok: true, text: '3件を保存しました' }))).not.toContain('詳細:')
   })
 
   it('★ 【公開】の「終わった操作」カード: 記録の message の詳細を分けて描く', () => {

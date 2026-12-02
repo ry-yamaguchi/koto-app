@@ -187,7 +187,7 @@ export function planServicePrincipalPrefill(
 
 /** 候補が1つで、欄へ自動で入れたときに添える一文。 */
 export function singlePrefillNote(c: ServicePrincipalCandidate): string {
-  return `前のプロジェクト（${formatProjectNames(c.projectNames)}）で使った ID を入れました。違うときは書き換えてください。`
+  return `前のプロジェクト「${formatProjectNames(c.projectNames)}」で使った ID を入れました。`
 }
 
 /**
@@ -202,4 +202,4 @@ export function singlePrefillNote(c: ServicePrincipalCandidate): string {
  * 設定を行ったとしても操作はできない仕様」（更新 2026-07-09。原本は「アカウント」とは書いていない）。
  */
 export const ACCOUNT_MISMATCH_NOTE =
-  '※ 別のさくらのアカウント、または別のプロジェクトで作った ID は使えません（サービスプリンシパルは、さくらのクラウドの「プロジェクト」のリソースです）。'
+  '※ 別のアカウント・別のプロジェクトで作った ID は使えません。'

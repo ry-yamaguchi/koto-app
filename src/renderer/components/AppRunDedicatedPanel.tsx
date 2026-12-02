@@ -1,8 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { projectNameOf } from '../teardown/facts'
 import { listCloudKeys, getActiveCloudKeyId, activateCloudKey, CloudKeyInfo } from './CredentialsModal'
 import CopyButton from './CopyButton'
 import { failureText } from '../../shared/failureText'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { joinFailureDetail, wrapFailureText } from '../../shared/failureDetail'
 import type { ApprunDedicatedRecord } from '../../shared/publishMeta'
 import { mergeProjectMeta } from '../projectMeta'
 import { readLimits, readWorkerClasses, readLbClasses, readClusters, readNextCursor, type ApprunDedicatedPlanRow, type ZoneRow } from '../../shared/apprunDedicatedShapes'
@@ -24,6 +25,7 @@ import DedicatedTeardownSection from './DedicatedTeardownSection'
 import { notifyTeardownFinished } from '../teardown/flow'
 import { resumedTeardownView, type TeardownView } from '../../shared/teardownResult'
 import { ErrorBlock, ResumedNotesView } from './DedicatedOpsParts'
+import { DedicatedLiveBlock, DedicatedResultDns } from './DedicatedPublishedParts'
 // 置き換えた失敗の文の下に、原文（詳細）を小さく出す部品。
 import FailureLines from './FailureLines'
 // 2026-09-29（作者の決定 (1)(2)）: 公開のダイアログを閉じて開き直したとき、手順5・6・8の進み具合と結果（警告を含む）を
@@ -44,23 +46,20 @@ import { shouldAutoInvestigate, markAutoInvestigated, investigateFailed, shouldS
 // 上の import 行はテストが文字列で固定しているため、別行で足す。
 import { rememberInvestigateSnapshot, recallInvestigateSnapshot, forgetInvestigated, investigateButtonLabel } from '../apprunDedicatedAutoFetch'
 import type { InvestigateSnapshot } from '../apprunDedicatedAutoFetch'
-import { publishButtonLabel, publishFailureHintText, dnsGuidanceLines } from '../../shared/publishLabels'
+import { publishButtonLabel, publishFailureHintText } from '../../shared/publishLabels'
 // D-7（2026-09-16 実機）: 手順8の公開結果の見出しは「公開したあと、アプリが本当に応答したか」で変える。
 // 判断は純関数 publishHeadline（上と同じ shared/publishLabels.ts）。文言は dedicatedVerifyMessage
 // （shared/publishVerify.ts）。**画面は描くだけ**（掟10）。上の import 行は wiring テストが文字列で
 // 固定しているため、別行で足す。
 import { publishHeadline } from '../../shared/publishLabels'
 import { dedicatedVerifyMessage, dedicatedVerifyNotServing } from '../../shared/publishVerify'
-// D-7b・C（検分の指摘・2026-09-16 実害「応答しないアプリのために DNS を設定しに行った」）:
-// no-backend（503）のときは DNS の案内より先に応答を確かめてもらう。判断は純関数
-// showDnsGuidanceExpanded（上と同じ shared/publishLabels.ts）。上の import 行は wiring テストが
-// 文字列で固定しているため、別行で足す。
-import { showDnsGuidanceExpanded } from '../../shared/publishLabels'
+import { splitMark, stripMarks, toneTextClass } from '../../shared/markText'
 // D-8（2026-09-16 実機）: 応答していない（no-backend）ときは「いまのコンテナの様子」も出す。
 // **状態の文字列は原本の値のまま**（勝手に日本語へ言い換えない）。手順8の説明には「像に書いたデータは
 // 公開し直すと消える」の注意も出す。どちらも判断・文言は純関数（上と同じ shared/publishLabels.ts）に
 // 置き、画面は描くだけ（掟10）。上の import 行は wiring テストが文字列で固定しているため、別行で足す。
 import { containerStateSummary, ephemeralDataNote } from '../../shared/publishLabels'
+import { ephemeralDataConfirmText } from '../../shared/publishLabels'
 import { APP_DEFAULTS, HOSTNAME_PATTERN } from '../../shared/apprunDedicatedApp'
 // F-1（2026-09-16）: 手順8のメール欄の出し分け（letsEncryptEmailFieldState）と最低限の形式検査
 // （isLikelyEmail）。上の import 行は tests/apprunDedicatedWiring.test.ts が文字列で固定して
@@ -77,8 +76,10 @@ import { beginActivity, PUBLISH_CLOSE_WARNING } from '../activity'
 // 2026-09-29 にやめた（記録は main が書くので、どの公開先でも同じ事実になる）。
 // 手順8の画面に出す一文は、その中の「Koto を終了すると止まる」の文を**同じ定義から引く**（掟10）。
 import { PUBLISH_STOP_NOTE_MAIN_RECORD } from '../activity'
+import StatusIcon from './ui/StatusIcon'
 // 閉じて開き直したとき（手順5・6の進み具合の下）に添える「Koto を終了すると止まる」の一文。窓を閉じる警告と同じ定義から引く（掟10）。
 import { PUBLISH_QUIT_STOPS } from '../activity'
+import { dedicatedCheckItems } from '../cloudConnectionItems'
 import AccessKeySection from './AccessKeySection'
 // 手順2 サービスプリンシパルの用意は ServicePrincipalSection.tsx へ切り出した（2026-10-07・巨大ファイルの決まり）。
 // 欄の値・保存・候補の状態は useServicePrincipal が持ち（値の持ち主はそこ1つ）、パネルは結果（sp）を受け取って使う。
@@ -103,8 +104,8 @@ import SecurityCheckSection from './SecurityCheckSection'
 // 手順3 制限・プラン・費用をAPIから引いて見せる、手順4 費用の同意を取る、手順5 クラスタを作る、手順6 作ったものを削除する、
 // 手順7 ログ・メトリクス、手順8 アプリを公開する（クラスタ・ASG・LB が揃っているときだけ出る）、の8つ。
 // 手順8が手順7の後ろにある理由: 手順7はプロジェクト単位で記録が無くても常時出る節、手順8はクラスタが揃った
-// ときだけ出る条件付きの節。手順7の見出しは wiring テスト・README・usage-guide が固定しており、
-// 番号を付け直すと固定文字列と文書の参照が全部ずれるため、番号は付け直さない。
+// ときだけ出る条件付きの節。手順7の見出しは wiring テストが固定し、README・usage-guide の手順の表も同じ番号と名前で並ぶ。
+// 番号を付け直すと固定文字列と文書の表が全部ずれるため、番号は付け直さない。
 //
 // docs/apprun-dedicated-plan.md（調査結果と実装設計の集約）を前提にしている。数値・料金は
 // そこが正。API仕様が変われば同ファイルを読み直すこと（掟1）。
@@ -222,7 +223,7 @@ export function computeDedicatedFormErrors(input: {
 
   if (input.ports.length === 0) errors.ports = '公開ポートを1つ以上指定してください'
   else if (input.ports.some(p => !(p.port >= 1 && p.port <= 65535))) errors.ports = 'ポート番号は1〜65535で指定してください'
-  else if (input.ports.some(p => isReservedPort(p.port))) errors.ports = `ポート ${RESERVED_PORT_RANGE[0]}-${RESERVED_PORT_RANGE[1]} は予約されており使えません`
+  else if (input.ports.some(p => isReservedPort(p.port))) errors.ports = `ポート ${RESERVED_PORT_RANGE[0]}-${RESERVED_PORT_RANGE[1]} は使えません。`
   else {
     // G-1（2026-09-16）: ここだけは「警告」ではなく作成そのものを止める。専有型は必ず
     // Let's Encrypt を使う作り（apprunDedicatedApp.ts の buildVersionCreateBody）で、
@@ -231,11 +232,11 @@ export function computeDedicatedFormErrors(input: {
     // かかり続ける。作らせてから気づかせるコストの方が、ここで止めるコストより高い。
     const missing = missingRequiredPorts(input.ports)
     if (missing.length === 2) {
-      errors.ports = '公開ポートに「80（http）」と「443（https）」の両方が必要です。詳細設定で足してください。'
+      errors.ports = 'ポート 80 と 443 が必要です。詳細設定で追加してください。'
     } else if (missing.some(m => m.port === 80)) {
-      errors.ports = '公開ポートに「80（http）」が必要です。詳細設定で足してください。'
+      errors.ports = 'ポート 80 が必要です。詳細設定で追加してください。'
     } else if (missing.some(m => m.port === 443)) {
-      errors.ports = '公開ポートに「443（https）」が必要です。詳細設定で足してください。'
+      errors.ports = 'ポート 443 が必要です。詳細設定で追加してください。'
     }
   }
 
@@ -322,7 +323,7 @@ export function createBlockedReason(
   if (busyReason) {
     return {
       kind: 'busy', tone: 'warn',
-      heading: '⚠️ いまは「クラスタを作成する」を押せません。',
+      heading: '',
       headline: busyReason,
       items: [],
     }
@@ -334,14 +335,14 @@ export function createBlockedReason(
   if (!revealItems) {
     return {
       kind: 'input', tone: 'info',
-      heading: `「クラスタを作成する」は、あと${missing.length}つ入力すると押せます。`,
+      heading: `あと${missing.length}つ入力すると作成できます。`,
       headline: '', // 見出しが件数まで言うので、本文は出さない（同じことを2行で言わない）
       items: [],
     }
   }
   return {
     kind: 'input', tone: 'warn',
-    heading: `⚠️ 「クラスタを作成する」を押すには、あと${missing.length}つ入力が要ります。`,
+    heading: `あと${missing.length}つ入力すると作成できます。`,
     headline: '', // 見出しが件数まで言うので、本文は出さない（同じことを2行で言わない）
     items: missing,
   }
@@ -500,13 +501,13 @@ export function alwaysOnChargeText(plans: {
 }): string {
   const s = cheapestMonthlyState(plans)
   if (s.kind === 'known') {
-    return `⚠️ 最小構成でも${s.amountText}の常時課金です（動いていなくても請求されます）。`
+    return `最小構成でも${s.amountText}かかります。動いていなくても請求されます。`
   }
   if (s.kind === 'not-fetched') {
     // C（2026-09-24）: プラン一覧は手順3が自動で取りに行く。押させる前提の文にしない。
-    return '⚠️ 動いていなくても請求される固定料金がかかります。正確な金額は、手順3でプランを取得できたら出せます。'
+    return '動いていなくても固定料金がかかります。'
   }
-  return '⚠️ 動いていなくても請求される固定料金がかかります。ただし、取得したプランが料金表に無いため、正確な金額は出せません。'
+  return '動いていなくても固定料金がかかります。'
 }
 
 /**
@@ -518,10 +519,8 @@ export function minimumCostText(plans: {
   lbPlans: readonly PlanRow[] | null | undefined
 }): string {
   const s = cheapestMonthlyState(plans)
-  const base = '最小構成（ワーカ・ロードバランサとも最安プラン1台ずつ）'
-  if (s.kind === 'known') return `${base}でも、${s.amountText}かかります。`
-  if (s.kind === 'not-fetched') return `${base}の正確な金額は、手順3でプランを取得できたら出せます。`
-  return `${base}の金額は出せません（取得したプランが料金表にありません）。`
+  // 金額が出せるときだけ出す（出せないときは冒頭の赤い文が固定料金を言うので、ここでは何も出さない）
+  return s.kind === 'known' ? `最小構成でも${s.amountText}かかります。` : ''
 }
 
 /**
@@ -542,14 +541,14 @@ export function minimumCostText(plans: {
  */
 export function priceUnselectedText(plansFetched?: boolean): string {
   if (plansFetched === true) {
-    return '月額はまだ出せません。上の「ワーカプラン」「ロードバランサプラン」を選ぶと出せます。'
+    return 'プランを選ぶと月額を出せます。'
   }
   if (plansFetched === false) {
     // C（2026-09-24）: 手順3は自動で取りに行く。次の一手は「待つ（取れなければ手順3でやり直す）」であって
     // 「押す」ではない——押させる前提の文をここにも残さない。
-    return '月額はまだ出せません。手順3でプランを取得できたら出せます。'
+    return '手順3でプランを取得すると月額を出せます。'
   }
-  return '月額はまだ出せません。手順3でプランを取得できたら、ワーカとロードバランサのプランを選ぶと出せます。'
+  return '手順3でプランを取得し、プランを選ぶと月額を出せます。'
 }
 
 /**
@@ -730,16 +729,16 @@ const VERIFY_STEP_LABEL = 'アプリが応答するかの確認'
  * そのときは番号を出さず、届いた1行だけを出す（**分からないものに番号を振らない**・掟1）。
  */
 export function publishProgressStep(message: string | null | undefined): PublishProgressStep | null {
-  const m = (message ?? '').trim()
+  const m = stripMarks(message ?? '').trim()
   if (!m) return null
   // ── publishAppFlow より前（指摘16）: ここがいちばん長く待たされる ──
-  if (m.startsWith('🔑 保存場所のアクセスキーを用意しています')) return 'storage'
-  if (m.startsWith('🐳 Dockerfile からイメージをビルドしています')) return 'image'
-  if (m.startsWith('📦 イメージをビルドしています')) return 'image'
-  if (m.startsWith('🛡️ .dockerignore に除外を追加しました')) return 'image'
-  if (m.startsWith('🔑 レジストリにログインしています')) return 'image'
-  if (m.startsWith('📤 レジストリへプッシュしています')) return 'image'
-  if (m.startsWith('📤 レジストリへプッシュしました')) return 'image'
+  if (m.startsWith('保存場所のアクセスキーを用意しています')) return 'storage'
+  if (m.startsWith('Dockerfile からイメージをビルドしています')) return 'image'
+  if (m.startsWith('イメージをビルドしています')) return 'image'
+  if (m.startsWith('.dockerignore に除外を追加しました')) return 'image'
+  if (m.startsWith('レジストリにログインしています')) return 'image'
+  if (m.startsWith('レジストリへプッシュしています')) return 'image'
+  if (m.startsWith('レジストリへプッシュしました')) return 'image'
   if (m.startsWith('クラスタの記録を確認しています')) return 'no-cluster'
   if (m.startsWith('入力を確認しています')) return 'invalid'
   if (m.startsWith('記録に書き込んでいます')) return 'record'
@@ -752,7 +751,7 @@ export function publishProgressStep(message: string | null | undefined): Publish
   // ロードバランサは「取得しています…」のあと、IP が付くまで待つ（経過時間つきの行が何度か出る）。
   if (m.startsWith('ロードバランサのアドレスを取得しています')) return 'lb-address'
   if (m.startsWith('ロードバランサの IP が付くのを待っています')) return 'lb-address'
-  if (m.startsWith('🩺 アプリが応答するか確かめています')) return 'verify'
+  if (m.startsWith('アプリが応答するか確認しています')) return 'verify'
   if (m.startsWith('コンテナの状態を確認しています')) return 'verify'
   if (m.startsWith('完了しました')) return 'done'
   return null
@@ -775,7 +774,7 @@ export type PublishProgressView = {
 
 // 2026-09-30 検分: 以前は「このまま開いたままお待ちください」だった。この画面を閉じても公開は最後まで進み、開き直すと
 // 進み具合と結果が出る（処理の記録）ので、開いたまま待つ必要は無い。同じ枠の stopNote（下）と食い違っていた。
-export const PUBLISH_WAIT_NOTE = '⏳ 数分かかることがあります。'
+export const PUBLISH_WAIT_NOTE = '数分かかることがあります。'
 // 2026-09-24 検分の指摘4・7・10: 直す前は「途中で閉じても公開そのものは最後まで進みますが、
 // 結果…が見られなくなります」とだけ書いており、**何を閉じる話なのか**が無かった。同じ公開中に
 // Koto を閉じようとすると出る警告は「公開の記録も Koto に残りません」と言うため、同じ画面で
@@ -789,9 +788,9 @@ export function publishProgressView(message: string | null | undefined): Publish
   const index = step ? PUBLISH_PROGRESS_STEPS.indexOf(step) : -1
   const stageLabel = step === 'verify' ? VERIFY_STEP_LABEL : (step ? PUBLISH_STAGE_LABEL[step] : null)
   return {
-    heading: '⏳ 公開しています',
+    heading: '公開しています',
     stageLabel,
-    stepText: index >= 0 ? `ステップ ${index + 1}／${PUBLISH_PROGRESS_STEPS.length}。スキップするステップもあります` : null,
+    stepText: index >= 0 ? `ステップ ${index + 1}／${PUBLISH_PROGRESS_STEPS.length}` : null,
     detail,
     waitNote: PUBLISH_WAIT_NOTE,
     stopNote: PUBLISH_STOP_NOTE,
@@ -818,12 +817,12 @@ export type PublishFormInput = {
 export function computePublishFormErrors(input: PublishFormInput): string[] {
   const errors: string[] = []
   const host = input.host.trim()
-  if (!host) errors.push('ホスト名を入力してください（例: app.example.com）')
-  else if (!HOSTNAME_PATTERN.test(host)) errors.push('ホスト名は小文字の英数字・ハイフン・ドットで指定してください（例: app.example.com）')
+  if (!host) errors.push('ホスト名を入力してください')
+  else if (!HOSTNAME_PATTERN.test(host)) errors.push('ホスト名は小文字の英数字・ハイフン・ドットで入力してください')
   const email = input.email.trim()
   if (input.needsEmail && !email) errors.push('Let\'s Encrypt のメールアドレスを入力してください')
   // F-1 A-3（2026-09-16）: 必須でなくても、値を入れたなら最低限の形は確かめる（isLikelyEmail・ゆるい判定）。
-  else if (email && !isLikelyEmail(email)) errors.push('Let\'s Encrypt のメールアドレスの形を確認してください（例: you@example.com）')
+  else if (email && !isLikelyEmail(email)) errors.push('Let\'s Encrypt のメールアドレスの形を確認してください')
   if (!Number.isInteger(input.cpu) || input.cpu < 100 || input.cpu > 64000) errors.push('mCPU は 100〜64000 の整数で指定してください')
   if (!Number.isInteger(input.memory) || input.memory < 128 || input.memory > 131072) errors.push('メモリは 128〜131072（MB）の整数で指定してください')
   if (!Number.isInteger(input.fixedScale) || input.fixedScale < 1 || input.fixedScale > 50) errors.push('台数は 1〜50 の整数で指定してください')
@@ -987,7 +986,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
   // 手順3「🔍 調べる」はこれとは別の4本（limits/worker/lb/clusters）を叩くので、ここは触らず
   // null のまま——投げっぱなしの古い内訳を出し続けないよう、投げ直すたびに一旦クリアする。
   type ConnCheck = { ok: boolean; status?: number; message?: string }
-  const [connChecks, setConnChecks] = useState<{ api: ConnCheck; registry: ConnCheck; billing: ConnCheck } | null>(null)
+  const [connChecks, setConnChecks] = useState<{ api: ConnCheck; registry: ConnCheck; billing: ConnCheck; storage: ConnCheck } | null>(null)
 
   // 世代カウンタ（2026-09-10 レビューの修理・I・zonesCache.ts と同じ方式）。キーを切り替えた
   // あとに、切り替え前に投げていた testConnection/investigate の応答が遅れて戻ってきても、
@@ -1025,7 +1024,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
 
   // 🔌 接続テスト: このキーで専有型APIへ実際に疎通する（GETのみ・何も作らない・掟4の方式Bを踏襲）。
   // 共用型 AppRunPanel の testConnection と同じ「チェックリスト」の形に揃える（roadmap #35）:
-  // (1) 専有型API 参照（制限・プラン） (2) コンテナレジストリ 一覧 (3) 請求（コスト）参照。
+  // (1) 専有型API 参照（制限・プラン） (2) コンテナレジストリ 一覧 (3) 請求（コスト）参照 (4) オブジェクトストレージ参照。
   // W-38（2026-09-27 決定）: 専有型はすでに手順8でアプリを公開でき、公開にレジストリの権限が要るため、
   // 共用型と同じくここでも確かめる（以前の「まだ確認しない」注記は消した）。
   const testConnection = async () => {
@@ -1035,7 +1034,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
       const auth = await window.electronAPI.cloud.loadKey()
       if (genRef.current !== myGen) return // 世代が進んでいた（キーが切り替わった）→ この応答は使わない
       if (!auth || !auth.token || !auth.secret) {
-        setConn('ng'); setConnMsg('さくらのクラウドAPIキーが未登録です。手順1で登録してください。')
+        setConn('ng'); setConnMsg('APIキーが未登録です。手順1で登録してください。')
         return
       }
       const r = await window.electronAPI.apprunDedicated.testConnection(auth)
@@ -1135,7 +1134,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
       const auth = await window.electronAPI.cloud.loadKey()
       if (genRef.current !== myGen) return // 世代が進んでいた（キーが切り替わった）→ この応答は使わない
       if (!auth || !auth.token || !auth.secret) {
-        const msg = 'さくらのクラウドAPIキーが未登録です。手順1で登録してください。'
+        const msg = 'APIキーが未登録です。手順1で登録してください。'
         setCheckError(msg)
         setFetchFailed(true)
         // 失敗も**中身として**覚える（開き直したら、失敗したという表示ごと戻る＝
@@ -1475,9 +1474,9 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
       minNodes, maxNodes,
       lbServiceClassPath: selectedLbPath as string,
     }
-    const confirmMessage = `${price.text}\n\nこの費用が毎月かかります。よろしいですか？`
+    const confirmMessage = `${price.text}\n\nこの費用が毎月かかります。`
     try {
-      const ok = await confirm({ title: '専有型クラスタを作成します', body: confirmMessage, confirmLabel: '作成する', danger: true })
+      const ok = await confirm({ title: '専有型クラスタを作成します', body: confirmMessage, target: { label: 'プロジェクト', name: projectNameOf(projectDir) }, confirmLabel: '作成する', danger: true })
       const outcome = await runCreate(
         { confirmMessage, spec },
         {
@@ -1492,7 +1491,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
             setResumedNotes(n => ({ ...n, create: [], teardown: [] }))
             const auth = await window.electronAPI.cloud.loadKey()
             if (!auth || !auth.token || !auth.secret) {
-              return { ok: false, stage: 'consent', message: 'さくらのクラウドAPIキーが未登録です。手順1で登録してください。' } as any
+              return { ok: false, stage: 'consent', message: 'APIキーが未登録です。手順1で登録してください。' } as any
             }
             // 手順2が自動で入れた ID（欄をまだ離れておらず、候補も選んでいない）も、作るこの入口で記録へ残す
             // （同じ saveResourceId を通す。値が変わっていなければ書かない）。残さないと、作ったあとの記録に ID が無く、
@@ -1639,16 +1638,16 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
     }
     const confirmMessage = [
       `ホスト名: ${input.host}`,
-      'イメージをビルドしてレジストリへプッシュしてから、専有型へ公開します',
+      'イメージをビルドし、レジストリへ送ります',
       `mCPU ${appCpu}・メモリ ${appMemory}MB・台数 ${appFixedScale}`,
       // 検分の指摘（2026-09-16）: 確認画面が mCPU・メモリ・**台数**を読み上げるのに、
       // 「台数を2以上にするとコンテナごとに別のデータになる」「書いたデータは残らない」に
       // 触れていなかった。**押す前にいちばん取り返しがつかないこと**を出す（文言は一元化・掟10）。
-      ephemeralDataNote(),
-      '公開のあと、DNS の A レコードをロードバランサの IP に向ける必要があります',
+      ephemeralDataConfirmText(),
+      '公開後、DNS の A レコードをロードバランサの IP に向けてください。',
     ].join('\n')
     try {
-      const ok = await confirm({ title: '専有型にアプリを公開します', body: confirmMessage, confirmLabel: '公開する', danger: false, initialFocus: 'cancel' })
+      const ok = await confirm({ title: '専有型にアプリを公開します', body: confirmMessage, target: { label: 'プロジェクト', name: projectNameOf(projectDir) }, confirmLabel: '公開する', danger: false, initialFocus: 'cancel' })
       const outcome = await runPublishApp(
         { confirmMessage, input },
         {
@@ -1663,7 +1662,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
             setResumedNotes(n => ({ ...n, publish: [] }))
             const auth = await window.electronAPI.cloud.loadKey()
             if (!auth || !auth.token || !auth.secret) {
-              return { ok: false, stage: 'consent', message: 'さくらのクラウドAPIキーが未登録です。手順1で登録してください。' } as any
+              return { ok: false, stage: 'consent', message: 'APIキーが未登録です。手順1で登録してください。' } as any
             }
             return window.electronAPI.apprunDedicated.publishApp(projectDir, auth, i, opts)
           },
@@ -1693,7 +1692,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
     try {
       const auth = await window.electronAPI.cloud.loadKey()
       if (!auth || !auth.token || !auth.secret) {
-        setLbRefreshError('さくらのクラウドAPIキーが未登録です。手順1で登録してください。')
+        setLbRefreshError('APIキーが未登録です。手順1で登録してください。')
         return
       }
       const r = await window.electronAPI.apprunDedicated.lbAddresses(projectDir, auth)
@@ -1746,14 +1745,14 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
           onClick={() => { void doCheckSite() }}
           disabled={siteChecking || panelBusy({ creating, tearingDown, publishing, lbRefreshing })}
           className="border border-line rounded-lg px-3 py-1.5 text-xs text-ink-secondary hover:border-sakura hover:text-sakura disabled:opacity-40"
-        >{siteChecking ? '確かめています…' : '🔎 公開先と https を確かめる'}</button>
+        >{siteChecking ? '確認しています…' : '🔎 公開先と https を確かめる'}</button>
         <span className="text-[11px] text-ink-muted leading-relaxed">DNS を設定したあとに押してください。</span>
       </div>
       {siteCheckError && <p className="text-xs text-brand-yellow leading-relaxed select-text"><FailureLines text={siteCheckError} /></p>}
       {siteCheckResult && (
         <ul className="space-y-0.5">
           {siteCheckResult.map((line, i) => (
-            <li key={i} className="text-xs text-ink-secondary leading-relaxed select-text">{line}</li>
+            <li key={i} className={`text-xs leading-relaxed select-text ${toneTextClass(splitMark(line).tone, 'text-ink-secondary')}`}><FailureLines text={line} /></li>
           ))}
         </ul>
       )}
@@ -1810,7 +1809,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
     try {
       const auth = await window.electronAPI.cloud.loadKey()
       if (!auth || !auth.token || !auth.secret) {
-        setTelemetryError('さくらのクラウドAPIキーが未登録です。手順1で登録してください。')
+        setTelemetryError('APIキーが未登録です。手順1で登録してください。')
         return
       }
       const r = await window.electronAPI.apprunDedicated.enableTelemetry(auth, kind, { consented })
@@ -1904,7 +1903,16 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
       refreshApprunState(); refreshAppStatus()
     }
     window.addEventListener('sakura-meta-changed', onMetaChanged)
-    return () => window.removeEventListener('sakura-meta-changed', onMetaChanged)
+    // P-159: 「💾 データの保存」で保存場所を用意すると、公開の設定（env.json）が無かったプロジェクトでも
+    // 同意済みの保存場所つきの env.json ができる。作成の案内（appStatus.envReady === false）を古いまま残すと、
+    // 案内どおりに押した人が（main が上書きしない直しの前は）記録を消していた。知らせで状態を取り直す。
+    // 破棄の最中の二重取得を避ける印（selfMetaRefreshRef）は、記録の取り直しだけが対象なので、ここでは見ない。
+    const onStoragePrepared = () => { refreshAppStatus() }
+    window.addEventListener('sakura:storage-prepared', onStoragePrepared)
+    return () => {
+      window.removeEventListener('sakura-meta-changed', onMetaChanged)
+      window.removeEventListener('sakura:storage-prepared', onStoragePrepared)
+    }
   }, [refreshApprunState, refreshAppStatus])
 
   const selectedKeyId = activeKeyId ?? cloudKeys[0]?.id ?? null
@@ -1964,11 +1972,9 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
           {/* D-13 K: 金額が出せるかどうかで**文を丸ごと**切り替える（断片を文にはめ込まない）。
               判断は純関数 alwaysOnChargeText（このファイルの上）に集約し、ここは描くだけ（掟10）。 */}
           {alwaysOnChargeText({ workerPlans, lbPlans })}
-          共用型（さくらのAppRun）は使った分だけの従量課金ですが、専有型は日額・月額の固定費です。
         </p>
         <p className="text-xs text-ink-muted leading-relaxed">
-          仮想サーバレベルで専有するAppRun。独自ドメインが使えますが、上級者向けのサービスです。
-          クラスタの作成・削除（手順5・6）と、アプリケーションの公開（手順8・独自ドメインが必要）まで行えます。
+          専有型の AppRun です。独自ドメインが必要です。
         </p>
         <p className="text-[11px] text-ink-muted">
           <a href={OFFICIAL_PRICE_URL} className="hover:underline">🌐 公式サイトを見る ↗</a>
@@ -1979,7 +1985,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
           走っている間は手順5・6・8が断られる。詳細（進み具合・結果）は持ち場の画面に任せ、ここは1行に留める（掟11）。 */}
       {opsRunning.other && (
         <p className="rounded-xl border border-brand-yellow/70 bg-surface p-3 text-xs text-brand-yellow leading-relaxed select-text">
-          ⏳ {otherOpNote(opsRunning.other)}
+          {otherOpNote(opsRunning.other)}
         </p>
       )}
 
@@ -1994,17 +2000,13 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
         test={{
           run: testConnection,
           state: conn,
-          checks: connChecks ? [
-            { key: 'api', label: '専有型API 参照（制限・プラン）', ok: connChecks.api.ok, message: connChecks.api.message },
-            { key: 'registry', label: 'コンテナレジストリ 一覧', ok: connChecks.registry.ok, message: connChecks.registry.message },
-            { key: 'billing', label: '請求（コスト）参照', ok: connChecks.billing.ok, message: connChecks.billing.message },
-          ] : undefined,
+          checks: connChecks ? dedicatedCheckItems(connChecks) : undefined,
           message: connMsg,
         }}
       >
         {cloudKeys.length > 0 && (
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-ink-secondary">この操作に使うキー</label>
+            <label className="text-[11px] font-medium text-ink-secondary">使うキー</label>
             <select
               value={selectedKeyId ?? ''}
               onChange={e => selectKey(e.target.value)}
@@ -2016,9 +2018,6 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
         )}
         {/* 専有型と共用型は「同じキー（さくらのクラウド）」を使う。接続テストの結果は
             従来どおりタブごと（このタブの conn/connMsg/connChecks は共用型とは別の状態）。 */}
-        <p className="text-[11px] text-ink-muted leading-relaxed">
-          共用型と同じキーです。
-        </p>
       </AccessKeySection>
 
       {/* 手順2 サービスプリンシパルの用意（最初の一度だけ・手作業）→ ServicePrincipalSection.tsx */}
@@ -2041,7 +2040,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
             >{checking ? '調べています…' : investigateLabel}</button>
           )}
         </div>
-        <p className="text-[11px] text-ink-muted leading-relaxed">APIキーを登録すると、制限・プラン・既存クラスタの件数を自動で取得します（何も作らず、何も変更しません）。</p>
+        <p className="text-[11px] text-ink-muted leading-relaxed">何も作りません。</p>
 
         {checkError && (
           <p className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2 leading-relaxed break-all select-text"><FailureLines text={checkError} /></p>
@@ -2051,7 +2050,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
           <div className="space-y-1">
             <p className="text-[11px] font-semibold text-ink-secondary">制限値</p>
             {limitsError ? (
-              <ErrorBlock msg={`取得できませんでした: ${limitsError}`} />
+              <ErrorBlock msg={joinFailureDetail('取得できませんでした。', limitsError)} />
             ) : (
               <div className="rounded-lg border border-line bg-overlay px-3 py-2 space-y-1">
                 {LIMIT_FIELDS.map(f => (
@@ -2068,9 +2067,9 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
         {(workerPlans || workerError) && (
           <div className="space-y-1">
             <p className="text-[11px] font-semibold text-ink-secondary">ワーカプラン</p>
-            {workerError ? <ErrorBlock msg={`取得できませんでした: ${workerError}`} /> : (
+            {workerError ? <ErrorBlock msg={joinFailureDetail('取得できませんでした。', workerError)} /> : (
               <ul className="text-xs text-ink-secondary space-y-0.5 pl-1">
-                {(workerPlans ?? []).length === 0 && <li>（プランがありませんでした）</li>}
+                {(workerPlans ?? []).length === 0 && <li>プランがありません</li>}
                 {(workerPlans ?? []).map((p, i) => (
                   <li key={i}>・{p.name ?? '（名前を取得できませんでした）'}</li>
                 ))}
@@ -2082,9 +2081,9 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
         {(lbPlans || lbError) && (
           <div className="space-y-1">
             <p className="text-[11px] font-semibold text-ink-secondary">ロードバランサプラン</p>
-            {lbError ? <ErrorBlock msg={`取得できませんでした: ${lbError}`} /> : (
+            {lbError ? <ErrorBlock msg={joinFailureDetail('取得できませんでした。', lbError)} /> : (
               <ul className="text-xs text-ink-secondary space-y-0.5 pl-1">
-                {(lbPlans ?? []).length === 0 && <li>（プランがありませんでした）</li>}
+                {(lbPlans ?? []).length === 0 && <li>プランがありません</li>}
                 {/* APIの name をそのまま出す。nodeCount 由来の「（冗長）」等は付け足さない（roadmap #27） */}
                 {(lbPlans ?? []).map((p, i) => (
                   <li key={i}>・{p.name ?? '（名前を取得できませんでした）'}</li>
@@ -2097,9 +2096,9 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
         {(clusterInfo || clusterError) && (
           <div className="space-y-1">
             <p className="text-[11px] font-semibold text-ink-secondary">既存クラスタ</p>
-            {clusterError ? <ErrorBlock msg={`取得できませんでした: ${clusterError}`} /> : (
+            {clusterError ? <ErrorBlock msg={joinFailureDetail('取得できませんでした。', clusterError)} /> : (
               <p className="text-xs text-ink-secondary">
-                {clusterInfo!.count}件{clusterInfo!.hasMore ? '以上（正確な数は未確認）' : ''}
+                {clusterInfo!.count}件{clusterInfo!.hasMore ? '以上' : ''}
               </p>
             )}
           </div>
@@ -2134,19 +2133,20 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
           </table>
         </div>
         <p className="text-[11px] text-ink-muted leading-relaxed">
-          ロードバランサも同じ料金表が使われます（1コア/2GB・2コア/2GBの2プランのみ提供）。
-          税込・2026-09時点の<a href={OFFICIAL_PRICE_URL} className="text-sakura hover:underline">公式ページ</a>の値です。最新は公式ページでご確認ください。
+          ロードバランサも同じ料金です。最新の料金は<a href={OFFICIAL_PRICE_URL} className="text-sakura hover:underline">公式ページ</a>で確認してください。
         </p>
         {/* D-13 K: 金額を出せないときに文の断片をはめ込むと「…表示されますかかります。」という
             壊れた日本語になっていた（2026-09-16 実機で観測）。判断は純関数 minimumCostText に
             集約し、ここは描くだけ（掟10）。 */}
-        <p className="text-xs font-semibold text-brand-red leading-relaxed">
-          {minimumCostText({ workerPlans, lbPlans })}
-        </p>
+        {minimumCostText({ workerPlans, lbPlans }) && (
+          <p className="text-xs font-semibold text-brand-red leading-relaxed">
+            {minimumCostText({ workerPlans, lbPlans })}
+          </p>
+        )}
 
         {consentedAt ? (
           <div className="rounded-lg border border-brand-green/60 bg-overlay p-3 flex items-center justify-between gap-2">
-            <p className="text-xs text-brand-green font-semibold">✅ 同意済み（{new Date(consentedAt).toLocaleString('ja-JP')}）</p>
+            <p className="text-xs text-brand-green font-semibold">同意済み {new Date(consentedAt).toLocaleString('ja-JP')}</p>
             <button
               onClick={revokeConsent}
               disabled={consentBusy}
@@ -2174,14 +2174,14 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
 
         {!consentedAt ? (
           <p className="text-xs text-ink-secondary leading-relaxed">
-            手順4で費用に同意すると、ここから作成できるようになります。
+            手順4で同意すると作成できます。
           </p>
         ) : hasAnyResource ? (
           // 2026-09-10 レビューの修理・B: 記録に既に何かある状態で手順5から新規作成させない
           // （先に作ったクラスタが記録から上書きされて消える事故を防ぐ。main側 createClusterFlow
           // の stage:'existing' と対になる画面側の入口）。
           <p className="text-xs text-ink-secondary leading-relaxed">
-            作られたものの記録があります。作り直すには、まず手順6で削除してください。
+            作成済みです。作り直すには、手順6で削除してください。
           </p>
         ) : (
           <>
@@ -2201,10 +2201,6 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                 F-1（2026-09-16）: Let's Encrypt メール欄はここから消した（手順8に一本化）。 */}
             <details className="rounded-lg border border-line bg-overlay p-3 space-y-3">
               <summary className="cursor-pointer select-none text-xs font-semibold text-ink-secondary hover:text-ink">詳細設定（ふつうは変えなくてよい）</summary>
-              <p className="text-[11px] text-ink-muted leading-relaxed">
-                既定は、ポートが 80/443、ノード数が最小1・最大1です。
-              </p>
-
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-ink-secondary">公開ポート</label>
                 <div className="space-y-1">
@@ -2225,7 +2221,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                         <option value="https">https</option>
                       </select>
                       {isReservedPort(p.port) && (
-                        <span className="text-[11px] text-brand-red">⚠️ {RESERVED_PORT_RANGE[0]}-{RESERVED_PORT_RANGE[1]}は予約で使えません</span>
+                        <span className="text-[11px] text-brand-red">{RESERVED_PORT_RANGE[0]}-{RESERVED_PORT_RANGE[1]}は予約で使えません</span>
                       )}
                       <button onClick={() => { removePort(i); touch('ports') }} className="text-[11px] text-ink-muted hover:text-brand-red">削除</button>
                     </div>
@@ -2234,7 +2230,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                 <button onClick={() => { addPort(); touch('ports') }} className="text-[11px] text-sakura hover:underline">+ ポートを追加</button>
                 {/* G-1-c（2026-09-16）: 消してよいと誤解されがちな2つのポートに、その場で理由を添える。 */}
                 <p className="text-[11px] text-ink-muted leading-relaxed">
-                  「80（http）」と「443（https）」は消さないでください。80は独自ドメインの証明書を受け取るために、443はアプリへのアクセス（https）に必要です。
+                  80 と 443 は公開に必要です。
                 </p>
               </div>
 
@@ -2256,7 +2252,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
 
             <div className="space-y-1">
               <label className="text-[11px] font-medium text-ink-secondary">サービスプリンシパルID</label>
-              <p className="text-xs text-ink font-mono select-text">{resourceId || '（手順2で入力してください）'}</p>
+              <p className="text-xs text-ink font-mono select-text">{resourceId || '手順2で入力'}</p>
             </div>
 
             <div className="space-y-1">
@@ -2282,22 +2278,17 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
               )}
               {/* 事故の直し2: zones===null（未実施）／取得失敗／取得できたが0件、の3つを
                   はっきり区別する。手順3を押した後なのに「押すと選べます」という嘘を出さない。 */}
-              {zones === null && !zonesError ? (
-                <p className="text-[11px] text-ink-muted leading-relaxed">
-                  自由入力です。手順3がゾーンの一覧を自動で取得すると、選べるようになります。
-                </p>
-              ) : zonesError ? (
+              {zones === null && !zonesError ? null : zonesError ? (
                 <p className="text-[11px] text-brand-yellow leading-relaxed">
-                  ゾーン一覧を取得できませんでした。手で入力してください。
+                  ゾーン一覧を取得できませんでした。直接入力してください。
                 </p>
               ) : zoneSelectable ? (
                 <p className="text-[11px] text-ink-muted leading-relaxed">
-                  専有型がすべてのゾーンに対応しているかは未確認です。
-                  作成に失敗したら別のゾーンをお試しください（失敗しても、その時点では何も作られません）。
+                  対応していないゾーンがあるかもしれません。失敗しても何も作られません。
                 </p>
               ) : (
                 <p className="text-[11px] text-brand-yellow leading-relaxed">
-                  一覧は取得できましたが、選べるゾーンがありませんでした。手で入力してください。
+                  選べるゾーンがありません。直接入力してください。
                 </p>
               )}
             </div>
@@ -2318,12 +2309,12 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                   </select>
                   {!selectedWorkerPath && (
                     <p className="text-[11px] text-brand-yellow leading-relaxed">
-                      ⚠️ プランを選んでください（料金表に無いプランのため、自動では選べませんでした）
+                      プランを選んでください。
                     </p>
                   )}
                 </>
               ) : (
-                <p className="text-[11px] text-brand-yellow">プランの一覧はまだ取得できていません（手順3が自動で取得します）。</p>
+                <p className="text-[11px] text-brand-yellow">プランの一覧を取得できていません。</p>
               )}
             </div>
 
@@ -2344,12 +2335,12 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                   </select>
                   {!selectedLbPath && (
                     <p className="text-[11px] text-brand-yellow leading-relaxed">
-                      ⚠️ プランを選んでください（料金表に無いプランのため、自動では選べませんでした）
+                      プランを選んでください。
                     </p>
                   )}
                 </>
               ) : (
-                <p className="text-[11px] text-brand-yellow">プランの一覧はまだ取得できていません（手順3が自動で取得します）。</p>
+                <p className="text-[11px] text-brand-yellow">プランの一覧を取得できていません。</p>
               )}
             </div>
 
@@ -2367,7 +2358,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                 **こちらを描かない**（同じ一文がボタンの上と下に2回出ていた）。押せない理由の
                 置き場はボタンの下に一本化する。 */}
             {createBlocked.items.length === 0 && generalErrors.map((msg, i) => (
-              <p key={i} className="text-xs text-brand-yellow leading-relaxed">⚠️ {msg}</p>
+              <p key={i} className="text-xs text-brand-yellow leading-relaxed">{msg}</p>
             ))}
 
             <button
@@ -2384,11 +2375,13 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
               <div className={createBlocked.tone === 'warn'
                 ? 'rounded-lg border border-brand-yellow/70 bg-overlay p-3 space-y-1'
                 : 'rounded-lg border border-line bg-overlay p-3 space-y-1'}>
-                <p className={createBlocked.tone === 'warn'
-                  ? 'text-xs font-semibold text-brand-yellow leading-relaxed'
-                  : 'text-xs font-medium text-ink-secondary leading-relaxed'}>
-                  {createBlocked.heading}
-                </p>
+                {createBlocked.heading && (
+                  <p className={createBlocked.tone === 'warn'
+                    ? 'text-xs font-semibold text-brand-yellow leading-relaxed'
+                    : 'text-xs font-medium text-ink-secondary leading-relaxed'}>
+                    {createBlocked.heading}
+                  </p>
+                )}
                 {createBlocked.headline && (
                   <p className="text-[11px] text-ink-secondary leading-relaxed">{createBlocked.headline}</p>
                 )}
@@ -2408,10 +2401,10 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
             中にあり、作成が終わって記録ができた瞬間に消えていた（開き直したときの結果もそこへ出す）。 */}
         {creating && runningKind === 'create' && (
           <RunningLines
-            heading="⏳ 手順5 クラスタを作っています"
+            heading="手順5 クラスタを作っています"
             progress={createProgress}
             elapsed={runningRecord ? opElapsedText(runningRecord.startedAt, nowMs) : ''}
-            note="この画面を閉じても、処理は最後まで進みます。"
+            note="画面を閉じても、作成は進みます。"
             stage={runningRecord?.progress?.stage}
           />
         )}
@@ -2419,14 +2412,14 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
         {shouldShowCreateResult(createResult, apprunState) && createResult && (
           <div className="space-y-1">
             <p className={createResult.ok ? 'text-xs font-semibold text-brand-green' : 'text-xs font-semibold text-brand-red'}>
-              {createResult.ok ? '✅ 作成できました' : `⚠️ 途中で止まりました（${STAGE_LABEL[createResult.stage as CreateClusterFlowStage] ?? createResult.stage}）`}
+              {createResult.ok ? '作成できました' : `途中で止まりました（${STAGE_LABEL[createResult.stage as CreateClusterFlowStage] ?? createResult.stage}）`}
             </p>
             <ul className="text-xs text-ink-secondary space-y-0.5 pl-1">
-              <li>{createResult.clusterID ? '✅' : '・'} クラスタ {resourceIdLabel(createResult.clusterID, 'clusterID', createResult.stage as CreateClusterFlowStage)}</li>
-              <li>{createResult.asgID ? '✅' : '・'} オートスケーリンググループ {resourceIdLabel(createResult.asgID, 'asgID', createResult.stage as CreateClusterFlowStage)}</li>
-              <li>{createResult.loadBalancerID ? '✅' : '・'} ロードバランサ {resourceIdLabel(createResult.loadBalancerID, 'loadBalancerID', createResult.stage as CreateClusterFlowStage)}</li>
+              <li><StatusIcon kind={createResult.clusterID ? 'ok' : 'none'} /> クラスタ {resourceIdLabel(createResult.clusterID, 'clusterID', createResult.stage as CreateClusterFlowStage)}</li>
+              <li><StatusIcon kind={createResult.asgID ? 'ok' : 'none'} /> オートスケーリンググループ {resourceIdLabel(createResult.asgID, 'asgID', createResult.stage as CreateClusterFlowStage)}</li>
+              <li><StatusIcon kind={createResult.loadBalancerID ? 'ok' : 'none'} /> ロードバランサ {resourceIdLabel(createResult.loadBalancerID, 'loadBalancerID', createResult.stage as CreateClusterFlowStage)}</li>
             </ul>
-            <ErrorBlock msg={createResult.message} />
+            {(!createResult.ok || createResult.message) && <ErrorBlock msg={createResult.message} />}
             {/* 判断2: 手順5の失敗にも「🤖 AIに相談する」を添える（成功時には出さない）。 */}
             {!createResult.ok && (
               <button
@@ -2439,7 +2432,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
             )}
             {!createResult.ok && (createResult.clusterID || createResult.asgID || createResult.loadBalancerID) && (
               <p className="text-xs text-brand-red leading-relaxed">
-                ここまで作られています。課金が続くので、手順6で削除してください。
+                ここまで作成済みです。課金が続くので、手順6で削除してください。
               </p>
             )}
             <StageTimingDetails timings={createResult.stageTimings} />
@@ -2481,7 +2474,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
       <section className="rounded-xl border border-line bg-surface p-4 space-y-3">
         <p className="text-sm font-semibold text-ink">手順7 ログ・メトリクス</p>
         <p className="text-[11px] text-ink-muted leading-relaxed">
-          この設定はクラスタごとではなく、このプロジェクトの専有型全体に効きます（コントロールパネルの『ログ・メトリクス設定』と同じものです）。
+          設定はプロジェクト全体に有効です。
         </p>
         {!keyReady ? (
           <p className="text-[11px] text-brand-yellow leading-relaxed">手順1で登録してください。</p>
@@ -2494,10 +2487,10 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
           // （Ryosuke さんの指摘: ✅が6行常時出ると、隣の手順6の赤い警告の重みが薄れる）。既存の
           // 「詳細設定」と同じ <details> の書き方に合わせる（独自の開閉を作らない）。
           <details className="rounded-lg border border-line bg-overlay p-3">
-            <summary className="cursor-pointer select-none text-xs font-semibold text-ink-secondary hover:text-ink">✅ ログ・メトリクス 接続済み</summary>
+            <summary className="cursor-pointer select-none text-xs font-semibold text-ink-secondary hover:text-ink"><StatusIcon kind="ok" /> ログ・メトリクス 接続済み</summary>
             <ul className="text-xs text-ink-secondary space-y-0.5 pl-1 mt-2">
               {telemetryVariants.map(v => (
-                <li key={v.variant}>{v.routed ? '✅ ' : '・'}{v.label}{v.routed ? ' 接続済み' : ' 未接続'}</li>
+                <li key={v.variant}><StatusIcon kind={v.routed ? 'ok' : 'none'} /> {v.label}{v.routed ? ' 接続済み' : ' 未接続'}</li>
               ))}
             </ul>
           </details>
@@ -2505,7 +2498,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
           <>
             <ul className="text-xs text-ink-secondary space-y-0.5 pl-1">
               {telemetryVariants.map(v => (
-                <li key={v.variant}>{v.routed ? '✅ ' : '・'}{v.label}{v.routed ? ' 接続済み' : ' 未接続'}</li>
+                <li key={v.variant}><StatusIcon kind={v.routed ? 'ok' : 'none'} /> {v.label}{v.routed ? ' 接続済み' : ' 未接続'}</li>
               ))}
             </ul>
             {(['logs', 'metrics'] as const).map(kind => {
@@ -2517,7 +2510,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                   {action.kind === 'route' && (
                     <>
                       <p className="text-xs text-ink leading-relaxed">
-                        {kind === 'logs' ? '📋' : '📈'} {label}の保存場所はすでにあります。このプロジェクトの{label}を、その保存場所に接続できます（追加費用はありません）。
+                        {label}の保存場所がすでにあります。追加費用なしで接続できます。
                       </p>
                       <button
                         onClick={() => enableTelemetryKind(kind, false)}
@@ -2530,9 +2523,9 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                     telemetryConfirmingKind === kind ? (
                       <div className="rounded-lg border border-brand-yellow/70 p-3 space-y-2">
                         <p className="text-xs text-ink leading-relaxed">
-                          {label}の保存場所（さくらのモニタリングスイート）を新しく用意します。
-                          <span className="font-semibold">月額の基本料金（日割りなし）</span>がかかります。
-                          金額はさくらのクラウドのコントロールパネルでご確認ください。
+                          {label}の保存場所を用意します（さくらのモニタリングスイートを利用）。
+                          <span className="font-semibold">月額の基本料金がかかります（日割りなし）</span>。
+                          金額はコントロールパネルで確認してください。
                         </p>
                         <div className="flex gap-2">
                           <button
@@ -2555,7 +2548,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                       >{kind === 'logs' ? 'ログを接続する' : 'メトリクスを接続する'}</button>
                     )
                   )}
-                  {telemetryDoneKind === kind && <p className="text-[11px] text-ink-secondary leading-relaxed">✅ 接続しました。</p>}
+                  {telemetryDoneKind === kind && <p className="text-[11px] text-brand-green leading-relaxed">接続しました。</p>}
                 </div>
               )
             })}
@@ -2571,10 +2564,6 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
       {shouldShowPublishSection(apprunState) && (
         <section className="rounded-xl border border-line bg-surface p-4 space-y-3">
           <p className="text-sm font-semibold text-ink">手順8 アプリを公開する</p>
-          <p className="text-xs text-ink-secondary leading-relaxed">
-            このプロジェクトのアプリをクラスタで動かし、<b className="text-ink">自分のドメイン名</b>で公開します。
-            公開のあと、DNS の A レコードの設定が要ります（ロードバランサの IP が複数なら A レコードも複数）。
-          </p>
           {/* D-8（2026-09-16）: 像のフォルダに書き込みを与えたので、アプリは自分でフォルダ・ファイルを
               作れる。ただしコンテナは使い捨てで、書いたデータは公開し直さなくても消える。文言は
               ephemeralDataNote（shared/publishLabels.ts）に一元化（掟10）。
@@ -2582,38 +2571,9 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
               いちばん小さく薄い字**だった。**いちばん取り返しがつかない注意**（データが消える）が
               いちばん拾いにくい体裁で置かれていた。本文と同じ `text-xs text-ink-secondary` にし、
               独自ドメイン・費用の注意と同じく**太字**で立てる。 */}
-          <p className="text-xs font-semibold text-ink-secondary leading-relaxed">{ephemeralDataNote()}</p>
+          <p className="text-xs font-semibold text-ink-secondary leading-relaxed"><FailureLines text={ephemeralDataNote()} /></p>
           {appRecord?.applicationID && (
-            <div className="space-y-1">
-              <p className="text-xs text-brand-green leading-relaxed select-text">
-                公開中: https://{appRecord.hosts?.[0] ?? '（ホスト名不明）'}/（バージョン {appRecord.activeVersion ?? '不明'}・
-                {appRecord.appPublishedAt ? new Date(appRecord.appPublishedAt).toLocaleString('ja-JP') : '公開日時不明'}）
-              </p>
-              {/* D-5: 記録の lbAddresses（素の IP）を常時出す。無ければ「まだ取れていません」＋取り直しボタン
-                  （LB ノードのアドレスは付くまで数分かかることがある・5-13）。 */}
-              {appRecord.lbAddresses && appRecord.lbAddresses.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-2 text-xs text-ink">
-                  <span>DNS の A レコード:</span>
-                  {appRecord.lbAddresses.map(ip => (
-                    <span key={ip} className="flex items-center gap-1"><span className="font-mono select-text">{ip}</span><CopyButton text={ip} title="IPをコピー" /></span>
-                  ))}
-                </div>
-              ) : (
-                <div className="space-y-1">
-                  <p className="text-xs text-brand-yellow leading-relaxed">IP がまだ取れていません（ロードバランサに IP が付くまで数分かかることがあります）。</p>
-                  {lbRefreshButton}
-                </div>
-              )}
-              {/* D-4h（2026-09-16 実機で判明）: IP を直接開くと LB が 404 を返す・https は証明書が
-                  発行されるまで開けない（かかる時間は実際のさくらのサーバーで未確認・D-13 B）、の
-                  案内を1関数（dnsGuidanceLines）から出す。文字列は publishLabels.ts に一元化（掟10）。 */}
-              {dnsGuidanceLines(appRecord.hosts?.[0] ?? '（ホスト名不明）').map((line, i) => (
-                <p key={i} className="text-[11px] text-ink-muted leading-relaxed">{line}</p>
-              ))}
-              {/* O-1（2026-09-17）: DNS を設定したあと、本当に開けるのかを確かめる口。
-                  公開直後の確認（verify）とは時間軸が違うので、別のボタンにしてある。 */}
-              {siteCheckBlock}
-            </div>
+            <DedicatedLiveBlock appRecord={appRecord} lbRefreshButton={lbRefreshButton} siteCheckBlock={siteCheckBlock} />
           )}
           {!keyReady ? (
             <p className="text-[11px] text-brand-yellow leading-relaxed">手順1で登録してください。</p>
@@ -2621,7 +2581,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
             appStatusError ? <ErrorBlock msg={appStatusError} /> : <p className="text-xs text-ink-secondary">確認しています…</p>
           ) : appStatus.envReady === false ? (
             <div className="space-y-2">
-              <p className="text-xs text-brand-yellow leading-relaxed">公開の設定がまだありません。</p>
+              <p className="text-xs text-brand-yellow leading-relaxed">公開の設定がありません。</p>
               <button
                 onClick={() => { void doScaffoldEnv() }}
                 disabled={scaffolding}
@@ -2632,7 +2592,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
           ) : (
             <>
               <div className="space-y-1">
-                <label className="text-[11px] font-medium text-ink-secondary">ホスト名（自分のドメイン名・小文字）</label>
+                <label className="text-[11px] font-medium text-ink-secondary">ホスト名（ドメイン名・小文字）</label>
                 {/* 即時検査（HOSTNAME_PATTERN）: 入力中に不一致なら枠を黄色にする。文言は下の publishErrors
                     （computePublishFormErrors）に1か所だけ出す（同じ文を2か所に出さない）。 */}
                 <input
@@ -2657,24 +2617,21 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                   />
                   <p className="text-[11px] text-ink-muted leading-relaxed">
                     {needsLeEmail
-                      ? '独自ドメインで https を使うために必要です。公開のときにクラスタへ設定します。'
-                      : '設定済みかどうかを確かめられませんでした。設定済みなら、空のままで大丈夫です。'}
+                      ? 'https の証明書に使います。公開時にクラスタへ設定します。'
+                      : '設定済みか確認できませんでした。設定済みなら空欄のままにできます。'}
                   </p>
                   {/* F-1 A-4: 専有型には証明書なしで公開する道が無い（ホスト名必須・Let's Encrypt固定）。
                       メールを出したくない・独自ドメインが要らない人向けの出口。共用型タブは
                       PublishModal.tsx に既にあるので、そこへ戻るよう文で案内する（導線は既存のものを指す）。 */}
                   <p className="text-[11px] text-ink-muted leading-relaxed">
-                    メールアドレスを入れたくない・独自ドメインが要らないときは、上のタブから「共用型」を選ぶと公開できます。さくらが用意する URL が使われ、https も自動です。
+                    メールアドレスを入れたくない・独自ドメインが不要なときは、「共用型」タブで公開できます。
                   </p>
                 </div>
               ) : (
-                appStatus.hasLetsEncryptEmail === true && (
-                  <p className="text-[11px] text-brand-green leading-relaxed">✅ Let&apos;s Encrypt のメールは設定済みです。</p>
-                )
+                null
               )}
               <details className="rounded-lg border border-line bg-overlay p-3">
                 <summary className="cursor-pointer select-none text-xs font-semibold text-ink-secondary hover:text-ink">詳細設定（ふつうは変えなくてよい）</summary>
-                <p className="text-[11px] text-ink-muted leading-relaxed mt-1">1台構成でも更新できるよう、既定は小さめです。</p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <label className="text-[11px] text-ink-secondary">mCPU</label>
                   <input
@@ -2700,13 +2657,13 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                   <input
                     value={healthCheckPath}
                     onChange={e => setHealthCheckPath(e.target.value)}
-                    placeholder="空なら公開の設定の probePath を使います（例: /health）"
+                    placeholder="例: /health　空なら公開の設定の値を使います"
                     className="w-full bg-elevated border border-line rounded-lg px-2.5 py-1.5 text-sm text-ink font-mono outline-none focus:border-sakura"
                   />
                 </div>
               </details>
               {publishErrors.map((msg, i) => (
-                <p key={i} className="text-xs text-brand-yellow leading-relaxed">⚠️ {msg}</p>
+                <p key={i} className="text-xs text-brand-yellow leading-relaxed">{msg}</p>
               ))}
               <button
                 onClick={() => { void doPublish() }}
@@ -2759,15 +2716,15 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
               <p className={publishResult.ok
                 ? (publishHeadline(publishResult.verify).tone === 'ok' ? 'text-xs font-semibold text-brand-green' : 'text-xs font-semibold text-brand-red')
                 : 'text-xs font-semibold text-brand-red'}>
-                {publishResult.ok ? publishHeadline(publishResult.verify).text : `⚠️ 途中で止まりました（${PUBLISH_STAGE_LABEL[publishResult.stage as PublishAppStage] ?? publishResult.stage}）`}
+                {publishResult.ok ? publishHeadline(publishResult.verify).text : `途中で止まりました（${PUBLISH_STAGE_LABEL[publishResult.stage as PublishAppStage] ?? publishResult.stage}）`}
               </p>
               {publishResult.ok ? (
                 <>
                   {/* 確かめた結果は必ず一文添える（確認をとばしたときは verify が無いので出さない・
                       とばした理由は warnings に載る）。黙って成功に見せない。 */}
                   {publishResult.verify && (
-                    <p className={dedicatedVerifyNotServing(publishResult.verify) ? 'text-xs text-brand-red leading-relaxed select-text' : 'text-xs text-ink-secondary leading-relaxed select-text'}>
-                      {dedicatedVerifyMessage(publishResult.verify)}
+                    <p className={`text-xs leading-relaxed select-text ${dedicatedVerifyNotServing(publishResult.verify) ? 'text-brand-red' : toneTextClass(splitMark(dedicatedVerifyMessage(publishResult.verify)).tone, 'text-ink-secondary')}`}>
+                      <FailureLines text={dedicatedVerifyMessage(publishResult.verify)} />
                     </p>
                   )}
                   {/* D-13 G（2026-09-16）: すぐ上の一文（dedicatedVerifyMessage）は
@@ -2793,7 +2750,7 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                   {publishResult.url && (
                     <div className="flex items-center gap-2 text-xs text-ink">
                       <span className="font-mono select-text break-all">{publishResult.url}</span>
-                      <CopyButton text={publishResult.url} title="公開URLをコピー" />
+                      <CopyButton text={publishResult.url} />
                     </div>
                   )}
                   {/* D-7b・C（検分の指摘）: no-backend（503）のときは、DNS の案内より先に
@@ -2802,38 +2759,9 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                       （IP・コピー・dnsGuidanceLines）は <details>（閉じた状態）に畳む。
                       判断は純関数 showDnsGuidanceExpanded（shared/publishLabels.ts）に
                       集約し、画面は描くだけ（掟10）。 */}
-                  {(() => {
-                    const dnsBlock = (
-                      <>
-                        <p className="text-xs font-semibold text-ink leading-relaxed">DNS の A レコードをこの IP に向けてください:</p>
-                        {publishResult.lbAddresses && publishResult.lbAddresses.length > 0 ? (
-                          <ul className="text-xs text-ink-secondary space-y-0.5 pl-1">
-                            {publishResult.lbAddresses.map(ip => (
-                              <li key={ip} className="flex items-center gap-2"><span className="font-mono select-text">{ip}</span><CopyButton text={ip} title="IPをコピー" /></li>
-                            ))}
-                          </ul>
-                        ) : (
-                          <div className="space-y-1">
-                            <p className="text-xs text-brand-yellow leading-relaxed">IP を取得できませんでした。コントロールパネルのロードバランサで確認してください。</p>
-                            {/* D-5: 付くまで数分かかることがあるので、ここからも取り直せる（同じボタン）。 */}
-                            {lbRefreshButton}
-                          </div>
-                        )}
-                        {/* D-4h（2026-09-16 実機で判明）: IP を直接開くと LB が 404 を返す・https は証明書が
-                            発行されるまで開けない（かかる時間は実際のさくらのサーバーで未確認・D-13 B）、の
-                            案内を1関数（dnsGuidanceLines）から出す。文字列は publishLabels.ts に一元化（掟10）。 */}
-                        {dnsGuidanceLines(hostTrimmed).map((line, i) => (
-                          <p key={i} className="text-[11px] text-ink-muted leading-relaxed">{line}</p>
-                        ))}
-                      </>
-                    )
-                    return showDnsGuidanceExpanded(publishResult.verify) ? dnsBlock : (
-                      <details className="rounded-lg border border-line bg-overlay p-3">
-                        <summary className="cursor-pointer select-none text-xs font-semibold text-ink-secondary hover:text-ink">アプリが応答したら、DNS の設定に進みます</summary>
-                        <div className="mt-2 space-y-2">{dnsBlock}</div>
-                      </details>
-                    )
-                  })()}
+                  {/* 「公開中」の枠が同じホスト名・同じ IP を出しているときは、DNS の案内を重ねて出さない
+                      （判断は liveBlockCoversResultDns・shared/publishLabels.ts）。 */}
+                  <DedicatedResultDns appRecord={appRecord} verify={publishResult.verify} lbAddresses={publishResult.lbAddresses} hostTrimmed={hostTrimmed} lbRefreshButton={lbRefreshButton} />
                   {publishResult.warnings && publishResult.warnings.length > 0 && (
                     <ul className="text-xs text-brand-yellow leading-relaxed list-disc pl-5">
                       {publishResult.warnings.map((w, i) => <li key={i} className="select-text"><FailureLines text={w} /></li>)}
@@ -2845,13 +2773,13 @@ export default function AppRunDedicatedPanel({ projectDir, apiKey, onOpenCredent
                   <ErrorBlock msg={publishResult.message} />
                   {publishResult.detail && <ErrorBlock msg={publishResult.detail} />}
                   {publishResult.stage === 'lets-encrypt' && (
-                    <p className="text-xs text-brand-yellow leading-relaxed">Let&apos;s Encrypt のメールがクラスタに未設定です。上のメール欄に入力して、もう一度お試しください。</p>
+                    <p className="text-xs text-brand-yellow leading-relaxed">Let&apos;s Encrypt のメールが未設定です。上の欄に入力し、再度公開してください。</p>
                   )}
                   {/* D-4f: hint:'reset-registry'（レジストリの接続情報が古い）は、共用型タブの
                       「レジストリを設定し直す」ボタンへ誘導する1文だけ出す（ボタン自体は複製しない・
                       publishFailureHintText・src/shared/publishLabels.ts）。 */}
                   {publishFailureHintText(publishResult.hint) && (
-                    <p className="text-xs text-brand-yellow leading-relaxed">{publishFailureHintText(publishResult.hint)}</p>
+                    <p className="text-xs text-brand-yellow leading-relaxed"><FailureLines text={publishFailureHintText(publishResult.hint) ?? ''} /></p>
                   )}
                   {/* 判断2: 手順8の失敗にも「🤖 AIに相談する」を添える（成功時には出さない）。detail も渡す（askAi.ts の第4引数）。 */}
                   <button

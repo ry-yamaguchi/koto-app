@@ -13,18 +13,18 @@ const app = read('src/renderer/App.tsx')
 const sidebar = read('src/renderer/components/Sidebar.tsx')
 
 describe('App.tsx → Sidebar: onOpenPublishedList の受け渡し', () => {
-  it('Sidebar へ onOpenPublishedList={() => setShowPublishedList(true)} を渡している（PublishModal と同じ関数）', () => {
+  it('Sidebar へ onOpenPublishedList={openPublishedList} を渡している（PublishModal と同じ関数）', () => {
     const at = app.indexOf('<Sidebar')
     expect(at).toBeGreaterThan(-1)
     const end = app.indexOf('/>', at)
     const block = app.slice(at, end)
-    expect(block).toContain('onOpenPublishedList={() => setShowPublishedList(true)}')
+    expect(block).toContain('onOpenPublishedList={openPublishedList}')
   })
 
-  it('PublishModal も同じ setShowPublishedList(true) を渡している（複製せず同じ関数を共有）', () => {
-    expect(app).toContain('onOpenPublishedList={() => setShowPublishedList(true)}')
+  it('PublishModal も同じ openPublishedList（相手の窓を閉じて開く）を渡している（複製せず同じ関数を共有）', () => {
+    expect(app).toContain('onOpenPublishedList={openPublishedList}')
     // Sidebar・PublishModal の2箇所から同じ呼び出し文字列が使われている
-    const occurrences = app.split('onOpenPublishedList={() => setShowPublishedList(true)}').length - 1
+    const occurrences = app.split('onOpenPublishedList={openPublishedList}').length - 1
     expect(occurrences).toBe(2)
   })
 
@@ -38,7 +38,7 @@ describe('App.tsx → Sidebar: onOpenPublishedList の受け渡し', () => {
   })
 })
 
-describe('Sidebar.tsx: プロジェクト未オープン画面の「📡 公開したものと費用を見る」リンク', () => {
+describe('Sidebar.tsx: プロジェクト未オープン画面の「📡 公開したものを見る」リンク', () => {
   it('Props に onOpenPublishedList?: () => void を持つ', () => {
     expect(sidebar).toContain('onOpenPublishedList?: () => void')
   })
@@ -52,7 +52,8 @@ describe('Sidebar.tsx: プロジェクト未オープン画面の「📡 公開�
     expect(at).toBeGreaterThan(-1)
     const block = sidebar.slice(at, at + 260)
     expect(block).toContain('onClick={onOpenPublishedList}')
-    expect(block).toContain('📡 公開したものと費用を見る')
+    expect(block).toContain('📡 公開したものを見る')
+    expect(sidebar).not.toContain('📡 公開したものと費用を見る') // 直す前の名前（費用は別の入口へ分けた）
     // 未オープン画面の中身（プロジェクトの場所一覧）より前に置かれている
     // （一覧の見出し「プロジェクト」は開いているプロジェクトのスイッチャー内にも同じ文言があるため、
     // このリンクより後ろで最初に出てくるものを探す。0.6.21: 見出しは「プロジェクトの場所」から「プロジェクト」に揃えた）

@@ -17,11 +17,11 @@ const KEPT_TWIN: TeardownPlacement = { bucket: 'koto-rc24-1028', prefix: 'projec
 const KEPT_UNREAD: TeardownPlacement = { bucket: 'koto-rc24-1028', prefix: 'projects/rc24-h/', shared: true, keep: UNREAD }
 const GONE: TeardownPlacement = { bucket: 'koto-other', prefix: 'projects/rc24-h/', shared: false }
 
-const NOTE_TWIN = '保存場所『koto-rc24-1028』とその中のデータは残ります。フォルダ『rc24-h2』も同じデータを使っています。'
-const NOTE_UNREAD = '保存場所『koto-rc24-1028』とその中のデータは残ります。フォルダ『rc24-x』の記録を読めないため、同じデータを使っているか確かめられませんでした。'
+const NOTE_TWIN = '保存場所『koto-rc24-1028』とデータは残ります。フォルダ『rc24-h2』も同じデータを使っています。'
+const NOTE_UNREAD = '保存場所『koto-rc24-1028』とデータは残ります。フォルダ『rc24-x』の記録を読めないため、同じデータを使っているか確認できませんでした。'
 const COST_KEPT = '保存場所は残るため、月額は続きます。'
 // 消す保存場所と混じる回だけ、消さない側の 💾 に括弧の月額が付く（費用の行は消す側だけを言う）。
-const NOTE_TWIN_MIXED = '保存場所『koto-rc24-1028』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『rc24-h2』も同じデータを使っています。'
+const NOTE_TWIN_MIXED = '保存場所『koto-rc24-1028』とデータは残ります（月額が続きます）。フォルダ『rc24-h2』も同じデータを使っています。'
 
 const facts = <R>(record: R, placements: TeardownPlacement[], over: Partial<TeardownFacts<R>> = {}): TeardownFacts<R> => ({
   projectName: 'rc24-h', record, placements, placementsUnreadable: false, placementsUnreadableCause: null,
@@ -39,12 +39,11 @@ describe('T-1c 確認: keep のある保存場所は消す側の文に入れず�
   it('★★★ HANAMII・保存場所が複製と共有: 一覧は保存場所を入れない・💾 は「残ります」＋理由・費用は消さない側・「元に戻せません」「データも削除します」を言わない', () => {
     const c = buildTeardownConfirm(hanamiiTeardownSpec, facts(hanamiiRec(), [KEPT_TWIN]))
     expect(c.body).toBe([
-      '対象のプロジェクト: 『rc24-h』',
-      '次を破棄します: HANAMII のプロジェクト『rc24-h』',
-      `💾 ${NOTE_TWIN}`,
-      `破棄すると、${COST_KEPT}よろしいですか？`,
+      '次を破棄します:\n・HANAMII のプロジェクト『rc24-h』',
+      `${NOTE_TWIN}`,
+      COST_KEPT,
     ].join('\n\n'))
-    expect(c.body).not.toContain('にある、このプロジェクトのデータ')
+    expect(c.body).not.toContain('のデータ')
     expect(c.body).not.toContain('データも削除します')
     expect(c.body).not.toContain('元に戻せません')
     expect(c.body).not.toContain('止まります')
@@ -53,11 +52,11 @@ describe('T-1c 確認: keep のある保存場所は消す側の文に入れず�
 
   it('★★★ 複製か確かめられない保存場所（unread）も「残ります」と言い切る。理由の文は main の note と同じ', () => {
     const c = buildTeardownConfirm(hanamiiTeardownSpec, facts(hanamiiRec(), [KEPT_UNREAD]))
-    expect(bodyOf(c)).toContain(`💾 ${NOTE_UNREAD}`)
+    expect(bodyOf(c)).toContain(`${NOTE_UNREAD}`)
     expect(c.body).not.toContain('データも削除します')
     // フォルダが分からないときは「ほかのフォルダの記録を読めないため、…」
     const noName = buildTeardownConfirm(hanamiiTeardownSpec, facts(hanamiiRec(), [{ ...KEPT_UNREAD, keep: { risk: 'unread', folders: [] } }]))
-    expect(bodyOf(noName)).toContain('💾 保存場所『koto-rc24-1028』とその中のデータは残ります。ほかのフォルダの記録を読めないため、同じデータを使っているか確かめられませんでした。')
+    expect(bodyOf(noName)).toContain('保存場所『koto-rc24-1028』とデータは残ります。ほかのフォルダの記録を読めないため、同じデータを使っているか確認できませんでした。')
   })
 
   it('★★★ 確認の 💾 は括弧の月額を付けず、コントロールパネルの案内も続けない（月額は費用の行が1回だけ言う）', () => {
@@ -70,38 +69,39 @@ describe('T-1c 確認: keep のある保存場所は消す側の文に入れず�
   it('★★★ 共用型・アプリあり・全部 keep: 一覧に保存場所が入らない。⚠️「でも使っているため」も出ない。アプリを消すので「元に戻せません」は言う。費用は消さない側', () => {
     const c = buildTeardownConfirm(sharedTeardownSpec, facts(sharedRec({ appNames: ['myapp'], placements: [REC_PLACEMENT] }), [KEPT_TWIN], { otherTargets: ['HANAMII'] }))
     const paras = bodyOf(c)
-    expect(paras).toContain('次を破棄します: AppRun アプリ『myapp』')
-    expect(paras).toContain(`💾 ${NOTE_TWIN}`)
+    expect(paras).toContain('次を破棄します:\n・AppRun アプリ『myapp』')
+    expect(paras).toContain(`${NOTE_TWIN}`)
     expect(c.body).not.toContain('でも使っているため')
     expect(c.body).not.toContain('データも削除します')
-    expect(paras[paras.length - 1]).toBe(`この操作は元に戻せません。破棄すると、${COST_KEPT}よろしいですか？`)
+    expect(paras[paras.length - 1]).toBe(`元に戻せません。${COST_KEPT}`)
   })
 
   it('★★★ 専有型・全部 keep: 課金の止まる種類はアプリ・LB… のまま、保存場所は消さない側の費用の一文。「元に戻せません」は言う（クラスタを消す）', () => {
     const c = buildTeardownConfirm(dedicatedTeardownSpec, facts(dedicatedRec, [KEPT_TWIN]))
     const paras = bodyOf(c)
-    expect(paras).toContain(`💾 ${NOTE_TWIN}`)
-    expect(paras[paras.length - 1]).toBe(`この操作は元に戻せません。削除すると、アプリ・ロードバランサ・オートスケーリンググループ・クラスタの課金は止まります。${COST_KEPT}よろしいですか？`)
-    expect(c.body).not.toContain('にある、このプロジェクトのデータ')
+    expect(paras).toContain(`${NOTE_TWIN}`)
+    expect(paras[paras.length - 1]).toBe(`元に戻せません。アプリ・ロードバランサ・オートスケーリンググループ・クラスタの課金は止まり、${COST_KEPT}`)
+    expect(c.body).not.toContain('のデータ')
   })
 
   it('★★★ 混在（消す保存場所と消さない保存場所）: 一覧と ⚠️ と費用は消す側だけ数える。💾 は消す側の文のあとに残す側の文', () => {
     const c = buildTeardownConfirm(hanamiiTeardownSpec, facts(hanamiiRec(), [KEPT_TWIN, GONE], { otherTargets: ['共用型'] }))
     const paras = bodyOf(c)
-    expect(paras).toContain('次を破棄します: HANAMII のプロジェクト『rc24-h』・保存場所『koto-other』にある、このプロジェクトのデータ')
-    expect(paras).toContain('💾 保存場所『koto-other』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。残るものが無ければ、保存場所そのものも削除して月額を止めます。'
+    expect(paras).toContain('次を破棄します:\n・HANAMII のプロジェクト『rc24-h』\n・保存場所『koto-other』のデータ')
+    expect(paras).toContain('保存場所『koto-other』のデータも削除します。ほかのプロジェクトのデータと自分で置いたファイルは残します。残るものが無ければ、保存場所も削除します。'
       + NOTE_TWIN_MIXED)
     // 「この保存場所」（消す側の1件）。消さない側を数えて「これらの保存場所」にしない
-    expect(paras).toContain('⚠️ この保存場所は 共用型 でも使っているため、そちらで公開中のアプリのデータも消えます（アプリ自体は消えません）。')
-    expect(paras[paras.length - 1]).toBe('保存場所にあるデータの削除は元に戻せません。破棄すると、保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。よろしいですか？')
+    expect(paras).toContain('保存場所は 共用型 でも使っているため、そのアプリのデータも消えます。アプリは消えません。')
+    expect(paras[paras.length - 1]).toBe('保存場所のデータは元に戻せません。保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。')
   })
 
-  it('★★ keep の無い対照: 今までどおり（一覧に保存場所・「データも削除します」・元に戻せません・費用の止まる文）', () => {
+  it('★★ keep の無い対照: 一覧に保存場所・元に戻せません・費用の止まる文（名前は先頭の段落が言うので、💾 は「…のデータも削除します。」を繰り返さない）', () => {
     const c = buildTeardownConfirm(hanamiiTeardownSpec, facts(hanamiiRec(), [GONE]))
     const paras = bodyOf(c)
-    expect(paras).toContain('次を破棄します: HANAMII のプロジェクト『rc24-h』・保存場所『koto-other』にある、このプロジェクトのデータ')
-    expect(paras).toContain('💾 保存場所『koto-other』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。残るものが無ければ、保存場所そのものも削除して月額を止めます。')
-    expect(paras[paras.length - 1]).toBe('保存場所にあるデータの削除は元に戻せません。破棄すると、保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。よろしいですか？')
+    expect(paras).toContain('次を破棄します:\n・HANAMII のプロジェクト『rc24-h』\n・保存場所『koto-other』のデータ')
+    expect(paras).toContain('ほかのプロジェクトのデータと自分で置いたファイルは残します。残るものが無ければ、保存場所も削除します。')
+    expect(c.body).not.toContain('のデータも削除します')
+    expect(paras[paras.length - 1]).toBe('保存場所のデータは元に戻せません。保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。')
     // keep: null・keep が無いもの・keep: undefined は、keep の無い入力と1文字も変わらない
     for (const keep of [undefined, null] as const) {
       expect(buildTeardownConfirm(hanamiiTeardownSpec, facts(hanamiiRec(), [{ ...GONE, keep: keep as never }])).body).toBe(c.body)
@@ -122,9 +122,8 @@ describe('T-1c 確認: 保存場所が全部 keep で、消すものが何も無
   it('★★★ 共用型・アプリもレジストリも無く全部 keep: 先頭の段落（一覧）を出さない・「元に戻せません」「削除します」を言わない・💾 が「残ります」と言う', () => {
     const c = buildTeardownConfirm(sharedTeardownSpec, facts(sharedRec({ placements: [REC_PLACEMENT] }), [KEPT_TWIN]))
     expect(c.body).toBe([
-      '対象のプロジェクト: 『rc24-h』',
-      `💾 ${NOTE_TWIN}`,
-      `破棄すると、${COST_KEPT}よろしいですか？`,
+      `${NOTE_TWIN}`,
+      COST_KEPT,
     ].join('\n\n'))
     expect(c.body).not.toContain('次を破棄します')
     expect(c.body).not.toContain('記録に名前を挙げられるものがありません')
@@ -137,32 +136,32 @@ describe('T-1c 確認: 保存場所が全部 keep で、消すものが何も無
 
   it('★★ keep の無い、保存場所も無い入力の先頭の段落は今のまま（一覧が空のときの文）', () => {
     const c = buildTeardownConfirm(sharedTeardownSpec, facts(sharedRec(), []))
-    expect(bodyOf(c)).toContain('次を破棄します: （記録に名前を挙げられるものがありません）')
+    expect(bodyOf(c)).toContain('次を破棄します: （名前が記録にありません）')
   })
 })
 
 describe('T-1c 共用型: レジストリがあり保存場所が全部 keep の確認', () => {
   const rec = (o: Partial<SharedTeardownRecord> = {}) => sharedRec({ registryName: 'myreg', placements: [REC_PLACEMENT], ...o })
 
-  it('★★★ 一覧は「コンテナレジストリ『…』（下のチェックで選んだとき）」・見出しは「コンテナレジストリを破棄します」・保存場所は一覧に入らない。レジストリを消すので「元に戻せません」は言う', () => {
+  it('★★★ 一覧は「コンテナレジストリ『…』（チェックしたとき）」・見出しは「コンテナレジストリを破棄します」・保存場所は一覧に入らない。レジストリを消すので「元に戻せません」は言う', () => {
     const c = buildTeardownConfirm(sharedTeardownSpec, facts(rec(), [KEPT_TWIN]))
     const paras = bodyOf(c)
     expect(c.title).toBe('コンテナレジストリを破棄します')
-    expect(paras).toContain('次を破棄します: コンテナレジストリ『myreg』（下のチェックで選んだとき）')
-    expect(c.body).not.toContain('にある、このプロジェクトのデータ')
-    expect(paras).toContain(`💾 ${NOTE_TWIN}`)
-    expect(paras[paras.length - 1]).toBe(`この操作は元に戻せません。破棄すると、${COST_KEPT}よろしいですか？`)
+    expect(paras).toContain('次を破棄します:\n・コンテナレジストリ『myreg』（チェックしたとき）')
+    expect(c.body).not.toContain('のデータ')
+    expect(paras).toContain(`${NOTE_TWIN}`)
+    expect(paras[paras.length - 1]).toBe(`元に戻せません。${COST_KEPT}`)
   })
 
   it('★★★ 混在: 見出しは「保存場所・コンテナレジストリを破棄します」。一覧は消す保存場所だけ。keep の無い入力は今のまま', () => {
     const mixed = rec({ placements: [REC_PLACEMENT, { bucket: 'koto-other', prefix: 'projects/rc24-h/', shared: false }] })
     const c = buildTeardownConfirm(sharedTeardownSpec, facts(mixed, [KEPT_TWIN, GONE]))
     expect(c.title).toBe('保存場所・コンテナレジストリを破棄します')
-    expect(c.body).toContain('保存場所『koto-other』にある、このプロジェクトのデータ')
-    expect(c.body).not.toContain('保存場所『koto-rc24-1028』にある、このプロジェクトのデータ')
+    expect(c.body).toContain('保存場所『koto-other』のデータ')
+    expect(c.body).not.toContain('保存場所『koto-rc24-1028』のデータ')
     const none = buildTeardownConfirm(sharedTeardownSpec, facts(mixed, mixed.placements))
     expect(none.title).toBe('保存場所・コンテナレジストリを破棄します')
-    expect(none.body).toContain('保存場所『koto-rc24-1028』『koto-other』にある、このプロジェクトのデータ')
+    expect(none.body).toContain('保存場所『koto-rc24-1028』『koto-other』のデータ')
   })
 
   it('★★ 見出し: 保存場所だけで全部 keep・アプリも無い → 何も消さない見出し。一部 keep → 「保存場所を破棄します」', () => {
@@ -177,7 +176,7 @@ describe('T-1c 共用型: レジストリがあり保存場所が全部 keep の
 describe('T-1c 共用型の targets・confirmTitleOf・notes・sharedLeftoverNoun は、消す保存場所（keep の無いもの）だけを数える', () => {
   it('★★★ targets: 保存場所が全部 keep でレジストリがあれば、レジストリの1件。一部 keep なら今のまま（レジストリの1件にならない）', () => {
     const r = sharedRec({ registryName: 'myreg', placements: [REC_PLACEMENT, { ...REC_PLACEMENT, bucket: 'koto-other' }] })
-    const reg = ['コンテナレジストリ『myreg』（下のチェックで選んだとき）']
+    const reg = ['コンテナレジストリ『myreg』（チェックしたとき）']
     expect(sharedTeardownSpec.targets(r, [KEPT_TWIN, { ...KEPT_TWIN, bucket: 'koto-other' }])).toEqual(reg)
     expect(sharedTeardownSpec.targets(r, [KEPT_TWIN, { ...GONE, bucket: 'koto-other', prefix: 'projects/rc24-h/' }])).toEqual([])
     // 材料が無い・keep が無い回は、記録の保存場所を全部消す側として数える（今までどおり）
@@ -196,7 +195,7 @@ describe('T-1c 共用型の targets・confirmTitleOf・notes・sharedLeftoverNou
   it('★★★ notes: 設定から外した保存場所が全部 keep なら「削除します」と言わない。一部だけ keep・keep の無い回は今のまま', () => {
     const p2 = { bucket: 'koto-gone', prefix: 'projects/rc24-h/', shared: true }
     const r = sharedRec({ placements: [REC_PLACEMENT, p2], stateOnlyBuckets: ['koto-gone'] })
-    const SAYS = '⚠️ 設定から外した保存場所『koto-gone』も削除します。'
+    const SAYS = '設定から外した保存場所『koto-gone』も削除します。'
     expect(sharedTeardownSpec.notes!(r, [KEPT_TWIN, { ...KEPT_TWIN, bucket: 'koto-gone' }])).toEqual([])
     expect(sharedTeardownSpec.notes!(r, [KEPT_TWIN, { bucket: 'koto-gone', prefix: 'projects/rc24-h/', shared: true }])).toEqual([SAYS])
     expect(sharedTeardownSpec.notes!(r)).toEqual([SAYS])
@@ -211,7 +210,7 @@ describe('T-1c 共用型の targets・confirmTitleOf・notes・sharedLeftoverNou
     const kept = buildTeardownConfirm(sharedTeardownSpec, facts(r, [KEPT_TWIN, { ...gone, keep: TWIN }]))
     expect(kept.body).not.toContain('設定から外した保存場所')
     const mixed = buildTeardownConfirm(sharedTeardownSpec, facts(r, [KEPT_TWIN, gone]))
-    expect(bodyOf(mixed)).toContain('⚠️ 設定から外した保存場所『koto-gone』も削除します。')
+    expect(bodyOf(mixed)).toContain('設定から外した保存場所『koto-gone』も削除します。')
   })
 
   it('★★★ sharedLeftoverNoun: keep を持つ保存場所は数えない（呼び名・名詞は消す保存場所だけで決まる）', () => {
@@ -238,21 +237,21 @@ describe('T-1c 共用型の targets・confirmTitleOf・notes・sharedLeftoverNou
   })
 })
 
-describe('T-1c 確認: 保存場所だけが残った回（leftoverNote）と、ほかの公開先の記録を読めなかった注意', () => {
+describe('T-1c 確認: 保存場所だけが残った回（leftoverNote）と、ほかの公開先の記録を読めません注意', () => {
   it('★★★ HANAMII の保存場所だけが残った回で、保存場所が全部 keep: 先頭は事実だけ（「残っている保存場所を削除します」と言わない）。keep の無い回は今のまま', () => {
     const rec = hanamiiRec({ storageLeftoverBuckets: ['koto-rc24-1028'] })
     const kept = buildTeardownConfirm(hanamiiTeardownSpec, facts(rec, [KEPT_TWIN]))
     expect(bodyOf(kept)).toContain('前回の破棄で、保存場所だけが残っています。')
     expect(kept.body).not.toContain('を削除します')
     expect(kept.body).not.toContain('元に戻せません')
-    const plain = buildTeardownConfirm(hanamiiTeardownSpec, facts(rec, [GONE]))
-    expect(bodyOf(plain)).toContain('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。残っている保存場所『koto-rc24-1028』を削除します。')
+    const plain = buildTeardownConfirm(hanamiiTeardownSpec, facts(rec, [{ ...GONE, bucket: 'koto-rc24-1028' }]))
+    expect(bodyOf(plain)).toContain('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。残っている保存場所『koto-rc24-1028』を削除します。')
   })
 
   const cautionFacts = (placements: TeardownPlacement[]) => ({
     placements, placementsUnreadable: false, placementsUnreadableCause: null, otherTargetsUnreadable: true, otherTargets: [],
   })
-  const CAUTION = '⚠️ ほかの公開先の記録を読めなかったため、ここに挙げられません。保存場所をほかの公開先（Vercel・共用型・専有型など）が使っていれば、そちらのアプリのデータも消えます。'
+  const CAUTION = 'ほかの公開先の記録を読めません。保存場所を Vercel・共用型・専有型などが使っていると、そのアプリのデータも消えます。'
   const words = hanamiiTeardownSpec.words
 
   it('★★★ 消す保存場所が無い回（全部 keep）は出さない。消す保存場所がある回・保存場所が無い回・keep の無い回は今のまま出す', () => {
@@ -268,8 +267,8 @@ describe('T-1c 確認: 保存場所だけが残った回（leftoverNote）と、
 
   it('★★ 確認を作る流れ（buildTeardownConfirm）でも、全部 keep の回はこの注意が出ない', () => {
     const f = facts(hanamiiRec(), [KEPT_TWIN], { otherTargetsUnreadable: true })
-    expect(buildTeardownConfirm(hanamiiTeardownSpec, f).body).not.toContain('ほかの公開先の記録を読めなかった')
-    expect(buildTeardownConfirm(hanamiiTeardownSpec, facts(hanamiiRec(), [GONE], { otherTargetsUnreadable: true })).body).toContain('ほかの公開先の記録を読めなかった')
+    expect(buildTeardownConfirm(hanamiiTeardownSpec, f).body).not.toContain('ほかの公開先の記録を読めません')
+    expect(buildTeardownConfirm(hanamiiTeardownSpec, facts(hanamiiRec(), [GONE], { otherTargetsUnreadable: true })).body).toContain('ほかの公開先の記録を読めません')
   })
 })
 
@@ -277,36 +276,34 @@ describe('T-1c 確認: 保存場所だけが残った回（leftoverNote）と、
 // 公開先のものを名指ししない確認（共用型でアプリ無し・専有型で保存場所だけ残る回）でも、消す保存場所が混じれば、データを消すので「元に戻せません」を言う。
 // 期待の文は書き下す。
 
-const DEL_GONE = '保存場所『koto-other』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。残るものが無ければ、保存場所そのものも削除して月額を止めます。'
-const COST_REMOVING = '保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。'
+const DEL_GONE = '保存場所『koto-other』のデータも削除します。ほかのプロジェクトのデータと自分で置いたファイルは残します。残るものが無ければ、保存場所も削除します。'
+const COST_REMOVING = '保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。'
 const REC_GONE = { bucket: 'koto-other', prefix: 'projects/rc24-h/', shared: false }
 const dedicatedStorageOnly = { storageLeftoverBucket: 'koto-rc24-1028', storageLeftoverBuckets: ['koto-rc24-1028'] } as never
-const HANAMII_LEFT = '前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。'
+const HANAMII_LEFT = '前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。'
 
 describe('T-1c 混在の確認は、公開先のものを名指ししなくても「元に戻せません」を言う（データを消すので）', () => {
-  it('★★★ 共用型・アプリもレジストリも無く、保存場所が A（keep）と B（消す）: 最後の段落は「この操作は元に戻せません。」で始まる', () => {
+  it('★★★ 共用型・アプリもレジストリも無く、保存場所が A（keep）と B（消す）: 最後の段落は「元に戻せません。」で始まる', () => {
     const rec = sharedRec({ placements: [REC_PLACEMENT, REC_GONE] })
     const c = buildTeardownConfirm(sharedTeardownSpec, facts(rec, [KEPT_TWIN, GONE]))
     expect(bodyOf(c)).toEqual([
-      '対象のプロジェクト: 『rc24-h』',
-      '次を破棄します: 保存場所『koto-other』にある、このプロジェクトのデータ',
-      `💾 ${DEL_GONE}${NOTE_TWIN_MIXED}`,
-      `この操作は元に戻せません。破棄すると、${COST_REMOVING}よろしいですか？`,
+      '次を破棄します:\n・保存場所『koto-other』のデータ',
+      `${DEL_GONE}${NOTE_TWIN_MIXED}`,
+      `元に戻せません。${COST_REMOVING}`,
     ])
     expect(c.title).toBe('保存場所を破棄します')
     expect(c.confirmLabel).toBe('破棄する')
   })
 
-  it('★★★ 専有型・保存場所だけが残り（資源は記録に無い）、A（keep）と B（消す）: 最後の段落は「この操作は元に戻せません。」で始まる', () => {
+  it('★★★ 専有型・保存場所だけが残り（資源は記録に無い）、A（keep）と B（消す）: 最後の段落は「元に戻せません。」で始まる', () => {
     const c = buildTeardownConfirm(dedicatedTeardownSpec, facts(dedicatedStorageOnly, [KEPT_TWIN, GONE]))
     expect(bodyOf(c)).toEqual([
-      '対象のプロジェクト: 『rc24-h』',
-      '次を削除します: 保存場所『koto-other』にある、このプロジェクトのデータ',
-      `💾 ${DEL_GONE}${NOTE_TWIN_MIXED}`,
-      `この操作は元に戻せません。削除すると、${COST_REMOVING}よろしいですか？`,
+      '次を削除します:\n・保存場所『koto-other』のデータ',
+      `${DEL_GONE}${NOTE_TWIN_MIXED}`,
+      `元に戻せません。${COST_REMOVING}`,
     ])
-    // 消す保存場所があるので、見出しとボタンは公開先ごとのまま
-    expect(c.title).toBe('専有型クラスタを削除します')
+    // 消す保存場所があるので、何も消さない側の見出しにはならない。資源が無く保存場所だけを消す回の見出しは「保存場所を削除します」（P-151）
+    expect(c.title).toBe('保存場所を削除します')
     expect(c.confirmLabel).toBe('削除する')
   })
 
@@ -314,10 +311,9 @@ describe('T-1c 混在の確認は、公開先のものを名指ししなくて�
     const rec = hanamiiRec({ storageLeftoverBuckets: ['koto-rc24-1028', 'koto-other'] })
     const c = buildTeardownConfirm(hanamiiTeardownSpec, facts(rec, [KEPT_TWIN, GONE]))
     expect(bodyOf(c)).toEqual([
-      '対象のプロジェクト: 『rc24-h』',
       `${HANAMII_LEFT}残っている保存場所『koto-other』を削除します。`,
-      `💾 ${DEL_GONE}${NOTE_TWIN_MIXED}`,
-      `保存場所にあるデータの削除は元に戻せません。破棄すると、${COST_REMOVING}よろしいですか？`,
+      `${DEL_GONE}${NOTE_TWIN_MIXED}`,
+      `保存場所のデータは元に戻せません。${COST_REMOVING}`,
     ])
     // 1つの確認が、同じ保存場所を「削除します」と「残ります」の両方で言わない
     expect(c.body).not.toContain('『koto-rc24-1028』『koto-other』を削除します')
@@ -328,17 +324,18 @@ describe('T-1c 混在の確認は、公開先のものを名指ししなくて�
   it('★★★ HANAMII・残っている保存場所の名前が全部 keep（ほかに消す保存場所 C がある）: 先頭は事実だけ。C は 💾 が「削除します」と言う', () => {
     const rec = hanamiiRec({ storageLeftoverBuckets: ['koto-rc24-1028'] })
     const c = buildTeardownConfirm(hanamiiTeardownSpec, facts(rec, [KEPT_TWIN, GONE]))
-    expect(bodyOf(c)[1]).toBe('前回の破棄で、保存場所だけが残っています。')
-    expect(bodyOf(c)[2]).toBe(`💾 ${DEL_GONE}${NOTE_TWIN_MIXED}`)
+    expect(bodyOf(c)[0]).toBe('前回の破棄で、保存場所だけが残っています。')
+    expect(bodyOf(c)[1]).toBe(`${DEL_GONE}${NOTE_TWIN_MIXED}`)
     expect(c.body).not.toContain('を削除します。\n\n💾')
   })
 
   it('★★ HANAMII・残っている保存場所の名前が分からない（空の一覧）・材料が無い・keep の無い回は、今までどおり', () => {
     const none = buildTeardownConfirm(hanamiiTeardownSpec, facts(hanamiiRec({ storageLeftoverBuckets: [] }), [KEPT_TWIN, GONE]))
-    expect(bodyOf(none)[1]).toBe(`${HANAMII_LEFT}残っている保存場所を削除します。`)
+    expect(bodyOf(none)[0]).toBe(`${HANAMII_LEFT}残っている保存場所を削除します。`)
     const rec = hanamiiRec({ storageLeftoverBuckets: ['koto-rc24-1028', 'koto-other'] })
-    expect(bodyOf(buildTeardownConfirm(hanamiiTeardownSpec, facts(rec, [])))[1]).toBe(`${HANAMII_LEFT}残っている保存場所『koto-rc24-1028』『koto-other』を削除します。`)
-    expect(bodyOf(buildTeardownConfirm(hanamiiTeardownSpec, facts(rec, [{ ...KEPT_TWIN, keep: null as never }, GONE])))[1]).toBe(`${HANAMII_LEFT}残っている保存場所『koto-rc24-1028』『koto-other』を削除します。`)
+    // 設定（env.json）の保存場所を読めて0件の回は、印の名前は設定に無い＝「削除します」と言わず、削除しないと言う（HANAMII の main も、この回は削除せず印を残す）
+    expect(bodyOf(buildTeardownConfirm(hanamiiTeardownSpec, facts(rec, [])))[0]).toBe(`${HANAMII_LEFT}保存場所『koto-rc24-1028』『koto-other』は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。残っていると月額が続きます。`)
+    expect(bodyOf(buildTeardownConfirm(hanamiiTeardownSpec, facts(rec, [{ ...KEPT_TWIN, keep: null as never }, GONE])))[0]).toBe(`${HANAMII_LEFT}残っている保存場所『koto-rc24-1028』『koto-other』を削除します。`)
   })
 
   it('★★★ 仕様書の leftoverNote: 同じバケットの別の prefix が keep でない回は、そのバケットを「削除します」の名前に残す（名前と prefix の組で全部 keep のときだけ外す）', () => {
@@ -371,9 +368,8 @@ describe('T-1c 何も消さない確認（confirmDestroysNothing）は、見出�
     expect(c.title).toBe('保存場所は残ります')
     expect(c.confirmLabel).toBe('続ける')
     expect(bodyOf(c)).toEqual([
-      '対象のプロジェクト: 『rc24-h』',
-      `💾 ${NOTE_TWIN}`,
-      `削除すると、${COST_KEPT}よろしいですか？`,
+      `${NOTE_TWIN}`,
+      COST_KEPT,
     ])
     expect(c.title).not.toContain('削除')
     expect(c.confirmLabel).not.toContain('削除')
@@ -393,7 +389,7 @@ describe('T-1c 何も消さない確認（confirmDestroysNothing）は、見出�
   it('★★ 先頭の段落が保存場所だけを言う回（leftoverNote）は、仕様書が targets を返しても（確認は使わない）、見出しとボタンは何も消さない側', () => {
     const spec = { ...hanamiiTeardownSpec, targets: () => ['HANAMII のプロジェクト『rc24-h』'] }
     const c = buildTeardownConfirm(spec, facts(hanamiiRec({ storageLeftoverBuckets: ['koto-rc24-1028'] }), [KEPT_TWIN]))
-    expect(bodyOf(c)[1]).toBe('前回の破棄で、保存場所だけが残っています。')
+    expect(bodyOf(c)[0]).toBe('前回の破棄で、保存場所だけが残っています。')
     expect([c.title, c.confirmLabel]).toEqual(['保存場所は残ります', '続ける'])
   })
 
@@ -404,12 +400,12 @@ describe('T-1c 何も消さない確認（confirmDestroysNothing）は、見出�
     expect([s.title, s.confirmLabel]).toEqual(['さくらのAppRun の公開を破棄します', '破棄する'])
   })
 
-  it('★★★ 共用型・アプリが無く、保存場所は全部 keep で、借り手のいるレジストリだけが選べる回: 見出しは「コンテナレジストリを破棄します」（公開の破棄と言わない）。keep の無い回は今のまま', () => {
+  it('★★★ 共用型・アプリが無く、保存場所は全部 keep で、借り手のいるレジストリだけが選べる回（チェックは既定オフ）: 見出しは「コンテナレジストリを破棄するか選んでください」（公開の破棄と言わない・「破棄します」と言い切らない）。keep の無い回は今のまま', () => {
     const borrowed = sharedRec({ registryName: 'myreg', registryUsers: ['borrower'], placements: [REC_PLACEMENT] })
     const c = buildTeardownConfirm(sharedTeardownSpec, facts(borrowed, [KEPT_TWIN]))
-    expect(c.title).toBe('コンテナレジストリを破棄します')
+    expect(c.title).toBe('コンテナレジストリを破棄するか選んでください')
     expect(c.confirmLabel).toBe('破棄する')
-    expect(bodyOf(c)).toContain('次を破棄します: コンテナレジストリ『myreg』（下のチェックで選んだとき）')
+    expect(bodyOf(c)).toContain('次を破棄します:\n・コンテナレジストリ『myreg』（チェックしたとき）')
     // keep の無い対照: 見出しは今のまま（保存場所を消す側）
     expect(buildTeardownConfirm(sharedTeardownSpec, facts(borrowed, [])).title).toBe('保存場所を破棄します')
     expect(buildTeardownConfirm(sharedTeardownSpec, facts(sharedRec({ registryName: 'myreg', registryUsers: ['borrower'] }), [])).title).toBe('さくらのAppRun の公開を破棄します')

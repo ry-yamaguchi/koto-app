@@ -52,7 +52,7 @@ describe('MCP tool name qualification', () => {
 // ── search_docs ────────────────────────────────────────────────────
 describe('SEARCH_DOCS_NO_KEY_MESSAGE', () => {
   it('is the guidance message shown when the AI Engine key is missing', () => {
-    expect(SEARCH_DOCS_NO_KEY_MESSAGE).toBe('📚 資料機能を使うには さくらのAI Engine のAPIキーが必要です')
+    expect(SEARCH_DOCS_NO_KEY_MESSAGE).toBe('資料機能を使うには さくらのAI Engine のAPIキーが必要です')
   })
 })
 

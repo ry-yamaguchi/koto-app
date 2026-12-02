@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { publishButtonLabel } from '../src/shared/publishLabels'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -88,6 +89,8 @@ let sent: Sent[] = []
  */
 let envStatuses: number[] = [200]
 let envCalls = 0
+/** /env が失敗したときの応答の本文（既定は理由だけ）。作ろうとした環境変数が載る形を流すときに差し替える。 */
+let envErrorBody: unknown = { error: { message: 'no' } }
 const nextEnvStatus = () => envStatuses[Math.min(envCalls++, envStatuses.length - 1)]
 /** デプロイ作成の応答を差し替えたいときに使う（失敗経路で鍵を取り消すかを見る）。 */
 let deployStatus = 200
@@ -106,6 +109,7 @@ beforeEach(() => {
   sent = []
   envStatuses = [200]
   envCalls = 0
+  envErrorBody = { error: { message: 'no' } }
   deployStatus = 200
   realFetch = globalThis.fetch
   // **偽の client。** 実ネットワークへは一切出さない（出ようとしたら落とす）。
@@ -124,7 +128,7 @@ beforeEach(() => {
     })
     if (url.includes('/env')) {
       const st = nextEnvStatus()
-      return reply(st, st === 200 ? { created: [] } : { error: { message: 'no' } })
+      return reply(st, st === 200 ? { created: [] } : envErrorBody)
     }
     if (url.includes('/v2/files')) return reply(200, {})
     if (url.includes('/v13/deployments')) {
@@ -265,7 +269,7 @@ describe('Vercel: 初回公開（/env が 404）', () => {
     expect(envIdx[0]).toBeLessThan(depAt)
     expect(envIdx[1]).toBeGreaterThan(depAt)
     // **この版にはまだ効かない**ことを黙らない
-    expect(String(r.notice)).toContain('もう一度')
+    expect(String(r.notice)).toContain(`再度「${publishButtonLabel(true)}」`)
     expect(String(r.notice)).not.toContain(ISSUED.secretKey)
   })
 
@@ -486,13 +490,49 @@ describe('★★★ Vercel の公開: 同意済みの保存場所に目印を置
     expect(r.ok).toBe(true)
     expect(String(r.notice)).toContain('.koto-keep')
     expect(String(r.notice)).toContain('保存場所に書けませんでした（テスト）')
-    expect(String(r.notice)).toContain('公開は続けました')
+    expect(String(r.notice)).toContain('再度公開すると置き直します')
 
     envStatuses = [404, 200]
     envCalls = 0
     const first = await publish(EVENT, projectDir, OPTS)
     expect(first.ok).toBe(true)
-    expect(String(first.notice)).toContain('もう一度「公開する」を押すと')
+    expect(String(first.notice)).toContain(`再度「${publishButtonLabel(true)}」を押してください`)
     expect(String(first.notice)).toContain('.koto-keep')
+  })
+})
+
+// ── P-160: 401/403 の詳細は「理由1文」だけ。応答の本文全体は載せない（掟4）──────────────
+// 呼び口（ipc/vercel.ts）が vercelReasonOf を通さず本文全体を渡す変異で、作ろうとした環境変数の値が画面へ出る。
+describe('Vercel: 環境変数の登録が 403 のとき、詳細は理由の1文だけで、本文の環境変数の値は出ない', () => {
+  it('★ 理由があれば「HTTP 403 理由」になる', async () => {
+    setupProject()
+    envStatuses = [403]; envErrorBody = { error: { code: 'forbidden', message: 'Not authorized to set env' }, env: [{ key: 'DB_PASSWORD', value: 'plain-leak-value-123' }] }
+    const r = await publish(EVENT, projectDir, OPTS)
+    expect(String(r.message)).toContain('詳細: HTTP 403 Not authorized to set env')
+    expect(String(r.message)).not.toContain('plain-leak-value-123')
+  })
+
+  const LEAK = 'plain-leak-value-123'
+  // 既知の形（error.message 等）が無い本文: 本文全体を渡す変異では JSON 全体が詳細に出る。理由1文だけなら番号だけになる。
+  const BODY = { env: [{ key: 'DB_PASSWORD', value: LEAK }] }
+
+  it('★ 再公開（登録に失敗して中止）: 詳細は「HTTP 403 理由」・環境変数の値は出ない', async () => {
+    setupProject()
+    envStatuses = [403]; envErrorBody = BODY
+    const r = await publish(EVENT, projectDir, OPTS)
+    expect(r.ok).toBe(false)
+    expect(String(r.message)).toContain('詳細: HTTP 403')
+    expect(String(r.message)).not.toContain(LEAK)
+    expect(String(r.message)).not.toContain('DB_PASSWORD')
+  })
+
+  it('★ 初回公開の置き直しが失敗: notice も同じ（理由だけ・値は出ない）', async () => {
+    setupProject()
+    envStatuses = [404, 403]; envErrorBody = BODY
+    const r = await publish(EVENT, projectDir, OPTS)
+    expect(r.ok).toBe(true)
+    expect(String(r.notice)).toContain('詳細: HTTP 403')
+    expect(String(r.notice)).not.toContain(LEAK)
+    expect(String(r.notice)).not.toContain('DB_PASSWORD')
   })
 })

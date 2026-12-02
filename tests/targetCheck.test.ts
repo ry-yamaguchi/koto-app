@@ -236,18 +236,18 @@ describe('T-4b 吹き出しとボタン', () => {
   })
 
   it('ボタンの文・吹き出しの文は決めた言葉のまま', () => {
-    expect(TARGET_CHECK_BUTTON_LABEL).toBe('この公開先で動くか AI に確かめる')
+    expect(TARGET_CHECK_BUTTON_LABEL).toBe('AIに確認')
     expect(TARGET_CHECK_STALE_NOTE).toBe('※ 公開後にコードが変更されています。')
     expect(targetChangedNote('さくらのAppRun（コンテナで公開）'))
-      .toBe('ℹ️ 公開先を「さくらのAppRun（コンテナで公開）」に変えました。公開先によっては、作り直しが要ることがあります。')
+      .toBe('公開先を「さくらのAppRun（コンテナで公開）」に変更しました。作り直しが要ることがあります。')
     expect(targetChangedPublishedNote('X', null, false))
-      .toBe('✅ 公開先を「X」に変更しました。この公開先には公開した実績があります。今のコードのまま【公開】から再公開できます。')
+      .toBe('公開先を「X」に変更しました。公開した実績があり、【公開】から再公開できます。')
     expect(targetChangedPublishedNote('X', null, true))
-      .toBe('✅ 公開先を「X」に変更しました。この公開先には公開した実績があります。今のコードのまま【公開】から再公開できます。\n※ 公開後にコードが変更されています。')
+      .toBe('公開先を「X」に変更しました。公開した実績があり、【公開】から再公開できます。\n※ 公開後にコードが変更されています。')
     const when = formatPublishedAt(PUBLISHED_AT)
     expect(when).not.toBeNull()
     expect(targetChangedPublishedNote('X', PUBLISHED_AT, false))
-      .toBe(`✅ 公開先を「X」に変更しました。この公開先には${when} に公開した実績があります。今のコードのまま【公開】から再公開できます。`)
+      .toBe(`公開先を「X」に変更しました。${when} に公開した実績があり、【公開】から再公開できます。`)
   })
 
   it('Claude の利用料の言い方を、ボタンの文にも吹き出しにも入れない', () => {
@@ -274,8 +274,8 @@ describe('T-4c ボタンを押す（runTargetCheck）と、今の公開先で確
     expect(buildTargetCheckPrompt('X')).toBe(
       '公開先を「X」に変更しました。今のコードがこの公開先でそのまま動くか確認してください。' +
       '結論を先に一言で述べてください: ' +
-      '「✅ そのまま動きます」／「✅ そのまま動きます（任意の改善あり）」／「⚠️ このままでは動きません」。' +
-      '⚠️ は動かない確実な根拠（必須ファイルの欠落・この環境が対応しない言語など）がある場合だけにし、' +
+      '「そのまま動きます」／「そのまま動きます（任意の改善あり）」／「このままでは動きません」。' +
+      '「このままでは動きません」は動かない確実な根拠（必須ファイルの欠落・この環境が対応しない言語など）がある場合だけにし、' +
       '動くけれど理想形でない点は「任意の改善」として1〜2行で簡潔に添えるだけにしてください。' +
       '公開先の設定で吸収できる事柄は「動かない根拠」にしないでください。' +
       '対応が必要な場合は、既存ファイルの書き換えではなく不足ファイルの追加を優先した最小の提案をし、私の承認を待ってから実行してください。',
@@ -361,7 +361,7 @@ describe('T-4d 押しても送らない場合', () => {
     await runTargetCheck(w.ports)
     expect(w.bubbles).toHaveLength(1)
     expect(w.bubbles[0]).not.toHaveProperty('offerTargetCheck')
-    expect(TARGET_CHECK_OTHER_BUSY_NOTE).toBe('ℹ️ ほかのプロジェクトで AI が作業中です。終わってから、もう一度押してください。')
+    expect(TARGET_CHECK_OTHER_BUSY_NOTE).toBe('ほかのプロジェクトで AI が作業中です。終わってから再度押してください。')
   })
 
   it('文脈を読み直している間にほかのプロジェクトで AI が動き出したら、送らない（送る直前にもう一度見る）', async () => {

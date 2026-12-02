@@ -20,6 +20,8 @@
 // そのため値を分け、`client.chat.completions.create(body, { timeout, maxRetries })` の
 // **第2引数（リクエストごとの設定）**で渡す（openai SDK の RequestOptions・node_modules/openai/core.d.ts で確認済み）。
 
+import { joinFailureDetail } from './failureDetail'
+
 /** ストリーミングで「応答ヘッダが返るまで」の上限（ミリ秒）。
  *  SDK の時計が見ているのはここまで（上のコメント参照）。ヘッダのあとの沈黙は
  *  STREAM_IDLE_TIMEOUT_MS と shared/streamIdle.ts が見る。 */
@@ -123,10 +125,11 @@ export function streamTimeoutMessage(kind: StreamTimeoutKind): string {
     // この文はあいさつの生成（ChatPanel.tsx の greetLoading）でも出るが、そこでは
     // 経過秒が一度も描画されない（elapsedSec は emit の loading:true でしか動かない）。
     // **画面に無いものを「出ていた」と言わない。**
-    return '⏱ AIからの返事が1文字も始まらないまま、'
-      + `待ち時間の上限（${sec(STREAM_FIRST_CHUNK_TIMEOUT_MS)}秒×${STREAM_MAX_RETRIES + 1}回`
-      + `・合計およそ${sec(STREAM_FIRST_CHUNK_TIMEOUT_MS * (STREAM_MAX_RETRIES + 1))}秒）に達したため、この問い合わせを打ち切りました。`
-      + '混み合っているだけのことも多いので、もう一度お試しください。'
+    // 秒数と回数は内部の仕組みなので、本文でなく「詳細」へ送る（2026-12-01 検分）。
+    return joinFailureDetail(
+      'AIの返事が始まりませんでした。混み合っていることが多いので、再度お試しください。',
+      `待ち時間の上限（${sec(STREAM_FIRST_CHUNK_TIMEOUT_MS)}秒×${STREAM_MAX_RETRIES + 1}回）に達したため、打ち切りました。`,
+    )
   }
   if (kind === 'first-silent') {
     // ── ヘッダだけ返して黙られた（2026-09-25 検分の指摘27）──────────────────
@@ -134,11 +137,11 @@ export function streamTimeoutMessage(kind: StreamTimeoutKind): string {
     // 解除されているので、120秒・240秒はこの人には一度も関係していない（engine.ts の
     // 'first-silent'）。「返事を始めかけた」のような**画面に現れない出来事**の言葉は使わず、
     // 見えたとおり（つながった／でも何も出ない）で書く。
-    return `⏱ AIには接続できましたが、返事が1文字も届かないまま${sec(STREAM_IDLE_TIMEOUT_MS)}秒たったため、ここで打ち切りました。`
-      + '混み合っているだけのことも多いので、もう一度お試しください。'
+    return `返事が届かないまま${sec(STREAM_IDLE_TIMEOUT_MS)}秒たったため、打ち切りました。`
+      + '混み合っていることが多いので、再度お試しください。'
   }
-  return `⏱ AIの返事が途中で${sec(STREAM_IDLE_TIMEOUT_MS)}秒以上止まったため、`
-    + 'ここで打ち切りました。途中までの内容はそのまま残しています。もう一度お試しください。'
+  return `返事が途中で${sec(STREAM_IDLE_TIMEOUT_MS)}秒以上止まったため、`
+    + '打ち切りました。途中までの内容は残しています。再度お試しください。'
 }
 
 /** 🗂 まとめの作成が時間切れで終わったときに画面へ出す文（利用者向けの日本語）。
@@ -146,14 +149,22 @@ export function streamTimeoutMessage(kind: StreamTimeoutKind): string {
  *  手動の【🗂 まとめる】は、この文をそのまま吹き出しに出す（useAiChat.ts）。
  *  直す前は openai の 'Request timed out.' が英語のまま画面に出ていた（検分の指摘1）。 */
 export function compactTimeoutMessage(): string {
-  return `⏱ 🗂 まとめの作成が${sec(NON_STREAM_TIMEOUT_MS)}秒×${NON_STREAM_MAX_RETRIES + 1}回`
-    + `（合計およそ${sec(NON_STREAM_TIMEOUT_MS * (NON_STREAM_MAX_RETRIES + 1))}秒）試しても終わらなかったため、いったん中止しました。`
-    + '混み合っているだけのことも多いので、もう一度お試しください。'
+  return joinFailureDetail(
+    'まとめを作れませんでした。混み合っていることが多いので、再度お試しください。',
+    compactTimeoutDetail(),
+  )
+}
+
+/** まとめの作成が時間切れになった理由（秒数と回数）。本文でなく「詳細」へ載せる。 */
+export function compactTimeoutDetail(): string {
+  return `まとめの作成が${sec(NON_STREAM_TIMEOUT_MS)}秒×${NON_STREAM_MAX_RETRIES + 1}回試しても終わらず、中止しました。`
 }
 
 /** delegate_implementation が時間切れで終わったときに、AI（Claude）へ返す文。
  *  ツールの戻り値はそのまま画面にも出るので、利用者向けの日本語で書く（検分の指摘4）。 */
 export function delegateTimeoutMessage(): string {
-  return `エラー: 作業を任せたAIからの返事が${sec(DELEGATE_TIMEOUT_MS)}秒×${DELEGATE_MAX_RETRIES + 1}回試しても`
-    + '返ってこなかったため、任せた作業を打ち切りました。タスクを小さく分けて再度お試しください。'
+  return joinFailureDetail(
+    'エラー: 任せた作業の返事が届かず、打ち切りました。タスクを小さく分けて再度お試しください。',
+    `待ち時間の上限（${sec(DELEGATE_TIMEOUT_MS)}秒×${DELEGATE_MAX_RETRIES + 1}回）に達しました。`,
+  )
 }

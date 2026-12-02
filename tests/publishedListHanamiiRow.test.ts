@@ -21,6 +21,14 @@ const hooks = vi.hoisted(() => ({
   rendered: [] as { type: unknown; props: any; key: unknown }[],
 }))
 
+/**
+ * 一覧の行の見た目（PublishedListRow）は状態を持たない関数なので、描かれたらその場で中身（ボタンなど）も描かせる（0.6.41 で一覧から切り出した。
+ * 代役は関数の部品を展開しないので、ここで展開しないと行のボタンが描いたものに現れない）。
+ */
+const expandRow = (type: unknown, props: any): void => {
+  if (typeof type === 'function' && type.name === 'PublishedListRow') (type as (p: unknown) => unknown)(props)
+}
+
 vi.mock('react', () => ({
   useState: (init: unknown) => {
     const i = hooks.index++
@@ -34,11 +42,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); expandRow(type, props); return null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); expandRow(type, props); return null }
   return { jsxDEV, Fragment: () => null }
 })
 

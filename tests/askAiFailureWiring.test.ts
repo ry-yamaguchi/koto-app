@@ -77,7 +77,7 @@ describe('HanamiiPanel.tsx / ErrorMessageBlock: 失敗時のみ出す。🔄再�
   })
 
   // ── msg は失敗と成功の**共有欄**である（2026-09-25 検分・3巡目の指摘2）─────────────
-  // この欄には破棄の「✅ 破棄しました。…」と、公開で koto-data を差し替えたときの知らせも流れる。
+  // この欄には破棄の「破棄しました。…」と、公開で koto-data を差し替えたときの知らせも流れる。
   // だから restartMsg と同じく ok を**明示的に渡す**（渡し忘れると成功の知らせに
   // 「🤖 AIに相談する」が出る）。`ok={msgOk}` を足したときにこの期待を直し忘れて赤のままだったので、
   // **実物の行をそのまま**固定する。
@@ -159,7 +159,7 @@ describe('AppRunDedicatedPanel.tsx / ⑤⑥: createResult・teardownResult そ�
   it('⑥ 手順6の結果は view.state が失敗のときだけボタンを出す（kind:破棄。途中〔受け付けただけ・待ち切れて止まった・「Koto の終了で止まりました」の知らせ〕は失敗ではないので出さない）。結果欄は 📡 の行と共有する部品（TeardownResultView）で、手順6の節が onAskAi を渡す', () => {
     // 2026-10-08: 手順6の結果欄は 📡 の行と同じ部品へ移した。0.6.22 3B-6a: その部品は共通の TeardownResultView（HANAMII・共用型・専有型で1つ）。
     const view = read('src/renderer/components/teardown/TeardownResultView.tsx')
-    const at = view.indexOf('{view.message !== \'\' && <ErrorBlock msg={view.message} />}')
+    const at = view.indexOf('{view.message !== \'\' && <ErrorBlock msg={view.message} shown={messageWithoutRetryLine(view.message, retryHintShown)} look={look} />}')
     expect(at).toBeGreaterThan(-1)
     const block = view.slice(at, at + 1300)
     expect(block).toContain("{view.state === 'failed' && onAskAi && (")

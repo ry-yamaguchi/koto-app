@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { publishButtonLabel } from '../src/shared/publishLabels'
 import * as fs from 'fs'
 import * as path from 'path'
 import * as os from 'os'
@@ -179,7 +180,7 @@ describe('vercelEnvErrorMessage', () => {
     expect(msg).toContain('403')
     expect(msg).toContain('認証情報')            // 直し方は落とさない
     expect(msg).not.toContain('公開を中止しました')
-    expect(msg).toContain('もう一度')
+    expect(msg).toContain(`再度「${publishButtonLabel(true)}」`) // 公開済みの回に画面に出ているボタンの名前
   })
 
   it('★ どの状態でも、末尾の出し分けだけが変わる（429・その他）', () => {
@@ -295,8 +296,8 @@ describe('資格情報まわりの配線', () => {
     expect(ipc).toContain('if (r.dropTeamId)')
     expect(ipc).toContain('warn: true')
     const ui = read('src/renderer/components/CredentialsTestButtons.tsx')
-    expect(ui).toContain("setState(r.warn ? 'warn' : 'ok')")
-    expect(ui).toContain("{state === 'warn' &&")
+    expect(ui).toContain("{ state: 'warn', text: r.message ?? '' }")
+    expect(read('src/renderer/components/ConnectionTestButton.tsx')).toContain("{shown?.state === 'warn' &&")
   })
 
   it('接続テストは読み取りだけで、何も作らない', () => {
@@ -312,7 +313,7 @@ describe('資格情報まわりの配線', () => {
   })
 
   it('レジストリのパスワードは、表示とコピーができる（Koto の中にしか無い値なので）', () => {
-    const ui = read('src/renderer/components/CredentialsModal.tsx')
+    const ui = read('src/renderer/components/credentials/RegistryCard.tsx')
     expect(ui).toContain('showRegPw ? regInfo.password : ')
     expect(ui).toContain('<CopyButton text={regInfo.password}')
     // 「実値は表示しない」の一点張りに戻ったら落とす

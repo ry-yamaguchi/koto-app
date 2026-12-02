@@ -15,7 +15,7 @@
 import { getOps, ackOps, setProjectOpsListener, resetProjectOpsForTests, reportProgress } from '../src/main/projectOps'
 import { withProjectLock, projectBusyMessage } from '../src/main/projectLock'
 import { progressReporter } from '../src/main/projectOps'
-import { withoutPublishTargetInMeta } from '../src/shared/publishMeta'
+import { withoutPublishTargetInMeta, withMetaPatch } from '../src/shared/publishMeta'
 
 // ── 1. 最小の react ──────────────────────────────────────────────────────
 
@@ -197,6 +197,10 @@ export type Mounted = {
   buttons(): Btn[]
   /** 文字に s を含むボタン（無ければ undefined）。 */
   button(s: string): Btn | undefined
+  /** 画面の入力欄（input）の value・placeholder・disabled（描いた順）。 */
+  inputs(): Array<{ value: string; placeholder: string; disabled: boolean }>
+  /** s を含む文字を直接の子に持つ要素の className（無ければ undefined）。select-text などの見た目を見る。 */
+  classOf(s: string): string | undefined
   /** 文字に s を含む label の中のチェックボックスを、checked にする（onChange を呼ぶ）。無ければ false。 */
   setCheckbox(s: string, checked: boolean): boolean
   unmount(): void
@@ -233,6 +237,31 @@ export function mount(Component: (p: any) => unknown, props: Record<string, unkn
     count: s => text().split(s).length - 1,
     buttons,
     button: s => buttons().find(b => b.text.includes(s)),
+    classOf: s => {
+      let hit: string | undefined
+      const walk = (n: Out) => {
+        if (hit !== undefined || n === null || typeof n === 'string') return
+        if (Array.isArray(n)) { n.forEach(walk); return }
+        const kids = Array.isArray(n.children) ? n.children : [n.children]
+        if (kids.some(k => typeof k === 'string' && k.includes(s))) { hit = String(n.props.className ?? ''); return }
+        walk(n.children)
+      }
+      walk(root.tree)
+      return hit
+    },
+    inputs: () => {
+      const found: Array<{ value: string; placeholder: string; disabled: boolean }> = []
+      const walk = (n: Out) => {
+        if (n === null || typeof n === 'string') return
+        if (Array.isArray(n)) { n.forEach(walk); return }
+        if (n.tag === 'input' && n.props.type !== 'checkbox') {
+          found.push({ value: String(n.props.value ?? ''), placeholder: String(n.props.placeholder ?? ''), disabled: !!n.props.disabled })
+        }
+        walk(n.children)
+      }
+      walk(root.tree)
+      return found
+    },
     setCheckbox: (label, checked) => {
       let done = false
       const walk = (n: Out) => {
@@ -292,6 +321,8 @@ export function makeWorld(dir: string) {
     /** 窓を閉じるときの警告の登録（`win.setBusy` の引数。活動レジストリが数えたとき・外したときに呼ぶ）。 */
     setBusy: [] as unknown[][],
     hanamiiStatus: 0,
+    /** ワークスペースの取得を頼まれた回数。 */
+    listWorkspaces: 0,
     cleanUpKeys: 0,
     setInterval: 0,
     vercelPublish: [] as unknown[],
@@ -312,6 +343,10 @@ export function makeWorld(dir: string) {
     meta: { publish: { hanamii: { workspaceId: 'ws1', name: 'app' }, vercel: { name: 'app', tokenId: 't1' }, targets: {} as Record<string, unknown> } } as any,
     /** 押し出し（onChanged）を止める（「画面が知らないうちに main が進んだ」を作る）。 */
     mutePush: false,
+    /** 押し出しを待たず、変わった瞬間に画面へ届ける（本物の main は、返り値より先に押し出しを送る）。 */
+    syncPush: false,
+    /** publishMeta.merge の差分を、本当に world.meta へ当てる（既定は当てない）。 */
+    applyMerge: false,
     /** get の応答を、この約束が果たされるまで遅らせる（写しは呼んだ時点のもの）。 */
     getGate: null as Deferred | null,
     /** 記録ファイルの読み込みの応答を、この約束が果たされるまで遅らせる（中身は呼んだ時点のもの）。 */
@@ -321,6 +356,10 @@ export function makeWorld(dir: string) {
     /** プロジェクトごとの `opGate`（別々のプロジェクトの操作を、別々に止めて、別々に終わらせる）。`opGate` と両方あれば両方を待つ。 */
     opGateByDir: {} as Record<string, Deferred>,
     publishReply: { ...HANAMII_READY } as any,
+    /** ワークスペースの取得の返り値（失敗→成功に切り替える）。 */
+    workspacesReply: { ok: true, workspaces: [{ id: 'ws1', name: 'テスト用ワークスペース', role: 'owner' }] } as any,
+    /** 立てると、取得の返事はこれが解けるまで返らない。 */
+    workspacesGate: null as Deferred | null,
     teardownReply: { ok: true, appDeleted: true, executed: [] } as any,
     vercelReply: { ok: true, deploymentId: 'dpl_v1', url: 'https://app-test.vercel.test', readyState: 'READY' } as any,
     statusReply: { ok: true, url: 'https://app-test.example.test', readyState: 'READY', errorCode: null, runtime: { status: 'healthy', detail: null, syncedAt: null } } as any,
@@ -359,7 +398,13 @@ export function makeWorld(dir: string) {
       onChanged: (cb: (p: any) => void) => { listeners.add(cb); return () => { listeners.delete(cb) } },
     },
     hanamii: {
-      listWorkspaces: async () => ({ ok: true, workspaces: [{ id: 'ws1', name: 'テスト用ワークスペース', role: 'owner' }] }),
+      // 失敗→成功に切り替えられる（world.workspacesReply を差し替える）。workspacesGate があれば、その解放まで返事を止める（遅い応答の再現）
+      listWorkspaces: async (_token?: string) => {
+        calls.listWorkspaces++
+        const reply = world.workspacesReply
+        if (world.workspacesGate) await world.workspacesGate.promise
+        return reply
+      },
       detectEnvKeys: async () => ({ ok: true, keys: [] }),
       status: async () => { calls.hanamiiStatus++; return world.statusReply },
       cleanUpKeys: async () => { calls.cleanUpKeys++; return { ok: true, deleted: 0 } },
@@ -416,6 +461,7 @@ export function makeWorld(dir: string) {
     publishMeta: {
       merge: async (_p: string, patch: Record<string, unknown>) => {
         calls.merge.push(patch)
+        if (world.applyMerge) world.meta = withMetaPatch(world.meta, (patch as any).publish ? { publish: (patch as any).publish } : {})
         return { ok: true, meta: world.meta }
       },
       forgetTarget: async (_p: string, target: string) => {
@@ -432,6 +478,7 @@ export function makeWorld(dir: string) {
   setProjectOpsListener((projectDir, snapshot) => {
     if (world.mutePush) return
     const targets = Array.from(listeners)
+    if (world.syncPush) { for (const cb of targets) cb({ projectDir, ...snapshot }); return }
     setTimeout(() => { for (const cb of targets) if (listeners.has(cb)) cb({ projectDir, ...snapshot }) }, 0)
   })
 

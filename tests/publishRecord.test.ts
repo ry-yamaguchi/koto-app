@@ -213,8 +213,13 @@ describe('プロジェクト削除の確認（ProjectDeleteDialog。段階3A・3
   })
 
   it('★★★ 注意の文（R3-g）: 公開の記録の 2 つの場所（.sakuraide.json・.sakura-cloud/）を言い、main が断るとおり「削除できません」と言う。直し方（記録を直してから、もう一度削除）を言う', async () => {
-    const { PUBLISH_RECORD_UNREADABLE_NOTE: note } = await import('../src/renderer/teardown/projectDeletePlan')
-    expect(note).toBe('公開の記録（.sakuraide.json・.sakura-cloud/）を読めないため、削除できません。記録を直してから、もう一度削除してください。')
+    const { PUBLISH_RECORD_UNREADABLE_NOTE, projectDeleteBlockNote } = await import('../src/renderer/teardown/projectDeletePlan')
+    expect(PUBLISH_RECORD_UNREADABLE_NOTE).toBe('公開の記録（.sakuraide.json・.sakura-cloud/）を読めないため、削除できません。')
+    // 画面に出るのは、止める文に直し方を続けた1つの文（「再度削除してください」は1回だけ）
+    const note = projectDeleteBlockNote({ reason: 'record-unreadable' })
+    expect(note.startsWith(PUBLISH_RECORD_UNREADABLE_NOTE)).toBe(true)
+    expect(note).toContain('修正し、再度削除してください。')
+    expect(note.split('修正').length - 1, '同じことを2回言わない').toBe(1)
     // 断らない前提の旧い文（移すと…破棄できなくなります・確かめてから削除してください）は言わない
     expect(note).not.toContain('あとから Koto では破棄できなくなります')
     expect(note).not.toContain('公開が残っているか分かりません')

@@ -142,8 +142,8 @@ describe('変えたと言っているのに書き込みが無いとき', () => {
   // 「変更されていません」と出て、**どちらが本当か分からない**見え方になっていた。
   it('★★ 実際には変わっていない、と伝える（矛盾に見えないように）', () => {
     const w = unexecutedChangeWarning(true, false)
-    expect(w).toContain('ファイルは書き換えられていません（Koto が確かめました）')
-    expect(w).toContain('Kimi K2.7 Code')
+    expect(w).toContain('ファイルは変わっていません')
+    expect(w).toContain('別のモデルに切り替えてください')
   })
 
   // 2026-10-14 実機（0.6.21-rc.2）: AI が書いたのは「紹介文を作成しました」なのに、
@@ -151,7 +151,8 @@ describe('変えたと言っているのに書き込みが無いとき', () => {
   it('★★ AI の言葉を決め打ちで引用しない・文の途中で改行しない', () => {
     const w = unexecutedChangeWarning(true, false)!
     expect(w).not.toContain('「保存しました」')
-    expect(w.split('\n')[0]).toBe('⚠️ AI は変更したと書いていますが、ファイルは書き換えられていません（Koto が確かめました）。')
+    expect(w).not.toContain('\n')
+    expect(w.startsWith('AI は変更したと書いていますが、ファイルは変わっていません。')).toBe(true)
   })
 
   it('★ 書き込んだなら何も言わない', () => {
@@ -193,8 +194,9 @@ describe('まず実際にやらせる（言うだけで終わらせない）', (
 
   it('★★ 促しに書かず終えたら、事実（変更なし）だけを短く添える（嘘の「更新済みです」を利用者が見抜ける）', () => {
     expect(chat).toContain("} else if (askedToActuallyWrite && !wroteFiles) {")
-    // W-50（2026-09-27 決定）: 「このターン」は通じないため「今回の依頼では」に言い換えた
-    expect(chat).toContain('ℹ️ 今回の依頼では、ファイルは変わっていません。')
+    // 2026-12-01: 「ターン」は内部用語で通じない。「今回の依頼では」も外し、事実だけを言う
+    expect(chat).toContain("content: 'ファイルは変わっていません。'")
+    expect(chat).not.toContain('今回の依頼では、ファイルは変わっていません。')
   })
 
   it('★★ 誤検知でも本物の答えを消さない（2026-08-30・v0.4.5 で非破壊化）', () => {
@@ -203,7 +205,7 @@ describe('まず実際にやらせる（言うだけで終わらせない）', (
     const at = chat.indexOf('askedToActuallyWrite = true')
     expect(at).toBeGreaterThan(-1)
     expect(chat.slice(at, at + 400)).not.toContain("ports.emit({ kind: 'removeLast' })")
-    expect(chat.slice(at, at + 400)).toContain('実際に変更が必要か確かめています…')
+    expect(chat.slice(at, at + 400)).toContain('変更が必要か確認しています…')
   })
 
   // W-47（2026-09-27 決定・案2）: 既定モデル（Kimi K2.7 Code）を使っている最中は名前を出さない

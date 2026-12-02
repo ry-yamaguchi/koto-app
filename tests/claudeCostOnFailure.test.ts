@@ -228,7 +228,7 @@ describe('失敗した回: 費用は1回記録され、失敗の吹き出しは1
       // main の順序: 費用つきの結果が失敗の知らせより先。失敗の知らせは1つ
       const kinds = delivered.map(e => e.kind).filter(k => k === 'result' || k === 'error')
       expect(kinds).toEqual(['result', 'error'])
-      expect(delivered.find(e => e.kind === 'result')).toMatchObject({ isError: true, costUsd: COST })
+      expect(delivered.find(e => e.kind === 'result')).toMatchObject({ isError: true, totalCostUsd: COST })
       // 画面: 失敗の吹き出しが1つ。詳細に区分名と SDK の原文の両方。終了時の例外の言い直しは出ない
       const bubbles = failureBubbles()
       expect(bubbles).toHaveLength(1)
@@ -266,6 +266,8 @@ describe('失敗した回: 費用は1回記録され、失敗の吹き出しは1
   })
 
   it('resume を渡した回の失敗も同じ（費用1回・吹き出し1つ・例外の言い直しなし）', async () => {
+    // 覚えた合計が 0 の会話を続ける回（合計は SDK の値＝その回の分だけ増える）。覚えが無い resume は額が分からず 0 を足す（claudeTurnCost.test.ts）
+    store.set(`sakura_claude_session_cost:${PROJECT}`, JSON.stringify({ sessionId: 'old-session', totalUsd: 0 }))
     await runTurn(SHAPES[1].script, 'old-session')
     expect(vi.mocked(recordClaudeCost).mock.calls).toEqual([[COST]])
     expect(failureBubbles()).toHaveLength(1)

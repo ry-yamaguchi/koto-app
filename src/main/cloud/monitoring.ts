@@ -25,6 +25,7 @@
 // 利用者に新しく登録してもらうものは無い。
 
 import type { CloudCredentials } from './auth'
+import { joinFailureDetail } from '../../shared/failureDetail'
 import {
   decideTelemetryAction, decideEnableTelemetry, parseProvisioningState, pickStorageId, hasAppRouting,
   hasProjectRouting, APPRUN_PUBLISHER, APPRUN_VARIANT, DEDICATED_PUBLISHER, DEDICATED_VARIANTS,
@@ -208,7 +209,7 @@ function firstStateFailure(
   const fail = entries.find(e => !e.r.ok)
   if (!fail) return null
   return {
-    message: `状態を確認できませんでした（${fail.label}: HTTP ${fail.r.status}）`,
+    message: joinFailureDetail('状態を確認できませんでした。', `${fail.label}: HTTP ${fail.r.status}`),
     detail: fail.r.text.slice(0, 500),
   }
 }
@@ -286,14 +287,14 @@ export async function enableTelemetry(
 
   if (decision.do === 'initialize-then-route') {
     const init = await mon.initializeProvisioning(kind)
-    if (!init.ok) return { ok: false, message: `${kindLabel}の保存場所の用意に失敗しました（HTTP ${init.status}）`, detail: init.text }
+    if (!init.ok) return { ok: false, message: joinFailureDetail(`${kindLabel}の保存場所を用意できませんでした。`, `HTTP ${init.status}`), detail: init.text }
 
     const storages = await mon.listTelemetryStorages(kind)
     if (!storages.ok) return { ok: false, message: `${kindLabel}の保存場所の取得に失敗しました`, detail: storages.text }
     storageId = pickStorageId(storages.data)
   }
 
-  if (!storageId) return { ok: false, message: `${kindLabel}の保存場所を用意しましたが、見つかりませんでした（時間をおいて再度お試しください）` }
+  if (!storageId) return { ok: false, message: `${kindLabel}の保存場所を用意しましたが、見つかりませんでした。しばらくして再度お試しください。` }
 
   const routed = await mon.createTelemetryRouting(kind, {
     resourceId, publisherCode: APPRUN_PUBLISHER, variant: APPRUN_VARIANT[kind], storageId,
@@ -399,14 +400,14 @@ export async function enableDedicatedTelemetry(
 
   if (decision.do === 'initialize-then-route') {
     const init = await mon.initializeProvisioning(kind)
-    if (!init.ok) return { ok: false, message: `${kindLabel}の保存場所の用意に失敗しました（HTTP ${init.status}）`, detail: init.text }
+    if (!init.ok) return { ok: false, message: joinFailureDetail(`${kindLabel}の保存場所を用意できませんでした。`, `HTTP ${init.status}`), detail: init.text }
 
     const storages = await mon.listTelemetryStorages(kind)
     if (!storages.ok) return { ok: false, message: `${kindLabel}の保存場所の取得に失敗しました`, detail: storages.text }
     storageId = pickStorageId(storages.data)
   }
 
-  if (!storageId) return { ok: false, message: `${kindLabel}の保存場所を用意しましたが、見つかりませんでした（時間をおいて再度お試しください）` }
+  if (!storageId) return { ok: false, message: `${kindLabel}の保存場所を用意しましたが、見つかりませんでした。しばらくして再度お試しください。` }
 
   // **`resourceId` は渡さない**（5-12実測: プロジェクト単位。resource_id: null）。
   for (const variant of pending) {
@@ -454,7 +455,7 @@ export async function ensureTelemetryRouting(
   }, kind)
   if (action.kind !== 'route') return // 'ask'（費用が要る）はここでは行わない
 
-  progress(kind === 'logs' ? '📋 ログを残す設定をしています…' : '📈 メトリクスを残す設定をしています…')
+  progress(kind === 'logs' ? 'ログを残す設定をしています…' : 'メトリクスを残す設定をしています…')
   await mon.createTelemetryRouting(kind, {
     resourceId,
     publisherCode: APPRUN_PUBLISHER,

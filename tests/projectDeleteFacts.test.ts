@@ -58,7 +58,7 @@ const read = () => readProjectDeleteFacts(DIR)
 describe('材料: 何も無い新しいプロジェクト・読む口の一覧', () => {
   it('★★★ 何も無い: 空の材料。偽の注意（unreadable）を出さない。読む口だけが呼ばれ、書く口・registryName は呼ばれない', async () => {
     const log = install()
-    expect(await read()).toEqual({ targets: [], unreadable: false, unconfirmed: false, dedicated: null, placements: [], running: null, sharedLeftover: null, sharedRegistry: null, twins: null })
+    expect(await read()).toEqual({ targets: [], unreadable: false, unconfirmed: false, dedicated: null, placements: [], placementsRead: true, running: null, sharedLeftover: null, sharedRegistry: null, twins: null })
     expect(new Set(log)).toEqual(new Set(['fs.exists', 'apprunDedicated.state', 'storage.placement', 'publishMeta.runningOp', 'cloud.teardownRecord']))
     expect(log).not.toContain('cloud.registryName') // 10.9.18 の D: レジストリの名前は読まない
     expect(log).not.toContain('fs.readFile') // 記録のファイルが無いので読みにいかない
@@ -66,10 +66,10 @@ describe('材料: 何も無い新しいプロジェクト・読む口の一覧',
 
   it('★★ window が無い・口が全部投げる: 投げない。window が無ければ公開の記録は読めなかった扱い（unreadable。止める文が言うので unconfirmed は立てない）、口が投げるだけなら共用型の記録を確かめられなかった扱い（unconfirmed）。ほかは空に倒す', async () => {
     delete (globalThis as any).window
-    expect(await read()).toEqual({ targets: [], unreadable: true, unconfirmed: false, dedicated: null, placements: [], running: null, sharedLeftover: null, sharedRegistry: null, twins: null })
+    expect(await read()).toEqual({ targets: [], unreadable: true, unconfirmed: false, dedicated: null, placements: [], placementsRead: false, running: null, sharedLeftover: null, sharedRegistry: null, twins: null })
     const boom = new Error('boom')
     install({ running: boom, dedicated: boom, placement: boom, record: boom })
-    expect(await read()).toEqual({ targets: [], unreadable: false, unconfirmed: true, dedicated: null, placements: [], running: null, sharedLeftover: null, sharedRegistry: null, twins: null })
+    expect(await read()).toEqual({ targets: [], unreadable: false, unconfirmed: true, dedicated: null, placements: [], placementsRead: false, running: null, sharedLeftover: null, sharedRegistry: null, twins: null })
   })
 })
 
@@ -140,6 +140,17 @@ describe('材料: 公開先・走っている操作・専有型・保存場所',
     install({ placement: new Error('読めない') })
     expect((await read()).placements).toEqual([])
   })
+
+  it('★★★ placementsRead: 読めた回（ok:true。0件でも）だけ true。ok:false・投げたは false（0件と読めないを区別する。止めの文が「記録を外せます」と案内するかが懸かる）', async () => {
+    install({ placement: { ok: true, placements: [] } })
+    expect((await read()).placementsRead).toBe(true)
+    install({ placement: { ok: true, placements: [PL] } })
+    expect((await read()).placementsRead).toBe(true)
+    install({ placement: { ok: false, message: '読めない' } })
+    expect((await read()).placementsRead).toBe(false)
+    install({ placement: new Error('読めない') })
+    expect((await read()).placementsRead).toBe(false)
+  })
 })
 
 describe('材料: 共用型の残りだけがあるプロジェクト（10.9.18 の E）', () => {
@@ -203,7 +214,7 @@ describe('材料: 共用型の残りだけがあるプロジェクト（10.9.18 
   })
 })
 
-describe('材料: 共用型の行があるときのコンテナレジストリ（sharedRegistry。「公開も一緒に破棄する」を外したときの月額の材料）', () => {
+describe('材料: 共用型の行があるときのコンテナレジストリ（sharedRegistry。「公開を停止し削除する」を外したときの月額の材料）', () => {
   const ROW = { files: { [META]: meta({ targets: { 'sakura-apprun': { publishedAt: '2026-10-01T00:00:00.000Z' } } }) } }
 
   it('★★★ 記録のレジストリの名前・由来・使っているほかのプロジェクトを、そのまま入れる（owned・adopted・unknown のどれも。由来を書き換えない）', async () => {

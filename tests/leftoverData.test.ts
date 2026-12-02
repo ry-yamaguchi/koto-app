@@ -11,6 +11,8 @@ import {
 } from '../src/shared/leftoverData'
 import { rewriteCheckLine, rewriteCheckDone, KEEP_SHAPE, dataLayerUsageLine } from '../src/shared/storageNoticeText'
 import { storageNeedFor } from '../src/shared/storageNeed'
+// 書き直せた回の文（印は付けない。0.6.41）。rewriteCheckDone と同じ答えになることを固定する
+const isOkLine = (l: string): boolean => l === '書き直せています。' || l.startsWith('ファイルへの書き込みはありませんでした。')
 
 // ── 2026-09-23、実機で起きたこと（作者 Ryosuke さん・ScheduleAPP）──────────────
 //
@@ -155,7 +157,7 @@ describe('「書き直せた（✅）」の判断は、文面から拾わない'
   // ★ 文言を1文字直した瞬間に問いが出なくなる、という壊れ方を防ぐ（掟10）
   it('rewriteCheckDone は rewriteCheckLine の ✅ と必ず一致する', () => {
     for (const c of cases) {
-      expect(rewriteCheckDone(c)).toBe(rewriteCheckLine(c).startsWith('✅'))
+      expect(rewriteCheckDone(c)).toBe(isOkLine(rewriteCheckLine(c)))
     }
     expect(rewriteCheckDone(null)).toBe(false)
   })
@@ -163,7 +165,7 @@ describe('「書き直せた（✅）」の判断は、文面から拾わない'
 
 describe('画面に出す文（作者が2回直して確定したもの）', () => {
   it('★ 確定した文面そのもの', () => {
-    expect(LEFTOVER_DATA_HEADING).toBe('💾 いま入っているデータをどうしますか')
+    expect(LEFTOVER_DATA_HEADING).toBe('いま入っているデータをどうしますか')
     expect(LEFTOVER_DATA_MOVE_LABEL).toBe('一緒に移してもらう')
     expect(LEFTOVER_DATA_MOVE_NOTE).toBe('これまでのデータがそのまま使えます')
     expect(LEFTOVER_DATA_SKIP_LABEL).toBe('移さない')
@@ -200,9 +202,11 @@ describe('画面に出す文（作者が2回直して確定したもの）', () 
   it('★ 押すと何が起きるかを伝える1行がある（書き直しの枠と同じ言い回し）', () => {
     // W-39（2026-09-27 決定・別案）: 読めない依頼文を「確かめて」と言われて不安になるより、
     // 何のためのものかと、送るとAIが動き出すことを伝える。
-    expect(LEFTOVER_DATA_ASK_AI_NOTE).toBe('チャットに AI へのお願いが入ります（中身は AI 向けの指示です）。送信すると AI が作業を始めます。')
+    expect(LEFTOVER_DATA_ASK_AI_NOTE).toBe('送信すると AI が作業を開始します。')
     const NOTICE_SRC = readFileSync(join(__dirname, '..', 'src/renderer/components/StorageNotice.tsx'), 'utf-8')
-    expect(NOTICE_SRC).toContain('チャットに AI へのお願いが入ります（中身は AI 向けの指示です）。送信すると AI が作業を始めます。')
+    // 書き直しの枠も同じ定数を出す（2か所を揃える）
+    expect(NOTICE_SRC).toContain('{LEFTOVER_DATA_ASK_AI_NOTE}')
+    expect(NOTICE_SRC).not.toContain('チャットに AI へのお願いが入ります')
   })
 
   // ★ 「移さない」は覚えるので二度と出ない。戻る道があることだけは伝える
@@ -319,7 +323,7 @@ describe('「一緒に移してもらう」を送ってよいか（書き直し�
     expect(plan.send).toBe(false)
     if (!plan.send) {
       expect(plan.error).toContain('（ENOENT）')
-      expect(plan.error).toContain('もう一度お試しください')
+      expect(plan.error).toContain('再度お試しください')
     }
   })
 })
@@ -370,17 +374,17 @@ describe('★ 移した／移さないを選ぶまでは、③公開を開けば
 describe('★ 探せなかったときに、黙って「無かった」に倒さない', () => {
   it('★ 調べられなかったら、そう言う（rewriteCheckLine と同じ作法）', () => {
     const line = leftoverScanLine({ ok: false, message: 'EPERM' })
-    expect(line).toContain('確かめられませんでした')
-    expect(line).toContain('もう一度お試しください')
+    expect(line).toContain('確認できませんでした')
+    expect(line).toContain('再度お試しください')
     // 内部の言い回しはそのまま出さず、括弧書きの補足にとどめる
     expect(line).toContain('（EPERM）')
-    expect(leftoverScanLine(null)).toContain('確かめられませんでした')
-    expect(leftoverScanLine(undefined)).toContain('確かめられませんでした')
+    expect(leftoverScanLine(null)).toContain('確認できませんでした')
+    expect(leftoverScanLine(undefined)).toContain('確認できませんでした')
   })
 
   it('★ 全部は調べられなかったときは断定しない（打ち切りを捨てない）', () => {
     const line = leftoverScanLine({ ok: true, truncated: true, files: [] } as never)
-    expect(line).toContain('全部は調べられませんでした')
+    expect(line).toContain('全部は確認できませんでした')
     expect(line).not.toContain('見つかりませんでした')
   })
 

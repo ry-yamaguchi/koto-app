@@ -24,11 +24,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsxDEV, Fragment: () => null }
 })
 const fake = vi.hoisted(() => ({
@@ -62,9 +62,9 @@ afterEach(() => {
 const NONE = { hanamii: [], 'sakura-apprun': [], 'sakura-apprun-dedicated': [] }
 const twins = (over: Record<string, string[]>) => ({ ...NONE, ...over })
 const MOVE = ['runningOp', 'exists', 'trash', 'deleted', 'close']
-const HANAMII_NOTE = `${PUBLISH_TARGET_LABEL.hanamii}は破棄しません（フォルダ『rc24-h』にも同じ公開の記録があります）。`
-const SHARED_NOTE = `${PUBLISH_TARGET_LABEL['sakura-apprun']}は破棄しません（フォルダ『rc24-h』にも同じ公開の記録があります）。`
-const DEDICATED_NOTE = `${PUBLISH_TARGET_LABEL['sakura-apprun-dedicated']}は破棄しません（フォルダ『rc24-d』にも同じ公開の記録があります）。`
+const HANAMII_NOTE = `フォルダ『rc24-h』にも同じ公開の記録があるため、${PUBLISH_TARGET_LABEL.hanamii}は破棄しません。`
+const SHARED_NOTE = `フォルダ『rc24-h』にも同じ公開の記録があるため、${PUBLISH_TARGET_LABEL['sakura-apprun']}は破棄しません。`
+const DEDICATED_NOTE = `フォルダ『rc24-d』にも同じ公開の記録があるため、${PUBLISH_TARGET_LABEL['sakura-apprun-dedicated']}は破棄しません。`
 const hasNote = (note: string) => paragraphs().includes(note)
 
 describe('★★★ 赤い箱: 複製のある公開先は「破棄しません」と言う', () => {
@@ -72,7 +72,7 @@ describe('★★★ 赤い箱: 複製のある公開先は「破棄しません�
     withFacts({ targets: ['hanamii'], twins: twins({ hanamii: ['rc24-h'] }) })
     await open()
     expect(hasNote(HANAMII_NOTE)).toBe(true)
-    expect(paragraphs()).toContain('このプロジェクトは公開されています') // 公開されていること自体は言う
+    expect(paragraphs()).toContain('公開されています') // 公開されていること自体は言う
     expect(els('input')).toHaveLength(0) // 破棄する公開先が無い
     expect(mainButton().props.disabled).toBe(false)
   })
@@ -80,7 +80,7 @@ describe('★★★ 赤い箱: 複製のある公開先は「破棄しません�
   it('★★★ HANAMII・共用型の両方に複製がある: 2行（HANAMII が先）。チェックは出ない', async () => {
     withFacts({ targets: ['sakura-apprun', 'hanamii'], twins: twins({ hanamii: ['rc24-h'], 'sakura-apprun': ['rc24-h'] }) })
     await open()
-    const notes = paragraphs().filter(p => p.includes('は破棄しません（'))
+    const notes = paragraphs().filter(p => p.includes('は破棄しません'))
     expect(notes).toEqual([HANAMII_NOTE, SHARED_NOTE])
     expect(els('input')).toHaveLength(0)
   })
@@ -89,7 +89,7 @@ describe('★★★ 赤い箱: 複製のある公開先は「破棄しません�
     for (const tw of [NONE, null]) {
       withFacts({ targets: ['hanamii', 'sakura-apprun'], twins: tw })
       await open()
-      expect(paragraphs().some(p => p.includes('は破棄しません（')), JSON.stringify(tw)).toBe(false)
+      expect(paragraphs().some(p => p.includes('は破棄しません')), JSON.stringify(tw)).toBe(false)
       expect(els('input')).toHaveLength(1)
     }
   })
@@ -99,7 +99,7 @@ describe('★★★ 赤い箱: 複製のある公開先は「破棄しません�
     withFacts({ targets: [], dedicated: { clusterID: 'cl-1' }, twins: twins({ 'sakura-apprun-dedicated': ['rc24-d'] }) })
     await open()
     expect(hasNote(DEDICATED_NOTE)).toBe(true)
-    expect(paragraphs()).not.toContain('このプロジェクトは公開されています')
+    expect(paragraphs()).not.toContain('公開されています')
     expect(mainButton().props.disabled).toBe(false)
   })
 })
@@ -137,7 +137,7 @@ describe('★★★ 専有型: 複製があれば止めの文が消え、押せ�
   it('★★★ 走っている操作は、専有型の複製があっても止める（running が最優先）。ボタンは押せない', async () => {
     withFacts({ targets: ['sakura-apprun-dedicated'], dedicated: DEDICATED, running: { op: '削除', target: 'sakura-apprun-dedicated' }, twins: twins({ 'sakura-apprun-dedicated': ['rc24-d'] }) })
     await open()
-    expect(paragraphs().some(p => p.startsWith('⚠️ いまこのプロジェクトの'))).toBe(true)
+    expect(paragraphs().some(p => p.startsWith('⚠️ ') && p.includes('が進んでいます'))).toBe(true)
     expect(mainButton().props.disabled).toBe(true)
     await press()
     expect(t.calls).toEqual([])
@@ -206,7 +206,7 @@ describe('★★★ 押す: 複製のある公開先は破棄の要求を出さ�
 
 // ── 0.6.24 R2-e: main が「覆う複製が見つからなくなった」と断ったら、材料を読み直して赤い箱を描き直す。押し直すと破棄から始める ──────────────────────────
 describe('★★★ 複製が消えたあとの最初の押下: main の断りで移さず、材料を読み直す。もう一度押すと破棄から始める', () => {
-  const MESSAGE = '同じ公開の記録を持つフォルダが見つからなくなったため、移していません。もう一度「ゴミ箱に移動」を押すと、破棄から始めます。'
+  const MESSAGE = '同じ公開の記録を持つフォルダが見つからなくなったため、削除していません。再度「🗑 ゴミ箱に移動」を押すと、破棄から始めます。'
   const TRASH = ['runningOp', 'exists', 'trash']
 
   it('★★★ HANAMII: 開いたときは複製あり → 押す前に複製が消えた → 押す: 移さない・文を出す・赤い箱が破棄の対象に戻る → もう一度押すと破棄 → 済んだら移す', async () => {

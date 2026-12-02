@@ -76,7 +76,7 @@ describe('fetchUrlPage: Brotli を展開しない', () => {
     handler = (_q, r) => { r.writeHead(200, { 'Content-Type': 'text/html', 'Content-Encoding': 'br' }); r.end(body) }
     const err = await fetchUrlPage('http://pub.test/a').then(() => null, e => e as Error)
     expect(err).not.toBeNull()
-    expect(err!.message).toContain('Koto が読めない圧縮の形式で返ってきたため、読みませんでした。')
+    expect(err!.message).toContain('圧縮形式を読めないため、このページは読めませんでした。')
     expect(err!.message).toContain('Content-Encoding: br')
     expect(w.hits).toEqual([])
     w.restore()
@@ -87,7 +87,7 @@ describe('fetchUrlPage: Brotli を展開しない', () => {
     for (const enc of ['gzip, br', 'zstd', 'compress']) {
       handler = (_q, r) => { r.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Encoding': enc }); r.end('x') }
       const err = await fetchUrlPage('http://pub.test/a').then(() => null, e => e as Error)
-      expect(err?.message, enc).toContain('読めない圧縮の形式')
+      expect(err?.message, enc).toContain('圧縮形式を読めない')
       expect(err?.message, enc).toContain(`Content-Encoding: ${enc}`)
     }
     expect(w.hits).toEqual([])
@@ -271,7 +271,7 @@ describe('fetchUrlPage: Brotli の見張りの確かめ・重複した符号化�
     try {
       handler = (_q, r) => { r.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Encoding': ['gzip', 'br'] }); r.end(zlib.gzipSync('x')) }
       const err = await fetchUrlPage('http://pub.test/a').then(() => null, e => e as Error)
-      expect(err?.message).toContain('読めない圧縮の形式')
+      expect(err?.message).toContain('圧縮形式を読めない')
       expect(err?.message).toContain('Content-Encoding: gzip, br')
       expect(w.hits).toEqual([])
     } finally { w.restore() }

@@ -53,7 +53,7 @@ export const VISION_MODELS: { id: string; label: string }[] = [
 
 /** 選択中のモデルが提供終了していて自動で切り替えたときの案内（IDE のチャットとチャットモードで共通・掟10）。 */
 export function retiredModelNoticeText(retiredId: string, nextLabel: string): string {
-  return `ℹ️ モデル「${retiredId}」は提供終了したため、「${nextLabel}」に自動で切り替えました。`
+  return `モデル「${retiredId}」は提供終了したため、「${nextLabel}」に自動で切り替えました。`
 }
 
 /**
@@ -82,7 +82,7 @@ export function modelLabel(id: string): string {
 // → 2026-09-15 Ryosuke さん実機判断で**表示を逆に**: 見える文字はモデル名（modelLabel）、目的の
 //   説明はマウスオーバー。各画面は下の modelPickerText() を呼ぶ（purposeLabel は説明の元として残す）。
 //
-// 根拠: README「モデルごとの対応状況」表（2026-09-10 実測）と、上の MODELS/VISION_MODELS の
+// 根拠: 2026-09-10 の実測（README の (1) の「対応している機能」の表）と、上の MODELS/VISION_MODELS の
 // 各コメント（実測の tools/vision 対応）。**表に無い新しいモデルは載せない**
 // （推測で目的を付けない＝掟1の実測主義）→ purposeLabel は未知の id には技術名を返す。
 // ============================================================================

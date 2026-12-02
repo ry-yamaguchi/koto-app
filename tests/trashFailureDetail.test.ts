@@ -38,8 +38,8 @@ describe('P-138 プロジェクトの削除: ゴミ箱へ移せない（本物�
     } as any, [])
     expect(phase.phase).toBe('trashFailed')
     const { text, detail } = splitFailureDetail((phase as any).message)
-    expect(text).toContain('プロジェクトを削除できませんでした')
-    expect(text).toContain('Finder で、ロックされていないか・権限を確かめてください')
+    expect(text).toBe(TRASH_FAILED_SENTENCE) // 前に「削除できませんでした: 」を付けない（同じことを2回言わない）
+    expect(text).toContain('Finder で、ロックされていないか・権限を確認してください')
     expect(detail).toContain('ゴミ箱に入れることができませんでした')
     // 案内の文が文のほうに、原文は詳細のほうだけに（原文が文の側に出ない）
     expect(text).not.toContain('ゴミ箱に入れることができませんでした')

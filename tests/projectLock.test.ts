@@ -112,7 +112,7 @@ describe('projectBusyMessage: 何が走っているかを名指しする', () =>
     ['公開', 'hanamii', '公開'],
     ['作成', 'sakura-apprun-dedicated', '作成'],
   ] as const)('★★ %s・%s → 「（%s）」。共用型・HANAMII の破棄だけ「破棄」、公開先が分からなければ op のまま', (op, target, word) => {
-    expect(projectBusyMessage(op, target)).toBe(`いま別の操作（${word}）を実行中です。終わってからもう一度お試しください。`)
+    expect(projectBusyMessage(op, target)).toBe(`いま別の操作（${word}）を実行中です。終わってから再度お試しください。`)
   })
 })
 

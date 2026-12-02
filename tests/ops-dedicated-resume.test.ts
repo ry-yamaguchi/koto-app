@@ -143,8 +143,8 @@ describe('★★★ 走っていれば、外して付け直しても進み具合
     await flush()
     op.progress('ロードバランサの IP が付くのを待っています（10秒経過）。実測では、クラスタを作った約2分後はまだ空で、数分後に付いていました（目安です）。')
     expect(opProgressText(m.lastRunning()!.running!.record)).toContain('（10秒経過）')
-    op.progress('🩺 アプリが応答するか確かめています…')
-    expect(opProgressText(m.lastRunning()!.running!.record)).toBe('🩺 アプリが応答するか確かめています…')
+    op.progress('アプリが応答するか確認しています…')
+    expect(opProgressText(m.lastRunning()!.running!.record)).toBe('アプリが応答するか確認しています…')
     await finish(op)
     // 終わったら走っていない
     expect(m.lastRunning()).toEqual({ running: null, other: null })
@@ -184,9 +184,9 @@ describe('★★★ 終わっていれば、外して付け直したとき結果
 
     // 警告（見逃してはいけない知らせ）: ⚠️ の行は警告へ移してあり、そのまま出る
     const note = resumedNoteOf(items[0])
-    expect(note.warnings).toEqual(['⚠️ 保存場所の記録（公開の設定）は残しています。次に公開する前に、【公開】の「保存場所を用意する」からやり直してください'])
-    // V8（3B-6b・T162）: 見出しは共通の「🔔 削除の結果（HH:MM に終わりました）」。入口の名前（手順6）は言わない（📡 の行・共用型・HANAMII と同じ）。
-    expect(note.headline).toMatch(/^🔔 削除の結果（\d{1,2}:\d{2} に終わりました）$/)
+    expect(note.warnings).toEqual(['保存場所の記録（公開の設定）は残しています。次に公開する前に、【公開】の「保存場所を用意する」からやり直してください'])
+    // V8（3B-6b・T162）: 見出しは共通の「削除の結果（HH:MM終了）」。入口の名前（手順6）は言わない（📡 の行・共用型・HANAMII と同じ）。
+    expect(note.headline).toMatch(/^削除の結果（\d{1,2}:\d{2}終了）$/)
     expect(note.headline, '入口の名前（手順6）が見出しに戻っている').not.toContain('手順6')
     expect(note.headline, '旧い丸数字の見出しが戻っている').not.toContain('⑥')
 
@@ -256,8 +256,8 @@ describe('★★★ 終わっていれば、外して付け直したとき結果
     // 警告は結果欄には入れず、知らせに集める（同じ知らせを2か所に出さない）
     expect(typed.warnings).toBeUndefined()
     expect(resumedNoteOf(item).warnings).toEqual([
-      '⚠️ アプリがまだ応答していません。コントロールパネルで確認してください。',
-      '⚠️ koto-data を新しい版へ差し替えました',
+      'アプリがまだ応答していません。コントロールパネルで確認してください。',
+      'koto-data を新しい版へ差し替えました',
     ])
   })
 
@@ -321,9 +321,9 @@ describe('★★★ 終わっていれば、外して付け直したとき結果
     const m = mount(api)
     await flush()
     const [c, t] = m.allFinished()
-    expect(resumedNoteOf(c).warnings).toEqual(['⚠️ ロードバランサの IP はまだ付いていません'])
+    expect(resumedNoteOf(c).warnings).toEqual(['ロードバランサの IP はまだ付いていません'])
     // 残ったものの ID が1つも無いなら、結果欄は一覧を出せない。同じ書き出しの知らせでも落とさない。
-    expect(resumedNoteOf(t).warnings).toEqual(['⚠️ 残っています＝課金が続きます、と読める別の知らせ'])
+    expect(resumedNoteOf(t).warnings).toEqual(['残っています＝課金が続きます、と読める別の知らせ'])
   })
 
   it('★★ 見られていない結果が2件あるとき、前の警告を上書きで見逃さない（earlier と last の両方が古い順に届く）', async () => {
@@ -335,7 +335,7 @@ describe('★★★ 終わっていれば、外して付け直したとき結果
     const items = m.allFinished()
     expect(items.map(i => i.record.result?.message)).toEqual(['1回目', '2回目'])
     let held = addResumedNotes({ create: [], teardown: [], publish: [] }, items.map(resumedNoteOf))
-    expect(held.publish.map(n => n.warnings)).toEqual([['⚠️ 1回目の警告'], ['⚠️ 2回目の警告']])
+    expect(held.publish.map(n => n.warnings)).toEqual([['1回目の警告'], ['2回目の警告']])
     // 同じ記録を足し直しても増えない
     held = addResumedNotes(held, items.map(resumedNoteOf))
     expect(held.publish).toHaveLength(2)
@@ -512,7 +512,7 @@ describe('★★ この画面が始めた操作は、記録から二重に出さ
     const reopened = mount(api)
     await flush()
     expect(reopened.allFinished()).toHaveLength(1)
-    expect(resumedNoteOf(reopened.allFinished()[0]).warnings).toEqual(['⚠️ まだ動いていません'])
+    expect(resumedNoteOf(reopened.allFinished()[0]).warnings).toEqual(['まだ動いていません'])
   })
 
   // ── 2026-09-30 検分の指摘5（変異が1件生き残った）──────────────────────────────────────
@@ -937,7 +937,7 @@ describe('★ 押し出しが1つ届かなくても、聞き直し（refresh）�
     await flush()
     expect(m.lastRunning()).toEqual({ running: null, other: null })
     expect(m.allFinished()).toHaveLength(1)
-    expect(resumedNoteOf(m.allFinished()[0]).warnings).toEqual(['⚠️ まだ動いていません'])
+    expect(resumedNoteOf(m.allFinished()[0]).warnings).toEqual(['まだ動いていません'])
   })
 
   it('聞いている間により新しい押し出しが届いたら、その応答は古いので使わない', async () => {
@@ -994,18 +994,18 @@ describe('部品: 進み具合・経過・警告の文', () => {
   })
 
   it('opElapsedText: 1分未満／N分（切り捨て）', () => {
-    expect(opElapsedText(1000, 1000 + 59_000)).toBe('始まってから1分未満')
-    expect(opElapsedText(1000, 1000 + 60_000)).toBe('始まってから約1分')
-    expect(opElapsedText(1000, 1000 + 9 * 60_000 + 30_000)).toBe('始まってから約9分')
-    expect(opElapsedText(5000, 1000)).toBe('始まってから1分未満') // 時計が戻っても負にならない
+    expect(opElapsedText(1000, 1000 + 59_000)).toBe('開始から1分未満')
+    expect(opElapsedText(1000, 1000 + 60_000)).toBe('開始から約1分')
+    expect(opElapsedText(1000, 1000 + 9 * 60_000 + 30_000)).toBe('開始から約9分')
+    expect(opElapsedText(5000, 1000)).toBe('開始から1分未満') // 時計が戻っても負にならない
   })
 
   // warningLine・clockText は共通の1か所（src/shared/opsText.ts）に移した（2026-09-30 検分の指摘2）。
   // 振る舞いは tests/opsText.test.ts。この画面が出す警告が、その定義を通っていることだけをここで見る。
-  it('警告の見出し行は、共通の warningLine を通る（印が無ければ ⚠️ が付き、あれば二重にならない）', () => {
+  it('警告の見出し行は、共通の warningLine を通る（印は付けず、付いていれば外す）', () => {
     const rec = (warnings: string[]) => ({ kind: 'teardown' as const, record: { op: '削除' as const, target: 'sakura-apprun-dedicated' as const, handler: 'apprunDedicated:teardown', startedAt: 1, running: false, finishedAt: 2, seen: false, progress: { label: '', detail: '', at: 1 }, result: { ok: true, lines: [], warnings, extra: {} } } })
-    expect(resumedNoteOf(rec(['印が無い'])).warnings).toEqual(['⚠️ 印が無い'])
-    expect(resumedNoteOf(rec(['⚠️ すでに印がある', '※ 注記'])).warnings).toEqual(['⚠️ すでに印がある', '※ 注記'])
+    expect(resumedNoteOf(rec(['印が無い'])).warnings).toEqual(['印が無い'])
+    expect(resumedNoteOf(rec(['すでに印がある', '※ 注記'])).warnings).toEqual(['すでに印がある', '注記'])
   })
 
   it('画面に出る文は素のテキスト（Markdown 記法なし・掟5）', () => {
@@ -1027,7 +1027,7 @@ describe('main の記録が作る警告の書き出しと、画面が外す書�
     expect(remaining).toHaveLength(1)
     expect(remaining[0].startsWith(TEARDOWN_REMAINING_WARNING_HEAD)).toBe(true)
     // 0.6.21（検分）: 「何かが残っている」という事実の文を先に言う（条件の文だけにしない）。「＝」のメモ書きも戻さない
-    expect(TEARDOWN_REMAINING_WARNING_HEAD).toBe('削除できずに残っているものがあります。残っている間は課金が続きます')
+    expect(TEARDOWN_REMAINING_WARNING_HEAD).toBe('削除できずに残っているものがあります。消すまで課金が続きます')
     expect(remaining[0]).not.toContain('＝課金')
     const inProgress = summarizeResult({ ok: false, inProgress: { loadBalancerID: 'l1' }, remaining: { loadBalancerID: 'l1' } }).warnings
     expect(inProgress).toHaveLength(1)
@@ -1049,7 +1049,7 @@ describe('main の記録が作る警告の書き出しと、画面が外す書�
 })
 
 // ── 手順6の知らせは共通の resumedTeardownNote（3B-6b・10.11.10・V8）─────────────────────────────────────────
-describe('★★ 手順6（削除）の開き直したときの知らせは、共通の resumedTeardownNote と同じ（見出しは「🔔 削除の結果」。手順5・8は変わらない）', () => {
+describe('★★ 手順6（削除）の開き直したときの知らせは、共通の resumedTeardownNote と同じ（見出しは「削除の結果」。手順5・8は変わらない）', () => {
   const baseRec = (handler: string, result: object | undefined, finishedAt?: number) => ({
     op: '削除' as const, target: 'sakura-apprun-dedicated' as const, handler, startedAt: 100, running: false,
     progress: { label: '', detail: '', at: 100 }, seen: false, ...(finishedAt ? { finishedAt } : {}), ...(result ? { result } : {}),
@@ -1068,15 +1068,15 @@ describe('★★ 手順6（削除）の開き直したときの知らせは、�
     expect(resumedNoteOf({ kind: 'teardown', record })).toEqual({ kind: 'teardown', ...resumedTeardownNote(DEDICATED_TEARDOWN_WORDS, record) })
   })
 
-  it('見出し: 終わった時刻があれば「🔔 削除の結果（10:32 に終わりました）」、無ければ「🔔 削除の結果」（「です」も句点も手順6も無い）', () => {
+  it('見出し: 終わった時刻があれば「削除の結果（10:32終了）」、無ければ「削除の結果」（「です」も句点も手順6も無い）', () => {
     const ok = { ok: true, lines: [], warnings: [], extra: {} }
-    expect(resumedNoteOf({ kind: 'teardown', record: TD(ok, T) as never }).headline).toBe('🔔 削除の結果（10:32 に終わりました）')
-    expect(resumedNoteOf({ kind: 'teardown', record: TD(ok) as never }).headline).toBe('🔔 削除の結果')
+    expect(resumedNoteOf({ kind: 'teardown', record: TD(ok, T) as never }).headline).toBe('削除の結果（10:32終了）')
+    expect(resumedNoteOf({ kind: 'teardown', record: TD(ok) as never }).headline).toBe('削除の結果')
   })
 
-  it('手順5・8の見出しは入口の名前のまま（「🔔 手順5 クラスタの作成の結果」「🔔 手順8 アプリの公開の結果」。変えない）', () => {
+  it('手順5・8の見出しは入口の名前のまま（「手順5 クラスタの作成の結果」「手順8 アプリの公開の結果」。変えない）', () => {
     const rec = (handler: string) => baseRec(handler, { ok: true, lines: [], warnings: ['w'], extra: {} }, T) as never
-    expect(resumedNoteOf({ kind: 'create', record: rec('apprunDedicated:create') }).headline).toBe('🔔 手順5 クラスタの作成の結果（10:32 に終わりました）')
-    expect(resumedNoteOf({ kind: 'publish', record: rec('apprunDedicated:publishApp') }).headline).toBe('🔔 手順8 アプリの公開の結果（10:32 に終わりました）')
+    expect(resumedNoteOf({ kind: 'create', record: rec('apprunDedicated:create') }).headline).toBe('手順5 クラスタの作成の結果（10:32終了）')
+    expect(resumedNoteOf({ kind: 'publish', record: rec('apprunDedicated:publishApp') }).headline).toBe('手順8 アプリの公開の結果（10:32終了）')
   })
 })

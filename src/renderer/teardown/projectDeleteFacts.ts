@@ -14,7 +14,7 @@
 //                           レジストリの名前・由来・借り手と保存場所（月額を言ってよいかは由来と借り手で決まる）。残りの段を足すか（A の門）は projectDeletePlan.ts。
 //                           読めなかったら null にして unconfirmed を立てる
 //   sharedRegistry       … 共用型の行があるときの、共用型の記録のコンテナレジストリ（名前・由来〔owned・adopted・unknown〕・使っているほかのプロジェクト）。
-//                           「公開も一緒に破棄する」を外したときに、月額が続くと言ってよいかの材料（判断は projectDeletePlan.ts の ownRegistryBillingNote）。
+//                           「公開を停止し削除する」を外したときに、月額が続くと言ってよいかの材料（判断は projectDeletePlan.ts の ownRegistryBillingNote）。
 //                           記録にレジストリが無い・読めなかったら null（言わない）。行は読めているので、読めなかったことで unreadable・unconfirmed は立てない
 //   twins               … 覆う複製（同じ親フォルダの別のフォルダで、自分の公開の記録をすべて持つもの）の名前を公開先ごとに（readRecordTwins〔cloud:recordTwins〕。0.6.24 I-3・R2-d）。
 //                           読めなかったら null（plan は何も外さない。main の破棄の骨が改めて確かめて断る）
@@ -72,11 +72,13 @@ export async function readProjectDeleteFacts(dir: string): Promise<ProjectDelete
   try { dedicated = (await window.electronAPI.apprunDedicated.state(dir)) ?? null } catch { /* 読めなくても削除はできる（targets 側の判断は残る） */ }
 
   let placements: ProjectDeleteFacts['placements'] = []
+  let placementsRead = false
   try {
     const r = await window.electronAPI.storage.placement(dir)
     if (r.ok) {
       const all = r.placements ?? (r.placement ? [r.placement] : [])
       placements = all.map(p => ({ bucket: p.bucket, prefix: p.prefix, shared: p.shared }))
+      placementsRead = true
     }
   } catch { /* 読めなくても削除はできる（消えるものが増えるわけではない） */ }
 
@@ -107,5 +109,5 @@ export async function readProjectDeleteFacts(dir: string): Promise<ProjectDelete
     if (sharedLeftover) sharedLeftover = { ...sharedLeftover, placements: withKeeps(sharedLeftover.placements, kept) }
   }
 
-  return { targets, unreadable, unconfirmed, dedicated, placements, running, sharedLeftover, sharedRegistry, twins }
+  return { targets, unreadable, unconfirmed, dedicated, placements, placementsRead, running, sharedLeftover, sharedRegistry, twins }
 }

@@ -42,16 +42,8 @@ export function teardownStateOf(call: TeardownCall): 'done' | 'inProgress' | 'fa
 export function teardownCallLine(call: TeardownCall, message: string): { text: string; tone: 'ok' | 'wait' | 'fail' | 'plain' } | null {
   const finished = call === 'done' || call === 'doneWithWarnings'
   // 何も消していない回（doneKeptOnly）に「成功しました」とは言わない。この一言は公開先の言葉（破棄・削除）を受け取らないので、どちらの動詞も使わない形にする。色は黄（見出しと同じ）。
-  const lead = finished ? '✅ 成功しました。' : call === 'doneKeptOnly' ? '⚠️ 何も消していません。' : call === 'inProgress' ? '⏳ 途中です。' : call === 'failed' ? '⚠️ 失敗しました。' : ''
+  const lead = finished ? '成功しました。' : call === 'doneKeptOnly' ? '何も消していません。' : call === 'inProgress' ? '途中です。' : call === 'failed' ? '失敗しました。' : ''
   const tone = finished ? 'ok' : call === 'doneKeptOnly' || call === 'inProgress' ? 'wait' : call === 'failed' ? 'fail' : 'plain'
-  const text = [lead, message].filter(t => t !== '').join(' ')
+  const text = lead + message // lead は句点で終わる（あとに空きを入れない）
   return text === '' ? null : { text, tone }
-}
-
-/**
- * 【公開】の結果カードの見出し（何も消していない回〔doneKeptOnly〕）。終わったと言わない。`what` は「〇〇の破棄」「〇〇の削除」（`opHeadlineSubject`）。
- * 警告つきで済んだ回（doneWithWarnings）の見出しは、カード側で今のまま。
- */
-export function keptOnlyCardHeadline(what: string): string {
-  return `⚠️ ${what}はしていません`
 }

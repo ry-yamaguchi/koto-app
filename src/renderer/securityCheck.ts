@@ -25,7 +25,6 @@ import { detectRuntime } from '../shared/runtimeDetect'
 import { resolvePublishRoot } from './publishRootRenderer'
 import { failureText } from '../shared/failureText'
 import { NOTHING_TO_CHECK_REPORT, OVER_LIMIT_REPORT } from './aiCheckEstimate'
-import { wrapFailureText } from '../shared/failureDetail'
 
 /** どちらとして検査するか。 */
 export type CheckMode = 'static' | 'node'
@@ -51,8 +50,8 @@ export function formatCheckRecord(rec: CheckRecord | null | undefined): string |
   if (Number.isNaN(d.getTime())) return null
   const when = `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   return rec.verdict === 'ok'
-    ? `前回の AI の確認: ${when} ✅ 問題なし`
-    : `前回の AI の確認: ${when} ⚠️ 要確認`
+    ? `前回の AI の確認: ${when} 問題なし`
+    : `前回の AI の確認: ${when} 要確認`
 }
 
 /**
@@ -440,9 +439,9 @@ interface StopControl {
   abortCurrent: (() => void) | null
 }
 
-const STOPPED_REPORT = '簡易セキュリティチェックを中止しました。最後まで確認していません。'
-const NO_KEY_REPORT = 'APIキーが未設定のため、セキュリティチェックを省略しました。'
-const UNREADABLE_REPLY_REPORT = 'AI の返事を読み取れませんでした。もう一度試すか、設定で別のモデルを選んでください。'
+const STOPPED_REPORT = '最後まで確認していません。'
+const NO_KEY_REPORT = 'APIキーが未設定のため確認できませんでした。認証情報で設定してください。'
+const UNREADABLE_REPLY_REPORT = 'AI の返事を確認できませんでした。再度実行するか、別のモデルを選んでください。'
 
 async function executeAiCheck(
   plan: AiCheckPlan,
@@ -461,8 +460,7 @@ async function executeAiCheck(
     // 中止されたら、残りのかたまりへは進まない（1回あたり最悪およそ600秒あるので、
     // ここで抜けないと「中止したのに何分も終わらない」になる）。
     if (ctl.stopped) break
-    // 実測で1分を超えることもある（2026-08-21 Ryosuke）。**短く言い切らない**
-    const nth = batches.length > 1 ? `（${i + 1}/${batches.length}回目・少々時間がかかります）` : '（少々時間がかかります）'
+    const nth = batches.length > 1 ? `（${i + 1}/${batches.length}回目）` : ''
     onProgress?.(mode === 'node'
       ? `AIがアプリとして確認しています…${nth}`
       : `AIがサイトとして確認しています…${nth}`)
@@ -510,7 +508,7 @@ async function executeAiCheck(
       // 中止で切れた通信は「失敗」として数えない（押した本人に失敗を報告しない）。
       if (ctl.stopped) break
       // チェック失敗で公開を止めない（skip扱い。ユーザーには表示する）
-      results.push({ state: 'failed', report: wrapFailureText(failureText(e, { readOnly: true }), t => `チェックに失敗しました（${t.replace(/。$/, '')}）。`), files: sentFiles })
+      results.push({ state: 'failed', report: failureText(e, { readOnly: true }), files: sentFiles })
     } finally {
       ctl.abortCurrent = null
     }

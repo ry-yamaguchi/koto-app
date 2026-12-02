@@ -92,9 +92,9 @@ const HANAMII_WORDS: TeardownWords = {
   activityLabel: 'HANAMII の破棄',
   rowButton: '🗑 破棄',
   running: '破棄しています…',
-  doneHeadline: '✅ 破棄しました',
-  inProgressHeadline: '⏳ 破棄の途中です',
-  failedHeadline: '⚠️ 破棄できませんでした',
+  doneHeadline: '破棄しました',
+  inProgressHeadline: '破棄の途中です',
+  failedHeadline: '破棄できませんでした',
   factsUnreadable: '破棄するものの記録を読めませんでした',
   nothingToDo: 'HANAMII のプロジェクトIDが記録に無いため、ここからは削除できません。',
   askAiTarget: 'HANAMII',
@@ -460,7 +460,7 @@ describe('E フック useTeardownFlow: 押す → 確認 → 破棄 → 結果',
     await m.latest.start()
     expect((m.latest.confirmElement as any).props.open).toBe(false)
     expect(invokes).toEqual([])
-    expect(m.outcomes[0].view.message).toBe('破棄するものの記録を読めませんでした: .sakuraide.json が壊れています')
+    expect(m.outcomes[0].view.message).toBe('破棄するものの記録を読めませんでした。何も破棄していません。\n詳細: .sakuraide.json が壊れています')
     m.unmount()
   })
 })
@@ -805,7 +805,8 @@ describe('E-6 行 TeardownRow: 確認ダイアログ・押せる条件・実行�
     m.parts.button.props.onClick()
     await until(() => !!m.confirm?.props?.open, '確認ダイアログが行に描かれていない')
     expect(m.confirm.props.title).toBe('HANAMII の公開を破棄します')
-    expect(m.confirm.props.body).toContain('対象のプロジェクト:')
+    expect(m.confirm.props.target?.label).toBe('プロジェクト')
+    expect(m.confirm.props.body).not.toContain('プロジェクト: 『')
     m.confirm.props.onCancel()
     await tick()
     expect(invokes).toEqual([])
@@ -815,8 +816,7 @@ describe('E-6 行 TeardownRow: 確認ダイアログ・押せる条件・実行�
   it('★★ 🗑 の文字と title: 押せるときは言葉の rowButton（HANAMII 風は「🗑 破棄」）。title は仕様書の言葉（動詞）から作る', () => {
     const m = mountRow(makeSpec())
     expect(m.parts.button.props.children).toBe('🗑 破棄')
-    expect(m.parts.button.props.title).toContain('破棄します')
-    expect(m.parts.button.props.title).not.toContain('専有型')
+    expect(m.parts.button.props.title).toBeUndefined() // 押せるときは title を付けない
     expect(m.parts.below).toBeNull() // 破棄中でなければ、進み具合の枠は出ない
     expect(m.parts.busy).toBe(false)
     m.unmount()
@@ -826,10 +826,10 @@ describe('E-6 行 TeardownRow: 確認ダイアログ・押せる条件・実行�
     // 動詞は「破棄」のまま、ボタンの名前だけ別の文字にする。動詞から作る実装（`🗑 ${verb}`）や「🗑 破棄」の直書きなら、ここで落ちる。
     const m = mountRow(makeSpec({ words: { ...HANAMII_WORDS, rowButton: '🗑 テスト用の名前' } }))
     expect(m.parts.button.props.children).toBe('🗑 テスト用の名前')
-    expect(m.parts.button.props.title).toContain('破棄します') // title は動詞から（ボタンの名前とは別）
+    expect(m.parts.button.props.title).toBeUndefined()
     m.unmount()
     const del = mountRow(makeSpec({ words: { ...HANAMII_WORDS, verb: '削除' } }))
-    expect(del.parts.button.props.title).toContain('削除します')
+    expect(del.parts.button.props.title).toBeUndefined()
     del.unmount()
   })
 
@@ -966,9 +966,9 @@ const DEDICATED_WORDS: TeardownWords = {
   activityLabel: '専有型クラスタの削除',
   rowButton: '🗑 削除',
   running: '削除しています…',
-  doneHeadline: '✅ すべて削除しました',
-  inProgressHeadline: '⏳ 削除中です',
-  failedHeadline: '⚠️ 削除できませんでした',
+  doneHeadline: 'すべて削除しました',
+  inProgressHeadline: '削除中です',
+  failedHeadline: '削除できませんでした',
   factsUnreadable: '削除するものの記録を読めませんでした',
   nothingToDo: '削除するものが記録にありません。',
   askAiTarget: 'さくらのAppRun（専有型）',
@@ -1048,7 +1048,7 @@ describe('E-7 専有型の仕様書: 公開先と言葉を hanamii に固定し�
     const props = (m.latest.confirmElement as any).props
     expect(props.title).toBe('専有型クラスタを削除します')
     expect(props.confirmLabel).toBe('削除する')
-    expect(props.body).toContain('次を削除します: アプリ『myapp』')
+    expect(props.body).toContain('次を削除します:\n・アプリ『myapp』')
     expect(props.body).not.toContain('破棄')
     props.onConfirm()
     await until(() => win.busy.length > 0 && runCount === 1, '削除が走り出さない')
@@ -1062,7 +1062,7 @@ describe('E-7 専有型の仕様書: 公開先と言葉を hanamii に固定し�
     readRecordImpl = async () => { throw new Error('.sakuraide.json が壊れています') }
     const unreadable = mountHook(makeDedicatedSpec())
     await unreadable.latest.start()
-    expect(unreadable.outcomes[0].view.message).toBe('削除するものの記録を読めませんでした: .sakuraide.json が壊れています')
+    expect(unreadable.outcomes[0].view.message).toBe('削除するものの記録を読めませんでした。何も削除していません。\n詳細: .sakuraide.json が壊れています')
     unreadable.unmount()
 
     readRecordImpl = async () => ({ projectId: null, name: 'myapp' })
@@ -1078,7 +1078,7 @@ describe('E-7 専有型の仕様書: 公開先と言葉を hanamii に固定し�
     const spec = makeDedicatedSpec()
     const m = mountRow(spec)
     expect(m.parts.button.props.children).toBe('🗑 削除') // V1: 専有型の行のボタンは言葉の rowButton（手本どおり「削除」。HANAMII・共用型は「🗑 破棄」）
-    expect(m.parts.button.props.title).toBe('公開を止めて、作られたものをすべて削除します')
+    expect(m.parts.button.props.title).toBeUndefined()
     m.parts.button.props.onClick()
     await until(() => !!m.confirm?.props?.open, '確認ダイアログが開かない')
     expect(m.confirm.props.title).toBe('専有型クラスタを削除します')

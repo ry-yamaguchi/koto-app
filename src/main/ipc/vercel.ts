@@ -10,6 +10,7 @@ import {
   extractDeployment,
   vercelErrorMessage,
   vercelEnvErrorMessage,
+  vercelReasonOf,
   sanitizeProjectName,
 } from '../vercel/client'
 import { issueStorageEnvFor, cleanUpOldKeysFor, revokeIssuedKey, storagePlacementOf, type StorageEnvResult } from '../cloud/storageForTarget'
@@ -24,8 +25,9 @@ import { markPendingFs, clearPendingFs, writePublishRecordFs } from '../publishM
 import { withProjectLock, projectBusyMessage } from '../projectLock'
 // 進捗の送り口は1つ（記録の更新と renderer への通知を兼ねる）。2026-09-29・projectOps.ts
 import { progressReporter } from '../projectOps'
+import { publishButtonLabel } from '../../shared/publishLabels'
 import { failureText, withFailureDetail } from '../../shared/failureText'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { wrapFailureText, joinFailureDetail } from '../../shared/failureDetail'
 
 // デプロイ状態のポーリング設定。数秒間隔でREADY/ERRORまで待つ（タイムアウトあり）。
 const POLL_INTERVAL_MS = 3000
@@ -56,7 +58,7 @@ async function revokeJustIssuedKey(storage: StorageEnvResult): Promise<void> {
 
 export function registerVercelHandlers(_deps: IpcDeps) {
   ipcMain.handle('vercel:testConnection', async (_, token: string, teamId?: string) => {
-    if (!token) return { ok: false, message: 'Vercel のトークンが未登録です' }
+    if (!token) return { ok: false, message: 'Vercel のトークンが未登録です。「認証情報」で登録してください。' }
     const r = await new VercelClient({ token, teamId }).testConnection()
     if (!r.ok) return r
     const who = r.username ? `（${r.username}）` : ''
@@ -66,11 +68,11 @@ export function registerVercelHandlers(_deps: IpcDeps) {
       // 範囲つき（Team / Project）のトークンは teamId を要らない。付いていると拒否される
       return {
         ok: true, warn: true, status: r.status,
-        message: `接続できました${who}。ただし、チームIDは空欄にしてください。このトークンは範囲（Scope）を絞ったものなので、チームIDを付けると拒否されます。`,
+        message: `接続できました${who}。このトークンでは、チームIDを空欄にしてください。`,
       }
     }
     const scope = typeof r.projects === 'number'
-      ? (r.projects === 0 ? '（見えるプロジェクトはまだありません）' : `（プロジェクトが見えています）`)
+      ? (r.projects === 0 ? '（見えるプロジェクトはありません）' : '')
       : ''
     return { ok: true, status: r.status, message: `接続できました${who}${scope}` }
   })
@@ -189,7 +191,7 @@ export function registerVercelHandlers(_deps: IpcDeps) {
     }
     try {
       const token = opts?.token
-      if (!token) return { ok: false, message: 'Vercel のトークンが未登録です' }
+      if (!token) return { ok: false, message: 'Vercel のトークンが未登録です。「認証情報」で登録してください。' }
       if (!projectDir || !fs.existsSync(projectDir)) return { ok: false, message: 'プロジェクトフォルダが見つかりません' }
 
       const teamId = opts?.teamId?.trim() || undefined
@@ -226,7 +228,7 @@ export function registerVercelHandlers(_deps: IpcDeps) {
         return withDataLayerNote({
           ok: false,
           // 鍵の用意の失敗は詳細が最後の行にある。案内はその前に挟む（詳細を途中にしない）
-          message: wrapFailureText(storage.message ?? '', t => `${t}\nこのまま公開すると、アプリに入力されたデータを読み書きできないため、公開を中止しました。`),
+          message: wrapFailureText(storage.message ?? '', t => `${t}\nデータの保存を使えないため、公開を中止しました。`),
         })
       }
       // 保存場所を用意していないのに、データの保存を使っているアプリ（2026-09-24 検分の指摘1）。
@@ -239,8 +241,8 @@ export function registerVercelHandlers(_deps: IpcDeps) {
         let usesData = false
         try { usesData = scanDataUsage(resolvePublishRoot(projectDir)).usedBy.length > 0 } catch { usesData = false }
         if (usesData) {
-          noStorageNotice = '保存場所をまだ用意していないため、このアプリに入力されたデータは残りません。'
-            + '「保存場所を用意する」から用意してから、もう一度「公開する」を押してください。'
+          noStorageNotice = '保存場所がないため、入力されたデータは残りません。'
+            + `「保存場所を用意する」で用意し、再度「${publishButtonLabel(true)}」を押してください。`
         }
       }
 
@@ -249,7 +251,7 @@ export function registerVercelHandlers(_deps: IpcDeps) {
       // その1回だけは渡せないので、公開したあとに置き直し、**次の公開から効くことを正直に伝える**。
       let envDeferred = false
       if (storage.ok) {
-        progress('🔑 データの保存に使う環境変数を Vercel に登録しています…')
+        progress('データ保存用の環境変数を登録しています…')
         const envRes = await client.createEnvVars(name, storage.envs)
         if (!envRes.ok) {
           if (envRes.status === 404) envDeferred = true
@@ -258,7 +260,7 @@ export function registerVercelHandlers(_deps: IpcDeps) {
             // ここで止まると、いま発行した鍵を**誰も使わないまま**残す（検分の指摘5・6・7）。
             // デプロイはまだ作っていないので、取り消しても動いているアプリには触れない。
             await revokeJustIssuedKey(storage)
-            return withDataLayerNote({ ok: false, message: vercelEnvErrorMessage(envRes.status) })
+            return withDataLayerNote({ ok: false, message: vercelEnvErrorMessage(envRes.status, { body: vercelReasonOf(envRes.data) }) })
           }
         }
       }
@@ -268,7 +270,7 @@ export function registerVercelHandlers(_deps: IpcDeps) {
       if (files.length === 0) {
         // デプロイを作る前の中止。発行した鍵はどの版にも載っていない（検分の指摘5・6・7）。
         await revokeJustIssuedKey(storage)
-        return withDataLayerNote({ ok: false, message: 'アップロードできるファイルが見つかりません（プロジェクトが空の可能性があります）。' })
+        return withDataLayerNote({ ok: false, message: '公開できるファイルが見つかりません。' })
       }
 
       // (1) 各ファイルを先にアップロード（冪等・既アップロード済みでも200）。
@@ -280,14 +282,14 @@ export function registerVercelHandlers(_deps: IpcDeps) {
           buf = fs.readFileSync(f.absPath)
         } catch (e: any) {
           await revokeJustIssuedKey(storage)   // デプロイを作る前（検分の指摘5・6・7）
-          return withDataLayerNote({ ok: false, message: withFailureDetail(`ファイル（${f.relPath}）の読み込みに失敗しました。`, e) })
+          return withDataLayerNote({ ok: false, message: withFailureDetail(`${f.relPath} を読み込めませんでした。`, e) })
         }
         const up = await client.uploadFile(buf)
         if (!up.ok) {
           await revokeJustIssuedKey(storage)   // デプロイを作る前（検分の指摘5・6・7）
           return withDataLayerNote({
             ok: false,
-            message: `ファイル（${f.relPath}）のアップロードに失敗しました（HTTP ${up.status}）: ${vercelErrorMessage(up.data, up.status)}`,
+            message: wrapFailureText(vercelErrorMessage(up.data, up.status), t => `${f.relPath} のアップロードに失敗しました（HTTP ${up.status}）: ${t}`),
             detail: dbg(up.data),
           })
         }
@@ -304,12 +306,12 @@ export function registerVercelHandlers(_deps: IpcDeps) {
         await revokeJustIssuedKey(storage)
         return withDataLayerNote({
           ok: false,
-          message: `公開に失敗しました（HTTP ${dep.status}）: ${vercelErrorMessage(dep.data, dep.status)}`,
+          message: wrapFailureText(vercelErrorMessage(dep.data, dep.status), t => `公開に失敗しました（HTTP ${dep.status}）: ${t}`),
           detail: dbg(dep.data),
         })
       }
       let info = extractDeployment(dep.data)
-      if (!info.id) return withDataLayerNote({ ok: false, message: 'デプロイIDを取得できませんでした。', detail: dbg(dep.data) })
+      if (!info.id) return withDataLayerNote({ ok: false, message: '公開IDを取得できませんでした。', detail: dbg(dep.data) })
       const deploymentId = info.id
 
       // (3) READY/ERROR になるまでポーリング（既にどちらかならスキップ）。
@@ -321,7 +323,7 @@ export function registerVercelHandlers(_deps: IpcDeps) {
       let lastError: { status: number; data: unknown } | null = null
       while (info.readyState !== 'READY' && info.readyState !== 'ERROR' && Date.now() < deadline) {
         await sleep(POLL_INTERVAL_MS)
-        progress(`Vercel でビルド中… (${Math.round((Date.now() - startedAt) / 1000)}秒)`)
+        progress(`ビルド中… (${Math.round((Date.now() - startedAt) / 1000)}秒)`)
         const st = await client.getDeployment(deploymentId)
         if (st.ok) {
           info = extractDeployment(st.data)
@@ -332,7 +334,7 @@ export function registerVercelHandlers(_deps: IpcDeps) {
           if (consecutiveFailures >= 5) {
             return withDataLayerNote({
               ok: false,
-              message: `公開（Vercel ではデプロイと呼びます）の状態確認に繰り返し失敗しました（HTTP ${st.status}）。Vercel の管理画面でご確認ください。`,
+              message: `公開の状態を確認できませんでした（HTTP ${st.status}）。Vercel の管理画面で確認してください。`,
               detail: dbg(st.data),
               deploymentId,
             })
@@ -343,7 +345,7 @@ export function registerVercelHandlers(_deps: IpcDeps) {
       if (info.readyState === 'ERROR') {
         return withDataLayerNote({
           ok: false,
-          message: `公開に失敗しました${info.error ? `: ${info.error}` : ''}`,
+          message: joinFailureDetail('公開に失敗しました。Vercel の管理画面で確認してください。', info.error ?? ''),
           deploymentId: info.id,
         })
       }
@@ -351,7 +353,7 @@ export function registerVercelHandlers(_deps: IpcDeps) {
         // 期限切れ（まだビルド中）。「成功」と誤表示せず、確認を促す。
         return withDataLayerNote({
           ok: false,
-          message: `公開の完了確認が時間内（${Math.round(POLL_TIMEOUT_MS / 60000)}分）にできませんでした。まだビルド中の可能性があります。Vercel の管理画面でご確認ください。`,
+          message: `${Math.round(POLL_TIMEOUT_MS / 60000)}分以内に公開の完了を確認できませんでした。Vercel の管理画面で確認してください。`,
           detail: lastError ? dbg(lastError.data) : undefined,
           deploymentId: info.id,
         })
@@ -371,15 +373,15 @@ export function registerVercelHandlers(_deps: IpcDeps) {
           const retry = await client.createEnvVars(name, storage.envs)
           if (retry.ok) {
             envDelivered = true
-            notice = '公開できました。データの保存に使う環境変数を Vercel に登録しました（今回の公開にはまだ反映されていません）。'
-              + 'もう一度「公開する」を押すと、データの保存が使えるようになります。'
+            notice = '公開できました。データの保存を使うには、'
+              + `再度「${publishButtonLabel(true)}」を押してください。`
           } else {
             // **理由と直し方を落とさない**（2026-09-24 検分の指摘11・14）。
             // 403（トークンの範囲に公開先の設定変更が含まれていない）は何度押しても直らないので、
             // 「もう一度お試しください」だけでは、利用者は同じ操作を繰り返すだけになる。
             // 再公開のとき（上の createEnvVars の失敗）と**同じ関数**で文を決める（掟10）——
             // HTTP の状態だけを見るので、生の応答も秘密も載らない。
-            notice = vercelEnvErrorMessage(retry.status, { alreadyPublished: true })
+            notice = vercelEnvErrorMessage(retry.status, { alreadyPublished: true, body: vercelReasonOf(retry.data) })
           }
         }
         // 古い鍵を片づける（**動いたと確かめてから**）。READY は Vercel が「配信を始めた」と

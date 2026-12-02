@@ -24,11 +24,12 @@ import { readStageTimings } from '../../shared/stageTiming'
 import { warningLine, warningsNotRepeatedIn } from '../../shared/opsText'
 import { stoppedNoticeHeadline } from '../../shared/inFlightOps'
 import { resultCallOf } from '../../shared/teardownResult'
-import { keptOnlyCardHeadline } from '../../shared/teardownCall'
+import { teardownCardHeadline } from '../teardown/recordHeadline'
 import { opWordFor } from '../../shared/opWord'
 import { appRunSharedCardNote, otherTargetPriceNote } from '../../shared/cloudCost'
 import ErrorBand from './ErrorBand'
 import FailureLines from './FailureLines'
+import StatusIcon from './ui/StatusIcon'
 
 // 「🚀 公開」モーダル：
 // - .sakuraide.json の公開先・設定を読み、フォーム入力（次回から再入力不要）
@@ -98,9 +99,9 @@ function formatElapsed(ms: number): string {
   return s === 0 ? `${m}分` : `${m}分${s}秒`
 }
 
-/** どの公開先の操作か（記録の target が公開先の種類でない＝'unknown' のときは、公開先を名指ししない）。 */
-function opTargetName(rec: ProjectOpRecordShape): string {
-  return isKnownPublishTarget(rec.target) ? PUBLISH_TARGET_LABEL[rec.target] : 'このプロジェクト'
+/** どの公開先の操作か（記録の target が公開先の種類でない＝'unknown' のときは、公開先を名指ししない。主語も付けない）。 */
+function opTargetName(rec: ProjectOpRecordShape): string | null {
+  return isKnownPublishTarget(rec.target) ? PUBLISH_TARGET_LABEL[rec.target] : null
 }
 
 /**
@@ -108,7 +109,8 @@ function opTargetName(rec: ProjectOpRecordShape): string {
  * （記録の op は共用型の破棄も専有型の削除も '削除'。そのまま文にすると、破棄の流れの「破棄」と割れる。2026-10-20）。
  */
 export function opHeadlineSubject(rec: ProjectOpRecordShape): string {
-  return `${opTargetName(rec)}の${opWordFor(rec.op, rec.target)}`
+  const name = opTargetName(rec)
+  return name === null ? opWordFor(rec.op, rec.target) : `${name}の${opWordFor(rec.op, rec.target)}`
 }
 
 /**
@@ -407,18 +409,18 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
       panelClassName="w-[640px] bg-elevated rounded-2xl border border-line shadow-xl p-6 fade-in"
     >
         <div className="flex items-center justify-between gap-3 mb-1">
-          <h2 id="publish-modal-title" className="text-lg font-bold text-ink">🚀 公開</h2>
+          <h2 id="publish-modal-title" className="text-sm font-semibold text-ink-secondary">🚀 公開</h2>
           {/* ✗ の近くに、見える形で出す（title だけにしない）。走っている間、✗ は押せば閉じるが、
               閉じても処理は止まらないことを、押す前に伝える（作者の決定 (1)）。 */}
           <div className="flex items-center gap-2 min-w-0">
             {opRunning && (
-              <span className="text-[11px] text-ink-secondary text-right leading-snug">閉じても処理は最後まで進みます</span>
+              <span className="text-[11px] text-ink-secondary text-right leading-snug">閉じても処理は進みます</span>
             )}
             <button onClick={onClose} aria-label="閉じる" className="text-ink-muted hover:text-ink text-lg leading-none flex-none">×</button>
           </div>
         </div>
-        <div className="flex items-center justify-between gap-2 mb-4">
-          <p className="text-xs text-ink-muted truncate" title={projectDir}>{projName}</p>
+        <div className="flex items-start justify-between gap-2 mb-4">
+          <p data-publish-project className="min-w-0 text-xl font-bold text-ink leading-snug break-words" title={projectDir}>{projName}</p>
           {/* 他のプロジェクトも含めた横断一覧（メニュー「表示 → 公開したもの一覧…」と同じ画面）。
               **どの画面からでも押せるようヘッダに置く**: v0.2.81 以降このモーダルは「最後に公開した公開先」の
               画面で直接開くため、公開先の選択画面に置くと通らない導線になってしまう（2026-07-31 実機で確認）。 */}
@@ -461,7 +463,7 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
                 <button
                   onClick={dismissInterruptedNotice}
                   className="text-xs text-ink-secondary border border-line rounded-lg px-3 py-1.5 hover:border-sakura hover:text-ink"
-                >確認しました（この通知を消す）</button>
+                >確認しました</button>
               </div>
             )}
           </div>
@@ -488,14 +490,14 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
           <div className="space-y-3">
             <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-3">
               <p className="text-sm text-ink leading-relaxed">
-                ファイル転送ツール（rsync）が見つかりません。下のコマンドをコピーしてターミナルに貼り付け、実行してから再度お試しください。
+                rsync が見つかりません。下のコマンドをターミナルで実行し、再度公開してください。
               </p>
               <div className="flex items-center gap-2 rounded-lg bg-overlay border border-line px-3 py-2">
                 <code className="flex-1 text-xs text-ink font-mono break-all">xcode-select --install</code>
                 <button
                   onClick={() => copyText('xcode-select --install')}
                   className="flex-none text-xs font-medium text-sakura hover:underline"
-                >{copied ? '✓ コピーしました' : 'コピー'}</button>
+                >{copied ? 'コピーしました' : 'コピー'}</button>
               </div>
             </div>
             <div className="flex justify-end">
@@ -506,19 +508,18 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
           // ── 実行中／完了案内 ──
           <div className="space-y-3">
             <div className="rounded-xl border border-line bg-surface p-4">
-              <p className="text-sm text-ink font-semibold mb-1">⏳ 公開はターミナルで進行します</p>
-              <p className="text-xs text-ink-secondary">
-                下のターミナルパネルで進行を確認してください。
-                {target === 'sakura-rental' && ' 初回はSSHパスワード（またはパスフレーズ）の入力を求められます。'}
-              </p>
+              <p className="text-sm text-ink font-semibold mb-1">公開はターミナルで進行します</p>
+              {target === 'sakura-rental' && (
+                <p className="text-xs text-ink-secondary">初回は SSH のパスワード（またはパスフレーズ）の入力が必要です。</p>
+              )}
             </div>
             {target === 'sakura-rental' && (() => {
               const siteUrl = meta?.publish?.url
               return (
                 <div className="rounded-xl border border-sakura/40 bg-surface p-4 space-y-2">
-                  <p className="text-sm text-ink font-semibold">✅ 完了したら</p>
+                  <p className="text-sm text-ink font-semibold">完了したら</p>
                   <p className="text-xs text-ink-secondary">
-                    「公開完了」と表示されたら、下のボタンでサイトを確認できます。
+                    「公開完了」と表示されたら、サイトを開けます。
                   </p>
                   {siteUrl?.startsWith('http') && (
                     <a
@@ -559,16 +560,16 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
               <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4">
                 {cur === 'sakura-apprun-dedicated' ? (
                   <p className="text-sm text-ink leading-relaxed">
-                    現在の公開先「{getTargetProfile(cur).label}」は、この画面からの自動公開にはまだ対応していません。📦 さくらのAppRun の専有型タブから公開できます。
+                    専有型は、📦 さくらのAppRun の専有型タブから公開します。
                   </p>
                 ) : (
                   <p className="text-sm text-ink leading-relaxed">
-                    現在の公開先「{getTargetProfile(cur).label}」は、この画面からはまだ自動公開できません。自動公開できるのは 🌐 さくらのレンタルサーバ・📦 さくらのAppRun・🌸 HANAMII・▲ Vercel です。
+                    「{getTargetProfile(cur).label}」は自動で公開できません。
                   </p>
                 )}
               </div>
             ) : (
-              <p className="text-sm text-ink-secondary">このプロジェクトの公開先を選んでください（あとから変更できます）。</p>
+              <p className="text-sm text-ink-secondary">公開先を選んでください。</p>
             )}
             <p className="text-[11px] font-semibold text-ink-muted">さくらインターネットのサービス</p>
             <button
@@ -576,7 +577,7 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
               className="w-full text-left rounded-xl border border-line hover:border-sakura bg-surface p-4 transition-colors"
             >
               <p className="text-sm font-semibold text-ink">🌐 さくらのレンタルサーバ</p>
-              <p className="text-xs text-ink-muted mt-0.5">HTML や PHP のサイト向け。契約済みのサーバへファイルを送ります。</p>
+              <p className="text-xs text-ink-muted mt-0.5">HTML や PHP のサイト向け。契約済みのサーバに送ります。</p>
             </button>
             <button
               onClick={() => setTarget('sakura-apprun')}
@@ -597,7 +598,7 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
                 className="w-full text-left rounded-xl border border-line hover:border-sakura bg-surface p-4 transition-colors"
               >
                 <p className="text-sm font-semibold text-ink">🌸 HANAMII（国産のクラウドサービス）</p>
-                <p className="text-xs text-ink-muted mt-0.5">サーバーで動き続けるアプリ（Node.js など）も公開できます。データは国内です。</p>
+                <p className="text-xs text-ink-muted mt-0.5">サーバーで動き続けるアプリも公開できます。データは国内です。</p>
                 <p className="text-xs text-ink-muted mt-0.5">{otherTargetPriceNote('hanamii')}</p>
               </button>
               <button
@@ -606,15 +607,15 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
               >
                 <p className="text-sm font-semibold text-ink">▲ Vercel（海外のクラウドサービス）</p>
                 {/* 2026-09-24 検分の指摘2と同じ一文。国外なのはアプリが動く場所だけ（データは国内）。 */}
-                <p className="text-xs text-ink-muted mt-0.5">ページを見せるだけのサイト向けで、サーバーで動き続けるアプリは扱えません。アプリが動くのは国外です。データの保存を使う場合、そのデータはさくらのオブジェクトストレージ（日本国内）に置かれます。</p>
+                <p className="text-xs text-ink-muted mt-0.5">ページを見せるサイト向けで、動き続けるアプリは扱えません。アプリは国外で動き、保存するデータは国内に置かれます。</p>
                 <p className="text-xs text-ink-muted mt-0.5">{otherTargetPriceNote('vercel')}</p>
               </button>
               <button
                 onClick={() => setTarget('sakura-vps')}
                 className="w-full text-left rounded-xl border border-line hover:border-sakura bg-surface p-4 transition-colors"
               >
-                <p className="text-sm font-semibold text-ink">🖥 さくらのVPS <span className="text-[11px] font-normal text-brand-yellow">（開発中・現在は接続確認のみ）</span></p>
-                <p className="text-xs text-ink-muted mt-0.5">自由度の高い仮想サーバ。このバージョンでは手順1 接続（鍵認証で安全に接続できるようにする）までです。</p>
+                <p className="text-sm font-semibold text-ink">🖥 さくらのVPS <span className="text-[11px] font-normal text-brand-yellow">（開発中・接続確認のみ）</span></p>
+                <p className="text-xs text-ink-muted mt-0.5">自由度の高い仮想サーバ。</p>
               </button>
             </div>
           </div>
@@ -626,7 +627,7 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
             <div className="rounded-xl border border-line bg-surface p-4 space-y-1">
               <p className="text-sm font-semibold text-ink">🌐 さくらのレンタルサーバで公開</p>
               <p className="text-xs text-ink-muted leading-relaxed">
-                HTML や PHP のサイト向け（MySQL のデータベースも使えます）。契約済みのサーバへファイルを送ります。
+                HTML や PHP のサイト向け。契約済みのサーバに送ります。
               </p>
               {rentalServiceUrl && (
                 <p className="text-[11px] text-ink-muted">
@@ -634,26 +635,26 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
                 </p>
               )}
             </div>
-            <FirstTimeGuide title="🔰 初めて公開する方へ（準備すること）">
+            <FirstTimeGuide title="🔰 初めて公開する方へ">
               <ol className="list-decimal pl-4 space-y-1.5">
                 <li>
-                  さくらのレンタルサーバの契約が必要です。
-                  <a href="https://secure.sakura.ad.jp/rs/cp/" className="text-sakura hover:underline">コントロールパネル</a> から契約状況を確認できます。
+                  契約が必要です。契約状況は
+                  <a href="https://secure.sakura.ad.jp/rs/cp/" className="text-sakura hover:underline">コントロールパネル</a> で確認できます。
                 </li>
                 <li>
-                  SSHを有効にします。コントロールパネルの「サーバ情報」などでSSHアカウントを確認してください（初期パスワードは契約時に届いたメールに記載されています）。
+                  コントロールパネルでSSHを有効にし、SSHアカウントを確認してください。初期パスワードは契約時のメールに記載されています。
                 </li>
                 <li>
-                  下の「アカウント名」には、初期ドメイン（例: <span className="font-mono text-ink">example.sakura.ne.jp</span>）の <b className="text-ink">example</b> の部分を入力します。
+                  「アカウント名」には、初期ドメインの先頭部分を入力します（<span className="font-mono text-ink">example.sakura.ne.jp</span> なら <b className="text-ink">example</b>）。
                 </li>
               </ol>
               <GuideFaq items={[
                 ['パスワードを聞かれて失敗する', 'SSHのパスワードは、レンタルサーバの初期パスワードです（契約時のメールを確認してください）。'],
-                ['permission denied と表示される', 'コントロールパネルでSSH接続が有効になっているかを確認してください。'],
+                ['permission denied と表示される', 'コントロールパネルでSSHが有効か確認してください。'],
                 ['ホスト名がわからない', '通常は「アカウント名.sakura.ne.jp」です。コントロールパネルのサーバ情報でも確認できます。'],
               ]} />
             </FirstTimeGuide>
-            <Field label="アカウント名" hint="サーバ契約のアカウント名（例: example）">
+            <Field label="アカウント名" hint="例: example">
               <input value={account} onChange={e => { setAccount(e.target.value.trim()); setError('') }}
                 placeholder="example" className="w-full bg-surface border border-line focus:border-sakura rounded-xl px-3 py-2.5 text-sm text-ink placeholder-ink-muted outline-none transition-colors" autoFocus />
             </Field>
@@ -661,9 +662,6 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
               <input value={host} onChange={e => { setHost(e.target.value.trim()); setHostEdited(true); setError('') }}
                 placeholder="example.sakura.ne.jp" className="w-full bg-surface border border-line focus:border-sakura rounded-xl px-3 py-2.5 text-sm text-ink placeholder-ink-muted outline-none transition-colors" />
             </Field>
-            <p className="text-[11px] text-ink-muted leading-relaxed">
-              💡 SSH接続が初めての場合は、コントロールパネルでSSH接続を有効にしておいてください。実行時にパスワードを聞かれたらターミナルに入力します。
-            </p>
             {/* 🛡 セキュリティチェック（公開の前に・2026-08-21 Ryosuke 指定） */}
             <SecurityCheckSection projectDir={projectDir} apiKey={apiKey} />
             {/* 🧹 未使用ファイルの検出＋片づけ（roadmap #18） */}
@@ -753,10 +751,10 @@ function OpProgressLines({ rec }: { rec: ProjectOpRecordShape }) {
 export function OpRunningCard({ rec }: { rec: ProjectOpRecordShape }) {
   return (
     <div className="rounded-xl border border-line bg-surface p-4 mb-4 space-y-2" role="status">
-      <p className="text-sm text-ink leading-relaxed">{`⏳ ${opHeadlineSubject(rec)}が進んでいます`}</p>
+      <p className="text-sm text-ink leading-relaxed">{`${opHeadlineSubject(rec)}が進んでいます`}</p>
       <OpProgressLines rec={rec} />
       <StageEstimate stage={rec.progress?.stage} />
-      <p className="text-[11px] text-ink-muted leading-relaxed">Koto を終了すると途中で止まります。</p>
+      <p className="text-[11px] text-ink-muted leading-relaxed">Koto を終了すると停止します。</p>
     </div>
   )
 }
@@ -770,7 +768,7 @@ function CopyTextButton({ text }: { text: string }) {
       setTimeout(() => setCopied(false), 1500)
     } catch { /* クリップボード不可は無視 */ }
   }
-  return <button onClick={copy} className="text-[11px] font-medium text-sakura hover:underline">{copied ? '✓ コピーしました' : 'コピー'}</button>
+  return <button onClick={copy} className="text-[11px] font-medium text-sakura hover:underline">{copied ? 'コピーしました' : 'コピー'}</button>
 }
 
 // 終わった操作の結果と警告。うまくいかなかった・警告があるときは黄色の枠にして、見逃させない。
@@ -785,25 +783,30 @@ export function OpFinishedCard({ rec }: { rec: ProjectOpRecordShape }) {
   const warnings = warningsNotRepeatedIn(r?.message, r?.warnings ?? [])
   const lines = r?.lines ?? []
   const call = r ? resultCallOf(rec.target, r) : null
-  const title = call === null
-    ? `⚠️ ${what}は終わりましたが、結果を読み取れませんでした`
-    : call === 'stoppedByQuit'
-      ? `⏳ ${stoppedNoticeHeadline(what)}`
-      : call === 'inProgress'
-        ? `⏳ ${what}は途中です`
-        : call === 'failed'
-          ? `⚠️ ${what}に失敗しました`
-          : call === 'doneKeptOnly'
-            ? keptOnlyCardHeadline(what)
+  // 破棄（削除）の記録は、結果欄と同じ見出し（teardown/headline.ts の teardownHeadlineOf の1つ）を、公開先の名前つきで出す。
+  // 警告（月額が続くなど）があることは、見出しではなく下の警告の行が言う。公開・作成の記録と、Koto の終了で止まった知らせは今までの言い方。
+  const teardownTitle = teardownCardHeadline(rec)?.text ?? null
+  const title = teardownTitle !== null
+    ? teardownTitle
+    : call === null
+      ? `${what}の結果を確認できませんでした`
+      : call === 'stoppedByQuit'
+        ? `${stoppedNoticeHeadline(what)}`
+        : call === 'inProgress'
+          ? `${what}は途中です`
+          : call === 'failed'
+            ? `${what}に失敗しました`
             : call === 'doneWithWarnings'
-              ? `⚠️ ${what}は終わりましたが、確認が必要なことがあります`
-              : `✅ ${what}が終わりました`
+              ? `${what}は完了しました。警告を確認してください。`
+              : `${what}が完了しました`
   const when = call !== 'stoppedByQuit' && rec.finishedAt ? formatPublishedAt(new Date(rec.finishedAt).toISOString()) : null
   const needsAttention = call !== 'done'
+  // 印の代わりの色: 終わった＝緑・失敗や読み取れない＝赤・警告つき＝黄。待ち・途中は色を足さない。破棄の見出しは見出し側の文のまま。
+  const titleClass = teardownTitle !== null ? 'text-ink' : call === 'done' ? 'text-brand-green' : call === 'failed' || call === null ? 'text-brand-red' : call === 'doneWithWarnings' ? 'text-brand-yellow' : 'text-ink'
   return (
     <div className={`rounded-xl border ${needsAttention ? 'border-brand-yellow/70' : 'border-line'} bg-surface p-4 space-y-2`}>
-      <p className="text-sm font-semibold text-ink leading-relaxed">{title}</p>
-      {when && <p className="text-[11px] text-ink-muted">{`${when} に終わりました`}</p>}
+      <p className={`text-sm font-semibold ${titleClass} leading-relaxed`}>{title}</p>
+      {when && <p className="text-[11px] text-ink-muted">{when}</p>}
       {r?.message && <p className="text-xs text-ink-secondary leading-relaxed whitespace-pre-wrap select-text"><FailureLines text={r.message} /></p>}
       {warnings.map((w, i) => (
         <p key={i} className="text-xs text-ink leading-relaxed whitespace-pre-wrap select-text"><FailureLines text={warningLine(w)} /></p>
@@ -821,7 +824,7 @@ export function OpFinishedCard({ rec }: { rec: ProjectOpRecordShape }) {
       )}
       {r?.detail && (
         <details className="text-[11px] text-ink-muted">
-          <summary className="cursor-pointer">詳しい情報（診断用）</summary>
+          <summary className="cursor-pointer">詳細</summary>
           <pre className="mt-1 whitespace-pre-wrap break-all select-text">{r.detail}</pre>
         </details>
       )}
@@ -844,7 +847,7 @@ function OpFinishedCards({ records, onAcknowledge }: { records: ProjectOpRecordS
         <button
           onClick={onAcknowledge}
           className="text-xs text-ink-secondary border border-line rounded-lg px-3 py-1.5 hover:border-sakura hover:text-ink"
-        >結果を確認しました（この表示を消す）</button>
+        >確認しました</button>
       </div>
     </div>
   )
@@ -864,15 +867,9 @@ function PublishStatusBox({ publish, latestChangeAt, apprunLegacy, onForget }: {
   if (rows.length === 0) return null
   return (
     <div className="rounded-xl border border-line bg-surface p-4 space-y-2">
-      <p className="text-sm font-semibold text-ink">📡 このプロジェクトの公開状況</p>
+      <p className="text-sm font-semibold text-ink">📡 公開状況</p>
       <p className="text-[11px] text-ink-muted leading-relaxed">
-        🔗 キーを失くしたり作り直したりして Koto から操作できなくなっても、各行の
-        <span className="text-ink-secondary">管理画面</span>から辿れます。
-      </p>
-      <p className="text-[11px] text-ink-muted leading-relaxed">
-        <span className="text-ink-secondary">一覧から削除</span>は、この一覧に残っている記録を消すだけです
-        （<b className="text-ink">公開したもの自体は消えません</b>）。公開をやめるときは、先に各公開先で止めてください
-        （さくらのAppRun 共用型・HANAMII は「🗑 破棄」、専有型は専有型タブの手順6「すべて削除する」。レンタルサーバ・Vercel は管理画面で消します）。
+        一覧から削除しても、公開されたものは消えません。それぞれの公開先で確認し、必要なら停止してください。
       </p>
       <ul className="space-y-1.5">
         {rows.map(row => {
@@ -880,10 +877,10 @@ function PublishStatusBox({ publish, latestChangeAt, apprunLegacy, onForget }: {
           const dateText = row.dateUnknown ? '日時不明' : (formatPublishedAt(row.publishedAt) ?? '日時不明')
           return (
             <li key={row.target} className="text-xs text-ink-secondary leading-relaxed">
-              <span className="text-brand-green font-semibold">✓</span>{' '}
+              <StatusIcon kind="ok" />{' '}
               <span className="text-ink">{row.label}</span>
               {' — '}
-              {row.dateUnknown ? '公開済み（日時不明）' : `${dateText} 公開`}
+              {row.dateUnknown ? '公開済み' : `${dateText} 公開`}
               {row.url && (
                 <>
                   {' '}
@@ -891,7 +888,7 @@ function PublishStatusBox({ publish, latestChangeAt, apprunLegacy, onForget }: {
                 </>
               )}
               {stale && (
-                <span className="block text-brand-yellow">⚠️ その後に変更あり（公開内容が古い可能性）</span>
+                <span className="block text-brand-yellow">公開後に変更があります</span>
               )}
               {/* ── 外に生きているものへ辿り着けるようにする（2026-08-15 Ryosuke 指摘）──
                   キーを失くす／作り直す／別のマシンへ移ると、Koto からは操作できなくなる。
@@ -907,7 +904,7 @@ function PublishStatusBox({ publish, latestChangeAt, apprunLegacy, onForget }: {
                       <button
                         onClick={async () => { await onForget(row.target); setConfirming(null) }}
                         className="text-brand-red hover:underline font-semibold"
-                      >一覧から削除（公開したものは残ります）</button>
+                      >一覧から削除する</button>
                       {'　'}
                       <button onClick={() => setConfirming(null)} className="text-ink-muted hover:underline">キャンセル</button>
                     </>
@@ -916,7 +913,7 @@ function PublishStatusBox({ publish, latestChangeAt, apprunLegacy, onForget }: {
                       {'　'}
                       <button
                         onClick={() => setConfirming(row.target)}
-                        title="記録だけを消します。公開したもの自体は消えません"
+                        title="記録を消去"
                         className="text-ink-muted hover:text-brand-red hover:underline"
                       >一覧から削除</button>
                     </>

@@ -14,6 +14,8 @@
 // まだ無いので、`dependencies` があるものは**動かないと正直に断る**。
 // 黙って static で公開すると、また「ソースが丸見え」が起きる。
 
+import { joinFailureDetail } from './failureDetail'
+
 /** 判断の結果。`unsupported` は「この公開方法では動かせない」＝理由を必ず伝える。 */
 export type RuntimeChoice =
   /** 静的配信（HTML/CSS/JS をそのまま配る）。 */
@@ -66,8 +68,9 @@ export function detectRuntime(opts: { packageJson: unknown | null; fileNames: re
     // （決めつけると、また「ソースが丸見え」になる）
     return {
       kind: 'unsupported',
-      reason: 'package.json はありますが、起動するファイルが見つかりませんでした。'
-        + 'package.json の scripts.start に「node ファイル名」を書くか、server.js を用意してください。',
+      reason: joinFailureDetail(
+        '起動するファイルが見つかりません。server.js を用意してください。',
+        'package.json の scripts.start に「node ファイル名」を書いても構いません。'),
     }
   }
   return { kind: 'node', entry }

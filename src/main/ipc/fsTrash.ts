@@ -27,22 +27,22 @@ export const FS_TRASH_MESSAGES = {
   record: 'Koto の記録のファイルなので、ここからは削除できません。',
   project: 'プロジェクトのフォルダは、プロジェクトの 🗑 から削除してください。',
   workspace: '中にプロジェクトがあるフォルダは、まとめて削除できません。プロジェクトごとに削除してください。',
-  unknown: 'フォルダの中を確かめられないため、削除していません。',
+  unknown: 'フォルダの中を確認できないため、削除していません。',
   renameRecord: 'Koto の記録のファイルなので、名前を変えられません。',
   renameProject: 'プロジェクトのフォルダの名前は変えられません。',
   renameWorkspace: '中にプロジェクトがあるフォルダは、名前を変えられません。',
-  renameUnknown: 'フォルダの中を確かめられないため、名前を変えていません。',
-  running: 'このプロジェクトで処理が進んでいます。終わってから、もう一度削除してください。',
-  dedicated: 'さくらのAppRun 専有型のリソースが残っているため、フォルダを移していません。',
-  metaUnreadable: '公開の記録（.sakuraide.json）を読めないため、移していません。記録を直してから、もう一度削除してください。',
+  renameUnknown: 'フォルダの中を確認できないため、名前を変えていません。',
+  running: '処理が進んでいます。終わってから再度削除してください。',
+  dedicated: '専有型のリソースが残っているため、削除していません。',
+  metaUnreadable: '公開の記録（.sakuraide.json）を読めないため、削除できません。記録を修正し、再度削除してください。',
   /** `.sakura-cloud/state.json` が ENOENT 以外で読めない・壊れている（R3-d。`metaUnreadable` の双子）。 */
-  stateUnreadable: '公開の記録（.sakura-cloud/state.json）を読めないため、移していません。記録を直してから、もう一度削除してください。',
+  stateUnreadable: '公開の記録（.sakura-cloud/state.json）を読めないため、削除できません。記録を修正し、再度削除してください。',
   /** 破棄を外した公開先（`skippedForTwins`）の、覆う複製が見つからなくなった（R2-e）。画面は材料を読み直して plan を作り直す（`reason: 'twins-gone'`）。 */
-  twinsGone: '同じ公開の記録を持つフォルダが見つからなくなったため、移していません。もう一度「ゴミ箱に移動」を押すと、破棄から始めます。',
+  twinsGone: '同じ公開の記録を持つフォルダが見つからなくなったため、削除していません。再度「🗑 ゴミ箱に移動」を押すと、破棄から始めます。',
   /** 覆う複製を確かめられなかった（読み直しが `'unknown'`。親フォルダの一覧・自分の記録を読めない）。「見つからなくなった」とは言わず、「破棄から始めます」も言わない（R3-e）。`reason` は `twinsGone` と同じ。 */
-  twinsUnknown: '同じ公開の記録を持つフォルダを確かめられないため、移していません。',
+  twinsUnknown: '同じ公開の記録を持つフォルダを確認できないため、削除していません。',
   /** `skippedForTwins` が配列でない・知らない公開先の名前を含む（画面は必ず正しい形で渡すので、通常は出ない）。 */
-  skippedInvalid: '削除の指定が正しくないため、移していません。',
+  skippedInvalid: '削除の指定が正しくないため、削除していません。',
   noPlace: '場所が指定されていません',
 } as const
 
@@ -50,7 +50,7 @@ export const FS_TRASH_MESSAGES = {
  * `shell.trashItem` が投げた失敗の文。macOS の文（コードの無い Error・OS の言語）は failureText が見分けられず原文だけになるので、
  * ゴミ箱へ移せなかったことを固定の文で言い、原文は「詳細:」として添える（P-138）。権限と言い切らない（ロック・ゴミ箱の不調もある）。
  */
-export const TRASH_FAILED_SENTENCE = 'ゴミ箱へ移せませんでした。Finder で、ロックされていないか・権限を確かめてください。'
+export const TRASH_FAILED_SENTENCE = 'ゴミ箱へ移せませんでした。Finder で、ロックされていないか・権限を確認してください。'
 export function trashFailedText(e: unknown): string {
   return withFailureDetail(TRASH_FAILED_SENTENCE, e)
 }
@@ -110,7 +110,7 @@ export const FS_MOVE_MESSAGES = {
   record: 'Koto が管理する領域は移動できません',
   project: 'プロジェクトのフォルダは移動できません',
   workspace: '中にプロジェクトがあるフォルダは移動できません',
-  unknown: 'フォルダの中を確かめられないため、移動していません',
+  unknown: 'フォルダの中を確認できないため、移動していません',
 } as const
 
 /**

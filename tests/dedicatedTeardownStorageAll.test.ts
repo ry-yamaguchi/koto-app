@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { dedicatedStorageLeftoverNames } from '../src/shared/teardownSupport'
 import http from 'node:http'
 import type { Server } from 'node:http'
 import fs from 'node:fs'
@@ -170,7 +171,6 @@ const rowExists = (): boolean => !!JSON.parse(fs.readFileSync(path.join(dir, '.s
 const envBuckets = (): string[] => JSON.parse(fs.readFileSync(path.join(dir, '.sakura-cloud', 'env.json'), 'utf-8'))?.persistence?.objectStorage?.map((b: any) => b.bucket) ?? []
 const run = async () => { await startServer(CLUSTER_GONE); return teardown(EVENT, dir, AUTH, GO) }
 const NAMES = (...b: string[]) => b.map(x => `『${x}』`).join('')
-const LEFTOVER_LINE = (...b: string[]) => `\n保存場所${NAMES(...b)}が残っています（消すまで月額が続きます）。`
 const STORAGE_LABEL = (b: string) => `保存場所『${b}』（月額が続きます）`
 
 // ── C-4 保存場所の残りの全件 ────────────────────────────────────────────
@@ -186,7 +186,7 @@ describe('C-4 保存場所が2件以上で途中で止まった回: 残りを全
     expect(r.appDeleted).toBe(true)
     expect(r.remainingBuckets).toEqual([A, B])
     expect(r.remaining).toEqual({ storageBucket: A })           // 止まった1件のまま（型と手順6の文を壊さない）
-    expect(r.message).toContain(LEFTOVER_LINE(A, B))
+    expect(r.message).not.toContain('が残っています') // 残りの名前は、結果の一覧が言う（2026-12-01）
     expect(h.deletedBuckets).toEqual([])
     const view = toTeardownView(D, r)
     expect(view.remaining.map(l => l.label)).toEqual([STORAGE_LABEL(A), STORAGE_LABEL(B)])
@@ -208,7 +208,7 @@ describe('C-4 保存場所が2件以上で途中で止まった回: 残りを全
     expect(h.deletedBuckets).toEqual([A])
     expect(r.remainingBuckets).toEqual([B])
     expect(r.remaining).toEqual({ storageBucket: B })
-    expect(r.message).toContain(LEFTOVER_LINE(B))
+    expect(r.message).not.toContain('が残っています') // 残りの名前は、結果の一覧が言う（2026-12-01）
     expect(r.message).not.toContain(NAMES(A, B))
     expect(r.executed.some((e: string) => e.includes(A))).toBe(true)
     expect(envBuckets()).toEqual([B])
@@ -233,8 +233,8 @@ describe('C-4 保存場所が2件以上で途中で止まった回: 残りを全
     const r = await run()
     expect(r.ok).toBe(false)
     expect(r.appDeleted).toBe(true)
-    expect(r.message).toContain('保存場所を削除できませんでした: 片づけが投げました（テスト）')
-    expect(r.message).toContain(LEFTOVER_LINE(A, B))
+    expect(r.message).toContain('保存場所を削除できませんでした。片づけが投げました（テスト）')
+    expect(r.message).not.toContain('が残っています') // 残りの名前は、結果の一覧が言う（2026-12-01）
     expect(r.remainingBuckets).toEqual([A, B])
     expect(r.remaining).toEqual({ storageBucket: A })
     expect(toTeardownView(D, r).remaining.map(l => l.label)).toEqual([STORAGE_LABEL(A), STORAGE_LABEL(B)])
@@ -270,20 +270,21 @@ describe('C-4 保存場所が2件以上で途中で止まった回: 残りを全
     expect(rowExists()).toBe(false)
   })
 
-  it('★★ 保存場所が0件になっていた回（env.json から外れている）: 前回の印を2つとも下ろす。旧い記録（1件だけ）も同じ', async () => {
+  it('★★ P-156 保存場所が0件になっていた回（env.json から外れている）: 前回の印を2つとも下ろさず、削除できないと言う。旧い記録（1件だけ）も同じ', async () => {
     for (const mark of [
       { storageLeftoverBucket: A, storageLeftoverBuckets: [A, B] },
-      { storageLeftoverBucket: A },
-      { storageLeftoverBuckets: [A, B] },
+      { storageLeftoverBucket: A, storageLeftoverBuckets: null },
+      { storageLeftoverBucket: null, storageLeftoverBuckets: [A, B] },
     ]) {
       resetProjectOpsForTests()
       project({ storage: [], record: mark })
       if (server) { server.close(); server = null }
       const r = await run()
-      expect(r.ok, JSON.stringify(mark)).toBe(true)
+      expect(r.ok, JSON.stringify(mark)).toBe(false)
+      expect(r.message, JSON.stringify(mark)).toContain('は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。')
       expect(h.storageCalls, '保存場所には触れない').toEqual([])
       const rec = readApprunDedicatedFs(dir)
-      expect([rec.storageLeftoverBucket ?? null, rec.storageLeftoverBuckets ?? null], JSON.stringify(mark)).toEqual([null, null])
+      expect(dedicatedStorageLeftoverNames(rec), JSON.stringify(mark)).toEqual(dedicatedStorageLeftoverNames(mark))
     }
   })
 
@@ -292,7 +293,7 @@ describe('C-4 保存場所が2件以上で途中で止まった回: 残りを全
     h.listThrowsFor = new Set([A])
     const r = await run()
     expect(r.remainingBuckets).toEqual([A])
-    expect(r.message).toContain(LEFTOVER_LINE(A))
+    expect(r.message).not.toContain('が残っています') // 残りの名前は、結果の一覧が言う（2026-12-01）
     expect(readApprunDedicatedFs(dir)).toMatchObject({ storageLeftoverBucket: A, storageLeftoverBuckets: [A] })
   })
 
@@ -301,8 +302,8 @@ describe('C-4 保存場所が2件以上で途中で止まった回: 残りを全
 // ── C-5 鍵の案内 ────────────────────────────────────────────────────────
 
 // 案内の文（書き下す。関数を通すと同語反復になる）。専有型の鍵の名前は koto-<名前>_apprun-dedicated（permissionNameFor）。
-const GUIDE = 'さくらのクラウドのコントロールパネルで、オブジェクトストレージのパーミッション「koto-myapp_apprun-dedicated」を削除してください（アクセスキーも一緒に無効になります）。'
-const NO_NAME_GUIDE = 'さくらのクラウドのコントロールパネル（オブジェクトストレージのパーミッション）で確かめてください。'
+const GUIDE = 'コントロールパネルのオブジェクトストレージで、パーミッション「koto-myapp_apprun-dedicated」を削除してください。'
+const NO_NAME_GUIDE = 'コントロールパネルのオブジェクトストレージの権限で確認してください。'
 const KEY_LINE = `⚠️ ${KEY_REVOKE_FAILED_WARNING}`
 const count = (lines: readonly string[], needle: string) => lines.join('\n').split(needle).length - 1
 
@@ -330,7 +331,7 @@ describe('C-5 鍵の案内: 無効にできなかった ⚠️ の行に、名�
     h.revokeThrows = true
     const r = await run()
     const warned = r.executed.filter((l: string) => l.startsWith('⚠️'))
-    expect(warned).toEqual([KEY_LINE, `⚠️ 保存場所のアクセスキーを1件、無効にできませんでした。${GUIDE}`])
+    expect(warned).toEqual([KEY_LINE, `⚠️ アクセスキー1件を無効にできませんでした。${GUIDE}`])
     expect(count(r.executed, GUIDE)).toBe(1)
     expect(summarizeResult(r).warnings).toEqual(expect.arrayContaining(warned))
   })
@@ -341,8 +342,9 @@ describe('C-5 鍵の案内: 無効にできなかった ⚠️ の行に、名�
     const r = await run()
     const warned = r.executed.filter((l: string) => l.startsWith('⚠️'))
     expect(warned).toHaveLength(1)
-    expect(warned[0]).toContain('パーミッション（アクセスキー）の一覧を取得できなかったため')
-    expect(warned[0].endsWith(GUIDE)).toBe(true)
+    expect(warned[0]).toContain('アクセスキーの一覧を確認できませんでした')
+    // 案内は文の最後。原文（詳細）はそのあとの最後の行
+    expect(warned[0].split('\n詳細: ')[0].endsWith(GUIDE)).toBe(true)
     expect(count(r.executed, GUIDE)).toBe(1)
   })
 

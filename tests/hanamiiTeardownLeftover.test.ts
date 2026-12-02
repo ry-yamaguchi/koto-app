@@ -247,9 +247,9 @@ describe('★★★ 保存場所だけ残った回: main が印（残ってい�
       const r = await run()
       expect(r.ok).toBe(false)
       expect(r.appDeleted).toBe(true)
-      const line = (r.executed ?? []).find((l: string) => l.startsWith('⚠️') && l.includes('保存場所が残っている'))
+      const line = (r.executed ?? []).find((l: string) => l.startsWith('⚠️') && l.includes('残っている保存場所'))
       expect(line, '印を書けなかったことを言っていない').toBeDefined()
-      expect(line).toContain('もう一度破棄を押すと、残りの保存場所を削除します')
+      expect(line).toContain('再度破棄してください')
       expect(readMeta().publish.hanamii.storageLeftoverBuckets, '前提: 書けていない').toBeUndefined()
     } finally { fs.chmodSync(metaFile(), 0o644) }
   })

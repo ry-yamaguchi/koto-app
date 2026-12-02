@@ -30,7 +30,7 @@
 // 'confirm' → true・'cancel' → false を固定する。
 
 import { useCallback, useState } from 'react'
-import ConfirmModal, { type ConfirmInitialFocus } from './components/ConfirmModal'
+import ConfirmModal, { type ConfirmInitialFocus, type ConfirmTargetInfo } from './components/ConfirmModal'
 import NotifyModal from './components/NotifyModal'
 import { createNotifyQueue, type NotifyOptions } from './notifyQueue'
 
@@ -42,6 +42,8 @@ export interface ConfirmOptions {
   confirmLabel?: string
   cancelLabel?: string
   danger?: boolean
+  /** 見出しと本文の間に大きく出す、対象の名前（任意）。本文に同じ名前を重ねて言わない。 */
+  target?: ConfirmTargetInfo
   /**
    * 最初にフォーカスするボタン。赤い確認（danger）は常にキャンセル。赤くなくてもお金に触れる確認は 'cancel' を渡す
    * （Claude の同意・前のバージョンへ戻す・専有型の公開）。無ければ実行。useConfirmChoices の confirm も同じ型を使う。
@@ -98,6 +100,7 @@ export function useConfirm() {
       confirmLabel={pending?.confirmLabel}
       cancelLabel={pending?.cancelLabel}
       danger={pending?.danger}
+      target={pending?.target}
       initialFocus={pending?.initialFocus}
       onConfirm={() => answer('confirm')}
       onCancel={() => answer('cancel')}

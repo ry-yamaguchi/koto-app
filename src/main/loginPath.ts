@@ -400,8 +400,8 @@ export function loginPathFailureReason(): string | null {
 /** 「入っているはずのツールが見つからない」に添える、原因の見当（D）。
  *  PATH の取得に失敗していないときは**空文字**（余計なことを言わない）。 */
 export const LOGIN_PATH_NOT_FOUND_HINT =
-  'なお、Koto の起動時に、お使いのシェルの設定から PATH（コマンドを探すフォルダの一覧）を読み取れませんでした。'
-  + 'そのため、インストール済みのツールが見つからない可能性があります。Koto を一度終了してから開き直すと直ることがあります。'
+  '起動時にコマンドの場所を読み取れなかったため、'
+  + 'ツールが見つからない可能性があります。Koto を開き直すと直ることがあります。'
 
 export function loginPathHintForMissingTool(): string {
   return loginPathFailure ? LOGIN_PATH_NOT_FOUND_HINT : ''

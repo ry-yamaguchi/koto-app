@@ -78,7 +78,7 @@ const CASES: Array<[string, () => Error, RegExp]> = [
   ['安全な接続（証明書の期限切れ）', () => connectionError('CERT_HAS_EXPIRED'), /^安全な接続を確認できませんでした/],
   ['時間切れ（ETIMEDOUT）', () => connectionError('ETIMEDOUT'), /^インターネットに接続できませんでした/],
   ['500（本文に番号が無い）', () => statusError(500, 'Upstream failure'), /^AI のサービス側で一時的な問題が起きています/],
-  ['404（本文に番号が無い）', () => statusError(404, 'Not Found'), /^選んでいるモデルが見つかりませんでした（404）/],
+  ['404（本文に番号が無い）', () => statusError(404, 'Not Found'), /^選んだモデルが見つかりません（404）/],
 ]
 
 describe('手動の 🗂 まとめる: IPC を越えた失敗も main の経路と同じ文になる', () => {
@@ -122,8 +122,9 @@ describe('IPC を越える失敗を受ける口（ソースの形）', () => {
 
   it('セキュリティチェックの失敗は、頭・印を落とした日本語の文にする', () => {
     const src = read('src/renderer/securityCheck.ts')
-    // 文の途中（括弧の中）に埋め込むので、詳細（原文）は文の最後の行へ移す（wrapFailureText）
-    expect(src).toContain("wrapFailureText(failureText(e, { readOnly: true }), t => `チェックに失敗しました（${t.replace(/。$/, '')}）。`)")
+    // 結果の枠の見出しが失敗を言うので、失敗の文（詳細つき）をそのまま出す
+    expect(src).toContain('report: failureText(e, { readOnly: true }), files: sentFiles')
+    expect(src).not.toContain('チェックに失敗しました（')
     expect(src).not.toContain("`チェックに失敗しました（${failureText(e, { readOnly: true }).replace(/。$/, '')}）。`")
     expect(src).not.toContain('チェックに失敗しました（${e?.message ?? e}）')
   })

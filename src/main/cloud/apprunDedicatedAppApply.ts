@@ -46,6 +46,7 @@ import {
 } from '../../shared/apprunDedicatedApp'
 import { DEFAULT_KEEP } from '../../shared/imageRetention'
 import { failureText } from '../../shared/failureText'
+import { joinFailureDetail, joinRawDetail } from '../../shared/failureDetail'
 // 段の内部名（どこにどれくらい時間がかかったかを記録するための名前。定義は shared/stageTiming.ts の1か所・2026-10-07）。
 import { STAGE, type StageMark, UNMEASURED } from '../../shared/stageTiming'
 import {
@@ -269,7 +270,7 @@ function formatPortNames(missing: { port: number; protocol: string }[]): string 
 
 function clusterPortsMissingMessage(missing: { port: number; protocol: string }[]): string {
   const names = formatPortNames(missing)
-  return `このクラスタには待ち受けポート「${names}」が設定されていません。独自ドメインの証明書（https）を自動で受け取るために必要です。さくらのコントロールパネルで足してから、もう一度お試しください。`
+  return `クラスタにポート ${names} が設定されていません。コントロールパネルで追加し、公開をやり直してください。`
 }
 
 // PATCH（Let's Encrypt のメール設定）のあとに欠けていたときは、直前の操作のせいかもしれないと
@@ -277,13 +278,13 @@ function clusterPortsMissingMessage(missing: { port: number; protocol: string }[
 // 書いている。さくら側が置き換えていれば、80/443 が失われうる）。
 function clusterPortsMissingAfterPatchMessage(missing: { port: number; protocol: string }[]): string {
   const names = formatPortNames(missing)
-  return `Let's Encrypt のメールを設定したあと、クラスタの待ち受けポート（${names}）が見当たりません。さくらのコントロールパネルで確認し、足してから、もう一度お試しください。`
+  return `Let's Encrypt のメール設定後に、ポート ${names} が見つからなくなりました。コントロールパネルで追加し、公開をやり直してください。`
 }
 
 const CLUSTER_PORTS_UNKNOWN_WARNING =
-  'クラスタの待ち受けポートを確認できませんでした。80（http）・443（https）が設定されているか、さくらのコントロールパネルで確認してください。'
+  'ポートを確認できませんでした。80（http）と 443（https）が設定されているか、コントロールパネルで確認してください。'
 const CLUSTER_PORTS_UNKNOWN_AFTER_PATCH_WARNING =
-  "Let's Encrypt のメールを設定したあと、クラスタの待ち受けポートを確認できませんでした。80（http）・443（https）が設定されているか、さくらのコントロールパネルで確認してください。"
+  "Let's Encrypt のメール設定後、ポートを確認できませんでした。80（http）と 443（https）が設定されているか、コントロールパネルで確認してください。"
 
 /**
  * 記録済みのクラスタの上に、アプリケーション（独自ドメイン）を1つ公開する。
@@ -313,7 +314,7 @@ export async function publishAppFlow(
   const asgID = record.asgID ?? null
   const loadBalancerID = record.loadBalancerID ?? null
   if (!clusterID || !asgID || !loadBalancerID) {
-    return fail('no-cluster', '手順5でクラスタを作ってから、アプリを公開してください。')
+    return fail('no-cluster', '手順5でクラスタを作成してください。')
   }
 
   // 3. invalid: 手順5の入力を検証する（validateAppSpec が「最後の砦」）。
@@ -334,7 +335,7 @@ export async function publishAppFlow(
   //   確認できたあとにまとめて書く。
   progress('記録に書き込んでいます…')
   if (!writeApprunDedicatedRecordFs(projectDir, {})) {
-    return fail('record', '記録ファイル（.sakuraide.json）に書き込めないため公開を始めません。フォルダの権限を確認してください。')
+    return fail('record', '記録ファイル .sakuraide.json に書き込めないため、公開しません。フォルダの権限を確認してください。')
   }
 
   // 5. lets-encrypt: 独自ドメインの https は useLetsEncrypt:true 固定（apprunDedicatedApp.ts）
@@ -363,19 +364,19 @@ export async function publishAppFlow(
   if (readHasLetsEncryptEmail(clusterRes.data) !== true) {
     if (!input.letsEncryptEmail) {
       // 手順8が出る状態（クラスタあり）では手順5の入力欄は畳まれて無いので、案内先は手順8のメール欄
-      //（README・usage-guide・手順5の説明文と同じ）。
-      return fail('lets-encrypt', "手順8の Let's Encrypt のメール欄に入力してから、アプリを公開してください。")
+      //（使い方ガイドの「https の証明書」と同じ。README はメールの欄を書かない）。
+      return fail('lets-encrypt', "Let's Encrypt のメールアドレスを入力してください。")
     }
     const patchRes = await patchClusterLoadBalancer(auth, clusterID, buildLetsEncryptPatchBody(input.letsEncryptEmail), baseUrl)
     if (!patchRes.ok) {
-      return fail('lets-encrypt', `Let's Encrypt のメールアドレスの設定に失敗しました: ${patchRes.message}`)
+      return fail('lets-encrypt', joinRawDetail("Let's Encrypt のメールアドレスを設定できませんでした。", patchRes.message))
     }
     const verifyRes = await getCluster(auth, clusterID, baseUrl)
     if (!verifyRes.ok) {
-      return fail('lets-encrypt', `Let's Encrypt のメールアドレスの設定を確認できませんでした: ${verifyRes.message}`)
+      return fail('lets-encrypt', joinRawDetail("Let's Encrypt のメールアドレスを確認できませんでした。", verifyRes.message))
     }
     if (readHasLetsEncryptEmail(verifyRes.data) !== true) {
-      return fail('lets-encrypt', "Let's Encrypt のメールアドレスの設定を確認できませんでした（応答に反映されていません）。")
+      return fail('lets-encrypt', joinFailureDetail("Let's Encrypt のメールアドレスを確認できませんでした。", '応答に反映されていません'))
     }
     // A（2026-09-17）: PATCH は ports を送らないため無変更のはずだが、そのコードのコメント自身が
     // 「未確認」と書いている（buildLetsEncryptPatchBody）。さくら側が置き換えてしまえば 80/443 が
@@ -404,17 +405,17 @@ export async function publishAppFlow(
       // 実在確認できた。このIDをそのまま再利用する（新規作成はしない）。
     } else if (appRes.status === 404) {
       if (!writeApprunDedicatedRecordFs(projectDir, { applicationID: null })) {
-        return fail('record', '記録ファイルへの書き込みに失敗しました。')
+        return fail('record', '記録ファイルに書き込めませんでした。フォルダの権限を確認してください。')
       }
       applicationID = null
     } else {
-      return fail('app-lookup', `アプリケーションの状態を確認できませんでした: ${appRes.message}`)
+      return fail('app-lookup', joinRawDetail('アプリケーションの状態を確認できませんでした。', appRes.message))
     }
   }
   if (!applicationID) {
     const listRes = await listApplications(auth, clusterID, undefined, baseUrl)
     if (!listRes.ok) {
-      return fail('app-lookup', `既存のアプリケーションを確認できませんでした: ${listRes.message}`)
+      return fail('app-lookup', joinRawDetail('既存のアプリケーションを確認できませんでした。', listRes.message))
     }
     const duplicate = readApplicationRows(listRes.data).find(r => r.name === spec.name)
     if (duplicate) {
@@ -428,16 +429,16 @@ export async function publishAppFlow(
     progress('アプリケーションを作成しています…')
     const createRes = await createApplication(auth, buildApplicationCreateBody({ name: spec.name, clusterID }), baseUrl)
     if (!createRes.ok) {
-      return fail('app-create', `アプリケーションの作成に失敗しました: ${createRes.message}`)
+      return fail('app-create', joinRawDetail('アプリケーションを作成できませんでした。', createRes.message))
     }
     const newID = readApplicationId(createRes.data)
     if (!newID) {
-      return fail('app-create', 'アプリケーションを作成しましたが、応答からIDを取り出せませんでした（手動で確認してください）。')
+      return fail('app-create', 'アプリケーションを作成しましたが、IDを取得できませんでした。コントロールパネルで確認してください。')
     }
     // B（2026-09-17）: applicationName は「作成に使った名前」＝applicationID を書く段と同じ扱い
     // （以前は4段目で先に書いていたが、それだと新規作成に失敗しても新しい名前だけが残っていた）。
     if (!writeApprunDedicatedRecordFs(projectDir, { applicationID: newID, applicationName: spec.name })) {
-      return fail('app-create', `アプリケーションは作成されました（ID『${newID}』）が、記録に書き込めませんでした。このIDを控えて、コントロールパネルで確認してください。`, { applicationID: newID })
+      return fail('app-create', `アプリケーションは作成されましたが、記録できませんでした。ID『${newID}』をコントロールパネルで確認してください。`, { applicationID: newID })
     }
     applicationID = newID
   }
@@ -452,14 +453,14 @@ export async function publishAppFlow(
     baseUrl,
   )
   if (!versionRes.ok) {
-    return fail('version-create', `バージョンの作成に失敗しました: ${versionRes.message}`, { applicationID: appID })
+    return fail('version-create', joinRawDetail('バージョンを作成できませんでした。', versionRes.message), { applicationID: appID })
   }
   const version = readVersionNumber(versionRes.data)
   if (version === null) {
-    return fail('version-create', 'バージョンを作成しましたが、応答から番号を取り出せませんでした（手動で確認してください）。', { applicationID: appID })
+    return fail('version-create', 'バージョンを作成しましたが、番号を取得できませんでした。コントロールパネルで確認してください。', { applicationID: appID })
   }
   if (!writeApprunDedicatedRecordFs(projectDir, { imageRef: input.imageRef })) {
-    return fail('version-create', `バージョン『${version}』は作成されましたが、記録に書き込めませんでした。`, { applicationID: appID, version })
+    return fail('version-create', `バージョン『${version}』は作成されましたが、記録できませんでした。`, { applicationID: appID, version })
   }
 
   // 9. activate: 新しいバージョンが既に有効（バージョン作成で自動的に有効になるかは未確認・
@@ -468,24 +469,24 @@ export async function publishAppFlow(
   progress('新しいバージョンを有効化しています…')
   const app1Res = await getApplication(auth, appID, baseUrl)
   if (!app1Res.ok) {
-    return fail('activate', `アプリケーションの状態を確認できませんでした: ${app1Res.message}`, { applicationID: appID, version })
+    return fail('activate', joinRawDetail('アプリケーションの状態を確認できませんでした。', app1Res.message), { applicationID: appID, version })
   }
   const app1 = readApplication(app1Res.data)
   if (!app1) {
-    return fail('activate', 'アプリケーションの応答を読み取れませんでした。', { applicationID: appID, version })
+    return fail('activate', 'アプリケーションの状態を確認できませんでした。', { applicationID: appID, version })
   }
   if (app1.activeVersion !== version) {
     const putRes = await updateApplication(auth, appID, buildActiveVersionBody(version), baseUrl)
     if (!putRes.ok) {
-      return fail('activate', `バージョンの有効化に失敗しました: ${putRes.message}`, { applicationID: appID, version })
+      return fail('activate', joinRawDetail('バージョンを有効化できませんでした。', putRes.message), { applicationID: appID, version })
     }
     const app2Res = await getApplication(auth, appID, baseUrl)
     if (!app2Res.ok) {
-      return fail('activate', `有効化を確認できませんでした: ${app2Res.message}`, { applicationID: appID, version })
+      return fail('activate', joinRawDetail('バージョンの有効化を確認できませんでした。', app2Res.message), { applicationID: appID, version })
     }
     const app2 = readApplication(app2Res.data)
     if (!app2 || app2.activeVersion !== version) {
-      return fail('activate', `有効化を確認できませんでした（バージョン『${version}』が一致しません）。`, { applicationID: appID, version })
+      return fail('activate', joinFailureDetail('バージョンの有効化を確認できませんでした。', `バージョン『${version}』が一致しません`), { applicationID: appID, version })
     }
   }
   // B（2026-09-17）: hosts/appPort/appCpu/appMemory/appFixedScale は「実際に効くのは版」なので、
@@ -501,7 +502,7 @@ export async function publishAppFlow(
     appMemory: spec.memory,
     appFixedScale: spec.fixedScale,
   })) {
-    return fail('activate', `バージョン『${version}』は有効化されましたが、記録に書き込めませんでした。`, { applicationID: appID, version })
+    return fail('activate', `バージョン『${version}』は有効化されましたが、記録できませんでした。`, { applicationID: appID, version })
   }
 
   // 10. cleanup: 古いバージョンを掃除する。**失敗しても続行**（公開そのものは成功している）。
@@ -511,7 +512,7 @@ export async function publishAppFlow(
   let cleanupFailed = false
   if (!versionsRes.ok) {
     cleanupFailed = true
-    warnings.push(`古いバージョンの一覧を取得できませんでした（古いバージョンの削除は行いませんでした）: ${versionsRes.message}`)
+    warnings.push(joinRawDetail('古いバージョンの一覧を取得できなかったため、削除しませんでした。', versionsRes.message))
   } else {
     const rows = readVersionRows(versionsRes.data)
     const toDelete = versionsToDelete(rows, version, DEFAULT_KEEP)
@@ -519,7 +520,7 @@ export async function publishAppFlow(
       const delRes = await deleteApplicationVersion(auth, appID, v, baseUrl)
       if (!delRes.ok) {
         cleanupFailed = true
-        warnings.push(`バージョン『${v}』の削除に失敗しました: ${delRes.message}`)
+        warnings.push(joinRawDetail(`古いバージョン『${v}』を削除できませんでした。`, delRes.message))
       }
     }
   }
@@ -551,13 +552,13 @@ export async function publishAppFlow(
   // 見せない）。**消せなかったこと自体も黙らせない**——記録に嘘が残ったまま画面に出るため。
   const clearRecordedLbAddresses = () => {
     if (!writeApprunDedicatedRecordFs(projectDir, { lbAddresses: null })) {
-      warnings.push('ロードバランサの IP を確認できませんでしたが、記録から古い IP を消せませんでした。手順8に出ている IP は古い可能性があります（「🔄 IP を再取得」で確かめてください）。')
+      warnings.push('IP を確認できず、記録の古い IP も消去できませんでした。表示中の IP は古い可能性があるため、「🔄 IP を再取得」で確認してください。')
     }
   }
   for (;;) {
     const lbNodesRes = await listLoadBalancerNodes(auth, clusterID, asgID, loadBalancerID, undefined, baseUrl, { readOnly: true })
     if (!lbNodesRes.ok) {
-      warnings.push(`ロードバランサノードのアドレスを取得できませんでした: ${lbNodesRes.message}`)
+      warnings.push(joinRawDetail('ロードバランサの IP を取得できませんでした。', lbNodesRes.message))
       stage(STAGE.publishLbAddress, UNMEASURED) // 取得に失敗した（IP が付くまでの時間は測れていない）
       clearRecordedLbAddresses()
       break
@@ -568,12 +569,12 @@ export async function publishAppFlow(
       // 保存すると数ミリ秒の値が中央値を引き下げ、目安が「数秒」になる（2026-10-07 検分2巡目）
       if (lbElapsedMs === 0) stage(STAGE.publishLbAddress, UNMEASURED)
       if (!writeApprunDedicatedRecordFs(projectDir, { lbAddresses })) {
-        warnings.push('ロードバランサノードのアドレスを記録できませんでした。')
+        warnings.push('IP を記録できませんでした。')
       }
       break
     }
     if (lbElapsedMs >= timeoutMs) {
-      warnings.push('ロードバランサノードのアドレスが見つかりませんでした。IP が付くまで数分かかることがあるので、待ってから手順8の「🔄 IP を再取得」を押してください。')
+      warnings.push('ロードバランサの IP がまだ付いていません。数分待ち、再度「🔄 IP を再取得」を押してください。')
       stage(STAGE.publishLbAddress, UNMEASURED) // 付かないまま上限（3 分）まで待った（付くまでの時間は測れていない）
       clearRecordedLbAddresses()
       break
@@ -609,14 +610,14 @@ export async function publishAppFlow(
   // 振り分けられずに 404 を返している**ときでも「✅ アプリが応答することを確認しました」を出し、
   // しかも1回目でループを打ち切っていた。いまは失敗応答では止めず、取り直す（dedicatedVerifySettled）。
   // **とばしてよいのは、当てに行く先が無いときだけ**（IP が無い・ホスト名が無い＝下の else）。
-  // とばしたときは warnings に1行残す（README・使い方ガイドの約束・D-14 A の検分）。
+  // とばしたときは warnings に1行残す（D-14 A の検分。README・使い方ガイドは、とばした回のことを書かない）。
   const url = `https://${spec.host}/`
   let verify: DedicatedVerifyOutcome | undefined
   const markerTag = String(input.buildTag ?? '').trim()
   if (lbAddresses.length > 0 && spec.host) {
     const mode = dedicatedVerifyMode(input.runtimeKind, markerTag)
     stage(STAGE.publishVerify) // とばしたとき（else）は段を作らない（0秒の段が目安を引き下げないように）
-    progress('🩺 アプリが応答するか確かめています…')
+    progress('アプリが応答するか確認しています…')
     // F（D-7b・検分の指摘）: この段全体を try/catch で囲む。probe が例外を投げると、
     // 元は publishAppFlow ごと throw し、呼び出し側（IPC）の catch で { ok:false, stage:'invalid' }
     // に化けていた——**公開の手続き自体はここまで全部通っているのに「失敗しました」と表示される**。
@@ -638,14 +639,14 @@ export async function publishAppFlow(
         if (dedicatedVerifySettled(outcome)) { reachedOutcome = outcome; break }
         if (outcome !== 'unreachable') reachedOutcome = outcome
         if (i < delays.length) {
-          progress('🩺 アプリが応答するか確かめています…')
+          progress('アプリが応答するか確認しています…')
           await sleep(delays[i])
         }
       }
       verify = reachedOutcome ?? 'unreachable'
     } catch (e: any) {
       verify = 'unreachable'
-      warnings.push(`応答の確認中にエラーが発生しました（公開自体は完了しています）: ${failureText(e, { readOnly: true })}`)
+      warnings.push(joinRawDetail('応答の確認でエラーが出ました。', failureText(e, { readOnly: true })))
     }
     // 応答を確かめられなかったとき（503・404・502・つながらない…）は、再試行の待ちを全部使った時間になる。
     // 「アプリが応答するまでの時間」の測定ではない＝保存しない（結果の「かかった時間を見る」には出る）。
@@ -659,8 +660,8 @@ export async function publishAppFlow(
     // **どちらの理由でとばしたのか**を1行残す。
     // D-19 以降、**とばす道はここしか無い**（像の種類ではとばさない）。
     warnings.push(lbAddresses.length === 0
-      ? 'ロードバランサの IP を取得できなかったため、応答の確認をスキップしました。手順8の「🔄 IP を再取得」を押したうえで、公開先を開いて表示されるかご自身で確かめてください。'
-      : 'ホスト名が分からないため、応答の確認をスキップしました。公開先を開いて、表示されるかご自身で確かめてください。')
+      ? 'IP を取得できず、応答を確認できませんでした。「🔄 IP を再取得」を押し、公開先を開いて確認してください。'
+      : '応答を確認できませんでした。公開先を開いて確認してください。')
   }
 
   // 12.5 containers: **応答していないと分かったときだけ**、いまのコンテナの様子を1回引く（D-8）。
@@ -693,21 +694,21 @@ export async function publishAppFlow(
         } else {
           // 読み取れなかったのは Koto の読み方が応答と合っていないことがある（2026-10-08 検分 I: 以前の文は「応答の形式が想定と違う」と、
           // 違っていたのが応答のほうのように書いていた。実際に違っていたのは Koto の読み方で、原本の形に直した）。
-          warnings.push('コンテナの状態を読み取れませんでした（応答にまだコンテナの情報が無いか、Koto の読み方が応答と合っていない可能性があります）。')
+          warnings.push('コンテナの状態を確認できませんでした。')
         }
       } else {
-        warnings.push(`コンテナの状態を取得できませんでした: ${containersRes.message}`)
+        warnings.push(joinRawDetail('コンテナの状態を確認できませんでした。', containersRes.message))
       }
     } catch (e: any) {
-      warnings.push(`コンテナの状態を取得できませんでした: ${failureText(e, { readOnly: true })}`)
+      warnings.push(joinRawDetail('コンテナの状態を確認できませんでした。', failureText(e, { readOnly: true })))
     }
   }
 
   // 13. done
   progress('完了しました')
   const message = lbAddresses.length > 0
-    ? `公開しました。DNS の A レコードを次の IP に向けてください: ${lbAddresses.join(', ')}`
-    : '公開しました。ロードバランサのアドレスを取得できなかったため、手順8の「🔄 IP を再取得」を押すか、コントロールパネルで確認してから DNS の A レコードを向けてください。'
+    ? `公開しました。DNS の A レコードを ${lbAddresses.join(', ')} に向けてください。`
+    : '公開しました。IP を取得できなかったため、「🔄 IP を再取得」を押してから DNS の A レコードを設定してください。'
 
   return {
     // D-7: verify が `ok` でなくても `ok:true` のまま返す（公開の手続き自体は通っているため）。
@@ -742,18 +743,18 @@ export async function refreshLbAddresses(
   const asgID = record.asgID ?? null
   const loadBalancerID = record.loadBalancerID ?? null
   if (!clusterID || !asgID || !loadBalancerID) {
-    return { ok: false, message: '手順5でクラスタを作ってから、IP を再取得してください。' }
+    return { ok: false, message: '手順5でクラスタを作成してください。' }
   }
   const lbNodesRes = await listLoadBalancerNodes(auth, clusterID, asgID, loadBalancerID, undefined, baseUrl, { readOnly: true })
   if (!lbNodesRes.ok) {
-    return { ok: false, message: `ロードバランサノードのアドレスを取得できませんでした: ${lbNodesRes.message}` }
+    return { ok: false, message: joinRawDetail('ロードバランサの IP を取得できませんでした。', lbNodesRes.message) }
   }
   const lbAddresses = collectBareLbAddresses(lbNodesRes.data)
   if (lbAddresses.length === 0) {
-    return { ok: false, message: 'ロードバランサの IP がまだ付いていません。数分待ってから、もう一度「🔄 IP を再取得」を押してください。' }
+    return { ok: false, message: 'ロードバランサの IP がまだ付いていません。数分待ち、再度「🔄 IP を再取得」を押してください。' }
   }
   if (!writeApprunDedicatedRecordFs(projectDir, { lbAddresses })) {
-    return { ok: false, message: `IP は取れました（${lbAddresses.join(', ')}）が、記録ファイル（.sakuraide.json）に書き込めませんでした。フォルダの権限を確認してください。` }
+    return { ok: false, message: `IP を記録できませんでした。IP ${lbAddresses.join(', ')} を取得しましたが、記録ファイル .sakuraide.json に書き込めません。フォルダの権限を確認してください。` }
   }
   return { ok: true, lbAddresses }
 }

@@ -10,7 +10,8 @@
 //   - dryRun（client.dryRun===true）のときは一切実行せず、各アクションを skipped に積む。
 //   - 返す state は常に新しいオブジェクト（入力の state を破壊しない）。
 
-import { failureText } from '../../shared/failureText'
+import { failureText, withFailureDetail } from '../../shared/failureText'
+import { joinFailureDetail, wrapFailureText } from '../../shared/failureDetail'
 import type { EnvSpec } from './spec'
 import type { EnvState, ResourceRef } from './state'
 import type { Plan } from './planner'
@@ -268,7 +269,7 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
     })
     // **最後の砦。** 秘密でない側に秘密が紛れていないか確かめる
     if (containsSecretEnv(publicVars)) {
-      return '内部エラー: シークレットではない環境変数にシークレットが混ざっています。公開を中止しました。'
+      return joinFailureDetail('内部エラーのため、公開を中止しました。', 'シークレットではない環境変数にシークレットが混ざっています。')
     }
     runtimeEnv = [
       ...publicVars.map(v => ({ key: v.name, value: v.value })),
@@ -295,13 +296,13 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
           // 鍵は発行済みで、まだどの版にも載っていない＝ここで取り消す（2026-09-25 検分）
           if (problem) return await stopped(problem)
         } catch (e: any) {
-          return await stopped(`保存場所のアクセスキーを用意できませんでした: ${failureText(e)}`)
+          return await stopped(withFailureDetail('保存場所のアクセスキーを用意できませんでした。', e))
         }
       }
       if (a.type === 'create') {
         // dockerfile ソースはイメージ未ビルドのため段階2aでは実行しない。
         if (spec.service.source.type !== 'image') {
-          skipped.push(`${a.description}: 段階3（イメージのビルド/プッシュ）で対応`)
+          skipped.push(`${a.description}: イメージのビルド後に実行します`)
           continue
         }
         await client.ensureUser()
@@ -312,7 +313,7 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
           // （src/main/ipc/cloud.ts の他ハンドラと同じ apiErrorMessage 併記パターン）。
           const detail = apiErrorMessage(res.data)
           // アプリが作られていない＝いま発行した鍵はどの版にも載っていない（2026-09-25 検分）
-          return await stopped(`AppRunアプリ『${a.name}』の作成に失敗しました（HTTP ${res.status}）${detail ? ' — ' + detail : ''}`)
+          return await stopped(joinFailureDetail(`AppRunアプリ『${a.name}』の作成に失敗しました。`, `HTTP ${res.status}${detail ? ' — ' + detail : ''}`))
         }
         // **ここから先は取り消さない。** 鍵はこの版に載って動き出す（2026-08-14 の 403 事故）
         keyDelivered = true
@@ -330,11 +331,19 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
         const ref = findRef(state, 'apprun-app', a.name)
         const id = ref?.id ?? a.name
         const res = await client.deleteApp(id)
-        if (res && res.dryRun === false && res.ok === false && res.status !== 404) {
-          return await stopped(`AppRunアプリ『${a.name}』の削除に失敗しました（HTTP ${res.status}）`)
+        const failed = !!res && res.dryRun === false && res.ok === false
+        if (failed && res.status === 404) {
+          // 404 は「無い」の証拠にならない（削除中・参照できない回も 404。CLAUDE.md「削除の 204 は『消えた』ではない」）。
+          // 一覧で、いま居ないと確かめられた回だけ「すでにありませんでした」と言う。居る・確かめられない回は、記録を残して止まる。
+          const seen = await appStillListed(client, id, a.name)
+          if (seen !== 'gone') {
+            return await stopped(notConfirmedGoneAppMessage(a.name, seen))
+          }
+        } else if (failed) {
+          return await stopped(joinFailureDetail(`AppRunアプリ『${a.name}』の削除に失敗しました。`, `HTTP ${res.status}`))
         }
         removeRef(state, 'apprun-app', a.name)
-        executed.push(a.description)
+        executed.push(failed ? alreadyGoneAppLine(a.name) : a.description)
         continue
       }
       if (a.type === 'update') {
@@ -347,7 +356,7 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
         const ref = findRef(state, 'apprun-app', a.name)
         const id = ref?.id
         if (!id) {
-          skipped.push(`${a.description}: 対象アプリのIDが記録に無く、更新（公開し直し）できません。一度破棄して作り直してください。`)
+          skipped.push(`${a.description}: 記録にアプリのIDが無く、更新できません。破棄して、再度公開してください。`)
           continue
         }
 
@@ -372,7 +381,7 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
           // **PATCH を呼んでいない＝どの版にも載っていない**ので、いま発行した鍵は取り消す
           // （選び直して押し直すたびに、使われない鍵が1本ずつ増えていた・2026-09-25 検分）。
           return await stopped(
-            '最小スケールが、さくら側と Koto の設定で違います。どちらで公開するか選んでください。',
+            '最小スケールが、さくら側と Koto の設定で違います。',
             { needsScaleDecision: { appId: id, recorded: judged.recorded, actual: judged.actual } },
           )
         }
@@ -387,14 +396,14 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
         if (res && res.dryRun === false && res.ok === false) {
           // 新しい版は作られていない（いま動いている版は**古い鍵**で動き続ける）ので、
           // いま発行した鍵を取り消す。古い鍵には触れないので 403 にはならない。
-          return await stopped(`AppRunアプリ『${a.name}』の更新（公開し直し）に失敗しました（HTTP ${res.status}）`)
+          return await stopped(joinFailureDetail(`AppRunアプリ『${a.name}』の更新に失敗しました。`, `HTTP ${res.status}`))
         }
         // **ここから先は取り消さない。** 鍵はこの版に載って動き出す（2026-08-14 の 403 事故）
         keyDelivered = true
         // アプリIDは不変。state の ref はそのまま維持する。
         executed.push(a.description)
         // 黙らない。「分からないので Koto の設定で進めた」ことを執行記録に残す。
-        if (judged.note) executed.push(`ℹ️ ${judged.note}`)
+        if (judged.note) executed.push(judged.note)
         continue
       }
     }
@@ -421,7 +430,7 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
           if (prefix) await storage.putMarker(a.name, keepMarkerKey(prefix))
         } catch (e: any) {
           // ensureBucket の文は書き出しに保存場所の名前を持たない（omitHead）。ここで前置きするので、名前と失敗を2回言わない
-          return await stopped(`保存場所『${a.name}』を用意できませんでした: ${failureText(e)}`)
+          return await stopped(wrapFailureText(failureText(e), t => `保存場所『${a.name}』を用意できませんでした。${t}`))
         }
         state.resources.push({ kind: 'bucket', id: a.name, stateful: true, key: `bucket:${a.name}`, prefix })
         executed.push(a.description)
@@ -480,9 +489,8 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
       continue
     }
 
-    // ── registry / image（コンテナレジストリ・イメージ＝段階3） ──
+    // ── registry / image（コンテナレジストリ・イメージ）: 別の段階で済ませるので「スキップ」には積まない ──
     if (a.kind === 'registry' || a.kind === 'image') {
-      skipped.push(`${a.description}: 段階3で対応`)
       continue
     }
   }
@@ -502,6 +510,28 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
   }
 
   return { ok: true, state, executed, skipped, ...(adoptedScaleMin !== undefined ? { adoptedScaleMin } : {}) }
+}
+
+/** 削除の要求が 404 だった回に、一覧で「無い」と確かめられたときだけ残す事実の文。 */
+export const alreadyGoneAppLine = (name: string): string => `AppRunアプリ『${name}』は、すでにありませんでした`
+
+/** 削除の要求が 404 だったが、無いと確かめられなかった回の止まる文。記録は残る（押し直せる）。 */
+export const notConfirmedGoneAppMessage = (name: string, seen: 'listed' | 'unknown'): string =>
+  seen === 'listed'
+    ? joinFailureDetail('アプリの削除を確認できませんでした。残っていると課金が続きます。しばらくして再度破棄するか、コントロールパネルで確認してください。', `AppRunアプリ『${name}』の削除は HTTP 404 でしたが、一覧にはまだ残っています。削除中かもしれません。`)
+    : joinFailureDetail('アプリの削除を確認できませんでした。残っていると課金が続きます。コントロールパネルで確認してください。', `AppRunアプリ『${name}』の削除は HTTP 404 でしたが、一覧では確認できませんでした。`)
+
+/** アプリ一覧を引いて、このアプリがまだ居るかを見る。一覧が取れない・形が読めない回は 'unknown'（無いと言わない）。 */
+async function appStillListed(client: CloudClientLike, id: string, name: string): Promise<'gone' | 'listed' | 'unknown'> {
+  try {
+    const r = await client.listApps()
+    if (!r || r.dryRun !== false || !r.ok) return 'unknown'
+    const rows = Array.isArray(r.data) ? r.data : Array.isArray(r.data?.data) ? r.data.data : null
+    if (!rows) return 'unknown'
+    return rows.some((x: any) => x && (String(x.id ?? '') === id || String(x.name ?? '') === name)) ? 'listed' : 'gone'
+  } catch {
+    return 'unknown'
+  }
 }
 
 /** state から (kind, name) に対応する ResourceRef を探す（key は `${kind}:${name}`）。 */

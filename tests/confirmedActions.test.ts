@@ -23,7 +23,7 @@ import {
 describe('runClearConversation: confirm を通らなければ clear は一切呼ばれない', () => {
   it('confirm が false を返すと clear は呼ばれず、{cancelled:true} を返す', async () => {
     const clear = vi.fn()
-    const outcome = await runClearConversation('この操作は元に戻せません。よろしいですか？', {
+    const outcome = await runClearConversation('元に戻せません。', {
       confirm: async () => false,
       clear,
     })
@@ -33,7 +33,7 @@ describe('runClearConversation: confirm を通らなければ clear は一切呼
 
   it('confirm が true を返すと clear を1回だけ呼ぶ', async () => {
     const clear = vi.fn()
-    const outcome = await runClearConversation('この操作は元に戻せません。よろしいですか？', {
+    const outcome = await runClearConversation('元に戻せません。', {
       confirm: async () => true,
       clear,
     })
@@ -51,7 +51,7 @@ describe('runClearConversation: confirm を通らなければ clear は一切呼
 describe('runDeleteConversation: confirm を通らなければ remove は一切呼ばれない', () => {
   it('confirm が false を返すと remove は呼ばれず、{cancelled:true} を返す', async () => {
     const remove = vi.fn()
-    const outcome = await runDeleteConversation('sess-1', '「会話A」を削除します。よろしいですか？（元に戻せません）', {
+    const outcome = await runDeleteConversation('sess-1', '「会話A」を削除します。元に戻せません。', {
       confirm: async () => false,
       remove,
     })
@@ -61,7 +61,7 @@ describe('runDeleteConversation: confirm を通らなければ remove は一切�
 
   it('confirm が true を返すと remove を id で1回だけ呼ぶ', async () => {
     const remove = vi.fn()
-    const outcome = await runDeleteConversation('sess-1', '「会話A」を削除します。よろしいですか？（元に戻せません）', {
+    const outcome = await runDeleteConversation('sess-1', '「会話A」を削除します。元に戻せません。', {
       confirm: async () => true,
       remove,
     })
@@ -137,7 +137,7 @@ describe('runDiscardCredentialEdits: confirm を通らなければ discard は�
 describe('runEraseVpsKey: confirm を通らなければ erase は一切呼ばれない（★変異試験(b)）', () => {
   it('confirm が false を返すと erase は呼ばれず、{cancelled:true} を返す', async () => {
     const erase = vi.fn()
-    const outcome = await runEraseVpsKey('entry-1', '再生成が必要になります。よろしいですか？', {
+    const outcome = await runEraseVpsKey('entry-1', '再生成が必要になります。', {
       confirm: async () => false,
       erase,
     })
@@ -147,7 +147,7 @@ describe('runEraseVpsKey: confirm を通らなければ erase は一切呼ばれ
 
   it('confirm が true を返すと erase を entryId で1回だけ呼ぶ', async () => {
     const erase = vi.fn()
-    const outcome = await runEraseVpsKey('entry-1', '再生成が必要になります。よろしいですか？', {
+    const outcome = await runEraseVpsKey('entry-1', '再生成が必要になります。', {
       confirm: async () => true,
       erase,
     })
@@ -192,7 +192,11 @@ describe('PublishedListModal の配線（P-136）: 「一覧から削除」は�
     expect(body.indexOf('runForgetPublishRecord')).toBeLessThan(body.indexOf('clearPublishRecord'))
     expect(body).toMatch(/forget: async \(\) => \{[^}]*clearPublishRecord/)
     // ボタンは forgetRecord だけを呼ぶ（clearPublishRecord を直に呼ばない）
-    expect(code).toContain('onClick={() => forgetRecord(e)}')
+    // 行の見た目は PublishedListRow が持つ。そのボタンは onForget だけを呼び、一覧は onForget={forgetRecord} を渡す
+    expect(code).toContain('onForget={forgetRecord}')
+    const rowCode = readFileSync(join(__dirname, '..', 'src/renderer/components/PublishedListRow.tsx'), 'utf-8')
+    expect(rowCode).toContain('onClick={() => onForget(e)}')
+    expect(rowCode).not.toContain('clearPublishRecord')
     expect(code.match(/clearPublishRecord\(/g)?.length).toBe(1)
   })
 })

@@ -6,30 +6,32 @@ import { summarizeResult } from '../src/main/projectOps'
 // 以前は、同じ判断が PublishModal・AppRunPanel・apprunDedicatedActions・HanamiiPanel に別々に書かれ、
 // 時刻はゼロ埋めの有無まで食い違っていた。
 
-describe('warningLine: 警告を画面の1行にする', () => {
-  it('⚠️・⚠・※ で始まっていれば、そのまま（二重に付けない）', () => {
-    expect(warningLine('⚠️ 月額が続きます')).toBe('⚠️ 月額が続きます')
-    expect(warningLine('⚠ 月額が続きます')).toBe('⚠ 月額が続きます')
-    expect(warningLine('※ 確かめていません')).toBe('※ 確かめていません')
-    expect(warningLine('  ⚠️ 前に空白')).toBe('  ⚠️ 前に空白')
+describe('warningLine: 警告を画面の1行にする（印は付けない。2026-12-01）', () => {
+  it('⚠️・⚠・※ で始まっていれば、印と直後の空白を外す。opWarningText と同じ答え', () => {
+    expect(warningLine('月額が続きます')).toBe('月額が続きます')
+    expect(warningLine('⚠️ 月額が続きます')).toBe('月額が続きます')
+    expect(warningLine('⚠ 月額が続きます')).toBe('月額が続きます')
+    expect(warningLine('※ 確かめていません')).toBe('確かめていません')
+    expect(warningLine('  ⚠️ 前に空白')).toBe('前に空白')
+    for (const w of ['月額が続きます', '⚠️ 月額が続きます', '※ 確かめていません', '']) expect(warningLine(w)).toBe(opWarningText(w))
   })
-  it('印が無ければ「⚠️ 」を添える', () => {
-    expect(warningLine('まだ動いていません')).toBe('⚠️ まだ動いていません')
-    expect(warningLine('')).toBe('⚠️ ')
+  it('印が無ければそのまま（「⚠️ 」を添えない）', () => {
+    expect(warningLine('まだ動いていません')).toBe('まだ動いていません')
+    expect(warningLine('')).toBe('')
   })
 })
 
-describe('opWarningText: 警告から印を外す（画面が付け直す・コピー用）', () => {
+describe('opWarningText: 警告から印を外す（コピー用）', () => {
   it('先頭の印（と直後の空白）だけを外す。文の途中の ⚠️ は残す', () => {
     expect(opWarningText('⚠️ 月額が続きます')).toBe('月額が続きます')
     expect(opWarningText('※ 確かめていません')).toBe('確かめていません')
     expect(opWarningText('印が無い')).toBe('印が無い')
     expect(opWarningText('前置き ⚠️ 途中')).toBe('前置き ⚠️ 途中')
   })
-  it('warningLine と対で往復できる（外して付け直すと、印は1つ）', () => {
+  it('warningLine は何度通しても印が付かない', () => {
     for (const w of ['月額が続きます', '⚠️ 月額が続きます', '※ 確かめていません']) {
-      expect(warningLine(opWarningText(w)).startsWith('⚠️ ')).toBe(true)
-      expect((warningLine(opWarningText(w)).match(/⚠️/g) ?? []).length).toBe(1)
+      expect(warningLine(warningLine(w))).toBe(warningLine(w))
+      expect(warningLine(w)).not.toMatch(/^\s*(⚠️|⚠|※)/)
     }
   })
 })

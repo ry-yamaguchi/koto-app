@@ -97,26 +97,18 @@ describe('pendingPublishMessage: 画面に出す1文（素のテキスト・掟5
   it('★ running: 「公開が進んでいます」。閉じても進むことと、Koto を終了すると止まることを言う。「中断」とは言わない', () => {
     const msg = pendingPublishMessage({ kind: 'running', pending: { target: 'hanamii', startedAt: OLD } })!
     expect(msg).toContain(PUBLISH_TARGET_LABEL.hanamii)
-    expect(msg).toContain('への公開が進んでいます')
-    expect(msg).toContain('この画面を閉じても、公開は最後まで進みます')
-    expect(msg).toContain('Koto を終了すると途中で止まります')
+    expect(msg).toContain('の公開処理中です')
+    expect(msg).toContain('Koto を終了すると停止します')
+    expect(msg).toMatch(/（\d{1,2}時\d{1,2}分開始）$/)
     expect(msg).not.toContain('中断')
-  })
-
-  it('★ running: 「公開状況に出る」のは成功したときだけ（失敗すると記録は書かれない）。「終わると出ます」と言い切らない', () => {
-    const msg = pendingPublishMessage({ kind: 'running', pending: { target: 'vercel', startedAt: OLD } })!
-    // 2026-10-09 画面の文を短くする（T091）: 「成功すると…記録されます（失敗したときは記録されません）」を「記録されるのは、成功したときだけです」の1文にした。
-    expect(msg).toContain('公開状況に記録されるのは、成功したときだけです')
-    expect(msg).not.toContain('失敗したときは記録されません')
-    expect(msg).not.toContain('終わると')
   })
 
   it('★ interrupted: 従来どおり「中断された可能性があります」。確認の導線（公開状況・管理画面）を言う', () => {
     const msg = pendingPublishMessage({ kind: 'interrupted', pending: { target: 'sakura-apprun-dedicated', startedAt: OLD } })!
     expect(msg).toContain(PUBLISH_TARGET_LABEL['sakura-apprun-dedicated'])
-    expect(msg).toContain('への公開が完了前に中断された可能性があります')
-    expect(msg).toContain('公開状況や公開先の管理画面でご確認ください')
-    expect(msg).not.toContain('進んでいます')
+    expect(msg).toContain('への公開が中断された可能性があります')
+    expect(msg).toContain('公開先で確認してください')
+    expect(msg).not.toContain('公開処理中')
   })
 
   it('none: 何も出さない（null）', () => {
@@ -167,7 +159,7 @@ describe('★★★ 本物の鍵（withProjectLock）と記録ファイルを通
       // 操作名と公開先（鍵を取るときに渡した meta の target）。公開先を渡さない呼び出しは 'unknown'
       expect(snap.runningOp).toEqual({ op: '公開', target: 'unknown' })
       expect(view.kind).toBe('running')
-      expect(pendingPublishMessage(view)).toContain('公開が進んでいます')
+      expect(pendingPublishMessage(view)).toContain('公開処理中です')
     })
   })
 

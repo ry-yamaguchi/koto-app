@@ -80,7 +80,7 @@ describe('権限の上げっぱなしを残さない', () => {
   })
 
   it('★ 上げられなかったときは印を残さない', () => {
-    const at = cloud.indexOf('削除のための権限に変更できませんでした')
+    const at = cloud.indexOf('権限を変更できませんでした')
     expect(cloud.slice(Math.max(0, at - 300), at)).toContain('opts.markElevated(false)')
   })
 })

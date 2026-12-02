@@ -38,9 +38,9 @@ afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }) })
 
 const STORAGE = (b: string): TeardownLeftover => ({ label: `保存場所『${b}』（月額が続きます）`, billing: true, kind: 'storage' })
 // 保存場所が入っているときは、削除する前の確かめを添える（保存場所はほかのプロジェクトも使っていることがある。Koto は中身を確かめていない）
-const STORAGE_CHECK = '保存場所は、ほかのプロジェクトも使っていないか確かめてから削除してください。消すと、そのプロジェクトのデータも消えます。'
+const STORAGE_CHECK = '保存場所は、ほかのプロジェクトも使っていないか確認してから削除してください。使っていると、そのデータも消えます。'
 const REMAINING_SENTENCE = (names: string) =>
-  `${TEARDOWN_REMAINING_WARNING_HEAD}。コントロールパネルから直接削除することもできます: ${names}${names.includes('保存場所『') ? `。${STORAGE_CHECK}` : ''}`
+  `${TEARDOWN_REMAINING_WARNING_HEAD}: ${names}${names.includes('保存場所『') ? `。${STORAGE_CHECK}` : ''}`
 
 /** env.json（同意済みの保存場所）と state.json を置く。レジストリ『myreg』は記録にあり、一覧にも出る（消せる）。 */
 function put(env: string[], resources: ResourceRef[], meta: EnvState['meta'] = {}): void {
@@ -76,8 +76,9 @@ describe('本物の cloud:teardown の返り値を、その場でも記録から
     expect(live).toMatchObject({ ok: false, state: 'failed', appDeleted: true, inProgress: [] })
     expect(live.remaining).toEqual([STORAGE(A), STORAGE(B)])
     expect(live.warnings).toEqual([REMAINING_SENTENCE(`保存場所『${A}』（月額が続きます）・保存場所『${B}』（月額が続きます）`)])
-    // 一覧できなかった保存場所は、Koto が中身を確かめていない（共有のものかもしれない）。「削除してください」とだけ言わず、削除する前に確かめてもらう
-    expect(reply.message).toContain('消えないときは、さくらのクラウドのコントロールパネル（オブジェクトストレージ）で、ほかのプロジェクトも使っていないか確かめてから削除してください。消すと、そのプロジェクトのデータも消えます。')
+    // 一覧できなかった保存場所は、Koto が中身を確かめていない（共有のものかもしれない）。「削除してください」とだけ言わない。
+    // 削除する前の確かめは、結果欄が一覧の下に出す（message では言い直さない。2026-12-01）
+    expect(reply.message).not.toContain('消えないときは')
     expect(reply.message).not.toContain('オブジェクトストレージ）から削除してください')
     expect((rec.extra as Record<string, unknown>).appDeleted).toBe(true) // 記録の extra が appDeleted を持つ
     expect(h.calls.filter(c => c.startsWith('deleteKeys') || c.startsWith('deleteBucket'))).toEqual([])

@@ -34,9 +34,9 @@ import {
 const STAMP = 'chat.json.broken-20261103-142530'
 const BROKEN = '会話の記録ではない文字列'
 const saved = [{ role: 'user', content: 'こんにちは' }, { role: 'assistant', content: 'はい' }]
-const BODY_UNREADABLE = '「壊れた会話」の記録を読めませんでした。削除すると、読めなかった記録も消えます。元に戻せません。'
-const BODY_MESSAGES = '「壊れた会話」を削除します。よろしいですか？（元に戻せません）'
-const BODY_COPIES = '「壊れた会話」を削除します。この会話の保存フォルダにある、読めなかった記録の写しも消えます。元に戻せません。'
+const BODY_UNREADABLE = '記録を読めませんでした。削除すると記録も消え、元に戻せません。'
+const BODY_MESSAGES = '元に戻せません。'
+const BODY_COPIES = '保存フォルダにある、読めなかった記録の写しも消えます。元に戻せません。'
 
 // ── 判断の表 ──────────────────────────────────────────────────────────────
 
@@ -80,15 +80,15 @@ describe('deleteConfirmKind: 読めて、空のときだけ none', () => {
 
 describe('deleteConfirmBody: 確認の本文', () => {
   it('読めなかった会話: 元の記録も消えること・元に戻せないことを言う', () => {
-    expect(deleteConfirmBody('unreadable', '壊れた会話')).toBe(BODY_UNREADABLE)
+    expect(deleteConfirmBody('unreadable')).toBe(BODY_UNREADABLE)
   })
 
   it('中身がある会話: 今までの文のまま', () => {
-    expect(deleteConfirmBody('messages', '壊れた会話')).toBe(BODY_MESSAGES)
+    expect(deleteConfirmBody('messages')).toBe(BODY_MESSAGES)
   })
 
   it('読めなかった記録の写しが残る会話: 写しも消えること・元に戻せないことを言う（記録を読めなかったとは言わない）', () => {
-    const t = deleteConfirmBody('copies', '壊れた会話')
+    const t = deleteConfirmBody('copies')
     expect(t).toBe(BODY_COPIES)
     expect(t).not.toContain('読めませんでした')
   })

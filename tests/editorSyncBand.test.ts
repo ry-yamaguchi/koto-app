@@ -17,19 +17,19 @@ const file = (over: Partial<OpenFile> = {}): OpenFile =>
 describe('帯の文とボタン（一字一句）', () => {
   it('★ 外で書き換わった: 文と、「外の内容を読み込む」「自分の編集を保存する」の順', () => {
     expect(syncBandOf('changed')).toEqual({
-      message: 'このファイルは Koto の外で書き換えられました。',
+      message: 'Koto の外で書き換えられました。',
       actions: [{ id: 'reload', label: '外の内容を読み込む' }, { id: 'keep', label: '自分の編集を保存する' }],
     })
   })
   it('★ 消えた: 文と、「自分の内容で作り直す」「閉じる」の順', () => {
     expect(syncBandOf('missing')).toEqual({
-      message: 'このファイルは Koto の外で削除または移動されました。',
+      message: 'Koto の外で削除または移動されました。',
       actions: [{ id: 'recreate', label: '自分の内容で作り直す' }, { id: 'close', label: '閉じる' }],
     })
   })
   it('★ 読めない: 保存していないことと、権限の確かめ方を言う。ボタンは「もう一度保存する」だけ', () => {
     expect(syncBandOf('unreadable')).toEqual({
-      message: 'このファイルを読めないため、保存していません。Finder で権限を確かめてください。',
+      message: '読めないため、保存していません。Finder で権限を確認してください。',
       actions: [{ id: 'retry', label: 'もう一度保存する' }],
     })
   })
@@ -170,23 +170,23 @@ describe('runBandAction: 押したボタンが、決まった操作を1回だけ
 })
 
 describe('quitBlockedNotice: 終了しなかったときの知らせ', () => {
-  it('帯のあるファイル（印のあるタブ）だけなら、ファイルの上の案内を確かめてからもう一度終了するよう言う', () => {
+  it('帯のあるファイル（印のあるタブ）だけなら、ファイルの上の案内を確認し、再度終了するよう言う', () => {
     const n = quitBlockedNotice([{ name: 'a.html', syncMark: 'changed' }, { name: 'b.css', syncMark: 'missing' }])
     expect(n.title).toBe('終了しませんでした')
-    expect(n.body).toBe('保存できていないファイルがあります。\n・a.html\n・b.css\nファイルの上の案内を確かめてから、もう一度終了してください。')
+    expect(n.body).toBe('保存できていないファイルがあります。\n・a.html\n・b.css\nファイルの上の案内を確認し、再度終了してください。')
     expect(n.confirmLabel).toBe('ファイルを見る')
     expect(n.cancelLabel).toBe('閉じる')
   })
   it('★★ 帯の無いファイル（書き込みに失敗した・保存の間に編集が続いた）だけなら、無い案内を指さず、権限と空き容量を確かめるよう言う', () => {
     const n = quitBlockedNotice([{ name: 'a.txt' }])
-    expect(n.body).toBe('保存できていないファイルがあります。\n・a.txt\n保存先の権限と空き容量を確かめてから、もう一度終了してください。')
+    expect(n.body).toBe('保存できていないファイルがあります。\n・a.txt\n保存先の権限と空き容量を確認し、再度終了してください。')
     expect(n.body).not.toContain('ファイルの上の案内')
   })
   it('★ 両方あれば、両方の確かめ先を言う。印が空・不明な値のファイルは、帯の有無を syncBandOf の答えに合わせる', () => {
     const n = quitBlockedNotice([{ name: 'a.txt', syncMark: 'unreadable' }, { name: 'b.txt', syncMark: '' }])
-    expect(n.body).toBe('保存できていないファイルがあります。\n・a.txt\n・b.txt\nファイルの上の案内を確かめて、案内が出ていないファイルは、保存先の権限と空き容量を確かめてから、もう一度終了してください。')
+    expect(n.body).toBe('保存できていないファイルがあります。\n・a.txt\n・b.txt\nファイルの上の案内を確認し、案内が出ていないファイルは、保存先の権限と空き容量を確認し、再度終了してください。')
     // 知らない印にも帯は出る（syncBandOf は「読めない」の帯にする）ので、案内を指してよい
-    expect(quitBlockedNotice([{ name: 'a.txt', syncMark: 'weird' }]).body).toContain('ファイルの上の案内を確かめてから')
+    expect(quitBlockedNotice([{ name: 'a.txt', syncMark: 'weird' }]).body).toContain('ファイルの上の案内を確認し、再度')
   })
   it('5つを超えたら、残りは件数で言う', () => {
     const names = ['1', '2', '3', '4', '5', '6', '7'].map(n => ({ name: `${n}.txt` }))
@@ -256,7 +256,7 @@ describe('配線: EditorPanel の帯・プレビュー、App の自動保存・�
     expect(body).toContain('await runBandClick(bandInFlightRef, setBandBusy, file, action, {')
     // 確認の前に busy を立てる元の形には戻さない
     expect(body).not.toContain('setBandBusy(true)')
-    expect(body).toContain('confirmReload: (body) => confirm({ title: RELOAD_CONFIRM.title, body, confirmLabel: RELOAD_CONFIRM.confirmLabel, danger: true }),')
+    expect(body).toContain("confirmReload: (body) => confirm({ title: RELOAD_CONFIRM.title, body, target: { label: 'ファイル', name: file.name }, confirmLabel: RELOAD_CONFIRM.confirmLabel, danger: true }),")
     expect(body).toContain('reload: onReloadFromDisk,')
     expect(body).toContain('keepMine: onKeepMine,')
     expect(body).toContain('recreate: onRecreate,')

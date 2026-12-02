@@ -136,7 +136,7 @@ describe('Vercel の公開: koto-data を差し替えたら、黙らない', () 
     expect(dataLayerText()).not.toBe(old)
     // **その事実が利用者に届く**（画面は notice を出す）
     expect(String(r.notice)).toContain('koto-data.js')
-    expect(String(r.notice)).toContain('差し替えました')
+    expect(String(r.notice)).toContain('更新しました')
   })
 
   it('★ 差し替えは、ファイルを集める前に済んでいる（公開物に古い版を送らない）', async () => {
@@ -153,7 +153,7 @@ describe('Vercel の公開: koto-data を差し替えたら、黙らない', () 
     const r = await publish(EVENT, projectDir, OPTS)
     expect(r.ok).toBe(true)
     // （保存場所が未用意のお知らせは別の話なので、差し替えの1行だけを見る）
-    expect(String(r.notice ?? '')).not.toContain('差し替えました')
+    expect(String(r.notice ?? '')).not.toContain('更新しました')
   })
 
   it('★ 初めて置いただけの回も、差し替えの知らせは出さない（書き換えていない）', async () => {
@@ -161,7 +161,7 @@ describe('Vercel の公開: koto-data を差し替えたら、黙らない', () 
     const r = await publish(EVENT, projectDir, OPTS)
     expect(r.ok).toBe(true)
     expect(dataLayerText()).toBe(TEMPLATE_ESM)       // 約束どおり置く
-    expect(String(r.notice ?? '')).not.toContain('差し替えました')
+    expect(String(r.notice ?? '')).not.toContain('更新しました')
   })
 
   // ★ ここを踏み外すと、データベース版に差し替えた利用者の仕事を消す
@@ -174,7 +174,7 @@ describe('Vercel の公開: koto-data を差し替えたら、黙らない', () 
     expect(r.ok).toBe(true)
     expect(dataLayerText()).toBe(mine)
     expect(atFirstRequest).toBe(mine)
-    expect(String(r.notice ?? '')).not.toContain('差し替えました')
+    expect(String(r.notice ?? '')).not.toContain('更新しました')
   })
 
   it('★ 公開が途中で止まっても、差し替えたことは黙らない', async () => {
@@ -185,7 +185,7 @@ describe('Vercel の公開: koto-data を差し替えたら、黙らない', () 
 
     expect(r.ok).toBe(false)
     expect(String(r.message)).toContain('koto-data.js')
-    expect(String(r.message)).toContain('差し替えました')
+    expect(String(r.message)).toContain('更新しました')
   })
 
   // ── 2026-09-25 検分の指摘12 ────────────────────────────────────────────
@@ -204,13 +204,13 @@ describe('Vercel の公開: koto-data を差し替えたら、黙らない', () 
     // **その回に起きた書き換えも、同じ画面で伝える**（ファイルは実際に差し替わっている）
     expect(dataLayerText()).toBe(TEMPLATE_ESM)
     expect(dataLayerText()).not.toBe(old)
-    expect(String(r.message), '差し替えたのに黙っている（指摘12 が残っている）').toContain('差し替えました')
+    expect(String(r.message), '差し替えたのに黙っている（指摘12 が残っている）').toContain('更新しました')
     expect(String(r.message)).toContain('koto-data.js')
   })
 
   // ── 2026-09-25 検分の指摘35 ────────────────────────────────────────────
   // お知らせの並び。既存の notice は「保存場所が無いのでデータは残りません」という
-  // **失うものの警告**で、片づけの報告（差し替えました）より先に読ませる。
+  // **失うものの警告**で、片づけの報告（更新しました）より先に読ませる。
   it('★★ 失うものの警告を、片づけの報告より先に出す（指摘35）', async () => {
     setupProject()                     // 保存場所は未用意（＝データが残らない警告が出る）
     placeOldDataLayer()
@@ -219,7 +219,7 @@ describe('Vercel の公開: koto-data を差し替えたら、黙らない', () 
     expect(r.ok).toBe(true)
     const notice = String(r.notice ?? '')
     const warn = notice.indexOf('データは残りません')
-    const replaced = notice.indexOf('差し替えました')
+    const replaced = notice.indexOf('更新しました')
     expect(warn, 'データが残らない警告が消えている').toBeGreaterThan(-1)
     expect(replaced, '差し替えの知らせが消えている').toBeGreaterThan(-1)
     expect(warn, '片づけの報告が、失うものの警告より上に来ている').toBeLessThan(replaced)

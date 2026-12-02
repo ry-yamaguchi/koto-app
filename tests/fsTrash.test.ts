@@ -144,9 +144,9 @@ describe('★★★ T-E2 プロジェクトの根・中にプロジェクトが�
   it('★★★ 読めない子（chmod 000）→ 調べられないので断る（ふつうのものと読んで通さない）。rename も断る', async () => {
     put('SAKURAIDE/locked/a.txt', 'a'); fs.chmodSync(at('SAKURAIDE/locked'), 0o000)
     const e = await REFUSED_DISK_UNCHANGED(() => trashFs(at('SAKURAIDE/locked'), deps()))
-    expect(e?.message).toBe('フォルダの中を確かめられないため、削除していません。')
+    expect(e?.message).toBe('フォルダの中を確認できないため、削除していません。')
     const r = await REFUSED_DISK_UNCHANGED(() => renameFs(at('SAKURAIDE/locked'), 'renamed'))
-    expect(r?.message).toBe('フォルダの中を確かめられないため、名前を変えていません。')
+    expect(r?.message).toBe('フォルダの中を確認できないため、名前を変えていません。')
   })
 
   it('★★★ 中身の一覧だけが読めない（-wx。直下の記録の有無は引ける）フォルダ → 子を調べられないので断る（ふつうのものと読まない）', async () => {
@@ -270,7 +270,7 @@ describe('★★★ T-E3 fs:trashProject: 確認の印が無ければ移さな�
       ['記録', at('SAKURAIDE/p/.sakura-cloud'), FS_TRASH_MESSAGES.record],
       ['作業場所', at('Documents/koto'), FS_TRASH_MESSAGES.workspace],
       ['読めない', at('SAKURAIDE/lk'), FS_TRASH_MESSAGES.unknown],
-      ['ホーム直下', at('Library'), 'ホームフォルダの直下は、まとめてゴミ箱へ送れません（中のファイルやプロジェクトを選んでください）'],
+      ['ホーム直下', at('Library'), 'ホームフォルダの直下は、まとめてゴミ箱へ送れません。中のファイルやプロジェクトを選んでください。'],
       ['ホームの外', path.dirname(home), 'ゴミ箱へ送れるのは、ホームフォルダの中のものだけです'],
       ['空', '', FS_TRASH_MESSAGES.noPlace],
     ]
@@ -285,7 +285,7 @@ describe('★★★ T-E3 fs:trashProject: 確認の印が無ければ移さな�
   it('★★★ このプロジェクトで処理が走っている → 移さない。終わったら移せる', async () => {
     const dir = project('SAKURAIDE/p')
     const held = lock(dir)
-    expect(await trashProjectFs(dir, { confirmed: true, skippedForTwins: [] }, deps())).toEqual({ ok: false, message: 'このプロジェクトで処理が進んでいます。終わってから、もう一度削除してください。' })
+    expect(await trashProjectFs(dir, { confirmed: true, skippedForTwins: [] }, deps())).toEqual({ ok: false, message: '処理が進んでいます。終わってから再度削除してください。' })
     expect(trashed).toEqual([])
     await held.release()
     expect(await trashProjectFs(dir, { confirmed: true, skippedForTwins: [] }, deps())).toEqual({ ok: true })
@@ -300,7 +300,7 @@ describe('★★★ T-E3 fs:trashProject: 確認の印が無ければ移さな�
   })
 
   describe('★★★ 専有型のリソースが残っている回は移さない（月額が止まらない）。同じ記録の複製があれば移せる', () => {
-    const DEDICATED_MESSAGE = 'さくらのAppRun 専有型のリソースが残っているため、フォルダを移していません。'
+    const DEDICATED_MESSAGE = '専有型のリソースが残っているため、削除していません。'
     const FIELDS = ['applicationID', 'clusterID', 'loadBalancerID', 'asgID', 'storageLeftoverBucket'] as const
     const dedicated = (rec: Record<string, unknown>) => ({ name: 'p', publish: { apprunDedicated: rec } })
 

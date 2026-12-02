@@ -26,8 +26,11 @@ describe('A-8 共用型の確認の見出し', () => {
     ['アプリとレジストリ（公開の回）', rec({ appNames: ['myapp'], registryName: 'myreg' }), DEFAULT_TITLE],
     ['保存場所だけ', rec({ placements: [PLACEMENT] }), '保存場所を破棄します'],
     ['レジストリだけ（作った）', rec({ registryName: 'myreg' }), 'コンテナレジストリを破棄します'],
-    ['レジストリだけ（借りた・借り手なし）', rec({ registryName: 'myreg', registryOrigin: 'adopted' }), 'コンテナレジストリを破棄します'],
-    ['レジストリだけ（由来が分からない・借り手なし）', rec({ registryName: 'myreg', registryOrigin: 'unknown' }), 'コンテナレジストリを破棄します'],
+    // チェックが既定オフ（借りた・由来が分からない）の回は、「破棄します」と言い切らない。選ぶ回だと、事実の形で言う
+    ['レジストリだけ（借りた・借り手なし。チェックは既定オフ）', rec({ registryName: 'myreg', registryOrigin: 'adopted' }), 'コンテナレジストリを破棄するか選んでください'],
+    ['レジストリだけ（由来が分からない・借り手なし。チェックは既定オフ）', rec({ registryName: 'myreg', registryOrigin: 'unknown' }), 'コンテナレジストリを破棄するか選んでください'],
+    ['保存場所と、借りたレジストリ（チェックは既定オフ。レジストリは言わない）', rec({ placements: [PLACEMENT], registryName: 'myreg', registryOrigin: 'adopted' }), '保存場所を破棄します'],
+    ['保存場所と、由来の分からないレジストリ（チェックは既定オフ。レジストリは言わない）', rec({ placements: [PLACEMENT], registryName: 'myreg', registryOrigin: 'unknown' }), '保存場所を破棄します'],
     ['保存場所とレジストリ', rec({ placements: [PLACEMENT], registryName: 'myreg' }), '保存場所・コンテナレジストリを破棄します'],
     ['借り手のいるレジストリだけ（K2: 数えない）', rec({ registryName: 'myreg', registryUsers: ['other'] }), DEFAULT_TITLE],
     ['保存場所と、借り手のいるレジストリ（レジストリは言わない）', rec({ placements: [PLACEMENT], registryName: 'myreg', registryUsers: ['other'] }), '保存場所を破棄します'],
@@ -41,9 +44,10 @@ describe('A-8 共用型の確認の見出し', () => {
 
   it('★★ 見出しだけが変わる。本文（対象のプロジェクト・保存場所の名指し・元に戻せません）は、見出しを言い換えない回と同じ作り方のまま', () => {
     const c = buildTeardownConfirm(sharedTeardownSpec, facts(rec({ placements: [PLACEMENT] })))
-    expect(c.body).toContain('対象のプロジェクト: 『myapp』')
+    expect(c.target).toEqual({ label: 'プロジェクト', name: 'myapp' })
+    expect(c.body).not.toContain('プロジェクト: 『')
     expect(c.body).toContain('保存場所『koto-data-a』')
-    expect(c.body).toContain('この操作は元に戻せません。')
+    expect(c.body).toContain('元に戻せません。')
     const same = buildTeardownConfirm({ ...sharedTeardownSpec, confirmTitleOf: undefined }, facts(rec({ placements: [PLACEMENT] })))
     expect(same.body).toBe(c.body)
     expect(same.title).toBe(DEFAULT_TITLE)
@@ -61,7 +65,8 @@ describe('A-8 共用型の確認の見出し', () => {
     await runTeardownFlow('/p', sharedTeardownSpec, deps(rec({ placements: [PLACEMENT] })))
     await runTeardownFlow('/p', sharedTeardownSpec, deps(rec({ placements: [PLACEMENT], registryName: 'myreg' }))) // 選択つきの確認
     await runTeardownFlow('/p', sharedTeardownSpec, deps(rec({ appNames: ['myapp'], placements: [PLACEMENT] })))
-    expect(opened).toEqual(['保存場所を破棄します', '保存場所・コンテナレジストリを破棄します', DEFAULT_TITLE])
+    await runTeardownFlow('/p', sharedTeardownSpec, deps(rec({ placements: [PLACEMENT], registryName: 'myreg', registryOrigin: 'adopted' }))) // 選択つきの確認（チェックは既定オフ）
+    expect(opened).toEqual(['保存場所を破棄します', '保存場所・コンテナレジストリを破棄します', DEFAULT_TITLE, '保存場所を破棄します'])
     expect(SHARED_TEARDOWN_WORDS.confirmTitle).toBe(DEFAULT_TITLE)
     expect(hanamiiTeardownSpec.confirmTitleOf).toBeUndefined()
     expect(HANAMII_TEARDOWN_WORDS.confirmTitle).toBe('HANAMII の公開を破棄します')

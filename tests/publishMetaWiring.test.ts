@@ -61,7 +61,8 @@ describe('main の3経路: markPendingFs / clearPendingFs / writePublishRecordFs
 
   it('HANAMII: projectId も main 側で保存する（二重作成の防止）', () => {
     const s = read('src/main/ipc/hanamii.ts')
-    expect(s).toContain('writeHanamiiProjectIdFs(projectDir, projectId ?? null)')
+    expect(s).toContain('writeHanamiiProjectIdFs(projectDir, projectId ?? null, knownProjectId ? undefined : projectName)')
+    expect(s).not.toContain('writeHanamiiProjectIdFs(projectDir, projectId ?? null)\n')
   })
 
   it('★★ 3経路とも clearPendingFs は try/catch の外（finally）で呼ばれている（成功/失敗どちらでも消える）', () => {
@@ -113,7 +114,9 @@ describe('HanamiiPanel のポーリング（READY 後の URL 記録）は画面�
 describe('消しすぎの検出: 公開成功後、main の書いた記録を画面へ反映する経路が残っている', () => {
   it('HanamiiPanel: 公開成功時に saveHanamiiMeta（読み直し＋sakura-meta-changed）を呼んでいる', () => {
     const s = read('src/renderer/components/HanamiiPanel.tsx')
-    expect(s).toContain('await saveHanamiiMeta(\n          { projectId: pid, workspaceId, envs: persistEnvs, tokenId, healthCheck: { enabled: healthCheck.enabled, path: healthCheck.path }, name },\n        )')
+    expect(s).toContain('await saveHanamiiMeta(\n          publishRecordPatch({ projectId: pid, workspaceId, envs: persistEnvs, tokenId, healthCheck: { enabled: healthCheck.enabled, path: healthCheck.path } }, { created, name }),\n        )')
+    // 直す前の形（公開のたびに name を書く）は戻さない（P-154）
+    expect(s).not.toContain('healthCheck: { enabled: healthCheck.enabled, path: healthCheck.path }, name },')
   })
 
   it('VercelPanel: 公開成功時に saveVercelMeta（読み直し＋sakura-meta-changed）を呼んでいる', () => {

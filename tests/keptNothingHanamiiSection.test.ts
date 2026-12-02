@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 
 // ── 【公開】(HanamiiPanel) の「🗑 この公開を破棄する」(H1) が、何も消さないと分かっている回を受け取る ────────────────────────────
 // HANAMII のプロジェクトが前回の破棄で消えていて、保存場所だけが残り、その保存場所が全部「消さずに残す」（cloud:twinFacts の答え）の回。
-// 流れは確認も main も窓を閉じる警告も出さず、結果「⚠️ 破棄していません」を返す。この節は、その結果を**消えた状態にしない**:
+// 流れは確認も main も窓を閉じる警告も出さず、結果「破棄していません」を返す。この節は、その結果を**消えた状態にしない**:
 // main が走っていないので、プロジェクトの記録（projectId・公開の記録）は残っている。「消えた」表示にすると、入口の 🗑 が消え、記録が残るのに押す場所が無くなる。
 // 偽の React の上で HanamiiPanel を動かして固定する（偽の main は本物の記録・鍵の上。tests/ops-hanamiiVercel-harness.ts。パネルの取り付けは tests/hanamiiSectionHarness.ts）。
 // 変異: 何も消さない回も onTornDown を呼ぶ／何も消さない回の結果を出さない。
@@ -40,7 +40,7 @@ beforeEach(() => {
 afterEach(() => { h.cleanup() })
 
 describe('H1: 保存場所だけが残り、全件 keep の回は、確認なし・main なし。結果を出し、消えた状態にしない', () => {
-  it('★★★ 確認が出ない。main へも窓を閉じる警告へも出ない。結果「⚠️ 破棄していません」と残した行が出て、入口の 🗑 は残り、記録（projectId）も残る', async () => {
+  it('★★★ 確認が出ない。main へも窓を閉じる警告へも出ない。結果「破棄していません」と残した行が出て、入口の 🗑 は残り、記録（projectId）も残る', async () => {
     published({ storageLeftoverBuckets: [A.bucket] })
     const screen = open()
     await settle()
@@ -54,8 +54,8 @@ describe('H1: 保存場所だけが残り、全件 keep の回は、確認なし
     expect(world.calls.setBusy, '窓を閉じる警告へ載った').toEqual([])
     expect(world.calls.hanamiiTeardownTokens, 'トークンを読んで main を呼んだ').toEqual([])
 
-    expect(screen.has('⚠️ 破棄していません'), '結果の見出しが出ていない').toBe(true)
-    expect(screen.has('✅ 破棄しました'), '何も消していないのに「破棄しました」と言った').toBe(false)
+    expect(screen.has('破棄していません'), '結果の見出しが出ていない').toBe(true)
+    expect(screen.has('破棄しました'), '何も消していないのに「破棄しました」と言った').toBe(false)
     expect(screen.has(`保存場所『${A.bucket}』のデータは残しました — フォルダ『myapp copy』も同じデータを使っています。`)).toBe(true)
     expect(screen.has('月額495円（税込）'), '月額の警告（お金を削らない）').toBe(true)
 
@@ -72,7 +72,7 @@ describe('H1: 保存場所だけが残り、全件 keep の回は、確認なし
     await press(screen)
 
     expect(confirmButton(screen), '確認が出ていない').toBeDefined()
-    expect(screen.has('⚠️ 破棄していません')).toBe(false)
+    expect(screen.has('破棄していません')).toBe(false)
     expect(teardownCalls()).toEqual([])
   })
 })

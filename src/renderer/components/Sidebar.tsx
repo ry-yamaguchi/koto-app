@@ -3,6 +3,7 @@ import SakuraLogo from './SakuraLogo'
 import ProjectDeleteDialog from './ProjectDeleteDialog'
 import { useFileDrag } from '../hooks/useFileDrag'
 import { isPublished, isPublishedTop } from '../../shared/publishExclude'
+import SectionLabel from '../ui/SectionLabel'
 import { PUBLISH_DIR } from '../../shared/publishRoot'
 import { isSubmitEnter } from '../keyInput'
 import { subscribe, getSnapshot, loadingKeys, getTurn } from '../chatTurnRegistry'
@@ -13,6 +14,7 @@ import { deleteFileEntry, moveFileEntry, moveConfirmBody, submitFileNameDialog, 
 import Modal from '../ui/Modal'
 import { attachMenuDismiss } from '../ui/menuDismiss'
 import { forgetProjectAi } from '../projectAi'
+import StatusIcon from './ui/StatusIcon'
 
 interface FileEntry {
   name: string
@@ -30,11 +32,13 @@ interface Props {
   onOpenHistory?: () => void
   refreshKey?: number
   /**
-   * 「📡 公開したものと費用を見る」（判断3・2026-09-11）。
+   * 「📡 公開したものを見る」「💰 費用と上限を見る」（判断3・2026-09-11）。
    * OSメニュー「表示 → 公開したもの一覧…」・PublishModal の奥のリンクと**同じ関数**
    * （App.tsx の setShowPublishedList(true)）を渡す。ここで複製しない（掟10）。
    */
   onOpenPublishedList?: () => void
+  /** 「💰 費用と上限を見る」。メニュー「表示 → 費用と上限…」と同じ窓（App.tsx の setShowCost(true)）。 */
+  onOpenCost?: () => void
 }
 
 // 最近開いたプロジェクト（スイッチャー用）
@@ -236,11 +240,10 @@ function FileTree({ dir, onOpenFile, depth = 0, refreshKey = 0, showHidden = fal
             {entry.isDir ? (expanded.has(entry.path) ? '▾' : '▸') : ''}
           </span>
           <span className="text-xs flex-none">{iconFor(entry.name, entry.isDir)}</span>
-          {/* 所見29: truncate で省略された名前をホバーで全体確認できるよう title を付ける。
-              公開されないものは、その理由もここで伝える（2026-08-20 Ryosuke 要望）。 */}
+          {/* 所見29: truncate で省略された名前をホバーで全体確認できるよう title を付ける。 */}
           <span
             className={`truncate ${entry.isDir ? 'text-ink-secondary' : 'text-ink'} group-hover:text-ink`}
-            title={published ? entry.name : `${entry.name}（公開されません）`}
+            title={entry.name}
           >
             {entry.name}
           </span>
@@ -270,7 +273,7 @@ function FileTree({ dir, onOpenFile, depth = 0, refreshKey = 0, showHidden = fal
     const kept = visible.filter(e => !publishedAt(e))
     return (
       <>
-        <GroupLabel text="公開されるもの" hint="このまま公開先に置かれます" />
+        <GroupLabel text="公開されるもの" />
         {shown.length > 0 ? <ul>{shown.map(row)}</ul> : <EmptyGroup />}
         <GroupLabel text="公開されないもの" hint="手元にだけ残ります" />
         {kept.length > 0 ? <ul>{kept.map(row)}</ul> : <EmptyGroup />}
@@ -283,20 +286,15 @@ function FileTree({ dir, onOpenFile, depth = 0, refreshKey = 0, showHidden = fal
 
 /** 片方の組が空のときに出す一言（見出しだけ並ぶと壊れて見えるため）。 */
 function EmptyGroup() {
-  return <p className="px-3 py-1 text-[11px] text-ink-secondary">（いまはありません）</p>
+  return <p className="px-3 py-1 text-[11px] text-ink-secondary">（なし）</p>
 }
 
 /** ファイル一覧の見出し（公開されるもの／されないもの）。 */
-function GroupLabel({ text, hint }: { text: string; hint: string }) {
-  return (
-    <div className="px-3 pt-2 pb-0.5 flex items-center gap-1.5" title={hint}>
-      <span className="text-[11px] text-ink-secondary font-semibold tracking-wide">{text}</span>
-      <span className="flex-1 h-px bg-line" />
-    </div>
-  )
+function GroupLabel({ text, hint }: { text: string; hint?: string }) {
+  return <SectionLabel text={text} hint={hint} className="px-3 pt-2 pb-0.5" />
 }
 
-export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject, onOpenHistory, onOpenPublishedList, refreshKey = 0 }: Props) {
+export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject, onOpenHistory, onOpenPublishedList, onOpenCost, refreshKey = 0 }: Props) {
   // B-1b: 実行状態の置き場（chatTurnRegistry.ts）を購読し、実行中のプロジェクトに ⏳ を出す。
   // 値そのものは使わず（購読のたびに loadingKeys() を読み直す）、変わるたびに再描画させるためだけに呼ぶ。
   useSyncExternalStore(subscribe, getSnapshot)
@@ -448,7 +446,7 @@ export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject
       } catch { /* 1件の失敗で全体を止めない */ }
     }
     if (imported.length) {
-      showDropHint(`${imported.join(', ')} を取り込みました。チャットで「${imported[0]} を使って」と伝えるとAIがページに組み込めます`)
+      showDropHint(`${imported.join(', ')} を取り込みました。`)
     }
   }
 
@@ -548,7 +546,7 @@ export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject
                 return next
               })}
               className={`w-6 h-6 flex items-center justify-center rounded-md hover:bg-overlay transition-colors text-[12px] ${showHidden ? 'text-sakura' : 'text-ink-muted hover:text-sakura'}`}
-              title={showHidden ? '隠しファイルを表示中（クリックで隠す）' : '隠しファイルを表示（.htaccess・.gitignore など）'}
+              title={showHidden ? '隠しファイルを隠す' : '隠しファイルを表示（.htaccess など）'}
             >👁</button>
           )}
           <button
@@ -610,7 +608,7 @@ export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject
                 </span>
                 {/* B-1b: 実行状態がプロジェクト別になった副産物として、いま見ているプロジェクトが
                     実行中かどうかが分かるようにする（控えめに絵文字1つだけ）。 */}
-                {loadingProjects.has(currentDir) && <span className="flex-none text-[11px]" title="AIが作業中です">⏳</span>}
+                {loadingProjects.has(currentDir) && <span className="flex-none text-[11px]" title="AIが作業中です"><StatusIcon kind="wait" /></span>}
                 <span className="text-[9px] text-ink-muted group-hover:text-sakura flex-none">▾</span>
               </button>
               {projMenu && (
@@ -632,15 +630,15 @@ export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject
                         {/* ⚠️（見てほしい）は ⏳（作業中）より優先。見ているプロジェクト（currentDir）には
                             出さない＝吹き出しやダイアログ自体が見えているから（B-2）。 */}
                         {p !== currentDir && getTurn(p).attention ? (
-                          <span className="flex-none text-[11px]" title={getTurn(p).attention === 'approval' ? 'AIが許可を待っています' : 'エラーで止まりました。開いて確認してください'}>⚠️</span>
-                        ) : loadingProjects.has(p) && <span className="flex-none text-[11px]" title="AIが作業中です">⏳</span>}
+                          <span className="flex-none text-[11px]" title={getTurn(p).attention === 'approval' ? 'AIが許可を待っています' : 'エラーで止まりました。開いて確認してください'}><StatusIcon kind="warn" /></span>
+                        ) : loadingProjects.has(p) && <span className="flex-none text-[11px]" title="AIが作業中です"><StatusIcon kind="wait" /></span>}
                       </button>
                       {/* プロジェクト削除（ワークスペース配下のみ表示。「最近開いた場所」は任意のフォルダを
                           指し得るため対象外＝Finderで操作してもらう）。
                           ホバー時のみ表示だと気づけない（2026-07-12 ユーザー報告）ため常時表示にする */}
                       <button
                         onClick={e => { e.stopPropagation(); setProjMenu(false); setConfirmProjDelete(p) }}
-                        title="このプロジェクトを削除（ゴミ箱へ）"
+                        title="プロジェクトを削除（ゴミ箱へ）"
                         className="flex-none px-2 py-1.5 text-[12px] text-ink-muted hover:text-brand-red transition-colors"
                       >🗑</button>
                     </div>
@@ -659,8 +657,8 @@ export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject
                       <span className="truncate">{p.split('/').pop()}</span>
                       {/* ⚠️ 優先・見ているプロジェクトには出さない（上のワークスペース一覧と同じ理由） */}
                       {p !== currentDir && getTurn(p).attention ? (
-                        <span className="flex-none text-[11px]" title={getTurn(p).attention === 'approval' ? 'AIが許可を待っています' : 'エラーで止まりました。開いて確認してください'}>⚠️</span>
-                      ) : loadingProjects.has(p) && <span className="flex-none text-[11px]" title="AIが作業中です">⏳</span>}
+                        <span className="flex-none text-[11px]" title={getTurn(p).attention === 'approval' ? 'AIが許可を待っています' : 'エラーで止まりました。開いて確認してください'}><StatusIcon kind="warn" /></span>
+                      ) : loadingProjects.has(p) && <span className="flex-none text-[11px]" title="AIが作業中です"><StatusIcon kind="wait" /></span>}
                     </button>
                   ))}
                   <div className="border-t border-line-soft mt-1 pt-1">
@@ -691,12 +689,20 @@ export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject
                 これまでは OSメニュー「表示 → 公開したもの一覧…」と、プロジェクトを開いた
                 【公開】の奥のリンクからしか開けなかった。掟11: これは「見てほしい印」ではなく
                 常設してよい入口なので、プロジェクトの有無に関わらず一覧の上に常に出す。 */}
-            {onOpenPublishedList && (
-              <button
-                onClick={onOpenPublishedList}
-                className="w-full text-left text-[12px] text-sakura hover:underline mb-3"
-              >📡 公開したものと費用を見る</button>
-            )}
+            <div className="mb-3 space-y-1">
+              {onOpenPublishedList && (
+                <button
+                  onClick={onOpenPublishedList}
+                  className="block w-full text-left text-[12px] text-sakura hover:underline"
+                >📡 公開したものを見る</button>
+              )}
+              {onOpenCost && (
+                <button
+                  onClick={onOpenCost}
+                  className="block w-full text-left text-[12px] text-sakura hover:underline"
+                >💰 費用と上限を見る</button>
+              )}
+            </div>
             {/* 仕様変更（2026-07-14 ユーザー要望）: プロジェクトが既に有るときは「初期セットアップ風の
                 大きなブロック」を出さず、一覧を主役にする。新規作成・フォルダを開くは一覧の下に小さく置く。
                 ヒーローブロック（ロゴ＋大ボタン）はプロジェクトが1つも無いときだけ表示する。 */}
@@ -715,7 +721,7 @@ export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject
                           >📁 {p.split('/').pop()}</button>
                           <button
                             onClick={e => { e.stopPropagation(); setConfirmProjDelete(p) }}
-                            title="このプロジェクトを削除（ゴミ箱へ）"
+                            title="プロジェクトを削除（ゴミ箱へ）"
                             className="flex-none px-2 py-2 text-[12px] text-ink-muted hover:text-brand-red transition-colors"
                           >🗑</button>
                         </div>
@@ -788,6 +794,7 @@ export default function Sidebar({ currentDir, onSetDir, onOpenFile, onNewProject
           projectDir={confirmProjDelete}
           onClose={() => setConfirmProjDelete(null)}
           onDeleted={afterProjectDeleted}
+          notify={notify}
         />
       )}
 

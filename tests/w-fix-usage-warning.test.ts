@@ -50,7 +50,7 @@ const h: TurnHelpers = {
 const KEY_A = 'sk-w21-aaaaaaaaaaaaaaaa'
 const KEY_B = 'sk-w21-bbbbbbbbbbbbbbbb'
 const MODEL = Object.keys(PRICING)[0]
-const WARN_MARK = '止める設定ではないため、このまま続けられます'
+const WARN_MARK = '止めずに続けます'
 
 type Harness = {
   ports: EngineTurnPorts

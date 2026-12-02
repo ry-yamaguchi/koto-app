@@ -1,4 +1,5 @@
 import { failureText } from '../../shared/failureText'
+import { projectNameOf } from '../teardown/facts'
 import React, { useState, useRef, useEffect, useCallback } from 'react'
 import type { OpenFile } from '../App'
 import SakuraLogo from './SakuraLogo'
@@ -312,7 +313,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
         kind: 'append',
         msg: {
           role: 'assistant',
-          content: '📎 画像ファイル（PNG/JPEGなど）のみ添付できます。それ以外のファイルは取り込みませんでした。',
+          content: '添付できるのは画像（PNG/JPEGなど）だけです。ほかは取り込んでいません。',
           toolNote: true,
         },
       })
@@ -408,7 +409,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
       if (decision.kind === 'needsKey') {
         applyOp({
           kind: 'append',
-          msg: { role: 'assistant', content: '📚 資料は、さくらのAI Engine のキーを登録すると使えます。' },
+          msg: { role: 'assistant', content: '資料は、さくらのAI Engine のキーを登録すると使えます。' },
         })
         return
       }
@@ -420,8 +421,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
             kind: 'append',
             msg: {
               role: 'assistant',
-              content: 'まだ資料が登録されていません。画面右上の 📚 から資料を登録すると、'
-                + 'このプロジェクトのチャットで使えるようになります。',
+              content: '資料がありません。右上の 📚 から登録してください。',
             },
           })
           return
@@ -539,7 +539,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
     const { done, failed } = await putIntoProject([image], purpose)
     const shown = [
       ...done.map(rel => assetSavedNote(rel, purpose)),
-      ...(failed.length ? [`⚠️ 画像を入れられませんでした: ${failed[0]}`] : []),
+      ...(failed.length ? [`画像を入れられませんでした: ${failed[0]}`] : []),
     ]
     if (!shown.length) return
     applyOp({ kind: 'append', msg: { role: 'assistant', content: shown.join('\n'), toolNote: true } })
@@ -833,7 +833,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
           kind: 'append',
           msg: {
             role: 'assistant', toolNote: true,
-            content: `⚠️ ${failed.length}枚をプロジェクトに入れられませんでした: ${failed[0]}`,
+            content: `${failed.length}枚をプロジェクトに入れられませんでした: ${failed[0]}`,
           },
         })
       }
@@ -895,7 +895,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
               onClick={() => void chat.compactNow()}
               disabled={isLoading}
               className="text-[11px] text-ink-secondary hover:text-ink border border-line rounded-md px-1.5 py-0.5 whitespace-nowrap disabled:opacity-50"
-              title="これまでのやり取りをひとつにまとめて、AIに渡す量を減らします（直近3往復はそのまま残ります。会話は消えません）"
+              title="やり取りをまとめて、AIに渡す量を減らします。直近3往復と会話は残ります。"
             >🗂 まとめる</button>
           )}
           <button
@@ -914,9 +914,9 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
             onClick={async () => {
               if (messages.filter(m => !m.hidden).length === 0) return
               await runClearConversation(
-                'この操作は元に戻せません。よろしいですか？',
+                '元に戻せません。',
                 {
-                  confirm: (body) => confirm({ title: '会話をすべて削除します', body, confirmLabel: '削除する', danger: true }),
+                  confirm: (body) => confirm({ title: '会話をすべて削除します', body, ...(projectDir ? { target: { label: 'プロジェクト', name: projectNameOf(projectDir) } } : {}), confirmLabel: '削除する', danger: true }),
                   // 画面の会話を消すとき、Claude の覚えた会話の番号も忘れる（確定したときだけ。キャンセルでは呼ばれない）
                   clear: clearConversationAction({
                     clearMessages: () => applyOp({ kind: 'replaceAll', messages: [] }),
@@ -1070,7 +1070,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
                   <div className="mb-2">
                     {/* 0.6.32-rc.1 の実機: 切れ目の無い長い URL（ページの読み取りの確認）が折り返さず、札が右へはみ出して
                         末尾が横スクロールしないと見えなかった。吹き出しの本文と同じ折り返し（CHAT_TEXT_WRAP・textWrap.ts）を付ける。 */}
-                    <p className={`text-sm text-ink ${CHAT_TEXT_WRAP}`}>✋ AIが次の操作の許可を求めています: <span className="font-mono text-sakura">{first}</span></p>
+                    <p className={`text-sm text-ink ${CHAT_TEXT_WRAP}`}>AIが次の操作の許可を求めています: <span className="font-mono text-sakura">{first}</span></p>
                     {rest.length > 0 && (
                       <p className={`text-sm text-ink-secondary mt-1 ${CHAT_TEXT_WRAP}`}>{rest.join('\n')}</p>
                     )}
@@ -1133,8 +1133,8 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
           onClick={toggleWriteMode}
           className="text-[11px] text-ink-muted hover:text-ink border border-line rounded-md px-1.5 py-0.5 whitespace-nowrap"
           title={writeMode === 'auto'
-            ? 'AIの作業：おまかせ（自動で進めます。危険なコマンドは確認します）。クリックで「毎回確認」に切替'
-            : 'AIの作業：毎回確認（ファイルの保存・コマンドの実行の前に確認）。クリックで「おまかせ」に切替'}
+            ? '自動で進め、危険なコマンドだけ確認します。押すと「毎回確認」'
+            : '保存・コマンド実行の前に確認します。押すと「おまかせ」'}
         >{writeMode === 'auto' ? '🪄 おまかせ' : '✋ 毎回確認'}</button>
         {/* 📚 資料を使うか（2026-08-25 Ryosuke と設計）。
             **設定はプロジェクトごとなのに、使う場所に一度も出ていなかった。**
@@ -1149,8 +1149,8 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
               ragEnabled ? 'text-ink border-sakura' : 'text-ink-muted hover:text-ink border-line'
             }`}
             title={ragEnabled
-              ? '📚 資料：このプロジェクトのチャットで使っています。クリックで使わないに切替'
-              : '📚 資料：このプロジェクトのチャットで使いません。クリックで使うに切替'}
+              ? '押すと使わなくなります'
+              : '押すと使うようになります'}
           >{ragEnabled ? '📚 資料を使う' : '📚 資料を使わない'}</button>
         )}
       </div>
@@ -1182,7 +1182,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
                   読める。**実装と文面がずれていた。** */}
               {!(claudeActive && projectDir) && !shouldTryImagesDirectly(model) && (
                 <span className="self-center text-[11px] text-ink-muted">
-                  「{modelLabel(model)}」は画像を扱えないため、送信すると
+                  「{modelLabel(model)}」は画像を扱えないため、
                   「{modelLabel(getDefaultVisionModel())}」が読み取り、
                   続きは「{modelLabel(model)}」が行います
                 </span>

@@ -26,7 +26,7 @@ export function ResumedNotesView({ notes, withMessage = false }: { notes: Dedica
           <div key={n.startedAt} className="rounded-lg border border-brand-yellow/70 bg-overlay p-3 space-y-1">
             <p className="text-xs font-semibold text-ink leading-relaxed">{n.headline}</p>
             {line && (
-              <p className={`text-xs leading-relaxed select-text ${NOTE_TONE_CLASS[line.tone]}`}><FailureLines text={line.text} /></p>
+              <p className={`text-xs leading-relaxed select-text whitespace-pre-wrap ${NOTE_TONE_CLASS[line.tone]}`}><FailureLines text={line.text} /></p>
             )}
             {n.warnings.map((w, j) => (
               <p key={j} className="text-xs text-brand-yellow leading-relaxed select-text whitespace-pre-wrap"><FailureLines text={w} /></p>

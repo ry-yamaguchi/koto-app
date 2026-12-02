@@ -386,7 +386,7 @@ export function commandScopeNote(projectDir: string | null | undefined, execRoot
     if (last === PUBLISH_DIR && parts.length > 1) return parts[parts.length - 2]
     return last ?? abs
   }
-  return `\n⚠️ 通常と異なる場所で実行しようとしています。`
+  return `\n通常と異なる場所で実行しようとしています。`
     + `いま開いているのは「${name(p)}」ですが、「${name(e)}」の中で実行されます。`
     + `心当たりがなければ拒否してください。`
 }

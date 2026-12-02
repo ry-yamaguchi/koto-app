@@ -127,7 +127,7 @@ const readAll = (d: string) => ['.sakuraide.json', '.sakura-cloud/env.json', '.s
   try { return fs.readFileSync(path.join(d, f), 'utf-8') } catch { return null }
 })
 const KEEP_TWIN = { risk: 'twin', folders: ['copy'] }
-const KEPT_LINE = `保存場所『${A}』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『copy』も同じデータを使っています。`
+const KEPT_LINE = `保存場所『${A}』とデータは残ります（月額が続きます）。フォルダ『copy』も同じデータを使っています。`
 /** 保存場所 A の残り（保存場所だけ。アプリ・レジストリは無い）。 */
 const putStorageA = () => setupProject(dir, { env: [A], resources: [bucketRef(A)] })
 /** 同じ保存場所 A の同じ prefix を持つ複製（公開の記録は無い。「用意しただけ」の複製）。 */
@@ -184,7 +184,7 @@ describe('T-1e R4 の形: 公開の記録の無い複製が同じ保存場所を
     expect(unsteppedLeftoverNote(facts, false)).toBe(KEPT_LINE)
     expect(leftoverStorageNoteLine(plan, facts)).toBe('') // 段が無いので、残りの段の行は無い
     // チェックを外した回の1行は、keep の有無によらず今の文（保存場所が残ることと月額）。keep の理由は言わない
-    expect(keptStorageNoteOf(facts)).toBe(`保存場所「${A}」とその中のデータは残ります（消すまで月額495円・税込が続きます）。`)
+    expect(keptStorageNoteOf(facts)).toBe(`保存場所『${A}』とデータは残ります。消すまで月額495円・税込が続きます。`)
     // HANAMII の行が加わる回（rowNotes の経路）でも、同じ保存場所は「残ります」
     const withRow = { ...facts, targets: ['hanamii' as const] }
     expect(rowStorageNotesOf(planProjectDeleteTeardown(withRow), withRow)).toEqual([{ target: 'hanamii', note: KEPT_LINE }])
@@ -201,7 +201,7 @@ describe('T-1e R4 の形: 公開の記録の無い複製が同じ保存場所を
     expect(facts.sharedLeftover?.placements).toEqual([{ bucket: A, prefix: PREFIX, shared: true, keep: { risk: 'unread', folders: ['copy'] } }])
     expect(planProjectDeleteTeardown(facts)).toEqual({ block: null, teardown: [], twinned: [] })
     expect(unsteppedLeftoverNote(facts, false)).toBe(
-      `保存場所『${A}』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『copy』の記録を読めないため、同じデータを使っているか確かめられませんでした。`)
+      `保存場所『${A}』とデータは残ります（月額が続きます）。フォルダ『copy』の記録を読めないため、同じデータを使っているか確認できませんでした。`)
   })
 
   it('★★ 対照: 兄弟が別のバケット・別の prefix なら keep は付かず、今までどおり段を足す', async () => {
@@ -258,9 +258,9 @@ describe('T-1e 一部だけ keep（混在）: 段は足され、確認は消す�
     const r = await runProjectDelete(dir, plan, true, makeDeps(ask, trashItem))
     expect(ask.asked).toHaveLength(1)
     expect(ask.asked[0].title).toBe('保存場所を破棄します')
-    expect(ask.asked[0].body).toContain(`保存場所『${B}』にある、このプロジェクトのデータも削除します。`)
-    expect(ask.asked[0].body).not.toContain(`保存場所『${A}』にある、このプロジェクトのデータも削除します。`)
-    expect(ask.asked[0].body).toContain(`保存場所『${A}』とその中のデータは残ります`)
+    expect(ask.asked[0].body).toContain(`保存場所『${B}』のデータも削除します。`)
+    expect(ask.asked[0].body).not.toContain(`保存場所『${A}』のデータも削除します。`)
+    expect(ask.asked[0].body).toContain(`保存場所『${A}』とデータは残ります`)
     expect(ask.asked[0].body).toContain('フォルダ『copy』も同じデータを使っています。')
     expect(win.teardownCalls).toHaveLength(1)
     expect((win.teardownCalls[0][2] as any).shownPlacements).toEqual([{ bucket: A, prefix: PREFIX, keepData: true }, { bucket: B, prefix: PREFIX }])
@@ -288,7 +288,7 @@ describe('T-1e 一部だけ keep（混在）: 段は足され、確認は消す�
     const trashItem = vi.fn(async (_p: string) => {})
     await runProjectDelete(dir, plan, true, makeDeps(wrapped, trashItem))
     expect([withChoices, plain]).toEqual([1, 0]) // 選択つきの確認だけが開く
-    expect(ask.asked[0].title).toBe('保存場所・コンテナレジストリを破棄します')
+    expect(ask.asked[0].title).toBe('保存場所を破棄します') // 借り物のレジストリはチェックが既定オフなので、見出しに入れない
     expect(win.teardownCalls).toHaveLength(1)
     expect(win.teardownCalls[0][2]).toStrictEqual({
       confirmed: true,
@@ -305,8 +305,8 @@ describe('T-1e 一部だけ keep（混在）: 段は足され、確認は消す�
     const facts = await readProjectDeleteFacts(dir)
     const plan = planProjectDeleteTeardown(facts)
     const line = leftoverStorageNoteLine(plan, facts)
-    expect(line).toContain(`保存場所『${B}』にある、このプロジェクトのデータも削除します。`)
-    expect(line).not.toContain(`保存場所『${A}』にある、このプロジェクトのデータも削除します。`)
+    expect(line).toContain(`保存場所『${B}』のデータも削除します。`)
+    expect(line).not.toContain(`保存場所『${A}』のデータも削除します。`)
     expect(line.endsWith(KEPT_LINE)).toBe(true)
   })
 })

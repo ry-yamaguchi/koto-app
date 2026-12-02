@@ -15,7 +15,7 @@ import { TARGET_CHECK_OTHER_BUSY_NOTE } from './targetCheck'
 export const WRITE_FIX_BUTTON_LABEL = '🛠 AIに修正させる'
 
 /** 押した時点で、印の指摘がもう無かったときに出す一言。 */
-export const WRITE_FIX_ALREADY_FIXED_NOTE = 'ℹ️ もう直っているので、AI には頼みませんでした。'
+export const WRITE_FIX_ALREADY_FIXED_NOTE = 'もう直っています。AI には依頼していません。'
 
 /** これより長いファイルは、確かめられないので印を残す（上限の定義は shared/writeCheckLimits.ts）。 */
 const MAX_CHECKED_LENGTH = WRITE_CHECK_MAX_CHARS

@@ -228,8 +228,7 @@ describe("publishAppFlow: 5. Let's Encrypt のメールが無ければ止め、�
     expect(r.stage).toBe('lets-encrypt')
     expect(calls).toEqual(['GET /clusters/cluster-x'])
     // 案内先は手順8のメール欄（手順8が出る状態では手順5の入力欄は畳まれて無い。README・usage-guide・手順5の説明文と同じ）。
-    expect(r.message).toContain('手順8')
-    expect(r.message).toContain('メール欄')
+    expect(r.message).toContain("Let's Encrypt のメールアドレスを入力してください")
     expect(r.message).not.toContain('手順5')
     expect(r.message, '案内に丸数字が戻っている（2026-10-07・作者の決定）').not.toMatch(/[①-⑳]/)
   })
@@ -243,7 +242,7 @@ describe("publishAppFlow: 5. Let's Encrypt のメールが無ければ止め、�
     const r = await publishAppFlow(AUTH, projectDir, makeInput(), CONFIRMED, baseUrl)
     expect(r.ok).toBe(false)
     expect(r.stage).toBe('lets-encrypt')
-    expect(r.message).toContain('手順8')
+    expect(r.message).toContain("Let's Encrypt のメールアドレスを入力してください")
     expect(r.message).not.toContain('手順5')
     expect(r.message, '案内に丸数字が戻っている（2026-10-07・作者の決定）').not.toMatch(/[①-⑳]/)
   })
@@ -331,7 +330,7 @@ describe('publishAppFlow: A. クラスタの公開ポート（80/http・443/http
     const r = await publishAppFlow(AUTH, projectDir, makeInput(), CONFIRMED, baseUrl)
     expect(r.ok).toBe(true)
     expect(r.stage).toBe('done')
-    expect(r.warnings?.some(w => w.includes('待ち受けポート'))).toBe(true)
+    expect(r.warnings?.some(w => w.includes('ポート'))).toBe(true)
   })
 
   it('★ PATCH のあとにポートが欠けていたら stage:cluster-ports で止め、直前の操作のせいかもしれないと分かる文言にする', async () => {
@@ -364,7 +363,7 @@ describe('publishAppFlow: A. クラスタの公開ポート（80/http・443/http
     expect(r.ok).toBe(false)
     expect(r.stage).toBe('cluster-ports')
     expect(r.message).toContain('80')
-    expect(r.message).toContain('メールを設定したあと')
+    expect(r.message).toContain('メール設定後')
     expect(calls).toEqual([
       'GET /clusters/cluster-x',
       'PATCH /clusters/cluster-x/load_balancer',
@@ -379,7 +378,7 @@ describe('publishAppFlow: A. クラスタの公開ポート（80/http・443/http
     const r = await publishAppFlow(AUTH, projectDir, makeInput(), CONFIRMED, baseUrl)
     expect(r.ok).toBe(true)
     expect(r.stage).toBe('done')
-    expect((r.warnings ?? []).some(w => w.includes('待ち受けポート'))).toBe(false)
+    expect((r.warnings ?? []).some(w => w.includes('ポート'))).toBe(false)
   })
 })
 
@@ -643,7 +642,7 @@ describe('publishAppFlow: 9. cleanup は active（新版）を消さず、DEFAUL
     })
     const r = await publishAppFlow(AUTH, projectDir, makeInput(), CONFIRMED, baseUrl)
     expect(r.ok).toBe(true)
-    expect(r.warnings?.some(w => w.includes('バージョン『1』の削除に失敗しました'))).toBe(true)
+    expect(r.warnings?.some(w => w.includes('古いバージョン『1』を削除できませんでした'))).toBe(true)
   })
 })
 
@@ -689,7 +688,7 @@ describe('publishAppFlow: 10. LBノードのアドレスが lbAddresses とし�
     const r = await publishAppFlow(AUTH, projectDir, makeInput(), CONFIRMED, baseUrl)
     expect(r.ok).toBe(true)
     expect(r.lbAddresses).toBeUndefined()
-    expect(r.warnings?.some(w => w.includes('ロードバランサノードのアドレスを取得できませんでした'))).toBe(true)
+    expect(r.warnings?.some(w => w.includes('ロードバランサの IP を取得できませんでした'))).toBe(true)
   })
 })
 
@@ -739,7 +738,7 @@ describe('publishAppFlow: 11. 正常系の呼び出し順を固定する（掟10
     expect(r.version).toBe(2)
     // D-5: 実測の `59.106.222.212/24` は素の IP になって応答・message に載る（`/` を含まない）
     expect(r.lbAddresses).toEqual(['59.106.222.212'])
-    expect(r.message).toBe('公開しました。DNS の A レコードを次の IP に向けてください: 59.106.222.212')
+    expect(r.message).toBe('公開しました。DNS の A レコードを 59.106.222.212 に向けてください。')
 
     expect(bodies['POST /applications']).toEqual({ name: 'myapp2', clusterID: 'cluster-x' })
     expect(bodies['POST /applications/app-1/versions']).toMatchObject({
@@ -889,7 +888,7 @@ describe('publishAppFlow: 12. lb-address 段は空なら待って再取得し、
     expect(sleeps.every(ms => ms === 10000)).toBe(true)
     expect(calls.filter(c => c === LB_NODES_KEY).length).toBe(19) // 初回 + 18回の取り直し
     expect(r.lbAddresses).toBeUndefined()
-    expect(r.warnings?.some(w => w.includes('ロードバランサノードのアドレスが見つかりませんでした'))).toBe(true)
+    expect(r.warnings?.some(w => w.includes('ロードバランサの IP がまだ付いていません'))).toBe(true)
     expect(r.message).toContain('IP を再取得')
     expect(r.message).not.toContain('取り直す') // 0.6.21（作者の決定 2026-10-01）: 「取り直す」は「再取得」に揃えた。直す前の言い方は戻さない
     // B（D-19）: 確認できなかったので記録に IP は残らない（前の値が無い場合は null が書かれる）。
@@ -932,7 +931,7 @@ describe('publishAppFlow: 12. lb-address 段は空なら待って再取得し、
     expect(r.ok).toBe(true)
     expect(sleeps).toEqual([])
     expect(calls.filter(c => c === LB_NODES_KEY).length).toBe(1)
-    expect(r.warnings?.some(w => w.includes('ロードバランサノードのアドレスを取得できませんでした'))).toBe(true)
+    expect(r.warnings?.some(w => w.includes('ロードバランサの IP を取得できませんでした'))).toBe(true)
   })
 })
 
@@ -1024,7 +1023,7 @@ describe('refreshLbAddresses: 記録の ID で LB ノードを1回引き、素�
     const baseUrl = await listen(routedServer({ [LB_NODES_KEY]: LB_NODES_ONE }, calls))
     const r = await refreshLbAddresses(AUTH, projectDir, baseUrl)
     expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.message).toContain('手順5でクラスタを作ってから')
+    if (!r.ok) expect(r.message).toContain('手順5でクラスタを作成してください')
     expect(calls).toEqual([])
   })
 
@@ -1046,7 +1045,7 @@ describe('refreshLbAddresses: 記録の ID で LB ノードを1回引き、素�
     const baseUrl = await listen(routedServer({ [LB_NODES_KEY]: { status: 500, body: { status: 500, title: 'boom' } } }, calls))
     const r = await refreshLbAddresses(AUTH, projectDir, baseUrl)
     expect(r.ok).toBe(false)
-    if (!r.ok) expect(r.message).toContain('ロードバランサノードのアドレスを取得できませんでした')
+    if (!r.ok) expect(r.message).toContain('ロードバランサの IP を取得できませんでした')
     expect(readApprunDedicatedFs(projectDir).lbAddresses).toBeUndefined()
   })
 })
@@ -1093,7 +1092,7 @@ describe('publishAppFlow: 14. 公開のあと、アプリが応答している�
     expect(probes[0].host).toBe('app.example.com') // Host ヘッダと SNI に使うホスト名
     expect(probes[0].path.startsWith('/.koto-build')).toBe(true)
     expect(probes[0].timeoutMs).toBe(10000)
-    expect(progress).toContain('🩺 アプリが応答するか確かめています…')
+    expect(progress).toContain('アプリが応答するか確認しています…')
     expect(r.warnings ?? []).toEqual([])
   })
 
@@ -1179,7 +1178,7 @@ describe('publishAppFlow: 14. 公開のあと、アプリが応答している�
     expect(probes.length).toBe(1)
     expect(probes[0].path.startsWith('/?t=')).toBe(true) // 目印ではなく根へ当てる
     // **スキップしていないので、「スキップしました」の1行は出ない**
-    expect((r.warnings ?? []).some(w => w.includes('応答の確認をスキップしました'))).toBe(false)
+    expect((r.warnings ?? []).some(w => w.includes('応答を確認できませんでした'))).toBe(false)
   })
 
   it('★★(f) 静的配信でも版が分からなければ、目印と比べようが無いので根へ当てる（推測で ok にしない）', async () => {
@@ -1232,10 +1231,10 @@ describe('publishAppFlow: 14. 公開のあと、アプリが応答している�
     expect(r.verify).toBeUndefined()
     expect(probes).toEqual([])
     // 「スキップした」旨がちょうど1行あること（無言で通り過ぎない）
-    const skipped = (r.warnings ?? []).filter(w => w.includes('応答の確認をスキップしました'))
+    const skipped = (r.warnings ?? []).filter(w => w.includes('IP を取得できず、応答を確認できませんでした'))
     expect(skipped.length).toBe(1)
     // どちらの理由でスキップしたのかが分かること（像の作りの話と取り違えない）
-    expect(skipped[0]).toContain('ロードバランサの IP を取得できなかったため')
+    expect(skipped[0]).toContain('「🔄 IP を再取得」')
     expect(skipped[0]).not.toContain('とばし') // 0.6.21: 「とばす」は「スキップ」に揃えた。直す前の言い方は戻さない
     expect(skipped[0]).not.toContain('応答の確認の対象外')
   })
@@ -1439,9 +1438,9 @@ describe('publishAppFlow: 14-2. Node の像は根（/）へ当てて応答を確
     }, baseUrl)
     expect(r.verify).toBeUndefined()
     expect(probes).toEqual([])
-    const skipped = (r.warnings ?? []).filter(w => w.includes('応答の確認をスキップしました'))
+    const skipped = (r.warnings ?? []).filter(w => w.includes('IP を取得できず、応答を確認できませんでした'))
     expect(skipped.length).toBe(1)
-    expect(skipped[0]).toContain('ロードバランサの IP を取得できなかったため')
+    expect(skipped[0]).toContain('「🔄 IP を再取得」')
     expect(skipped[0]).not.toContain('とばし') // 0.6.21: 「とばす」は「スキップ」に揃えた。直す前の言い方は戻さない
     // 直す前の理由（像の作り）では、もうとばさない
     expect(skipped[0]).not.toContain('応答の確認の対象外')
@@ -1682,7 +1681,7 @@ describe('publishAppFlow: 16. コンテナの様子は no-backend のときだ�
     expect(r.verify).toBe('no-backend')
     expect(r.containerStates).toBeUndefined() // 「引けなかった」を0件に倒さない
     expect(r.warnings ?? []).toEqual(
-      expect.arrayContaining([expect.stringContaining('コンテナの状態を取得できませんでした')]),
+      expect.arrayContaining([expect.stringContaining('コンテナの状態を確認できませんでした')]),
     )
   })
 
@@ -1721,7 +1720,7 @@ describe('publishAppFlow: 16. コンテナの様子は no-backend のときだ�
     expect(r.containerStates).toBeUndefined() // ← ここが [] に戻ったら「未確認」を「0件」と言い切っている
     // 2026-10-08: 読み取れなかった理由は、応答の形が悪いと決めつけない（以前の「応答の形式が想定と違うため」は、違っていた Koto の読み方を応答のせいにしていた）
     expect(r.warnings ?? []).toEqual(
-      expect.arrayContaining([expect.stringContaining('コンテナの状態を読み取れませんでした（応答にまだコンテナの情報が無いか、Koto の読み方が応答と合っていない可能性があります）')]),
+      expect.arrayContaining([expect.stringContaining('コンテナの状態を確認できませんでした。')]),
     )
     expect((r.warnings ?? []).join('\n')).not.toContain('応答の形式が想定と違う')
   })
@@ -1772,6 +1771,6 @@ describe('publishAppFlow: 16. コンテナの様子は no-backend のときだ�
     }, baseUrl)
     expect(r.ok).toBe(true)
     expect(r.containerStates).toBeUndefined()
-    expect(r.warnings ?? []).toEqual(expect.arrayContaining([expect.stringContaining('コンテナの状態を読み取れませんでした')]))
+    expect(r.warnings ?? []).toEqual(expect.arrayContaining([expect.stringContaining('コンテナの状態を確認できませんでした')]))
   })
 })

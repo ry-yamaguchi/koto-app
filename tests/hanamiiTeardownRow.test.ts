@@ -149,10 +149,11 @@ describe('E 行 → 流れ → 本物の main: 押す → 確認 → 破棄 → 
   it('★★★ 確認の文は共通の文の作り手が、記録と保存場所から作る: 名前・保存場所・「元に戻せません」は言い、共用型の URL の文は言わない', async () => {
     const m = H.mountRow()
     const props = await H.pressAndWaitConfirm(m)
-    expect(props.body).toContain(`対象のプロジェクト: 『${path.basename(H.dir)}』`) // 先頭はフォルダ名
-    expect(props.body).toContain("次を破棄します: HANAMII のプロジェクト『myapp』・保存場所『koto-data-x』にある、このプロジェクトのデータ")
-    expect(props.body).toContain('保存場所にあるデータの削除は元に戻せません')
-    expect(props.body).toContain('▲ Vercel でも使っているため、そちらで公開中のアプリのデータも消えます') // 記録のほかの公開先（publish.targets の vercel）を名前で言う
+    expect(props.target).toEqual({ label: 'プロジェクト', name: path.basename(H.dir) }) // 窓の target はフォルダ名
+    expect(props.body).not.toContain('プロジェクト: 『')
+    expect(props.body).toContain("次を破棄します:\n・HANAMII のプロジェクト『myapp』\n・保存場所『koto-data-x』のデータ")
+    expect(props.body).toContain('保存場所のデータは元に戻せません')
+    expect(props.body).toContain('▲ Vercel でも使っているため、そのアプリのデータも消えます') // 記録のほかの公開先（publish.targets の vercel）を名前で言う
     expect(props.body).not.toContain('URL')
     expect(props.body).not.toContain('課金は止まります')
     props.onCancel()
@@ -258,10 +259,10 @@ describe('E 行 → 流れ → 本物の main: 押す → 確認 → 破棄 → 
     m.unmount()
   })
 
-  it('★★ 🗑 の文字と title: 「🗑 破棄」。title は「破棄します」。別の行の破棄が走っている（blocked）あいだは押せない', () => {
+  it('★★ 🗑 の文字と title: 「🗑 破棄」。押せるときは title を付けない。別の行の破棄が走っている（blocked）あいだは押せない', () => {
     const m = H.mountRow()
     expect(m.parts.button.props.children).toBe('🗑 破棄')
-    expect(m.parts.button.props.title).toContain('破棄します')
+    expect(m.parts.button.props.title).toBeUndefined() // 押せるときは title を付けない
     expect(m.parts.button.props.disabled).toBe(false)
     m.unmount()
     const blocked = H.mountRow({ blocked: true })
@@ -304,7 +305,7 @@ describe('記録が読めない／消すものが無い: 確認も要求も出�
     await until(() => m.outcomes.length === 1, '結果が届かない')
     expect(m.confirm.props.open).toBe(false)
     expect(h.calls).toEqual([])
-    expect(m.outcomes[0].outcome.view.message).toMatch(/^破棄するものの記録を読めませんでした: /)
+    expect(m.outcomes[0].outcome.view.message).toMatch(/^破棄するものの記録を読めませんでした。何も破棄していません。\n詳細: ./)
     expect(H.win.busy).toEqual([])
     m.unmount()
   })
@@ -316,7 +317,7 @@ describe('記録が読めない／消すものが無い: 確認も要求も出�
     await until(() => m.outcomes.length === 1, '結果が届かない')
     expect(m.confirm.props.open).toBe(false)
     expect(h.calls).toEqual([])
-    expect(m.outcomes[0].outcome.view.message).toContain('HANAMII の管理画面から削除してください')
+    expect(m.outcomes[0].outcome.view.message).toContain('管理画面から削除してください')
     m.unmount()
   })
 })

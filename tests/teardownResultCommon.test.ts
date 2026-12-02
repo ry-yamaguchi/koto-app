@@ -38,11 +38,11 @@ const STORAGE = (b: string): TeardownLeftover => ({ label: `保存場所『${b}�
 const SERVICE = (label: string, billing: boolean): TeardownLeftover => ({ label, billing, kind: 'service' })
 
 // 保存場所が入っているときは、削除する前の確かめを添える（保存場所はほかのプロジェクトも使っていることがある。Koto は中身を確かめていない）
-const STORAGE_CHECK = '保存場所は、ほかのプロジェクトも使っていないか確かめてから削除してください。消すと、そのプロジェクトのデータも消えます。'
+const STORAGE_CHECK = '保存場所は、ほかのプロジェクトも使っていないか確認してから削除してください。使っていると、そのデータも消えます。'
 const REMAINING_SENTENCE = (names: string) =>
-  `削除できずに残っているものがあります。残っている間は課金が続きます。コントロールパネルから直接削除することもできます: ${names}${names.includes('保存場所『') ? `。${STORAGE_CHECK}` : ''}`
+  `削除できずに残っているものがあります。消すまで課金が続きます: ${names}${names.includes('保存場所『') ? `。${STORAGE_CHECK}` : ''}`
 const IN_PROGRESS_SENTENCE =
-  '削除の途中で、待ち切れずに止まりました。しばらくしてから、もう一度削除を実行してください（続きから進みます）。'   // T203（V12）: 「記録は残してあるので、」を削った
+  '削除の途中で、待ち切れずに止まりました。しばらくして再度削除してください。続きから進みます。'   // T203（V12）: 「記録は残してあるので、」を削った
 
 const APP_LINE = 'アプリケーション『app1』を削除しました（消えたことを確認）'
 const CLUSTER_LINE = "クラスタ『c1』を削除しました"
@@ -52,7 +52,7 @@ const SHARED_STORAGE_DONE = (b: string) => `保存場所『${b}』のデータ�
 const SHARED_RETRY = 'もう一度 🗑 破棄を押すと、保存場所の削除だけをやり直します。'
 const KEY_WARN = '⚠️ 保存場所のアクセスキーを無効にできませんでした。コントロールパネルから確認してください'
 const NOTE_WARN = '※ このプロジェクトがどのコンテナレジストリを使っていたかの記録がないため、レジストリは削除していません'
-const DONE_MSG = '削除の要求はすべて受け付けられ、一覧から消えたことを確認しました。コントロールパネルでもご確認ください。'
+const DONE_MSG = '削除の要求はすべて受け付けられ、一覧から消えたことを確認しました。'
 // 返り値が文のまま持っている知らせ（warnings・notice・verifyNote）。今の3つの IPC は返さないが、新しい知らせは warnings で返すのが main の決まり。
 const NEW_WARN = '⚠️ 新しい知らせです（月額が続きます）'
 const PLAIN_WARN = '保存場所のアクセスキーを、コントロールパネルで確かめてください'
@@ -174,7 +174,7 @@ const CASES: Case[] = [
     name: '専有型 10 保存場所が2件・1件目で止まった（remainingBuckets つき。一覧にも警告にも2件とも出る）', target: DEDICATED,
     raw: {
       ok: false, appDeleted: true, executed: [APP_LINE, CLUSTER_LINE],
-      message: "保存場所『koto-data-x』の中身を確認できないため、削除を中止しました: 一覧を取得できませんでした\n保存場所『koto-data-x』『koto-data-y』が残っています（消すまで月額が続きます）。",
+      message: "保存場所『koto-data-x』の中身を確認できないため、削除していません。一覧を取得できませんでした\n保存場所『koto-data-x』『koto-data-y』が残っています（月額が続きます）。",
       remaining: { storageBucket: 'koto-data-x' }, remainingBuckets: ['koto-data-x', 'koto-data-y'],
     },
     check: v => {
@@ -185,9 +185,9 @@ const CASES: Case[] = [
   // ── 共用型（cloud:teardown）4通り＋ ──
   {
     name: '共用型 1 成功', target: SHARED,
-    raw: { ok: true, executed: ["AppRun アプリ『myapp』を削除しました"], skipped: [], keptBucketName: null, message: '保存場所にあった、このプロジェクトのデータを削除しました。' },
+    raw: { ok: true, executed: ["AppRun アプリ『myapp』を削除しました"], skipped: [], keptBucketName: null, message: '保存場所のデータを削除しました。' },
     check: v => {
-      expect(v).toMatchObject({ ok: true, state: 'done', appDeleted: null, remaining: [], inProgress: [], warnings: [], message: '保存場所にあった、このプロジェクトのデータを削除しました。' })
+      expect(v).toMatchObject({ ok: true, state: 'done', appDeleted: null, remaining: [], inProgress: [], warnings: [], message: '保存場所のデータを削除しました。' })
     },
   },
   {
@@ -248,7 +248,7 @@ const CASES: Case[] = [
     name: '共用型 8 全部消えた（アプリと保存場所。appDeleted が読める）', target: SHARED,
     raw: {
       ok: true, appDeleted: true, executed: [SHARED_APP_LINE, SHARED_STORAGE_DONE('koto-data-a')], skipped: [], keptBucketName: null,
-      message: '保存場所にあった、このプロジェクトのデータを削除しました。',
+      message: '保存場所のデータを削除しました。',
     },
     check: v => {
       expect(v).toMatchObject({ ok: true, state: 'done', appDeleted: true, remaining: [], inProgress: [], warnings: [] })
@@ -260,7 +260,7 @@ const CASES: Case[] = [
     raw: {
       ok: false, appDeleted: true, executed: [SHARED_APP_LINE], skipped: [], keptBucketName: null,
       remainingBucket: 'koto-data-a', remainingBuckets: ['koto-data-a', 'koto-data-b'],
-      message: `保存場所『koto-data-a』の一覧を取得できませんでした\n保存場所『koto-data-a』『koto-data-b』が残っています（消すまで月額が続きます）。${SHARED_RETRY}`,
+      message: `保存場所『koto-data-a』の一覧を取得できませんでした\n保存場所『koto-data-a』『koto-data-b』が残っています（月額が続きます）。${SHARED_RETRY}`,
     },
     check: v => {
       expect(v).toMatchObject({ ok: false, state: 'failed', appDeleted: true, inProgress: [] })
@@ -280,7 +280,7 @@ const CASES: Case[] = [
     name: '共用型 11 鍵の無効化に失敗（成功のまま ⚠️ の行。起きたことから警告へ移る）', target: SHARED,
     raw: {
       ok: true, appDeleted: true, executed: [SHARED_APP_LINE, SHARED_STORAGE_DONE('koto-data-a'), KEY_WARN], skipped: [], keptBucketName: null,
-      message: '保存場所にあった、このプロジェクトのデータを削除しました。',
+      message: '保存場所のデータを削除しました。',
     },
     check: v => {
       expect(v).toMatchObject({ ok: true, state: 'done', appDeleted: true, remaining: [] })
@@ -292,7 +292,7 @@ const CASES: Case[] = [
     name: '共用型 12 ほかのプロジェクトが使うので、保存場所そのものは残した（成功。残ったものには入れず、警告だけ）', target: SHARED,
     raw: {
       ok: true, appDeleted: true, executed: [SHARED_APP_LINE, STORAGE_DONE_LINE], skipped: [],
-      keptBucketName: 'koto-data-x', keptBucketNames: ['koto-data-x'], message: '保存場所にあった、このプロジェクトのデータを削除しました。',
+      keptBucketName: 'koto-data-x', keptBucketNames: ['koto-data-x'], message: '保存場所のデータを削除しました。',
     },
     check: v => {
       expect(v).toMatchObject({ ok: true, state: 'done', appDeleted: true, remaining: [] })
@@ -305,7 +305,7 @@ const CASES: Case[] = [
     name: '共用型 13 設定（env.json）から外した保存場所を、言って消した（state にだけあった分。成功で、⚠️ の行は出ない）', target: SHARED,
     raw: {
       ok: true, appDeleted: true, executed: [SHARED_APP_LINE, SHARED_STORAGE_DONE('koto-data-b')], skipped: [], keptBucketName: null,
-      message: '保存場所にあった、このプロジェクトのデータを削除しました。',
+      message: '保存場所のデータを削除しました。',
     },
     check: v => {
       expect(v).toMatchObject({ ok: true, state: 'done', appDeleted: true, remaining: [], warnings: [] })
@@ -317,7 +317,7 @@ const CASES: Case[] = [
     raw: {
       ok: false, appDeleted: true, executed: [SHARED_APP_LINE, STORAGE_DONE_LINE, KEY_WARN], skipped: [],
       keptBucketName: 'koto-data-x', keptBucketNames: ['koto-data-x'], remainingBucket: 'koto-data-y', remainingBuckets: ['koto-data-y'],
-      message: `保存場所『koto-data-y』を削除できませんでした\n保存場所『koto-data-y』が残っています（消すまで月額が続きます）。${SHARED_RETRY}`,
+      message: `保存場所『koto-data-y』を削除できませんでした\n保存場所『koto-data-y』が残っています（月額が続きます）。${SHARED_RETRY}`,
     },
     check: v => {
       expect(v).toMatchObject({ ok: false, state: 'failed', appDeleted: true })
@@ -341,7 +341,7 @@ const CASES: Case[] = [
     name: 'HANAMII 2 保存場所が残った（複数・⚠️ つき）', target: HANAMII,
     raw: {
       ok: false, appDeleted: true, executed: ["HANAMII のプロジェクト『myapp』を削除しました", KEY_WARN],
-      remainingBucket: 'koto-a', remainingBuckets: ['koto-a', 'koto-b'], message: '保存場所『koto-a』を削除できませんでした\n保存場所『koto-a』『koto-b』が残っています（消すまで月額が続きます）。',
+      remainingBucket: 'koto-a', remainingBuckets: ['koto-a', 'koto-b'], message: '保存場所『koto-a』を削除できませんでした\n保存場所『koto-a』『koto-b』が残っています（月額が続きます）。',
     },
     check: v => {
       expect(v).toMatchObject({ ok: false, state: 'failed', appDeleted: true, inProgress: [] })
@@ -435,7 +435,7 @@ describe('結果の双子: その場の返り値と、summarizeResult を通し�
   })
 
   it('★ 警告の書き出しの定数は、main の実際の文の書き出しと一致する', () => {
-    expect(TEARDOWN_REMAINING_WARNING_HEAD).toBe('削除できずに残っているものがあります。残っている間は課金が続きます')
+    expect(TEARDOWN_REMAINING_WARNING_HEAD).toBe('削除できずに残っているものがあります。消すまで課金が続きます')
     expect(TEARDOWN_IN_PROGRESS_WARNING_HEAD).toBe('削除の途中で、待ち切れずに止まりました')
     const remaining = summarizeResult({ ok: false, remaining: { clusterID: 'c1' } }).warnings
     const stopped = summarizeResult({ ok: false, remaining: { clusterID: 'c1' }, inProgress: { clusterID: 'c1' } }).warnings
@@ -515,7 +515,7 @@ describe('読めない返り値・記録（推測で埋めない）', () => {
     for (const t of [DEDICATED, SHARED, HANAMII] as const) {
       for (const rec of [null, undefined, 'x', 5]) expect(resumedTeardownView(t, rec as never), `${t} ${JSON.stringify(rec)}`).toEqual(UNREADABLE)
     }
-    expect(TEARDOWN_RESULT_UNREADABLE).toBe('結果を読み取れませんでした。コントロールパネルで、実際の状態を確かめてください。')
+    expect(TEARDOWN_RESULT_UNREADABLE).toBe('結果を確認できませんでした。コントロールパネルで確認してください。')
   })
   it('記録は読み直さずそのまま使う: 警告は記録の warnings のまま（extra の事実から作り足さない）、起きたことは lines のまま', () => {
     const v = resumedTeardownView(HANAMII, { ok: true, lines: ['x'], warnings: ['⚠️ 記録の警告'], extra: { keptBucketName: 'koto-a' }, message: 'm' })
@@ -596,11 +596,11 @@ describe('まだ警告にしていない事実は、ここでも警告にしな�
     expect(twin(SHARED, raw).live.warnings).toEqual([])
     expect(twin(SHARED, raw).resumed).toEqual(twin(SHARED, raw).live)
   })
-  it('★ 公開（cloud:apply）の skipped も警告にならない: summarizeResult はすべての処理の記録で teardownWarningsOf を呼ぶので、足すと「段階3で対応」の行まで警告になる', () => {
-    // apply.ts の実際の文の形（`${a.description}: 段階3で対応`・`…: この操作には対応していません`）。公開の返り値は skipped を持つ
+  it('★ 公開（cloud:apply）の skipped も警告にならない: summarizeResult はすべての処理の記録で teardownWarningsOf を呼ぶので、足すとスキップの行まで警告になる', () => {
+    // apply.ts の実際の文の形（`${a.description}: イメージのビルド後に実行します`・`…: この操作には対応していません`）。公開の返り値は skipped を持つ
     const publish = {
       ok: true, executed: ['AppRun アプリ『myapp』を作成しました'], url: 'https://myapp.example.test',
-      skipped: ['コンテナレジストリを作成: 段階3で対応', 'イメージを登録: この操作には対応していません'],
+      skipped: ['イメージを登録: この操作には対応していません', 'AppRunアプリを更新: イメージのビルド後に実行します'],
     }
     expect(teardownWarningsOf(publish)).toEqual([])
     expect(summarizeResult(publish).warnings).toEqual([])

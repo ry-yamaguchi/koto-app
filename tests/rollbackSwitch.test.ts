@@ -16,7 +16,7 @@ describe('buildSwitchConfirmMessage: 確認文言', () => {
 
   it('最新に戻す（versionName: null）ときの文言', () => {
     const msg = buildSwitchConfirmMessage({ versionName: null, label: '最新のバージョン', isSplit: false })
-    expect(msg).toContain('最新のバージョンに自動で追従する状態へ戻します')
+    expect(msg).toContain('最新のバージョンに戻します')
   })
 
   // 3【中】: split のときは「いま複数のバージョンに分けて見せている状態は失われます」を

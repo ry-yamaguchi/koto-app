@@ -8,6 +8,8 @@ import { AI_ENGINE_SEND_NOTE, WEB_SEARCH_SEND_NOTE, OSV_SEND_NOTE } from '../src
 const read = (rel: string) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf-8')
 const ONBOARDING = read('src/renderer/components/OnboardingModal.tsx')
 const CREDENTIALS = read('src/renderer/components/CredentialsModal.tsx')
+// 2026-12-01: Web 検索のカードは credentials/WebSearchCard.tsx へ切り出した
+const WEB_CARD = read('src/renderer/components/credentials/WebSearchCard.tsx')
 
 describe('送り先の一文', () => {
   it('文は表の文のまま', () => {
@@ -23,8 +25,9 @@ describe('送り先の一文', () => {
   })
 
   it('Web 検索のカードが Web 検索の定数を描く（文の直書きは禁止）', () => {
-    expect(CREDENTIALS).toContain("import { WEB_SEARCH_SEND_NOTE } from '../../shared/dataDestinationNotes'")
-    expect(CREDENTIALS).toContain('<p className="text-[11px] text-ink-muted mt-0.5">{WEB_SEARCH_SEND_NOTE}</p>')
+    expect(WEB_CARD).toContain("import { WEB_SEARCH_SEND_NOTE } from '../../../shared/dataDestinationNotes'")
+    expect(WEB_CARD).toContain('<p className="text-[11px] text-ink-muted mt-0.5">{WEB_SEARCH_SEND_NOTE}</p>')
+    expect(WEB_CARD).not.toContain('Tavily または Brave に送られます')
     expect(CREDENTIALS).not.toContain('Tavily または Brave に送られます')
   })
 

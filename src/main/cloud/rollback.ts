@@ -17,6 +17,8 @@
 
 import { buildRollbackBody } from '../../shared/apprunTraffic'
 import { apiErrorMessage, type RequestResult } from './client'
+import { cloudKeyAuthFailure } from './authFailure'
+import { joinFailureDetail } from '../../shared/failureDetail'
 
 /** performRollback が要求するクライアントの最小インターフェース。 */
 export interface TrafficClientLike {
@@ -54,12 +56,12 @@ export async function performRollback(opts: RollbackOptions): Promise<RollbackRe
   const r = await opts.client.putTraffics(opts.appId, buildRollbackBody(opts.versionName))
   if (r.dryRun === false && r.ok) return { ok: true }
   if (r.dryRun === false && (r.status === 401 || r.status === 403)) {
-    return { ok: false, message: '認証に失敗しました（クラウドのAPIキーを確認してください）' }
+    return { ok: false, message: cloudKeyAuthFailure(r) }
   }
   return {
     ok: false,
     message: r.dryRun === false
-      ? `切り替えに失敗しました（HTTP ${r.status}）${apiErrorMessage(r.data) ? ' — ' + apiErrorMessage(r.data) : ''}`
+      ? joinFailureDetail('切り替えに失敗しました。', `HTTP ${r.status}${apiErrorMessage(r.data) ? ' — ' + apiErrorMessage(r.data) : ''}`)
       : '予期しない応答',
   }
 }

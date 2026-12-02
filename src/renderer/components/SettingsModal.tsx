@@ -28,7 +28,7 @@ import Modal from '../ui/Modal'
 import FailureLines from './FailureLines'
 
 /** 利用額の見立ての断り（P-145・2026-11-24 作者決定の案A）。 */
-export const USAGE_ESTIMATE_NOTE = '料金表の単価で足した見立てで、さくらの月ごとの利用枠は引いていません。実際の請求は、さくらのコントロールパネルで確かめてください。'
+export const USAGE_ESTIMATE_NOTE = '概算で、月ごとの利用枠は引いていません。請求はさくらのコントロールパネルで確認してください。'
 
 interface KeyRow { label: string; apiKey: string }
 
@@ -36,7 +36,7 @@ interface KeyRow { label: string; apiKey: string }
 // 操作なので、押す前に必ず確認する（掟10: お金の歯止めは振る舞いで固定・confirmedActions.ts と同型）。
 // confirm が false（キャンセル）なら reset には一切触れない（＝今月の記録は0に戻らない）。
 export const RESET_USAGE_CONFIRM_MESSAGE =
-  'Koto が数えた今月の利用額を0に戻します。上限で止まっていた場合は、それも解除されます（実際の請求は減りません）。'
+  '上限で止まっていた場合は、それも解除されます。実際の請求は減りません。'
 
 export interface RunResetUsageWithConfirmDeps {
   confirm: (message: string) => Promise<boolean>
@@ -210,7 +210,6 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
           <SakuraLogo size={24} />
           <div>
             <h2 id="settings-modal-title" className="text-lg font-bold text-ink">設定</h2>
-            <p className="text-xs text-ink-secondary">AIの利用状況・費用の上限・Koto の設定</p>
           </div>
           <button onClick={onClose} aria-label="閉じる" className="ml-auto text-ink-muted hover:text-ink w-7 h-7 rounded-lg hover:bg-overlay">✕</button>
         </div>
@@ -232,7 +231,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
                 キー別の行で、そのキー自身の基準（checkBeforeRequestOf と同じ・isKeyOverLimit）
                 に対してだけ出す。 */}
             <div className="mt-2 flex items-center justify-between text-[11px] text-ink-muted">
-              <span>{usage.totalTokens.toLocaleString()} トークン（入力 {usage.promptTokens.toLocaleString()} / 出力 {usage.completionTokens.toLocaleString()}。日本語1文字で1〜2トークンが目安）</span>
+              <span>{usage.totalTokens.toLocaleString()} トークン（入力 {usage.promptTokens.toLocaleString()} / 出力 {usage.completionTokens.toLocaleString()}）</span>
               <button
                 onClick={async () => {
                   await runResetUsageWithConfirm(RESET_USAGE_CONFIRM_MESSAGE, {
@@ -268,13 +267,13 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
                           </span>
                         </div>
                         {over && (
-                          <p className="mt-0.5 text-[10px] text-brand-red">⚠️ 上限に達しています</p>
+                          <p className="mt-0.5 text-[10px] text-brand-red">上限に達しています</p>
                         )}
                       </div>
                     )
                   })}
                 </div>
-                <p className="text-[10px] text-ink-muted mt-1.5">上限はキーごとに「認証情報（⇧⌘,）」で設定できます。</p>
+                <p className="text-[10px] text-ink-muted mt-1.5">上限は認証情報で設定できます。</p>
               </div>
             )}
 
@@ -315,8 +314,8 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
                 <span className="text-sm text-ink-muted">（約¥{Math.round(approxJpyFromUsd(claudeCostUsd)).toLocaleString()}）</span>
               </div>
               <p className="mt-2 text-[11px] text-ink-muted">
-                Claude の料金は Anthropic から直接請求されます。上の「今月のさくらのAI Engine 利用額」や月間上限には入りません。
-                円は 1ドル＝{USD_JPY_APPROX}円 のおおよその換算です。実際の請求は Claude Console で確認してください。
+                Anthropic から直接請求され、さくらのAI Engine の月間上限には入りません。
+                円は 1ドル＝{USD_JPY_APPROX}円 の概算です。請求は Claude Console で確認してください。
               </p>
 
               {/* 所見8（任意）: 警告のみのしきい値。送信はブロックしない目安表示。
@@ -336,7 +335,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
                   />
                 </div>
                 {isOverClaudeWarnThreshold(claudeCostUsd, getClaudeWarnUsd()) && (
-                  <p className="mt-2 text-[11px] text-ink bg-brand-yellow/25 rounded-md px-2 py-1">⚠️ 設定した目安額を超えています</p>
+                  <p className="mt-2 text-[11px] text-ink bg-brand-yellow/25 rounded-md px-2 py-1">設定した目安額を超えています</p>
                 )}
               </div>
             </div>
@@ -368,9 +367,6 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
                   }}
                   className="bg-sakura text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:opacity-90"
                 >いますぐ再起動して更新する</button>
-                <p className="text-[11px] text-ink-muted leading-relaxed">
-                  押さなくても、次に Koto を起動したときに自動で切り替わります。
-                </p>
               </div>
             )}
             {/* 更新の記録（2026-08-11）。更新は失敗しても画面が静かなままなので、
@@ -384,7 +380,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
               className="mt-2 text-[11px] text-ink-muted hover:text-sakura underline underline-offset-2"
             >更新の記録を表示…</button>
             {/* 再起動の失敗も記録を開けなかった失敗も、更新が済んでいない通常の状態でも見えるように、強調の枠の外に置く */}
-            {applyError && <p className="mt-1 text-[11px] text-brand-red leading-relaxed select-text">⚠️ <FailureLines text={applyError} /></p>}
+            {applyError && <p className="mt-1 text-[11px] text-brand-red leading-relaxed select-text"><FailureLines text={applyError} /></p>}
           </div>
 
           {/* AIの思考表示（2026-08-03 ユーザー要望）。推論モデルは本文が出るまで沈黙するため、
@@ -405,11 +401,8 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
               思考を常に開いたままにする
             </label>
             <p className="mt-1.5 text-[11px] text-ink-muted leading-relaxed">
-              推論型のモデル（Kimi K2.7 など）は、回答する前の思考を表示できます。
-              既定では思考している間だけ開き、書き終わると畳みます。オンにすると畳まずに残します。
-              思考を出さないモデルでは表示されません。
-              <strong className="font-medium text-ink-secondary">思考は英語で書かれることがあります</strong>
-              （回答は日本語です）。
+              推論型のモデル（Kimi K2.7 など）の思考を、書き終わっても開いたままにします。
+              <strong className="font-medium text-ink-secondary">思考は英語のことがあります</strong>。
             </p>
           </div>
 
@@ -428,7 +421,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
               {GREET_ON_OPEN_LABEL}
             </label>
             <p className="mt-1.5 text-[11px] text-ink-muted leading-relaxed">
-              会話が空のプロジェクトを開くと、さくらのAI Engine が要約と質問を返し、その利用量を使います。Claude だけを使っているときは、決まった一言だけです。
+              会話が空のプロジェクトを開くと、さくらのAI Engine が要約と質問を返し、AI の利用料金がかかります。Claude だけのときは決まった一言です。
             </p>
           </div>
 
@@ -459,13 +452,13 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
                       さくらのAI Engine
                     </button>
                   </div>
-                  <p className="mt-1.5 text-[11px] text-ink-muted">使う AI をまだ選んでいないプロジェクトで使います。新規作成やチャット欄の上で選んだプロジェクトは、その選択のまま使います。</p>
+                  <p className="mt-1.5 text-[11px] text-ink-muted">使う AI をまだ選んでいないプロジェクトで使います。</p>
                 </>
               ) : hasClaudeKey ? (
                 <p className="text-sm text-ink">Claude のキーだけが登録されています。</p>
               ) : (
                 <p className="text-sm text-ink">
-                  さくらのAI Engineで動作しています（Claudeのキーを登録すると切り替えられます）。
+                  さくらのAI Engine を使っています。Claude のキーを登録すると切り替えられます。
                   {onOpenCredentials && (
                     <button
                       onClick={onOpenCredentials}
@@ -531,8 +524,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
             </select>
             {chatDesc && <p className="mt-1 text-sm text-ink-secondary">{chatDesc}</p>}
             <p className="mt-1 text-[11px] text-ink-muted">
-              チャットモードの会話で使います。会話ごとに個別変更もできます。
-              Claudeモードは、プロジェクトを開いた画面（IDEモード）でのみ使えます。
+              チャットモードの会話で使います。会話ごとに変えられます。
             </p>
           </div>
 
@@ -550,7 +542,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
               />
             </div>
             <p className="mt-1 text-[11px] text-ink-muted">
-              キーごとに上限を設定していない場合に適用される既定値です（空欄で無制限）。キー個別の上限は「認証情報（⇧⌘,）」で設定します。
+              キーごとの上限がないキーに使います。空欄は無制限です。
             </p>
           </div>
 
@@ -564,7 +556,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
           <label className="flex items-center justify-between cursor-pointer">
             <div>
               <div className="text-xs font-semibold text-ink">上限に達したら さくらのAI Engine を止める</div>
-              <div className="text-[11px] text-ink-muted">オフの場合は止めず、上限を超えたら作業中にも知らせます</div>
+              <div className="text-[11px] text-ink-muted">オフのときは止めず、超えたら作業中に知らせます</div>
             </div>
             <button
               onClick={() => persist({ ...settings, enforce: !settings.enforce })}
@@ -578,7 +570,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
           <details className="text-[11px] text-ink-muted">
             <summary className="cursor-pointer hover:text-ink-secondary">単価について</summary>
             <div className="mt-2 space-y-1">
-              <p>内蔵の概算単価（¥/100万トークン）で利用額を推定しています：</p>
+              <p>概算単価（¥/100万トークン）</p>
               <ul className="space-y-0.5">
                 {/* 所見29: 内部モデルID（preview/Kimi-K2.7-Code…）の生表示を避け、表示名に揃える。 */}
                 {Object.entries(PRICING).map(([m, p]) => (
@@ -589,7 +581,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
               <p className="pt-1">
                 実際の請求と月ごとの利用枠は{' '}
                 <a href="https://www.sakura.ad.jp/aipf/ai-engine/" className="text-sakura hover:underline">さくらのAI Engine 公式</a>
-                {' '}をご確認ください。これは Koto の使いすぎを防ぐための目安です。
+                {' '}で確認してください。
               </p>
             </div>
           </details>

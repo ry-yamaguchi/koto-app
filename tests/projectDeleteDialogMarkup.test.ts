@@ -14,19 +14,26 @@ const html = (dir = '/tmp/ws/proj-a') =>
 describe('ProjectDeleteDialog を本物の React で描く（読み込みの前）', () => {
   it('★ 描ける。プロジェクト名・ゴミ箱へ移す説明・パス・2つのボタンが出る。赤い箱（公開先の一覧）はまだ出ない', () => {
     const h = html()
-    expect(h).toContain('プロジェクト「proj-a」を削除しますか？')
+    expect(h).toContain('プロジェクトを削除しますか？')
+    expect(h).not.toContain('プロジェクト「')
+    // 何を削除するかは、見出しの下の ConfirmTarget（種類・名前を大きく・フルパス）。フルパスの行は ConfirmTarget の note だけ（重ねない）
+    expect(h).toContain('data-confirm-target')
+    expect(h).toContain('>プロジェクト</p>')
+    expect(h).toContain('font-bold text-ink leading-snug break-words select-text">proj-a</p>')
+    expect(h).toContain('border-l-4 border-l-brand-red')
+    expect(h.match(/\/tmp\/ws\/proj-a/g)).toHaveLength(1)
     expect(h).toContain('ゴミ箱へ移動</b>します')
-    expect(h).toContain('/tmp/ws/proj-a')
     expect(h).toContain('キャンセル</button>')
     expect(h).toContain('🗑 ゴミ箱に移動</button>')
-    expect(h).toContain('GitHub に保存したファイル（コード）は<b>そのまま残ります</b>')
-    expect(h).not.toContain('このプロジェクトは公開されています')
-    expect(h).not.toContain('公開も一緒に破棄する')
+    expect(h).toContain('GitHub に保存したコードは<b>残ります</b>')
+    expect(h).not.toContain('公開されています')
+    expect(h).not.toContain('公開を停止し削除する')
   })
 
   it('★ 背景の div の中に、ダイアログの箱が1つ。パスの最後の1段をプロジェクト名にする。読み込みの前は「🗑 ゴミ箱に移動」を押せない（disabled）', () => {
     const h = html('/Users/x/koto-workspace/my-site')
-    expect(h).toContain('プロジェクト「my-site」を削除しますか？')
+    expect(h).toContain('break-words select-text">my-site</p>')
+    expect(h).toContain('プロジェクトを削除しますか？')
     // 確認の要素（閉じている）は、背景の div を重ねて描かない。確認の窓は ui/Modal で、z-index を class でなく style に持つので、z-50 の有無によらず数える
     expect(h.match(/fixed inset-0/g)).toHaveLength(1)
     expect(h.match(/fixed inset-0 z-50/g)).toBeNull() // 数えた1つは、このダイアログ自身の背景（Modal。重なりは style の z-index）

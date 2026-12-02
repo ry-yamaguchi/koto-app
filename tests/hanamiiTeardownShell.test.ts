@@ -166,7 +166,7 @@ describe('★★★ 歯止め: 確認の印・projectDir・認証が揃わない
     for (const auth of [undefined, null, '', 'hnm_test', 42, [], {}, { token: '' }, { token: null }, { token: 7 }, { secret: TOKEN }]) {
       const r = await call({ auth })
       expect(r.ok, JSON.stringify(auth)).toBe(false)
-      expect(r.message, JSON.stringify(auth)).toBe('HANAMII のトークンが未登録です')
+      expect(r.message, JSON.stringify(auth)).toBe('HANAMII のトークンが未登録です。「認証情報」で登録してください。')
     }
     expect(h.calls).toEqual([])
   })
@@ -285,9 +285,9 @@ describe('★★★ 順序と中止: プロジェクト削除 → 一覧 → デ
       const before = diskState()
       const r = await call()
       expect(r.ok, error.message).toBe(false)
-      // 日本語の文（済んだかは確かめられていません）＋最後の行に原文。英語のまま埋め込まない
+      // 日本語の文（済んだか確認できていません）＋最後の行に原文。英語のまま埋め込まない
       const shown = splitFailureDetail(r.message as string)
-      expect(shown.text, error.message).toMatch(/^削除に失敗しました: .*操作が済んだかは確かめられていません/)
+      expect(shown.text, error.message).toMatch(/操作が済んだか確認できていません/)
       expect(shown.detail, error.message).toContain(error.message)
       expect(r.appDeleted, '消えたかどうか分からないのに、消えたと言っている').toBeUndefined()
       expect(r.deletionAccepted, error.message).toBeUndefined()
@@ -302,7 +302,7 @@ describe('★★★ 順序と中止: プロジェクト削除 → 一覧 → デ
 // ── 進み具合の動詞（0.6.22 の決定 D3: HANAMII は確認・進み具合・結果まで「破棄」）──────────────────────────────
 // 進み具合の文だけ「🗑 HANAMII のプロジェクトを削除しています…」と言っていた（0.6.22-rc.3 の実機のあとの確かめで見つかった）。
 describe('W3 進み具合の動詞: HANAMII の破棄の進み具合は「破棄しています」と言い、プロジェクトを「削除しています」と言わない', () => {
-  it('★★ 実物の流れ: プロジェクトの段は「🗑 HANAMII のプロジェクトを破棄しています…」。保存場所のデータを直接消す段だけは、そのものを名指しする文のまま', async () => {
+  it('★★ 実物の流れ: プロジェクトの段は「HANAMII のプロジェクトを破棄しています…」。保存場所のデータを直接消す段だけは、そのものを名指しする文のまま', async () => {
     const labels: string[] = []
     setProjectOpsListener((_dir, snap) => {
       const label = (snap.running ?? snap.last)?.progress?.label
@@ -310,8 +310,8 @@ describe('W3 進み具合の動詞: HANAMII の破棄の進み具合は「破棄
     })
     const r = await call()
     expect(r.ok).toBe(true)
-    expect(labels).toContain('🗑 HANAMII のプロジェクトを破棄しています…')
-    expect(labels).not.toContain('🗑 HANAMII のプロジェクトを削除しています…')
+    expect(labels).toContain('HANAMII のプロジェクトを破棄しています…')
+    expect(labels).not.toContain('HANAMII のプロジェクトを削除しています…')
     expect(labels.filter(l => l.includes('削除しています')), JSON.stringify(labels)).toEqual([STORAGE_TEARDOWN_PROGRESS])
     // 記録が最初に置く1行も「破棄」
     expect(labels[0]).toContain('破棄')

@@ -94,7 +94,7 @@ describe('builtinBuildFailure（標準の組み立て・push）', () => {
   })
 
   it('npm が種類を見分けた文（diagnosed）は、そのまま見出し（別の見出しに置き換えない）', async () => {
-    const message = 'インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。\n詳細: code ENOTFOUND'
+    const message = 'インターネットに接続できませんでした。接続を確認し、再度お試しください。\n詳細: code ENOTFOUND'
     const r = await builtinBuildFailure({ message, log: '', diagnosed: true }, online(true))
     expect(r.message).toBe(message)
     expect(r.hint).toBeUndefined()
@@ -106,8 +106,8 @@ describe('builtinBuildFailure（標準の組み立て・push）', () => {
     expect(auth.message).toContain('レジストリを設定し直す')
     const other = await builtinBuildFailure({ message: 'SyntaxError: Unexpected token', log: 'x' }, online(true))
     expect(other.hint).toBeUndefined()
-    expect(other.message).toContain('package.json の記述ミス')
-    expect(splitFailureDetail(other.message).detail).toBe('')
+    expect(splitFailureDetail(other.message).text).toBe('アプリのビルドに失敗しました。package.json を確認してください。')
+    expect(splitFailureDetail(other.message).detail).toContain('よくある原因')
   })
 
   it('詳細（detail）には、原文と組み立てのログを今までどおり残す', async () => {
@@ -117,39 +117,39 @@ describe('builtinBuildFailure（標準の組み立て・push）', () => {
 })
 
 describe('Docker（エキスパート）', () => {
-  it('★ build の回線断は「Dockerfile の記述ミス」と言わない', async () => {
+  it('★ build の回線断は「Dockerfile を確認してください」と言わない', async () => {
     const r = await dockerBuildFailure('failed to resolve source metadata for docker.io/library/node:22: dial tcp: lookup registry-1.docker.io: no such host', online(true))
-    expect(r.message).not.toContain('Dockerfile の記述ミス')
+    expect(r.message).not.toContain('Dockerfile を確認してください')
     expect(splitFailureDetail(r.message).detail).toContain('registry-1.docker.io')
     expect(JAPANESE.test(splitFailureDetail(r.message).text)).toBe(true)
   })
 
   it('build の本当の記述ミスは今までの文', async () => {
     const r = await dockerBuildFailure('ERROR: failed to solve: dockerfile parse error on line 3: unknown instruction', online(true))
-    expect(r.message).toContain('Dockerfile の記述ミス')
+    expect(r.message).toContain('Dockerfile を確認してください')
   })
 
-  it('★ login の回線断は「パスワードを作り直して」と言わず、ボタンも出さない', async () => {
+  it('★ login の回線断は「レジストリを設定し直す」と言わず、ボタンも出さない', async () => {
     const r = await dockerLoginFailure('Error response from daemon: Get "https://x.sakuracr.jp/v2/": dial tcp: lookup x.sakuracr.jp: no such host', online(false))
     expect(r.hint).toBeUndefined()
-    expect(r.message).not.toContain('パスワードを作り直して')
+    expect(r.message).not.toContain('レジストリを設定し直す')
   })
 
   it('login が拒否されたら、今までどおりボタンつき', async () => {
     const r = await dockerLoginFailure('Error response from daemon: login attempt failed with status: 401 Unauthorized', online(true))
     expect(r.hint).toBe('reset-registry')
-    expect(r.message).toContain('パスワードを作り直して')
+    expect(r.message).toContain('レジストリを設定し直す')
   })
 
   it('★ push の回線断は回線の文（途中で切れたなら済んだかは確かめられていないと言う）', async () => {
     const r = await dockerPushFailure('error from registry: read tcp 10.0.0.2:5555->1.2.3.4:443: connection reset by peer', online(true))
-    expect(splitFailureDetail(r.message).text).toContain('操作が済んだかは確かめられていません')
+    expect(splitFailureDetail(r.message).text).toContain('操作が済んだか確認できていません')
     expect(splitFailureDetail(r.message).detail).toContain('connection reset by peer')
   })
 
   it('push のその他の失敗は今までの文', async () => {
     const r = await dockerPushFailure('denied: requested access to the resource is denied', online(true))
-    expect(r.message).toContain('インターネット接続を確認して')
+    expect(r.message).toContain('接続を確認し')
   })
 })
 
@@ -166,17 +166,17 @@ describe('つながっていても、レジストリのせいではない回線�
     expect(built.message).not.toContain('コンテナレジストリへプッシュできませんでした')
     expect(built.hint).toBeUndefined()
     const login = await dockerLoginFailure(raw, online(true))
-    expect(login.message).not.toContain('パスワードを作り直して')
+    expect(login.message).not.toContain('レジストリを設定し直す')
     expect(login.hint).toBeUndefined()
   })
 
   it('コンテナの中の npm の権限の失敗は、手元のフォルダのせいにしない（Dockerfile の見立てのまま）', async () => {
     const log = 'Step 4/6 : RUN npm install\nnpm ERR! code EACCES\nnpm ERR! syscall mkdir\nnpm ERR! path /app/node_modules'
     const r = await dockerBuildFailure(log, online(true))
-    expect(r.message).toContain('Dockerfile の記述ミス')
+    expect(r.message).toContain('Dockerfile を確認してください')
     expect(r.message).not.toContain('書き込めません')
     // 回線の失敗は今までどおり回線の文
     const offline = await dockerBuildFailure(DOCKER_IO, online(true))
-    expect(offline.message).not.toContain('Dockerfile の記述ミス')
+    expect(offline.message).not.toContain('Dockerfile を確認してください')
   })
 })

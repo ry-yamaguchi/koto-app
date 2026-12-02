@@ -15,7 +15,7 @@ describe('shouldBlockPublish: ng があれば止める。それ以外は通す�
   })
 
   it('warn だけ（canPublish: true）なら通す', () => {
-    const r = shouldBlockPublish({ ok: true, canPublish: true, summary: '公開できます（気になる点が1件あります）' })
+    const r = shouldBlockPublish({ ok: true, canPublish: true, summary: '公開できます（気になる点1件）' })
     expect(r.block).toBe(false)
   })
 

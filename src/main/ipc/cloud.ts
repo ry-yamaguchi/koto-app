@@ -1,5 +1,6 @@
 // さくらのクラウド連携（実行系）の IPC（cloud:plan/apply/env/cost/accessLimit 等。キー系は cloudKeys.ts・破棄 cloud:teardown は cloudTeardown.ts）。
 // env.json / state.json の読み書きヘルパもここに移動。deps は使わない（認証情報は cloud/auth から読む）。
+import { bucketNotMadeOpts, type BucketStage } from './storageNotMade'
 import { ipcMain } from 'electron'
 import * as path from 'path'
 import * as fs from 'fs'
@@ -17,9 +18,11 @@ import {
 import { SakuraCloudClient, pickContainerRegistries, readContainerRegistryList, extractAppUrl, extractLatestBill, extractAccountId, apiErrorMessage } from '../cloud/client'
 import { provisionRegistryWithMeta, lookupExistingRegistry } from '../cloud/registryProvision'
 import { registryPreflightRow } from '../cloud/registryPreflight'
-import { checkBilling } from '../cloud/connectionCheck'
+import { runCloudConnectionTest } from '../cloud/cloudConnectionTest'
 import { failureText, withFailureDetail } from '../../shared/failureText'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { cloudKeyRefused } from '../cloud/authFailure'
+import { scaffoldEnv } from '../cloud/scaffoldEnv'
+import { joinFailureDetail, splitFailureDetail, wrapFailureText } from '../../shared/failureDetail'
 import { applyForProject } from '../cloud/applyForProject'
 import { performRollback } from '../cloud/rollback'
 import { createStorageAdapter, type StorageAdapter } from '../cloud/storageAdapter'
@@ -28,9 +31,6 @@ import { builderAvailable, tagOfRef } from '../cloud/imageBuild'
 import { prepareAppImage } from '../cloud/imagePublish'
 import { CLOUD_ENV_FILE, CLOUD_STATE_FILE, cloudFilePath, loadCloudState, saveCloudState, loadCloudSpec } from '../cloud/specStore'
 import { resolveBuildContext, detectRuntimeFor } from '../cloud/buildContext'
-import { parseLocalRecords, buildInventory, sumMonthly, totalNotice, type ActualResource } from '../../shared/inventory'
-import { collectAppRunApps, collectDedicatedClusters } from '../cloud/inventoryCollect'
-import { listClusters } from '../cloud/apprunDedicated'
 import { planDependencies, installTimeNote } from '../../shared/deps'
 import { markPendingFs, clearPendingFs, writePublishRecordFs, readApprunDedicatedFs } from '../publishMetaFs'
 import { withProjectLock, projectBusyMessage } from '../projectLock'
@@ -125,7 +125,7 @@ export async function verifyPublished(
       lastStatus = res.status
     } catch { /* まだ立ち上がっていない・通信できない。次の待ちで再挑戦する */ }
     if (i < delays.length) {
-      progress('🔎 公開先に新しい内容が出るのを待っています…')
+      progress('公開先に新しい内容が出るのを待っています…')
       await doSleep(delays[i])
     }
   }
@@ -147,10 +147,10 @@ export async function verifyPublished(
 export function runtimeSkipNoteFor(opts: { runtimeKind: string; publicUrl: string | null }): string | null {
   if (canVerify(opts.runtimeKind, opts.publicUrl)) return null
   if (!opts.publicUrl) {
-    return 'ℹ️ 公開先のURLを取得できなかったため、内容が新しくなったかの確認は行いませんでした（公開そのものは完了しています）。公開先を開いて、表示されるかご自身で確かめてください。'
+    return '公開先URLを取得できませんでした。公開は完了しています。公開先を開いて確認してください。'
   }
   // それ以外（静的配信でない等）はこれまでの文のまま。
-  return 'ℹ️ このビルド方式では、内容が新しくなったかの確認は行いませんでした（公開そのものは完了しています）。公開先を開いて、表示されるかご自身で確かめてください。'
+  return '内容が新しくなったかは確認できません。公開先を開いて確認してください。'
 }
 
 async function waitForHealthy(
@@ -171,7 +171,7 @@ async function waitForHealthy(
       return judgeAppHealth({ status: 'Unknown' })
     }
     if (i < waits.length) {
-      progress('🩺 まだ準備中です…')
+      progress('まだ準備中です…')
       await new Promise(r => setTimeout(r, waits[i]))
     }
   }
@@ -213,7 +213,7 @@ async function cleanUpOldKeys(
   const all = await storage.listPermissions()
   const targets = permissionsToCleanUp({ all, projectName, keepId })
   if (targets.length === 0) return
-  progress('🧹 保存場所の古いアクセスキーを削除しています…')
+  progress('保存場所の古いアクセスキーを削除しています…')
   for (const id of targets) {
     try { await storage.deletePermission(id) } catch { /* 1つ失敗しても続ける */ }
   }
@@ -231,6 +231,7 @@ function planTouchesApp(plan: Plan): boolean {
 // ここから import しているので、再エクスポートで残す。
 export { readContainerRegistryList, teardownRegistry } from './cloudTeardown'
 import { registerCloudTeardownHandlers } from './cloudTeardown'
+import { registerInventoryHandler } from './cloudInventory'
 
 import { scanDataUsage, ensureDataLayer } from '../dataLayer'
 // 差し替えを知らせる1行は StorageNotice・Vercel・専有型と**同じ純関数**を使う（掟10。文言を二重に書かない）。
@@ -281,53 +282,9 @@ export function consentedPlacements(projectDir: string): ConsentedPlacement[] {
 }
 
 export function registerCloudHandlers(_deps: IpcDeps) {
-  // 接続テスト＝APIキーの権限を 3 点で非破壊チェックする。
-  //  (1) AppRun 参照 / (2) コンテナレジストリ 一覧 / (3) 請求（コスト）参照。
-  //  いずれも GET（読み取り専用）。「作成」権限は実際に作成するまで確認できないため、
-  //  ここでは参照・一覧の可否のみを確認する。
-  ipcMain.handle('cloud:testConnection', async () => {
-    // 各チェック結果の形（成否・HTTPステータス・失敗時メッセージ）。
-    type Check = { ok: boolean; status?: number; message?: string }
-    const creds = loadCredentials()
-    if (!creds) {
-      const ng: Check = { ok: false, message: 'クラウドのAPIキーが未登録です' }
-      return { ok: false, checks: { apprun: ng, registry: ng, billing: ng }, message: '認証情報が保存されていません' }
-    }
-    // ドライランは mutating のみに効く。各チェックは GET なので実行される。
-    const client = new SakuraCloudClient({ credentials: creds, dryRun: true })
-    const zone = 'is1a' // 請求はアカウント単位（どのゾーン経由でも可）。cost ハンドラと同じ。
-
-    // (1) AppRun 参照。testConnection() が既に必要な形を返すのでそのまま使う。
-    const apprun: Check = await client.testConnection()
-
-    // (2) コンテナレジストリ 一覧（IaaS CommonServiceItem の GET）。
-    let registry: Check
-    try {
-      const r = await client.listContainerRegistries(zone)
-      if (r.dryRun === false && r.ok) {
-        registry = { ok: true, status: r.status }
-      } else if (r.dryRun === false) {
-        registry = {
-          ok: false,
-          status: r.status,
-          message:
-            r.status === 401 || r.status === 403
-              ? '権限不足または認証失敗（コンテナレジストリ）'
-              : `取得失敗 HTTP ${r.status}${apiErrorMessage(r.data) ? ' — ' + apiErrorMessage(r.data) : ''}`,
-        }
-      } else {
-        registry = { ok: false, message: 'GETがドライラン扱いになりました（想定外）' }
-      }
-    } catch (e: any) {
-      registry = { ok: false, message: failureText(e, { readOnly: true }) }
-    }
-
-    // (3) 請求（コスト）参照。auth-status → accountId → bill の順に GET。
-    // 専有型（apprunDedicated:testConnection）と判断・表示を複製しない（掟10・roadmap #35）。
-    const billing: Check = await checkBilling(client, zone)
-
-    return { ok: apprun.ok && registry.ok && billing.ok, checks: { apprun, registry, billing } }
-  })
+  // 接続テスト＝APIキーの権限を 4 点で非破壊チェックする（本体は ../cloud/cloudConnectionTest.ts）。
+  // 引数なし＝保存済みのキー（AppRun の画面）／引数あり＝入力中の値（認証情報の窓。保存しない・掟4 方式B）。
+  ipcMain.handle('cloud:testConnection', (_, creds?: unknown) => runCloudConnectionTest(creds))
 
   // env.json の読み込み（無ければ null）
   ipcMain.handle('cloud:loadEnv', (_, projectDir: string) => {
@@ -354,23 +311,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
   })
 
   // 既定スペックを生成して env.json に書き込む（プロジェクトに Dockerfile があるか自動判定）
-  ipcMain.handle('cloud:scaffoldEnv', (_, projectDir: string, name: string) => {
-    try {
-      if (typeof name !== 'string') return { ok: false, errors: ['名前が不正です'] }
-      const hasDockerfile =
-        path.isAbsolute(projectDir) && fs.existsSync(path.join(projectDir, 'Dockerfile'))
-      const spec = defaultSpec({ name, hasDockerfile })
-      // 念のため自前の既定スペックも検証してから保存する。
-      const result = validateSpec(spec)
-      if (!result.ok) return { ok: false, errors: result.errors }
-      const file = cloudFilePath(projectDir, CLOUD_ENV_FILE)
-      fs.mkdirSync(path.dirname(file), { recursive: true })
-      fs.writeFileSync(file, JSON.stringify(result.spec, null, 2) + '\n', 'utf-8')
-      return { ok: true, spec: result.spec }
-    } catch (e: any) {
-      return { ok: false, errors: [failureText(e)] }
-    }
-  })
+  ipcMain.handle('cloud:scaffoldEnv', (_, projectDir: string, name: string) => scaffoldEnv(projectDir, name))
 
   // コンテナレジストリを自動作成（無ければ作成・あれば再利用）し、push用ユーザーを用意して
   // 認証情報（registry-credentials.enc）に保存する。これでコンパネでのレジストリ作成が不要になる。
@@ -378,7 +319,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
   ipcMain.handle('cloud:ensureRegistry', async (_, projectDir: string) => {
     try {
       const creds = loadCredentials()
-      if (!creds) return { ok: false, message: 'クラウドのAPIキーが未登録です（認証情報で登録してください）' }
+      if (!creds) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
 
       // env.json から region と name を得る（無ければ既定）。
       let region = 'is1a'
@@ -439,7 +380,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         created = true
         registryMetaOutcome = res.metaSupported
       }
-      if (!registryId) return { ok: false, message: 'レジストリのIDを取得できませんでした。さくらのクラウドのコントロールパネルでご確認のうえ、もう一度お試しください。' }
+      if (!registryId) return { ok: false, message: 'レジストリのIDを取得できませんでした。コントロールパネルで確認し、再度お試しください。' }
 
       // push 用ユーザーを作成（POST、権限 readwrite）。既に存在する場合は PUT でパスワード更新（冪等）。
       const add = await client.addRegistryUser(region, registryId, { username, password, permission: 'readwrite' })
@@ -450,10 +391,10 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         if (looksExists) {
           const upd = await client.updateRegistryUser(region, registryId, { username, password, permission: 'readwrite' })
           if (upd.dryRun === false && !upd.ok) {
-            return { ok: false, message: `レジストリのユーザー更新に失敗しました（HTTP ${upd.status}）${apiErrorMessage(upd.data) ? ' — ' + apiErrorMessage(upd.data) : ''}` }
+            return { ok: false, message: joinFailureDetail('レジストリのユーザーの更新に失敗しました。', `HTTP ${upd.status}${apiErrorMessage(upd.data) ? ' — ' + apiErrorMessage(upd.data) : ''}`) }
           }
         } else {
-          return { ok: false, message: `レジストリのユーザー作成に失敗しました（HTTP ${add.status}）${apiErrorMessage(add.data) ? ' — ' + apiErrorMessage(add.data) : ''}` }
+          return { ok: false, message: joinFailureDetail('レジストリのユーザーの作成に失敗しました。', `HTTP ${add.status}${apiErrorMessage(add.data) ? ' — ' + apiErrorMessage(add.data) : ''}`) }
         }
       }
 
@@ -521,14 +462,13 @@ export function registerCloudHandlers(_deps: IpcDeps) {
 
       // 1. アカウントID（契約ID）を取得（auth/status）。
       const st = await client.getAuthStatus(zone)
-      if (st.dryRun === false && (st.status === 401 || st.status === 403)) {
-        return { ok: false, message: '認証に失敗しました（クラウドのAPIキーを確認してください）' }
-      }
+      const refusedSt = cloudKeyRefused(st)
+      if (refusedSt) return refusedSt
       if (st.dryRun === false && !st.ok) {
         return { ok: false, message: `アカウント情報の取得に失敗しました（HTTP ${st.status}）${apiErrorMessage(st.data) ? ' — ' + apiErrorMessage(st.data) : ''}` }
       }
       const accountId = st.dryRun === false ? extractAccountId(st.data) : null
-      if (!accountId) return { ok: false, message: 'アカウントIDを取得できませんでした。さくらのクラウドのコントロールパネルでご確認のうえ、もう一度お試しください。' }
+      if (!accountId) return { ok: false, message: 'アカウントIDを取得できませんでした。コントロールパネルで確認し、再度お試しください。' }
 
       // 2. 契約の請求一覧から直近の確定請求額を取得。
       const r = await client.getBillByContract(zone, accountId)
@@ -543,9 +483,9 @@ export function registerCloudHandlers(_deps: IpcDeps) {
           }
           return { ok: true, amountYen: bill.amountYen, asOf }
         }
-        return { ok: false, message: '請求額を読み取れませんでした。さくらのクラウドのコントロールパネルでご確認ください。' }
+        return { ok: false, message: '請求額を確認できませんでした。コントロールパネルで確認してください。' }
       }
-      return { ok: false, message: r.dryRun === false ? `コスト取得に失敗しました（HTTP ${r.status}）${apiErrorMessage(r.data) ? ' — ' + apiErrorMessage(r.data) : ''}` : '予期しない応答' }
+      return { ok: false, message: r.dryRun === false ? `HTTP ${r.status}${apiErrorMessage(r.data) ? ' — ' + apiErrorMessage(r.data) : ''}` : '予期しない応答' }
     } catch (e: any) {
       return { ok: false, message: failureText(e, { readOnly: true }) }
     }
@@ -565,9 +505,8 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
       const r = await client.getApp(app.id)
       if (r.dryRun === false && r.ok) return { ok: true, url: extractAppUrl(r.data) }
-      if (r.dryRun === false && (r.status === 401 || r.status === 403)) {
-        return { ok: false, message: '認証に失敗しました（クラウドのAPIキーを確認してください）' }
-      }
+      const refused = cloudKeyRefused(r)
+      if (refused) return refused
       return { ok: false, message: r.dryRun === false ? `URLの取得に失敗しました（HTTP ${r.status}）` : '予期しない応答' }
     } catch (e: any) {
       return { ok: false, message: failureText(e, { readOnly: true }) }
@@ -591,17 +530,16 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       const creds = loadCredentials()
       if (!creds) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
       const spec = loadCloudSpec(projectDir)
-      if (!spec) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!spec) return { ok: false, message: '公開されていません' }
       const state = loadCloudState(projectDir, spec)
       const app = state.resources.find(r => r.kind === 'apprun-app')
-      if (!app) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!app) return { ok: false, message: '公開されていません' }
       const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
       const res = await client.getAppStatus(app.id)
       if (res.dryRun !== false || !res.ok) {
         const status = res.dryRun === false ? res.status : 0
-        if (status === 401 || status === 403) {
-          return { ok: false, message: '認証に失敗しました（クラウドのAPIキーを確認してください）' }
-        }
+        const refused = cloudKeyRefused(res)
+        if (refused) return refused
         return { ok: false, message: status ? `状態を確認できませんでした（HTTP ${status}）` : '予期しない応答' }
       }
       const { status, message } = parseAppStatus(res.data)
@@ -632,16 +570,15 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       const creds = loadCredentials()
       if (!creds) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
       const spec = loadCloudSpec(projectDir)
-      if (!spec) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!spec) return { ok: false, message: '公開されていません' }
       const state = loadCloudState(projectDir, spec)
       const app = state.resources.find(r => r.kind === 'apprun-app')
-      if (!app) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!app) return { ok: false, message: '公開されていません' }
       const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
       const r = await client.listVersions(app.id)
       if (r.dryRun === false && r.ok) return { ok: true, versions: readVersions(r.data) }
-      if (r.dryRun === false && (r.status === 401 || r.status === 403)) {
-        return { ok: false, message: '認証に失敗しました（クラウドのAPIキーを確認してください）' }
-      }
+      const refused = cloudKeyRefused(r)
+      if (refused) return refused
       return { ok: false, message: r.dryRun === false ? `バージョン一覧の取得に失敗しました（HTTP ${r.status}）` : '予期しない応答' }
     } catch (e: any) {
       return { ok: false, message: failureText(e, { readOnly: true }) }
@@ -654,19 +591,18 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       const creds = loadCredentials()
       if (!creds) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
       const spec = loadCloudSpec(projectDir)
-      if (!spec) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!spec) return { ok: false, message: '公開されていません' }
       const state = loadCloudState(projectDir, spec)
       const app = state.resources.find(r => r.kind === 'apprun-app')
-      if (!app) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!app) return { ok: false, message: '公開されていません' }
       const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
       const r = await client.getTraffics(app.id)
       if (r.dryRun === false && r.ok) {
         const rows = readTraffics(r.data)
         return { ok: true, rows, state: trafficState(rows) }
       }
-      if (r.dryRun === false && (r.status === 401 || r.status === 403)) {
-        return { ok: false, message: '認証に失敗しました（クラウドのAPIキーを確認してください）' }
-      }
+      const refused = cloudKeyRefused(r)
+      if (refused) return refused
       return { ok: false, message: r.dryRun === false ? `いま見えているものを取得できませんでした（HTTP ${r.status}）` : '予期しない応答' }
     } catch (e: any) {
       return { ok: false, message: failureText(e, { readOnly: true }) }
@@ -691,10 +627,10 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       const creds = loadCredentials()
       if (!creds) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
       const spec = loadCloudSpec(projectDir)
-      if (!spec) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!spec) return { ok: false, message: '公開されていません' }
       const state = loadCloudState(projectDir, spec)
       const app = state.resources.find(r => r.kind === 'apprun-app')
-      if (!app) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!app) return { ok: false, message: '公開されていません' }
       const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
       return await performRollback({ appId: app.id, versionName, confirmed: opts?.confirmed === true, client })
     } catch (e: any) {
@@ -718,10 +654,10 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       const creds = loadCredentials()
       if (!creds) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
       const spec = loadCloudSpec(projectDir)
-      if (!spec) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!spec) return { ok: false, message: '公開されていません' }
       const state = loadCloudState(projectDir, spec)
       const app = state.resources.find(r => r.kind === 'apprun-app')
-      if (!app) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!app) return { ok: false, message: '公開されていません' }
 
       const resourceId = await resolveAppResourceId(creds, app.id)
       if (!resourceId) return { ok: false, message: 'アプリの情報を取得できませんでした' }
@@ -757,10 +693,10 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       const creds = loadCredentials()
       if (!creds) return { ok: false, message: 'クラウドのAPIキーが未登録です' }
       const spec = loadCloudSpec(projectDir)
-      if (!spec) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!spec) return { ok: false, message: '公開されていません' }
       const state = loadCloudState(projectDir, spec)
       const app = state.resources.find(r => r.kind === 'apprun-app')
-      if (!app) return { ok: false, message: 'このプロジェクトはまだ公開されていません' }
+      if (!app) return { ok: false, message: '公開されていません' }
 
       const resourceId = await resolveAppResourceId(creds, app.id)
       if (!resourceId) return { ok: false, message: 'アプリの情報を取得できませんでした' }
@@ -794,7 +730,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         }
       }
       if (r.dryRun === false && r.status === 404) return { ok: true, deployed: true, isEnabled: false, ips: [] }
-      if (r.dryRun === false && (r.status === 401 || r.status === 403)) return { ok: false, message: '認証に失敗しました（クラウドのAPIキーを確認してください）' }
+      { const refused = cloudKeyRefused(r); if (refused) return refused }
       return { ok: false, message: r.dryRun === false ? `取得に失敗しました（HTTP ${r.status}）` : '予期しない応答' }
     } catch (e: any) { return { ok: false, message: failureText(e, { readOnly: true }) } }
   })
@@ -813,7 +749,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
       const r = await client.patchPacketFilter(app.id, body)
       if (r.dryRun === false && r.ok) return { ok: true }
-      if (r.dryRun === false && (r.status === 401 || r.status === 403)) return { ok: false, message: '認証に失敗しました（クラウドのAPIキーを確認してください）' }
+      { const refused = cloudKeyRefused(r); if (refused) return refused }
       return { ok: false, message: r.dryRun === false ? `保存に失敗しました（HTTP ${r.status}）` : '予期しない応答' }
     } catch (e: any) { return { ok: false, message: failureText(e) } }
   })
@@ -975,17 +911,17 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       let storage: StorageAdapter | undefined
       if (consentedBuckets(resolvedSpec.persistence?.objectStorage).length > 0) {
         try {
-          progress('💾 保存場所を確認しています…')
+          progress('保存場所を確認しています…')
           storage = await createStorageAdapter(creds)
         } catch (e: any) {
           // 保存場所を使うと決めたアプリなので、**黙って進めない**。
           // ここで進めると、データの消えるアプリが公開される
-          return withDataLayerNote({ ok: false, message: `保存場所に接続できませんでした: ${failureText(e, { readOnly: true })}` })
+          return withDataLayerNote({ ok: false, message: withFailureDetail('保存場所に接続できませんでした。', e) })
         }
       }
 
       // ── AppRun へ反映 ──
-      progress('🚀 AppRun に反映しています…')
+      progress('AppRun に反映しています…')
       const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
       // 一時的に発行した鍵は applyForProject が必ず片づける。projectDir は保存場所の削除が、ほかのプロジェクトの記録を読む起点（必須）
       const result = await applyForProject({
@@ -1011,7 +947,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         if (!saved.ok) {
           // 書き戻しに失敗しても、公開そのものは成立している（PATCH は既に送ってある）。
           // 黙って握りつぶさず、次回また聞かれることだけ伝える。
-          progress('⚠️ さくら側の最小スケールを Koto の設定へ取り込めませんでした（次回の公開でもう一度確認します）')
+          progress('さくら側の最小スケールを取り込めませんでした。次回の公開で再度確認します。')
         }
       }
 
@@ -1055,7 +991,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
             }
           } catch { /* resource_id が引けなくても公開は成立する（ログ・メトリクスは付かないだけ） */ }
 
-          progress('🩺 アプリが動いているか確かめています…')
+          progress('アプリが動いているか確認しています…')
           health = await waitForHealthy(client, appId, progress)
 
           // ── 古い鍵は「動いた」と確かめてから片づける（2026-08-14 実機）──────
@@ -1129,7 +1065,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       if (finallyOk) {
         writePublishRecordFs(projectDir, 'sakura-apprun', { publishedAt: new Date().toISOString(), url: publicUrl })
       }
-      progress(finallyOk ? '✅ 完了' : health?.pending ? '⏳ 起動を確認できていません' : '⚠️ 失敗しました')
+      progress(finallyOk ? '完了' : health?.pending ? '起動を確認できていません' : '失敗しました')
       // 確認できたときだけ一言添える（確認できない公開もあるので、無言を失敗と混ぜない）
       const verifyNote = verified ? verifyMessage(verified, verifiedStatus) : (runtimeSkipNote ?? '')
       return withDataLayerNote({
@@ -1150,7 +1086,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         ...(result.adoptedScaleMin !== undefined ? { adoptedScaleMin: result.adoptedScaleMin } : {}),
       })
     } catch (e: any) {
-      progress('⚠️ 失敗しました')
+      progress('失敗しました')
       return withDataLayerNote({ ok: false, message: failureText(e) })
     } finally {
       clearPendingFs(projectDir)
@@ -1202,7 +1138,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
     const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
     const listed = await client.listContainerRegistries(opts.region)
     if (listed.dryRun !== false || !listed.ok) {
-      return { raised: false, restored: true, message: 'レジストリの一覧を取得できませんでした（APIキーの権限をご確認ください）' }
+      return { raised: false, restored: true, message: 'レジストリの一覧を取得できませんでした。APIキーの権限を確認してください。' }
     }
     const found = pickContainerRegistries(listed.data).find(r => r.subdomainLabel === opts.registryLabel)
     if (!found) return { raised: false, restored: true, message: `レジストリ『${opts.registryLabel}』が見つかりませんでした` }
@@ -1212,7 +1148,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
 
     // 権限の上げ下げは内部の都合。**普段それを伝えていないので、ここでも言わない**
     // （2026-08-19/20 Ryosuke 指摘）。戻せなかったときだけ伝える。
-    opts.progress('🗑 古いイメージを消す準備をしています…')
+    opts.progress('古いイメージを消す準備をしています…')
     // **上げる前に印を残す**（2026-08-20 点検）。ここでアプリが強制終了すると
     // 権限が上がったまま残るので、次に片づけを始めるときに戻せるようにする。
     opts.markElevated(true)
@@ -1221,8 +1157,10 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       opts.markElevated(false)
       return {
         raised: false, restored: true,
-        message: `削除のための権限に変更できませんでした（HTTP ${up.status}）${apiErrorMessage(up.data) ? ' — ' + apiErrorMessage(up.data) : ''}。`
-          + 'さくらのコントロールパネルで、このレジストリの利用者権限を「All」に変更してからお試しください。',
+        message: joinFailureDetail(
+          '権限を変更できませんでした。コントロールパネルで、このレジストリの利用者権限を「All」に変更し、再度お試しください。',
+          `HTTP ${up.status}${apiErrorMessage(up.data) ? ' — ' + apiErrorMessage(up.data) : ''}`,
+        ),
       }
     }
     // **戻せたかは、この呼び出しの中だけで持つ。**
@@ -1238,7 +1176,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       failure = { error: e }
     } finally {
       // **必ず戻す。** 失敗しても戻す（上がったままにしない）
-      opts.progress('🗑 古いイメージの削除の後処理をしています…')
+      opts.progress('古いイメージの削除の後処理をしています…')
       try {
         const down = await setPermission('readwrite')
         restored = !(down.dryRun === false && !down.ok)
@@ -1260,11 +1198,11 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       if (!spec) return { ok: false, message: 'env.json がありません（先に公開の設定を作ってください）' }
       const source = spec.service.source
       if (source.type !== 'dockerfile' || !source.image) {
-        return { ok: false, message: 'このプロジェクトは Koto がイメージをビルドしていないため、削除できる古いイメージはありません' }
+        return { ok: false, message: joinFailureDetail('削除できる古いイメージはありません。', 'このプロジェクトは Koto がイメージをビルドしていません。') }
       }
       const regCreds = loadRegistryCredentials()
       if (!regCreds) {
-        return { ok: false, message: 'コンテナレジストリの認証情報が未登録です（「🛠 レジストリを自動作成」を押してください）' }
+        return { ok: false, message: 'レジストリの認証情報が未登録です。「🛠 レジストリを自動作成」を押してください。' }
       }
       const state = loadCloudState(projectDir, spec)
 
@@ -1275,11 +1213,9 @@ export function registerCloudHandlers(_deps: IpcDeps) {
           ok: false,
           hint: 'reset-registry' as const,
           message: push.error === 'no-credentials'
-            ? 'コンテナレジストリの認証情報が未登録です'
-            : `このプロジェクトはコンテナレジストリ『${push.recorded}』を使う設定ですが、`
-              + `いまは別のレジストリ『${push.credential}』の接続情報が入っています。`
-              + `別のプロジェクトのイメージを消してしまうため、削除は行いません。`
-              + `下の「レジストリを設定し直す」を押してから、もう一度お試しください。`,
+            ? 'レジストリの認証情報が未登録です。「🛠 レジストリを自動作成」を押してください。'
+            : `レジストリ『${push.recorded}』と接続情報のレジストリ『${push.credential}』が違うため、削除しません。`
+              + `「↻ レジストリを設定し直す」を押して、再度削除してください。`,
         }
       }
 
@@ -1312,15 +1248,15 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         } catch { /* 戻せなくても片づけは続けられる（このあと上げ直す） */ }
       }
 
-      progress('🔎 レジストリのイメージを調べています…')
+      progress('レジストリのイメージを調べています…')
       const listed = await listTags({ auth, image: source.image })
       if (!listed.ok) {
         // **生の応答を捨てない。**（原因に辿り着けなくなる。2026-08-14 の教訓）
         return {
           ok: false,
           message: listed.permission
-            ? 'レジストリのイメージ一覧を見る権限がありませんでした。'
-              + 'さくらのコントロールパネルで、このレジストリの利用者権限を「All」に変更してください。'
+            ? 'イメージ一覧を見る権限がありません。'
+              + 'コントロールパネルで、このレジストリの利用者権限を「All」に変更してください。'
             // crane の英語の最後の行。回線断・時間切れなどなら日本語の文＋詳細にする（見分けられなければ原文のまま）
             : failureText(listed.message, { readOnly: true }),
           detail: listed.detail,
@@ -1367,7 +1303,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
 
       // **同じ実体を指すタグを巻き添えにしない。** 中身が変わっていない公開は
       // 別のタグでも同じ digest になる（2026-08-19 実測）。
-      progress('🔎 消してよいイメージか確かめています…')
+      progress('消してよいイメージか確認しています…')
       const digestOf = await resolveDigests({
         auth, image: source.image,
         tags: [...plan.remove, ...plan.keep, ...plan.untouched],
@@ -1376,7 +1312,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       if (digests.length === 0) {
         return {
           ok: true, dryRun: false, plan, currentTag, keep, deleted: [], failed: [], sharedWithKept,
-          message: '消してよいイメージはありませんでした（残すものと中身が同じでした）。',
+          message: joinFailureDetail('削除できる古いイメージはありません。', '残すものと中身が同じです。'),
         }
       }
 
@@ -1401,8 +1337,8 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         // 消している途中で切れた。どこまで済んだかは分からないので、一覧を開き直して確かめてもらう
         const restoreNote = guarded.restored
           ? ''
-          : '\n⚠️ レジストリの権限を元（Push & Pull）に戻せませんでした。'
-            + 'さくらのコントロールパネルで戻してください。'
+          : '\nレジストリの権限を元（Push & Pull）に戻せませんでした。'
+            + 'コントロールパネルで戻してください。'
         return {
           ok: false, dryRun: false, plan, currentTag, keep, sharedWithKept,
           message: wrapFailureText(
@@ -1418,7 +1354,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         }
       }
       const r = guarded.result
-      progress(r.failed.length === 0 ? '✅ 削除しました' : '⚠️ 一部を削除できませんでした')
+      progress(r.failed.length === 0 ? '削除しました' : '一部を削除できませんでした')
       return {
         ok: r.failed.length === 0,
         dryRun: false,
@@ -1428,16 +1364,16 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         message: (r.failed.length === 0
           ? `古いイメージを ${r.deleted.length} 件削除しました。`
           : r.permission
-            ? 'イメージを削除する権限がありませんでした。'
-              + 'さくらのコントロールパネルで、このレジストリの利用者権限を「All」に変更してからお試しください。'
+            ? 'イメージを削除する権限がありません。'
+              + 'コントロールパネルで、このレジストリの利用者権限を「All」に変更し、再度お試しください。'
             : r.unsupported
-              ? 'このレジストリは、Koto からのイメージ削除に対応していないようです。'
-                + 'さくらのコントロールパネルから削除してください。'
+              ? 'このレジストリは、Koto からイメージを削除できないようです。'
+                + 'コントロールパネルから削除してください。'
               : '一部のイメージを削除できませんでした。')
           // **戻せなかったことは黙らない。**（上がったままだと、できることが広がったままになる）
           + (!guarded.restored
-            ? '\n⚠️ レジストリの権限を元（Push & Pull）に戻せませんでした。'
-              + 'さくらのコントロールパネルで戻してください。'
+            ? '\nレジストリの権限を元（Push & Pull）に戻せませんでした。'
+              + 'コントロールパネルで戻してください。'
             : ''),
         ...(r.failed.length > 0 ? { detail: r.failed.map(f => `${f.digest}: ${f.detail}`).join('\n') } : {}),
       }
@@ -1484,6 +1420,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
   // 破棄: cloud:teardown（共用型の破棄）と cloud:teardownRecord（確認の材料）は ./cloudTeardown.ts。
   // 確認の印・認証の形・鍵（同時に1つだけ）の順序は共通の骨（cloud/teardownShell.ts）が持つ。
   registerCloudTeardownHandlers()
+  registerInventoryHandler() // cloud:inventory（棚卸し）は cloudInventory.ts
 
   // 破棄画面で「どのレジストリを消すか」を名前で見せるために使う（保存済み資格情報の名前だけを返す）。
   // パスワードは返さない（方式B: 秘密は画面に出さない）。
@@ -1613,95 +1550,6 @@ export function registerCloudHandlers(_deps: IpcDeps) {
    * **費用の判断材料をまとめて返す。** サイトの利用が始まっているか（＝月額が
    * 発生しているか）、保存場所がいくつあるか（**バケット単位で課金**）。
    */
-  /**
-   * さくら側にあるものを棚卸しする（改善案 1-3 / 1-4・2026-08-18）。
-   *
-   * **何も作らず、何も消しません。** 一覧を3種類引いて、手元の記録と突き合わせるだけ。
-   *
-   * 2026-08-14、Koto の記録に無いアプリとレジストリが残り、コントロールパネルで
-   * 消してもらった（非エンジニアにはできない作業）。**放置は毎月のお金になる。**
-   * 突き合わせの判断は shared/inventory.ts に集約（**名前が似ているだけで
-   * 引き取らない**——利用者が自分で作ったものを乗っ取らないため）。
-   */
-  ipcMain.handle('cloud:inventory', async (_e, projects: unknown) => {
-    const creds = loadCredentials()
-    if (!creds) return { ok: false, message: 'さくらのクラウドのAPIキーが未登録です', rows: [] }
-    const actual: ActualResource[] = []
-    const failed: string[] = []
-    const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
-
-    // (1) 公開したアプリ（詳細（getApp）まで引いて min_scale を読む・roadmap #31 検分で修理。
-    //    原本 apprun-shared-api.json v1.5.0: 一覧に min_scale は無く、詳細にしか無い）。
-    //    集める処理そのものは electron 非依存の純関数（collectAppRunApps）に切り出してある。
-    try {
-      const { actual: apps, failed: appsFailed } = await collectAppRunApps(client)
-      actual.push(...apps)
-      if (appsFailed) failed.push('公開したアプリ')
-    } catch { failed.push('公開したアプリ') }
-
-    // (2) イメージの置き場（コンテナレジストリ）
-    try {
-      // レジストリは全ゾーン共通（グローバル資源）。既定のゾーンで引く
-      // 2026-09-08 実測で裏づけ済み: is1a/tk1a/tk1b/is1b の4ゾーンで GET /commonserviceitem を
-      // 引いたところ、どのゾーンでも同一の一覧（レジストリ2件）が返った（roadmap #34）。
-      const r = await client.listContainerRegistries('is1a')
-      if (r.dryRun === false && r.ok) {
-        // 形が読めない応答は「0件」ではなく「確認できなかった」（棚卸しが残りを見落とさない）
-        const regs = readContainerRegistryList(r.data)
-        if (regs === null) failed.push('コンテナレジストリ')
-        else for (const g of regs) {
-          if (g.subdomainLabel) actual.push({ kind: 'registry', id: g.subdomainLabel, name: g.subdomainLabel })
-        }
-      } else failed.push('コンテナレジストリ')
-    } catch { failed.push('コンテナレジストリ') }
-
-    // (3) データの保存場所（バケット）。**利用開始前は問い合わせない**（無いので）
-    try {
-      const os = new ObjectStorageClient({ credentials: creds, dryRun: false })
-      const site = await os.pickSite()
-      if (await os.isSiteReady(site.id)) {
-        for (const b of await os.listBuckets(site.id)) {
-          if (b?.name) actual.push({ kind: 'bucket', id: b.name, name: b.name })
-        }
-      }
-    } catch { failed.push('データの保存場所') }
-
-    // (4) 専有型のクラスタ（常時課金）。listApps／listContainerRegistries／listBuckets の
-    //    3種しか引いていなかったため、専有型（常時課金・月2万円超）が棚卸しに一切出ない
-    //    穴があった。listClusters（apprunDedicated.ts）は読むだけで使う（他エージェントの
-    //    持ち場のため変更しない）。金額は不明のまま返す（0円と決めつけない）。
-    try {
-      const { actual: clusters, failed: clustersFailed } = await collectDedicatedClusters(() => listClusters(creds))
-      actual.push(...clusters)
-      if (clustersFailed) failed.push('専有型のクラスタ')
-    } catch { failed.push('専有型のクラスタ') }
-
-    // 手元の記録との突き合わせ。専有型クラスタは通常の apprunState（アプリ/バケット）とは
-    // 別の置き場（`.sakuraide.json` の `publish.apprunDedicated.clusterID`）に記録されるため、
-    // ここだけ readApprunDedicatedFs（publishMetaFs.ts・読むだけで使う）で fs から読み足す
-    // （既存の突き合わせ関数＝ownerOf の流儀＝完全一致のみに合わせる）。
-    const baseRecords = parseLocalRecords(Array.isArray(projects) ? projects as any[] : [])
-    const records = baseRecords.map(r => {
-      if (!r.dir) return r
-      try {
-        const rec = readApprunDedicatedFs(r.dir)
-        const clusterID = typeof rec?.clusterID === 'string' && rec.clusterID ? rec.clusterID : null
-        return clusterID ? { ...r, clusterIds: [clusterID] } : r
-      } catch {
-        return r // 読めなくても棚卸しそのものは止めない（心当たりなし扱いになるだけ）
-      }
-    })
-    const rows = buildInventory({ actual, records })
-    return {
-      ok: true,
-      rows,
-      totalYen: sumMonthly(rows),
-      notice: totalNotice(rows),
-      // **引けなかったものは黙って0件にしない**（「何も無い」と誤解させる）
-      ...(failed.length > 0 ? { partial: failed } : {}),
-    }
-  })
-
   ipcMain.handle('storage:status', async () => {
     const creds = loadCredentials()
     if (!creds) return { ok: false, message: 'さくらのクラウドのAPIキーが未登録です', siteReady: false, buckets: [] }
@@ -1824,22 +1672,22 @@ function findSiteIssues(root: string): SiteIssue[] {
     try {
       const creds = loadCredentials()
       if (!creds) {
-        add('key', 'APIキー', 'ng', 'さくらのクラウドのAPIキーが登録されていません。「手順1 APIキー」から登録してください。')
+        add('key', 'APIキー', 'ng', '登録されていません。手順1で登録してください。')
         return { ok: true, ...summarizePreflight(sortChecks(checks)) }
       }
       add('key', 'APIキー', 'ok', '登録されています。')
 
       let spec: EnvSpec | null = null
       try { spec = loadCloudSpec(projectDir) } catch (e: any) {
-        add('spec', '公開の設定', 'ng', `公開の設定（env.json）を読み取れません: ${failureText(e, { readOnly: true })}`)
+        add('spec', '公開の設定', 'ng', `env.json を読み取れません: ${failureText(e, { readOnly: true })}`)
       }
       if (!spec) {
         if (checks.every(c => c.id !== 'spec')) {
-          add('spec', '公開の設定', 'ng', '公開の設定がまだありません。「手順2 公開の設定」で作成してください。')
+          add('spec', '公開の設定', 'ng', 'ありません。手順2で作成してください。')
         }
         return { ok: true, ...summarizePreflight(sortChecks(checks)) }
       }
-      add('spec', '公開の設定', 'ok', `公開名『${spec.name}』で公開します。`)
+      add('spec', '公開の設定', 'ok', `『${spec.name}』で公開します。`)
 
       // ── 見た目の落とし穴（2026-08-19 実機・Ryosuke 報告）────────────────
       // 公開は止めない（`warn`）。**直すかどうかは人が決める**が、
@@ -1850,7 +1698,7 @@ function findSiteIssues(root: string): SiteIssue[] {
         //（2026-08-20 実機で発生。相対パスの解決の基準がずれていた）。
         const issues = findSiteIssues(resolvePublishRoot(projectDir))
         if (issues.length === 0) {
-          add('look', '見た目', 'ok', 'よくある問題（背景画像・リンク切れ・スマホ対応・画像の大きさ）は見つかりませんでした。')
+          add('look', '見た目', 'ok', '問題は見つかりませんでした。')
         } else {
           const lines = issues.slice(0, 6).map(i => `・${i.file}: ${i.note}`)
           if (issues.length > 6) lines.push(`・ほか ${issues.length - 6} 件`)
@@ -1882,11 +1730,9 @@ function findSiteIssues(root: string): SiteIssue[] {
           const deps = planDependencies(readProjectPackageJson(contextAbs))
           add('runtime', 'アプリの構成', 'ok',
             `Node で ${choice.entry} を起動します。`
-            + (deps.kind === 'install'
-              ? `ライブラリ ${deps.names.length}件（${deps.names.slice(0, 3).join('、')}${deps.names.length > 3 ? ' ほか' : ''}）も一緒に用意します。${installTimeNote(deps.names.length)}。`
-              : ''))
+              + (deps.kind === 'install' ? `ライブラリ ${deps.names.length}件の用意に${installTimeNote(deps.names.length)}かかります。` : ''))
         }
-        else add('runtime', 'アプリの構成', 'ok', 'ファイルをそのまま配信します（HTML など）。')
+        else add('runtime', 'アプリの構成', 'ok', 'ファイルをそのまま配信します。')
       }
 
       const client = new SakuraCloudClient({ credentials: creds, dryRun: false })
@@ -1906,12 +1752,12 @@ function findSiteIssues(root: string): SiteIssue[] {
           const mine = state.resources.find(r => r.kind === 'apprun-app')?.id
           const hit = rows.find(a => String(a?.name ?? '') === spec.name)
           if (!hit) add('name', '公開名', 'ok', `『${spec.name}』は使えます。`)
-          else if (mine && String(hit.id) === String(mine)) add('name', '公開名', 'ok', `『${spec.name}』は、このプロジェクトが公開済みのものです（更新になります）。`)
-          else add('name', '公開名', 'ng', `『${spec.name}』は、Koto の記録に無い別のアプリが使っています。公開名を変えるか、さくらのコントロールパネルでそのアプリを削除してください。`)
+          else if (mine && String(hit.id) === String(mine)) add('name', '公開名', 'ok', `『${spec.name}』は公開済みです。更新になります。`)
+          else add('name', '公開名', 'ng', `『${spec.name}』は、Koto の記録に無い別のアプリが使っています。公開名を変えるか、コントロールパネルでそのアプリを削除してください。`)
         } else {
-          add('name', '公開名', 'warn', '確認できませんでした（公開はできます）。')
+          add('name', '公開名', 'warn', '確認できませんでした。')
         }
-      } catch (e) { add('name', '公開名', 'warn', withFailureDetail('確認できませんでした（公開はできます）。', e)) }
+      } catch (e) { add('name', '公開名', 'warn', withFailureDetail('確認できませんでした。', e)) }
 
       // 「起動のしかた（min_scale）」が、さくら側と Koto の設定で食い違っていないか
       // （Ryosuke さん決定・案2・2026-09-10）。**未公開（mine 無し）なら項目を出さない**
@@ -1924,14 +1770,14 @@ function findSiteIssues(root: string): SiteIssue[] {
           const detail = await client.getApp(mine)
           const actual = detail.dryRun === false && detail.ok ? readActualMinScale(detail.data) : null
           if (actual === null) {
-            add('scale', '最小スケール', 'warn', `確認できませんでした（公開すると Koto の設定『${kotoLabel}』で公開します）。`)
+            add('scale', '最小スケール', 'warn', `確認できませんでした。Koto の設定『${kotoLabel}』で公開します。`)
           } else if (actual === spec.service.scale.min) {
-            add('scale', '最小スケール', 'ok', `さくら側と Koto の設定は一致しています（${kotoLabel}）。`)
+            add('scale', '最小スケール', 'ok', `一致しています（${kotoLabel}）。`)
           } else {
-            add('scale', '最小スケール', 'warn', `さくら側は『${scaleLabel(actual)}』、Koto の設定は『${kotoLabel}』です。公開を押すと、どちらにするかを聞きます。`)
+            add('scale', '最小スケール', 'warn', `さくら側は『${scaleLabel(actual)}』、Koto の設定は『${kotoLabel}』です。公開時に選びます。`)
           }
         } catch {
-          add('scale', '最小スケール', 'warn', `確認できませんでした（公開すると Koto の設定『${kotoLabel}』で公開します）。`)
+          add('scale', '最小スケール', 'warn', `確認できませんでした。Koto の設定『${kotoLabel}』で公開します。`)
         }
       }
 
@@ -1942,13 +1788,20 @@ function findSiteIssues(root: string): SiteIssue[] {
           const os = new ObjectStorageClient({ credentials: creds, dryRun: false })
           const site = await os.pickSite()
           if (!(await os.isSiteReady(site.id))) {
-            add('storage', 'データの保存場所', 'ng', '保存場所の利用がまだ始まっていません。【公開】の案内から用意してください。')
+            add('storage', 'データの保存場所', 'ng', '利用が始まっていません。保存場所を用意してください。')
           } else {
             const names = (await os.listBuckets(site.id)).map(b => b.name)
             if (names.includes(bucket.bucket)) add('storage', 'データの保存場所', 'ok', `『${bucket.bucket}』が使えます。`)
-            else add('storage', 'データの保存場所', 'ng', `『${bucket.bucket}』が見つかりません。【公開】の案内から選び直してください。`)
+            else add('storage', 'データの保存場所', 'ng', `『${bucket.bucket}』が見つかりません。選び直してください。`)
           }
-        } catch (e) { add('storage', 'データの保存場所', 'warn', withFailureDetail('確認できませんでした（公開はできます）。', e)) }
+        } catch (e: any) {
+          // 一覧の 403 の Error は、すでに「文＋詳細: HTTP 403 …」の形（listBuckets）。そのまま withFailureDetail で包むと詳細が文の中へ入るので、
+          // 文だけを前置きにつなぎ、詳細は最後の1行のまま残す（番号が文と詳細で割れない）
+          const carried = String(e?.message ?? '')
+          add('storage', 'データの保存場所', 'warn', splitFailureDetail(carried).detail
+            ? wrapFailureText(carried, t => `確認できませんでした。${t}`)
+            : withFailureDetail('確認できませんでした。', e))
+        }
       }
 
       return { ok: true, ...summarizePreflight(sortChecks(checks)) }
@@ -1991,6 +1844,8 @@ function findSiteIssues(root: string): SiteIssue[] {
     const dir = String(projectDir || '')
     if (!path.isAbsolute(dir)) return { ok: false, message: 'プロジェクトフォルダのパスが不正です' }
 
+    let prepareStage: BucketStage = 'before'
+    let piggyback = false // 既にある保存場所を選んだ回（「作られていません」と言わない）
     try {
       // 1. 記録先の spec を用意する（まだ公開の設定が無ければ既定から作る）
       let spec = loadCloudSpec(dir)
@@ -2003,6 +1858,7 @@ function findSiteIssues(root: string): SiteIssue[] {
       //    （フォルダ名を変えても、公開済みのデータの置き場所が変わらないように）
       const mode: BucketMode = opts?.mode === 'dedicated' ? 'dedicated' : 'shared'
       const chosen = String(opts?.bucket || '').trim()
+      piggyback = chosen !== ''
       if (chosen && !isValidBucketName(chosen)) {
         return { ok: false, message: '保存場所の名前は、英字で始まる小文字の英数字とハイフン（3〜63文字）にしてください。' }
       }
@@ -2024,15 +1880,18 @@ function findSiteIssues(root: string): SiteIssue[] {
       }
       const validated = validateSpec(spec)
       if (!validated.ok) {
-        return { ok: false, message: `保存場所の設定を作れませんでした（費用は発生していません）: ${validated.errors.join(' / ')}` }
+        return { ok: false, message: joinFailureDetail('保存場所の設定を作れませんでした。費用は発生していません。', validated.errors.join(' / ')) }
       }
 
       // 4. サイトの利用開始とバケットの作成。**ここが課金の始まり**
       const client = new ObjectStorageClient({ credentials: creds, dryRun: false })
       const site = await client.pickSite()
       const started = !(await client.isSiteReady(site.id))
-      if (started) await client.startSite(site.id)
+      // サイトの利用開始（POST）は書き込み。ここから先は「作られていません」と言い添えない（storageNotMade.ts）
+      prepareStage = 'create'
+      if (started) { await client.startSite(site.id); prepareStage = 'started' }
       const created = await client.createBucket(site.id, placement.bucket)
+      prepareStage = 'after'
       // **作れたと決めつけない。** 作成APIは 409 を返すことがあり、それを
       // 「もうある」と読んでいる。だが、削除した名前は同じ月のうちは作り直せず、
       // 作られていないのに 409 になる（さくらの FAQ・2026-10-19 原本で確認。2026-08-14 実機）
@@ -2044,7 +1903,7 @@ function findSiteIssues(root: string): SiteIssue[] {
             bucket: placement.bucket,
             status: created.status,
             responseText: created.text,
-            nextStep: '「設定 → データの保存」で別の名前の保存場所を作ってから、【公開】を開き直して選んでください。',
+            nextStep: '「設定 → データの保存」で別の名前の保存場所を作り、再度選んでください。',
           }),
         }
       }
@@ -2071,9 +1930,9 @@ function findSiteIssues(root: string): SiteIssue[] {
         try { await marker.putMarker(placement.bucket, keepMarkerKey(placement.prefix ?? '')) }
         finally { await marker.dispose() }
       } catch (e: any) {
-        markerNote = wrapFailureText(failureText(e), t => `保存場所は用意できましたが、使用中であることを示すファイル（.koto-keep）を作成できませんでした（${t.replace(/。$/, '')}）。`
-          + 'このままでも保存は使えますが、同じ保存場所を共有するほかのプロジェクトを破棄したときに、'
-          + 'この保存場所ごと削除されることがあります。一度データを保存すれば解消します。')
+        markerNote = withFailureDetail('保存場所を使用中と示すファイル（.koto-keep）を作れませんでした。'
+          + 'ほかのプロジェクトを破棄すると、この保存場所も削除されることがあります。'
+          + 'データを一度保存すると解消します。', e)
       }
 
       // 5. env.json に記録する。**consentedAt がここで付く**（これが無いと
@@ -2106,7 +1965,7 @@ function findSiteIssues(root: string): SiteIssue[] {
         ...(markerNote ? { markerNote } : {}),
       }
     } catch (e: any) {
-      return { ok: false, message: failureText(e, { checkAt: '「どこに保存しますか」の一覧' }) }
+      return { ok: false, message: failureText(e, { checkAt: '「どこに保存しますか」の一覧', ...bucketNotMadeOpts(prepareStage, { piggyback }) }) }
     }
   })
 
@@ -2117,11 +1976,17 @@ function findSiteIssues(root: string): SiteIssue[] {
     if (!isValidBucketName(bucket)) {
       return { ok: false, message: '保存場所の名前は、英字で始まる小文字の英数字とハイフン（3〜63文字）にしてください。' }
     }
+    // 作る要求（PUT）を出す前か・出したあとか。判断は failureText の1か所（notMade・requestNotSent）
+    let stage: BucketStage = 'before'
     try {
       const client = new ObjectStorageClient({ credentials: creds, dryRun: false })
       const site = await client.pickSite()
-      if (!(await client.isSiteReady(site.id))) await client.startSite(site.id)
+      // 利用開始の確かめ（GET）は読むだけなので、書き込みの段（create）に入るのはそのあと（prepare と同じ境目）
+      const siteReady = await client.isSiteReady(site.id)
+      stage = 'create'
+      if (!siteReady) { await client.startSite(site.id); stage = 'started' }
       const created = await client.createBucket(site.id, bucket)
+      stage = 'after'
       // **作れたと決めつけない**（apply・prepare と同じ守り。2026-08-14）
       const names = (await client.listBuckets(site.id)).map(b => b.name)
       if (!names.includes(bucket)) {
@@ -2137,7 +2002,7 @@ function findSiteIssues(root: string): SiteIssue[] {
       }
       return { ok: true, bucket }
     } catch (e: any) {
-      return { ok: false, message: failureText(e, { checkAt: '設定の「データの保存」' }) }
+      return { ok: false, message: failureText(e, { checkAt: '設定の「データの保存」', ...bucketNotMadeOpts(stage) }) }
     }
   })
 

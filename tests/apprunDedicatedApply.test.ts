@@ -156,7 +156,7 @@ describe('createClusterFlow: 2. 記録に既に何かあれば stage:existing �
     const r = await createClusterFlow(AUTH, projectDir, SPEC, CONFIRMED, baseUrl)
     expect(r.ok).toBe(false)
     expect(r.stage).toBe('existing')
-    expect(r.message).toContain('cluster-old')
+    expect(r.message).toContain('作成済みです')
     expect(r.clusterID).toBe('cluster-old')
     expect(calls).toEqual([])
   })
@@ -390,7 +390,7 @@ describe('teardownFlow: 5. DELETE LB が404のとき、一覧で本当に無い�
     }, calls))
     const r = await teardownFlow(AUTH, projectDir, CONFIRMED, baseUrl)
     expect(r.ok).toBe(true)
-    expect(r.executed.some(e => e.includes('既に存在しませんでした'))).toBe(true)
+    expect(r.executed.some(e => e.includes('既にありませんでした'))).toBe(true)
     expect(calls).toEqual([
       'DELETE /clusters/c1/asg/a1/load_balancers/l1',
       'GET /clusters/c1/asg/a1/load_balancers?maxItems=20',
@@ -414,7 +414,7 @@ describe('teardownFlow: 5. DELETE LB が404のとき、一覧で本当に無い�
     }, calls))
     const r = await teardownFlow(AUTH, projectDir, CONFIRMED, baseUrl)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('残っている間は課金が続きます')
+    expect(r.message).toContain('残っていると課金が続きます')
     expect(r.message).not.toContain('＝課金が続きます') // 0.6.21（作者の決定 2026-10-01）: 「＝」のメモ書きは文にした。直す前の言い方は戻さない
     expect(calls).toEqual([
       'DELETE /clusters/c1/asg/a1/load_balancers/l1',
@@ -435,8 +435,8 @@ describe('teardownFlow: 5. DELETE LB が404のとき、一覧で本当に無い�
     }, calls))
     const r = await teardownFlow(AUTH, projectDir, CONFIRMED, baseUrl)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('一覧でも確認できなかったため')
-    expect(r.message).toContain('残っていて課金が続いている可能性があります')
+    expect(r.message).toContain('削除を確認できませんでした')
+    expect(r.message).toContain('残っていると課金が続く')
     // 確かめていないのに「残っています」と言い切らない（0.6.21）
     expect(r.message).not.toContain('残っています')
     const rec = readApprunDedicatedFs(projectDir)
@@ -490,7 +490,7 @@ describe('teardownFlow: 6. 各段は一覧から消えるまで待つ（#39・5-
     const asgDeleteAt = calls.indexOf('DELETE /clusters/c1/asg/a1')
     expect(lbDeleteAt).toBeGreaterThanOrEqual(0)
     expect(asgDeleteAt).toBeGreaterThan(lbDeleteAt) // ASGのDELETEは、LBが消えたと確認した後に呼ばれる
-    expect(r.executed.some(e => e.includes('ロードバランサ『l1』を削除しました（消えたことを確認）'))).toBe(true)
+    expect(r.executed.some(e => e.includes('ロードバランサ『l1』を削除しました'))).toBe(true)
     const rec = readApprunDedicatedFs(projectDir)
     expect(rec.loadBalancerID).toBeFalsy()
     expect(rec.asgID).toBeFalsy()
@@ -549,9 +549,9 @@ describe('teardownFlow: 6. 各段は一覧から消えるまで待つ（#39・5-
     const r = await teardownFlow(AUTH, projectDir, { confirmed: true, sleep }, baseUrl)
     expect(r.ok).toBe(true)
     expect(asgDeleteCount).toBe(2) // 1回目は409、LBが消えるのを待ってから2回目で成功
-    expect(r.executed.some(e => e.includes('ロードバランサ『l1』がまだ残っていたため、記録に戻しました'))).toBe(true)
-    expect(r.executed.some(e => e.includes('ロードバランサ『l1』を削除しました（消えたことを確認）'))).toBe(true)
-    expect(r.executed.some(e => e.includes('オートスケーリンググループ『a1』を削除しました（消えたことを確認）'))).toBe(true)
+    expect(r.executed.some(e => e.includes('ロードバランサ『l1』が残っていました'))).toBe(true)
+    expect(r.executed.some(e => e.includes('ロードバランサ『l1』を削除しました'))).toBe(true)
+    expect(r.executed.some(e => e.includes('オートスケーリンググループ『a1』を削除しました'))).toBe(true)
     const rec = readApprunDedicatedFs(projectDir)
     expect(rec.asgID).toBeFalsy()
     expect(rec.clusterID).toBeFalsy()
@@ -590,7 +590,7 @@ describe('teardownFlow: 6. 各段は一覧から消えるまで待つ（#39・5-
     expect(calls.some(c => c === 'DELETE /clusters/c1')).toBe(false)
   })
 
-  it('4. 削除中のLBへDELETE→404、一覧に deleting:true で残っていれば待ってから消えたら次へ（「削除しました（消えたことを確認）」。「既に存在しませんでした」ではない）', async () => {
+  it('4. 削除中のLBへDELETE→404、一覧に deleting:true で残っていれば待ってから消えたら次へ（「削除しました」。「既にありませんでした」ではない）', async () => {
     writeApprunDedicatedRecordFs(projectDir, { clusterID: 'c1', asgID: 'a1', loadBalancerID: 'l1' })
     const calls: string[] = []
     let lbListCount = 0
@@ -615,8 +615,8 @@ describe('teardownFlow: 6. 各段は一覧から消えるまで待つ（#39・5-
     const sleep = async () => {}
     const r = await teardownFlow(AUTH, projectDir, { confirmed: true, sleep }, baseUrl)
     expect(r.ok).toBe(true)
-    expect(r.executed.some(e => e.includes('ロードバランサ『l1』を削除しました（消えたことを確認）'))).toBe(true)
-    expect(r.executed.some(e => e.includes('既に存在しませんでした'))).toBe(false)
+    expect(r.executed.some(e => e.includes('ロードバランサ『l1』を削除しました'))).toBe(true)
+    expect(r.executed.some(e => e.includes('既にありませんでした'))).toBe(false)
     const rec = readApprunDedicatedFs(projectDir)
     expect(rec.loadBalancerID).toBeFalsy()
   })
@@ -634,7 +634,8 @@ describe('createClusterFlow: 7. clusterCount を応答から読み取れなけ�
     const r = await createClusterFlow(AUTH, projectDir, SPEC, CONFIRMED, baseUrl)
     expect(r.ok).toBe(false)
     expect(r.stage).toBe('limits')
-    expect(r.message).toContain('clusterCount')
+    expect(r.message).toContain('上限を確認できませんでした')
+    expect(r.message).toContain('応答の形が想定と違います')
     expect(calls).not.toContain('POST /clusters')
     expect(calls).toEqual(['GET /limits'])
   })
@@ -1032,7 +1033,7 @@ describe('teardownFlow: LBだけ失敗（404でも500でもない通常失敗）
     }, calls))
     const r = await teardownFlow(AUTH, projectDir, CONFIRMED, baseUrl)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('残っている間は課金が続きます')
+    expect(r.message).toContain('残っていると課金が続きます')
     expect(r.message).not.toContain('＝課金が続きます') // 0.6.21（作者の決定 2026-10-01）: 「＝」のメモ書きは文にした。直す前の言い方は戻さない
     expect(calls).toEqual(['DELETE /clusters/c1/asg/a1/load_balancers/l1'])
 
@@ -1136,7 +1137,7 @@ describe('teardownFlow: H-3 C. クラスタの在否判定は、名前が無い�
     }, calls))
     const r = await teardownFlow(AUTH, projectDir, CONFIRMED, baseUrl)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('残っている間は課金が続きます')
+    expect(r.message).toContain('残っていると課金が続きます')
     expect(r.message).not.toContain('＝課金が続きます') // 0.6.21（作者の決定 2026-10-01）: 「＝」のメモ書きは文にした。直す前の言い方は戻さない
     const rec = readApprunDedicatedFs(projectDir)
     expect(rec.clusterID).toBe('c1')
@@ -1198,7 +1199,7 @@ describe('teardownFlow: M-1. ロードバランサの在否判定は、名前が
 
 describe('teardownFlow: M-1. 404 の経路でも、名前が無い行を「既に存在しない」にしない', () => {
   // DELETE が 404 を返したときは一覧で確かめる。ここで名前の無い行を捨てると
-  // 「既に存在しませんでした（記録から外しました）」と表示して**記録から ID を落とす**。
+  // 「既にありませんでした。記録を消去しました」と表示して**記録から ID を落とす**。
   // 消えていないのに記録が消えると、Koto からは破棄できなくなり課金が止まらない。
   it('★ ロードバランサ: DELETE が 404 でも、name の無い行として残っていれば記録から外さない', async () => {
     writeApprunDedicatedRecordFs(projectDir, { clusterID: 'c1', asgID: 'a1', loadBalancerID: 'l1' })
@@ -1458,7 +1459,7 @@ describe('teardownFlow: D-2b-2 記録に applicationID があれば、LBより�
     const lbDeleteAt = calls.indexOf('DELETE /clusters/c1/asg/a1/load_balancers/l1')
     expect(appDeleteAt).toBe(2) // GET→コンテナ確認GETの直後（アプリの削除は他資源より先）
     expect(lbDeleteAt).toBeGreaterThan(appDeleteAt) // LBの削除はアプリが消えたと確認した後
-    expect(r.executed.some(e => e.includes('アプリケーション『app1』を削除しました（消えたことを確認）'))).toBe(true)
+    expect(r.executed.some(e => e.includes('アプリケーション『app1』を削除しました'))).toBe(true)
     const rec = readApprunDedicatedFs(projectDir)
     expect(rec.applicationID).toBeFalsy()
     expect(rec.applicationName).toBeFalsy()
@@ -1855,7 +1856,7 @@ describe('teardownFlow: D-10 DELETEが400「currently running」でもやり直�
     const r = await appStageOnly({ confirmed: true, sleep, timeoutMs: 60_000 }, baseUrl)
     expect(r.ok).toBe(false)
     expect(r.remaining.applicationID).toBe('app1')
-    expect(r.message).toContain('クラスタなどの課金は続いています')
+    expect(r.message).toContain('課金が続くため')
     expect(r.message).not.toContain('アプリが消えるまで')
     expect(r.message).not.toContain('有効なバージョン') // 理由が違うのに決め打ちの文面を出すと嘘になる
     expect(calls.filter(c => c === 'DELETE /applications/app1').length).toBe(5) // 上限（60秒）まで、15秒おきに試した
@@ -1875,7 +1876,7 @@ describe('teardownFlow: D-10 DELETEが400「currently running」でもやり直�
     expect(r.ok).toBe(false)
     expect(r.remaining.applicationID).toBe('app1')
     expect(calls.filter(c => c === 'DELETE /applications/app1').length).toBe(1) // やり直していない
-    expect(r.message).toContain('残っている間は課金が続きます')
+    expect(r.message).toContain('残っていると課金が続きます')
     expect(r.message).not.toContain('＝課金が続きます') // 0.6.21（作者の決定 2026-10-01）: 「＝」のメモ書きは文にした。直す前の言い方は戻さない
     const rec = readApprunDedicatedFs(projectDir)
     expect(rec.applicationID).toBe('app1')
@@ -2079,7 +2080,7 @@ describe('teardownFlow: 2026-10-07 アプリの削除が400「currently running�
       'アプリのコンテナが止まるのを待っています（1分経過）…',
     ])
     // 受け付けられたあとの確認は従来どおり（一覧から消えたのを確かめて、記録を外す）。
-    expect(r.executed.some(e => e.includes('アプリケーション『app1』を削除しました（消えたことを確認）'))).toBe(true)
+    expect(r.executed.some(e => e.includes('アプリケーション『app1』を削除しました'))).toBe(true)
     expect(readApprunDedicatedFs(projectDir).applicationID).toBeFalsy()
   })
 
@@ -2146,9 +2147,8 @@ describe('teardownFlow: 2026-10-07 アプリの削除が400「currently running�
     expect(calls.some(x => x.startsWith('DELETE /clusters'))).toBe(false)
     expect(r.remaining.clusterID).toBe('c1')
     // 次にすることが分かる文面＋生の応答。新しい文では「＝」のメモ書きを使わない。
-    expect(r.message).toContain('まだコンテナが止まっていません')
-    expect(r.message).toContain('しばらくしてから、もう一度押してください')
-    expect(r.message).toContain('無効化済み')
+    expect(r.message).toContain('コンテナが止まらず')
+    expect(r.message).toContain('しばらくして再度削除してください')
     expect(r.message).toContain(RUNNING_TITLE) // 生の応答
     expect(r.message).not.toContain('＝')
     // 受け付けられていない（DELETE は断られた）ので、「削除を受け付けました」の inProgress にはしない。
@@ -2210,7 +2210,7 @@ describe('teardownFlow: 2026-10-07 アプリの削除が400「currently running�
     // コンテナの待ち（5秒おき・上限30秒＝6回）で上限を使い切っているので、DELETE は1回だけ試して止まる。
     expect(sleeps).toEqual([5000, 5000, 5000, 5000, 5000, 5000])
     expect(c.deletes).toBe(1)
-    expect(r.executed.some(e => e.includes('時間切れ'))).toBe(true)
+    expect(r.executed.some(e => e.includes('コンテナが止まらないまま'))).toBe(true)
     expect(readApprunDedicatedFs(projectDir).applicationID).toBe('app1')
   })
 
@@ -2277,7 +2277,7 @@ describe('teardownFlow: 2026-10-07 アプリの削除が400「currently running�
     // 次の無効化の確認は「残り0秒」なので、1回確かめて待たずに止まる（上限をまるごと渡すと、ここでさらに15秒待ってしまう）。
     expect(sleeps).toEqual([15000, 5000, 5000, 5000, 15000])
     expect(c.deletes).toBe(2)
-    expect(r.message).toContain('無効になったことを確認できませんでした')
+    expect(r.message).toContain('無効化を確認できませんでした')
     expect(r.remaining.applicationID).toBe('app1')
     expect(readApprunDedicatedFs(projectDir).applicationID).toBe('app1')
   })
@@ -2300,8 +2300,8 @@ describe('teardownFlow: 2026-10-07 アプリの削除が400「currently running�
     // 上限をまるごと（60秒）渡すと、ここが5秒×12回になる。
     expect(sleeps).toEqual([15000, ...Array(9).fill(5000)])
     expect(c.deletes).toBe(2)
-    expect(r.executed.some(e => e.includes('時間切れ'))).toBe(true)
-    expect(r.message).toContain('まだコンテナが止まっていません')
+    expect(r.executed.some(e => e.includes('コンテナが止まらないまま'))).toBe(true)
+    expect(r.message).toContain('コンテナが止まらず')
     expect(readApprunDedicatedFs(projectDir).applicationID).toBe('app1')
   })
 
@@ -2397,7 +2397,7 @@ describe('teardownFlow: 2026-10-07 アプリの削除が400「active version」�
     expect(sleeps).toEqual([15000, 15000, 15000])
     expect(c.deletes).toBe(4)
     expect(r.message).toContain('有効なバージョンが解消しません')
-    expect(r.message).toContain('しばらくしてから、もう一度押してください')
+    expect(r.message).toContain('課金が続くため、しばらくして再度削除してください')
     expect(r.message).toContain(ACTIVE_TITLE)
     expect(r.message).not.toContain('コンテナが止まっていません') // 理由が違うのに決め打ちの文面を出すと嘘になる
     expect(r.remaining.applicationID).toBe('app1')
@@ -2590,7 +2590,7 @@ describe('teardownFlow: I. コンテナの停止待ちは、原本の形の一�
     const r = await appStageOnly({ confirmed: true, sleep, timeoutMs: 20_000 }, baseUrl)
     expect(r.ok).toBe(true)
     expect(sleeps).toEqual([5000, 5000, 5000, 5000]) // 待った（上限 20 秒＝5 秒おきに 4 回）
-    expect(r.executed.some(e => e.includes('時間切れ'))).toBe(true)
+    expect(r.executed.some(e => e.includes('コンテナが止まらないまま'))).toBe(true)
     expect(c.deletes).toBe(1) // 時間切れでも関門にはしない（課金が止まらないほうへ倒さない）
   })
 
@@ -2808,9 +2808,9 @@ describe('teardownFlow: J. ASG の削除が409「Load Balancers」で、LB の�
     expect(sleeps).toEqual([15000, 15000, 15000, 15000])
     expect(calls.filter(x => x === 'DELETE /clusters/c1/asg/a1')).toHaveLength(5)
     expect(calls).not.toContain('DELETE /clusters/c1')
-    expect(r.message).toContain('オートスケーリンググループの削除に失敗しました')
-    expect(r.message).toContain('ロードバランサの削除がまだ反映されない')
-    expect(r.message).toContain('しばらくしてから、もう一度押してください')
+    expect(r.message).toContain('オートスケーリンググループを削除できませんでした')
+    expect(r.message).toContain('ロードバランサの削除が反映されず')
+    expect(r.message).toContain('しばらくして再度削除してください')
     expect(r.message).toContain(ASG_409) // 生の応答
     expect(r.message).not.toContain('繰り返し試みましたが')
     expect(r.remaining).toEqual({ asgID: 'a1', clusterID: 'c1' })
@@ -2902,9 +2902,9 @@ describe('teardownFlow: J. クラスタの削除が409「Auto Scaling Group」�
     expect(r.ok).toBe(false)
     expect(sleeps).toEqual([15000, 15000, 15000, 15000])
     expect(calls.filter(x => x === 'DELETE /clusters/c1')).toHaveLength(5)
-    expect(r.message).toContain('クラスタの削除に失敗しました')
-    expect(r.message).toContain('オートスケーリンググループの削除がまだ反映されない')
-    expect(r.message).toContain('しばらくしてから、もう一度押してください')
+    expect(r.message).toContain('クラスタを削除できませんでした')
+    expect(r.message).toContain('オートスケーリンググループの削除が反映されず')
+    expect(r.message).toContain('しばらくして再度削除してください')
     expect(r.message).toContain(CLUSTER_409)
     expect(r.message).not.toContain('繰り返し試みましたが')
     expect(r.remaining).toEqual({ clusterID: 'c1' })
@@ -2931,7 +2931,7 @@ describe('teardownFlow: J（再指摘）. 下位の一覧の「空」は ID だ�
     expect(sleeps).toEqual([]) // 直す前: 40 回寝て合計 10 分
     expect(calls.filter(x => x === asgTarget)).toHaveLength(1)
     expect(r.message).toContain('ロードバランサが残っているため削除できません')
-    expect(r.message).toContain('手順6をもう一度押すと')
+    expect(r.message).toContain('再度削除してください')
     expect(r.message).not.toContain('反映されない')
     expect(r.remaining).toEqual({ loadBalancerID: 'l9', asgID: 'a1', clusterID: 'c1' })
     expect(readApprunDedicatedFs(projectDir).loadBalancerID).toBe('l9') // 記録に戻る（押し直せば消せる）
@@ -2949,7 +2949,7 @@ describe('teardownFlow: J（再指摘）. 下位の一覧の「空」は ID だ�
     const r = await teardownFlow(AUTH, projectDir, { confirmed: true, sleep }, baseUrl)
     expect(r.ok, JSON.stringify(r)).toBe(true)
     expect(sleeps).toEqual([])
-    expect(r.executed.join('\n')).toContain('ロードバランサ『l9』がまだ残っていたため、記録に戻しました')
+    expect(r.executed.join('\n')).toContain('ロードバランサ『l9』が残っていました')
     expect(calls.filter(x => x === asgTarget)).toHaveLength(2)
   })
 
@@ -2967,7 +2967,7 @@ describe('teardownFlow: J（再指摘）. 下位の一覧の「空」は ID だ�
     expect(sleeps).toEqual([])
     expect(calls.filter(x => x === asgTarget)).toHaveLength(1)
     expect(calls.filter(x => x === lbList)).toHaveLength(1)
-    expect(r.message).toContain('ロードバランサの一覧の形が想定と違うため、残っているかどうか確かめられませんでした')
+    expect(r.message).toContain('ロードバランサが残っているため、オートスケーリンググループを削除できなかった可能性があります')
     expect(r.message).toContain('コントロールパネルで確認してください')
     expect(r.message).toContain(ASG_409) // 生の応答
     expect(r.message).not.toContain('しばらくしてから')
@@ -3033,7 +3033,7 @@ describe('teardownFlow: J（再指摘）. 下位の一覧の「空」は ID だ�
     expect(sleeps).toEqual([])
     expect(calls.filter(x => x === clusterTarget)).toHaveLength(1)
     expect(calls.filter(x => x === asgList)).toHaveLength(1)
-    expect(r.message).toContain('オートスケーリンググループの一覧の形が想定と違うため、残っているかどうか確かめられませんでした')
+    expect(r.message).toContain('オートスケーリンググループが残っているため、クラスタを削除できなかった可能性があります')
     expect(r.message).toContain('コントロールパネルで確認してください')
     expect(r.message).toContain(CLUSTER_409)
     expect(r.message).not.toContain('しばらくしてから')
@@ -3082,7 +3082,7 @@ describe('teardownFlow: 繰り返しの上限（回復は5回まで）。消え�
     const { sleeps, sleep } = recordingSleep()
     const r = await teardownFlow(AUTH, projectDir, { confirmed: true, sleep }, baseUrl)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('オートスケーリンググループの削除を繰り返し試みましたが完了しませんでした')
+    expect(r.message).toContain('オートスケーリンググループを削除できませんでした')
     expect(r.message).toContain('コントロールパネルで確認してください')
     expect(calls.filter(x => x === 'DELETE /clusters/c1/asg/a1')).toHaveLength(5) // 回復は5回まで（上限を外すと 30 回まで打つ）
     expect(sleeps).toEqual([]) // 反映待ち（空の一覧）ではないので、15秒の待ちは入らない
@@ -3096,7 +3096,7 @@ describe('teardownFlow: 繰り返しの上限（回復は5回まで）。消え�
     const { sleeps, sleep } = recordingSleep()
     const r = await teardownFlow(AUTH, projectDir, { confirmed: true, sleep }, baseUrl)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('クラスタの削除を繰り返し試みましたが完了しませんでした')
+    expect(r.message).toContain('クラスタを削除できませんでした')
     expect(calls.filter(x => x === 'DELETE /clusters/c1')).toHaveLength(5)
     expect(sleeps).toEqual([])
   })
@@ -3113,7 +3113,7 @@ describe('teardownFlow: 待ち直しの既定の合計の上限は10分（15秒�
     expect(sleeps).toHaveLength(40)
     expect(sleeps.reduce((x, y) => x + y, 0)).toBe(10 * 60 * 1000)
     expect(calls.filter(x => x === 'DELETE /clusters/c1')).toHaveLength(41)
-    expect(r.message).toContain('しばらくしてから、もう一度押してください')
+    expect(r.message).toContain('しばらくして再度削除してください')
   })
 
   it('★★ アプリ L: 待ち直しの途中の 5xx が続いたとき、既定の上限は10分（固定の短い値ではない）。400 の待ち1回 ＋ 5xx の待ち39回＝40回で止まる', async () => {
@@ -3127,7 +3127,7 @@ describe('teardownFlow: 待ち直しの既定の合計の上限は10分（15秒�
     expect(sleeps).toHaveLength(40)
     expect(sleeps.reduce((x, y) => x + y, 0)).toBe(10 * 60 * 1000)
     expect(c.deletes).toBe(41)
-    expect(r.message).toContain('しばらくしてから、もう一度押してください')
+    expect(r.message).toContain('しばらくして再度削除してください')
   })
 })
 
@@ -3211,7 +3211,7 @@ describe('teardownFlow: L. 待ち直しの途中で DELETE が 5xx・通信の�
     expect(r.ok, JSON.stringify(r)).toBe(true)
     expect(c.deletes).toBe(4)
     expect(sleeps).toEqual([15000, 15000, 15000])
-    expect(progress.filter(m => m.includes('アプリの削除の要求が通らなかったため、待ってからやり直しています'))).toHaveLength(2)
+    expect(progress.filter(m => m.includes('アプリを削除できなかったため、再試行しています'))).toHaveLength(2)
     expect(readApprunDedicatedFs(projectDir).applicationID).toBeFalsy()
   })
 
@@ -3242,10 +3242,10 @@ describe('teardownFlow: L. 待ち直しの途中で DELETE が 5xx・通信の�
     expect(r.ok).toBe(false)
     expect(sleeps).toEqual([15000, 15000, 15000]) // 合計 45 秒で上限
     expect(c.deletes).toBe(4)
-    expect(r.message).toContain('しばらくしてから、もう一度押してください')
-    expect(r.message).toContain('一時的にエラーを返しました')
+    expect(r.message).toContain('しばらくして再度削除してください')
+    expect(r.message).toContain('一時的にエラーを返し')
     expect(r.message).toContain('Service Unavailable') // 生の応答
-    expect(r.message).toContain('クラスタなどの課金は続いています')
+    expect(r.message).toContain('課金が続くため')
     expect(r.inProgress).toBeUndefined()
     expect(r.remaining.applicationID).toBe('app1')
     expect(readApprunDedicatedFs(projectDir).applicationID).toBe('app1')
@@ -3260,8 +3260,8 @@ describe('teardownFlow: L. 待ち直しの途中で DELETE が 5xx・通信の�
     const { sleep } = recordingSleep()
     const r = await appStageOnly({ confirmed: true, sleep, timeoutMs: 30_000 }, baseUrl)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('通信できませんでした')
-    expect(r.message).toContain('しばらくしてから、もう一度押してください')
+    expect(r.message).toContain('通信できず')
+    expect(r.message).toContain('しばらくして再度削除してください')
   })
 
   it('★★ 待ち直しの途中でも 4xx（403・別の400）は従来どおり止める（待ち直さない）。止まる文に課金が続くことを言う', async () => {
@@ -3278,7 +3278,7 @@ describe('teardownFlow: L. 待ち直しの途中で DELETE が 5xx・通信の�
       expect(r.ok, String(status)).toBe(false)
       expect(c.deletes, String(status)).toBe(2)
       expect(sleeps, String(status)).toEqual([15000]) // 最初の 400 の待ちだけ
-      expect(r.message, String(status)).toContain('残っている間は課金が続きます')
+      expect(r.message, String(status)).toContain('残っていると課金が続きます')
       expect(r.message, String(status)).not.toContain('しばらくしてから')
     }
     // 別の 400（既知の理由でない）も同じ
@@ -3302,7 +3302,7 @@ describe('teardownFlow: L. 待ち直しの途中で DELETE が 5xx・通信の�
     const { sleep } = recordingSleep()
     const r = await appStageOnly({ confirmed: true, sleep }, baseUrl)
     expect(r.ok, JSON.stringify(r)).toBe(true)
-    expect(r.executed.some(e => e.includes('既に存在しませんでした'))).toBe(true)
+    expect(r.executed.some(e => e.includes('既にありませんでした'))).toBe(true)
   })
 
   it('★★ 最初の DELETE が 5xx のとき（待ち直しの途中ではない）は、従来どおりすぐ止まる（待たない）', async () => {
@@ -3315,7 +3315,7 @@ describe('teardownFlow: L. 待ち直しの途中で DELETE が 5xx・通信の�
     expect(r.ok).toBe(false)
     expect(c.deletes).toBe(1)
     expect(sleeps).toEqual([])
-    expect(r.message).toContain('残っている間は課金が続きます')
+    expect(r.message).toContain('残っていると課金が続きます')
   })
 
   it('★★ 「active version」で待ち直したあとの 5xx: 無効化は打ち直さず（PUT は1回だけ）、待ってから DELETE だけをやり直す', async () => {

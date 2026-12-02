@@ -23,7 +23,7 @@
 // バケットを消す道は、ここ（`teardownStorage`）の1か所だけ。共用型・HANAMII・専有型の3つの破棄（`teardownStorageForProject` 経由）と、
 // 公開の apply の削除は、すべてここを通る。
 
-import { wrapFailureText } from '../../shared/failureDetail'
+import { wrapFailureText, foldFailureIntoDetail } from '../../shared/failureDetail'
 import { failureText } from '../../shared/failureText'
 import { teardownPlanFor, twinRiskOf, type StoragePlacement, type StorageTeardown } from '../../shared/objectStorage'
 import { bucketUsersFromRecords } from './bucketUsers'
@@ -81,13 +81,13 @@ export function recordedKeyRisk(projectDir: string, permissionId: string | null 
 }
 
 /** 記録の鍵を無効にしなかった回の警告の文（R3-c。文は仕様 9章のとおり）。 */
-export const KEY_KEPT_HELD_WARNING = '保存場所のアクセスキーは、ほかのフォルダの記録も同じものを使っているため、無効にしていません。'
-export const KEY_KEPT_UNKNOWN_WARNING = '保存場所のアクセスキーは、ほかのフォルダの記録を確かめられないため、無効にしていません。'
+export const KEY_KEPT_HELD_WARNING = 'アクセスキーは、ほかのフォルダも使っているため、無効にしていません。'
+export const KEY_KEPT_UNKNOWN_WARNING = 'アクセスキーは、ほかのフォルダの記録を確認できないため、無効にしていません。'
 /**
  * 記録の鍵を無効にしなかった理由が、確認で「消しません」と言った保存場所があるからだけの回（複製もいない・鍵の ID を持つ兄弟もいない）に、結果へ足す警告。
  * 形は上の2つ（`KEY_KEPT_*`）と同じ。`keyWarningLines` は、これにも案内を足さない。
  */
-export const KEY_KEPT_CONFIRMED_WARNING = '保存場所のアクセスキーは、確認で消さないとお伝えした保存場所があるため、無効にしていません。'
+export const KEY_KEPT_CONFIRMED_WARNING = 'アクセスキーは、確認で消さないとした保存場所があるため、無効にしていません。'
 const KEY_KEPT_WARNINGS: readonly string[] = [KEY_KEPT_HELD_WARNING, KEY_KEPT_UNKNOWN_WARNING, KEY_KEPT_CONFIRMED_WARNING]
 
 /**
@@ -102,10 +102,10 @@ export function keyKeptWarning(reason: KeyKeptReason): string {
  * 確認が「消しません」と言った保存場所（`mustKeepData`）を、確認のあとで記録が変わった（複製の記録が消えた）ために消さずに残した回の、結果の説明。
  * 複製がいる・確かめられない回は `teardownPlanFor` のいつもの理由の文のまま残すので、これは「いまの記録は消してよいと言うが、確認で消さないと言ったので残す」回だけ。
  */
-export const KEPT_AFTER_CONFIRM_NOTE = '確認のあとで記録が変わったため、消していません。'
+export const KEPT_AFTER_CONFIRM_NOTE = '確認後に記録が変わったため、消していません。'
 
 /** 記録の鍵を無効にできなかったときの警告の文。呼び手（共用型の破棄）が「鍵の記録を残すか」を決めるのに使う。 */
-export const KEY_REVOKE_FAILED_WARNING = '保存場所のアクセスキーを無効にできませんでした'
+export const KEY_REVOKE_FAILED_WARNING = 'アクセスキーを無効にできませんでした'
 
 /**
  * 鍵の警告（`teardownStorageForProject` の `warnings` など）を、結果に出す行にする。各行を `⚠️ ` で始め、
@@ -227,7 +227,7 @@ export async function teardownStorage(opts: {
     allKeys = await opts.storage.listAllKeys(bucket)
   } catch (e: any) {
     // 確かめられないなら消さない。**「たぶん空」で消すのがいちばん危ない。**
-    return { ok: false, message: `保存場所『${bucket}』の中身を確認できないため、削除を中止しました: ${failureText(e, { readOnly: true })}` }
+    return { ok: false, message: foldFailureIntoDetail(failureText(e, { readOnly: true }), `保存場所『${bucket}』の中身を確認できないため、削除していません。`) }
   }
 
   // **ほかのプロジェクトの記録も見る**（一覧に出ない利用者がいる）。バケットごと消すかの判断だけに使う。
@@ -240,7 +240,7 @@ export async function teardownStorage(opts: {
     }
     if (decision.deleteBucket) await opts.storage.deleteBucket(bucket)
   } catch (e: any) {
-    return { ok: false, message: `保存場所『${bucket}』の削除に失敗しました: ${failureText(e)}` }
+    return { ok: false, message: foldFailureIntoDetail(failureText(e), `保存場所『${bucket}』を削除できませんでした。`) }
   }
 
   // 鍵も無効にする。残すと、消したはずの保存場所へ届く鍵が生き続ける。**データを残した回（複製かもしれない）は無効にしない**（元の現役の鍵が切れる）。

@@ -13,7 +13,7 @@ vi.mock('../src/renderer/components/VpsPanel', () => ({ default: () => null }))
 vi.mock('../src/renderer/components/AppRunDedicatedPanel', () => ({ default: () => null }))
 vi.mock('../src/renderer/publishRootRenderer', () => ({ resolvePublishRoot: async () => '' }))
 
-import { OpFinishedCard, opHeadlineSubject } from '../src/renderer/components/PublishModal'
+import { OpFinishedCard } from '../src/renderer/components/PublishModal'
 import * as ops from '../src/main/projectOps'
 import type { OpTarget } from '../src/main/projectOps'
 
@@ -39,35 +39,37 @@ const headlineOf = (raw: string): string => text(raw.match(/<p class="text-sm fo
 
 describe('OpFinishedCard: keptOnly の記録', () => {
   it.each([
-    ['sakura-apprun', 'cloud:teardown', '⚠️ 📦 さくらのAppRunの破棄はしていません'],
-    ['sakura-apprun-dedicated', 'apprunDedicated:teardown', '⚠️ 📦 さくらのAppRun（専有型）の削除はしていません'],
-  ] as const)('★★★ %s: 見出しは「⚠️ ${what}はしていません」。「終わりました」「確認が必要なことがあります」と言わない。枠は黄色・「に終わりました」の行と月額の警告は残る', (target, handler, expected) => {
+    ['sakura-apprun', 'cloud:teardown', '📦 さくらのAppRun：破棄していません'],
+    ['sakura-apprun-dedicated', 'apprunDedicated:teardown', '📦 さくらのAppRun（専有型）：削除していません'],
+  ] as const)('★★★ %s: 見出しは「公開先の名前：結果欄と同じ見出し」。「終わりました」「確認が必要なことがあります」と言わない。枠は黄色・時刻の行と月額の警告は残る', (target, handler, expected) => {
     const rec = finished(target, handler, { ...KEPT, keptOnly: true })
     const raw = html(createElement(OpFinishedCard, { rec }))
     expect(headlineOf(raw)).toBe(expected)
-    expect(headlineOf(raw)).toBe(`⚠️ ${opHeadlineSubject(rec)}はしていません`) // what は opHeadlineSubject の1つ
     expect(headlineOf(raw)).not.toContain('終わりました')
     expect(headlineOf(raw)).not.toContain('確認が必要')
+    expect(headlineOf(raw), '直す前の見出し').not.toContain('はしていません')
     expect(text(raw)).not.toMatch(/✅ .*が終わりました/)
     expect(raw).toContain('border-brand-yellow')
-    expect(text(raw)).toContain('に終わりました') // 時刻の行（見出しではなく、記録が終わった時刻の行）
+    expect(text(raw)).toMatch(/\d{1,2}\/\d{1,2} \d{1,2}:\d{2}/) // 時刻の行（見出しではなく、記録が終わった時刻だけの行）
     expect(text(raw)).toContain('koto-data-bucket') // 月額の警告（残した保存場所の事実から作る）は削らない
   })
 
   it.each([
-    ['sakura-apprun', 'cloud:teardown'],
-    ['sakura-apprun-dedicated', 'apprunDedicated:teardown'],
-  ] as const)('★★★ %s: 印が無い同じ記録（警告つきの済んだ回）の見出しは今のまま「…は終わりましたが、確認が必要なことがあります」。黄色の枠', (target, handler) => {
+    ['sakura-apprun', 'cloud:teardown', '📦 さくらのAppRun：破棄しました'],
+    ['sakura-apprun-dedicated', 'apprunDedicated:teardown', '📦 さくらのAppRun（専有型）：削除しました'],
+  ] as const)('★★★ %s: 印が無い同じ記録（警告つきの済んだ回）の見出しは、結果欄と同じ済んだ見出し。警告（月額が続く）は見出しでなく警告の行が言う。黄色の枠', (target, handler, expected) => {
     const plain = finished(target, handler, KEPT)
     const plainRaw = html(createElement(OpFinishedCard, { rec: plain }))
-    expect(headlineOf(plainRaw)).toBe(`⚠️ ${opHeadlineSubject(plain)}は終わりましたが、確認が必要なことがあります`)
+    expect(headlineOf(plainRaw)).toBe(expected)
+    expect(headlineOf(plainRaw), '直す前の見出し').not.toContain('確認が必要なことがあります')
+    expect(text(plainRaw)).toContain('koto-data-bucket')
     expect(plainRaw).toContain('border-brand-yellow')
   })
 
-  it('★★ 何も消していない回の見出しだけが言い分けられる: keptOnly でない成功（✅）・失敗・途中の見出しは変わらない', () => {
+  it('★★ 何も消していない回の見出しだけが言い分けられる: keptOnly でない成功（✅）・失敗の見出しは結果欄と同じ。失敗の回は keptOnly を読まない', () => {
     const done = finished('sakura-apprun', 'cloud:teardown', { ok: true, executed: ['アプリを削除'] })
-    expect(headlineOf(html(createElement(OpFinishedCard, { rec: done })))).toBe(`✅ ${opHeadlineSubject(done)}が終わりました`)
+    expect(headlineOf(html(createElement(OpFinishedCard, { rec: done })))).toBe('📦 さくらのAppRun：破棄しました')
     const failed = finished('sakura-apprun', 'cloud:teardown', { ok: false, message: '失敗', keptOnly: true })
-    expect(headlineOf(html(createElement(OpFinishedCard, { rec: failed })))).toBe(`⚠️ ${opHeadlineSubject(failed)}に失敗しました`)
+    expect(headlineOf(html(createElement(OpFinishedCard, { rec: failed })))).toBe('📦 さくらのAppRun：破棄できませんでした')
   })
 })

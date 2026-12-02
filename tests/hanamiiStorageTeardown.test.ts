@@ -5,7 +5,7 @@ import path from 'node:path'
 
 // ── なぜこのテストが要るか（2026-09-25 検分）────────────────────────────────
 // 📡 公開したもの一覧の「🗑 破棄」は、HANAMII でも確認オーバーレイに
-// 「保存場所『koto-data-xxxx』にある、このプロジェクトのデータも削除します。…この保存場所を
+// 「保存場所『koto-data-xxxx』のデータも削除します。…この保存場所を
 // 使っているプロジェクトがほかに無ければ、保存場所そのものも削除して月額を止めます。」と出す
 // （shared/teardownSupport.ts の teardownDataNoteFor。teardownRemovesStorage('hanamii') が true）。
 //
@@ -245,7 +245,7 @@ describe('HANAMII の破棄: 保存場所を消す前に、必ず一覧して確
     const result = await run()
 
     expect(result.ok).toBe(false)
-    expect(result.message).toContain('中身を確認できないため、削除を中止しました')
+    expect(result.message).toContain('中身を確認できないため、削除していません')
     expect(touched()).toEqual([`listAllKeys ${BUCKET}`])
     expect(h.deletedKeys).toEqual([])
     expect(h.deletedBuckets).toEqual([])
@@ -264,7 +264,7 @@ describe('HANAMII の破棄: 保存場所を消す前に、必ず一覧して確
     expect(result.ok).toBe(false)
     expect(result.appDeleted).toBe(true)
     expect(h.storageCalls).toEqual([])
-    expect(result.message).toContain('削除を中止しました')
+    expect(result.message).toContain('接続できないため、削除していません')
   })
 
   it('★★ さくらのクラウドのAPIキーが未登録なら、片づけていないことを黙らない', async () => {
@@ -275,7 +275,7 @@ describe('HANAMII の破棄: 保存場所を消す前に、必ず一覧して確
     expect(result.ok).toBe(false)
     expect(result.appDeleted).toBe(true)
     expect(result.remainingBucket).toBe(BUCKET)
-    expect(result.message).toContain('月額が続きます')
+    expect(result.message).toContain('「認証情報」で登録し')
     expect(h.storageCalls).toEqual([])
   })
 
@@ -286,7 +286,7 @@ describe('HANAMII の破棄: 保存場所を消す前に、必ず一覧して確
 
     expect(result.ok).toBe(false)
     expect(result.appDeleted).toBe(true)
-    expect(result.message).toContain('保存場所は削除していません')
+    expect(result.message).toContain('削除していません')
     expect(result.message).not.toContain('片づけていません') // 0.6.21（作者の決定 2026-10-01）: 「片づける」は「削除」に揃えた。直す前の言い方は戻さない
     expect(h.storageCalls).toEqual([])
   })
@@ -303,7 +303,7 @@ describe('HANAMII の破棄: JSON としては読めるが検証に通らない 
       const result = await run()
       expect(result.ok, text).toBe(false)
       expect(result.appDeleted, text).toBe(true)
-      expect(result.message, text).toContain('保存場所は削除していません')
+      expect(result.message, text).toContain('削除していません')
       expect(touched(), text).toEqual([])
     }
   })
@@ -491,7 +491,7 @@ describe('HANAMII の破棄: 保存場所の鍵', () => {
     const result = await run()
 
     expect(result.ok).toBe(true) // 保存場所そのものは片づいている
-    expect((result.executed ?? []).some((e: string) => e.includes('アクセスキーを1件、無効にできませんでした'))).toBe(true)
+    expect((result.executed ?? []).some((e: string) => e.includes('アクセスキー1件を無効にできませんでした'))).toBe(true)
     expect((result.executed ?? []).some((e: string) => e.includes('鍵を1件'))).toBe(false) // 0.6.21: 直す前の言い方は戻さない
   })
 })
@@ -516,7 +516,7 @@ describe('HANAMII の破棄: 保存場所に触らない場合', () => {
     for (const auth of [{ token: '' }, {}, null, undefined, 'hnm_test']) {
       const result = await call({ auth })
       expect(result.ok, JSON.stringify(auth)).toBe(false)
-      expect(result.message, JSON.stringify(auth)).toBe('HANAMII のトークンが未登録です')
+      expect(result.message, JSON.stringify(auth)).toBe('HANAMII のトークンが未登録です。「認証情報」で登録してください。')
     }
     expect(h.hanamiiCalls).toEqual([])
     expect(h.storageCalls).toEqual([])
@@ -580,9 +580,7 @@ describe('HANAMII の破棄: 2度目（プロジェクトはもう無い）で�
     h.hasCreds = false
     const result = await run()
 
-    expect(result.message).toContain('もう一度 🗑 を押す')
-    // やり直しても直らないとき（env.json が壊れている等）の逃げ道も必ず添える
-    expect(result.message).toContain('コントロールパネル')
+    expect(result.message).toContain('「🗑 破棄」を再度押してください')
   })
 
   it('★ 保存場所の記録そのものが読めないときは、押し直しを案内しない（やっても同じ）', async () => {
@@ -590,9 +588,9 @@ describe('HANAMII の破棄: 2度目（プロジェクトはもう無い）で�
     fs.writeFileSync(path.join(projectDir, '.sakura-cloud', 'env.json'), '{ これは JSON ではない', 'utf-8')
     const result = await run()
 
-    expect(result.message).not.toContain('もう一度 🗑 を押す')
+    expect(result.message).not.toContain('を再度押してください')
     expect(result.message).toContain('コントロールパネル')
-    expect(result.message).toContain('月額が続きます')
+    expect(result.message).toContain('月額が続く')
   })
 })
 
@@ -625,11 +623,9 @@ describe('HANAMII の破棄: 残った保存場所は全部名指しする', () 
 
     expect(result.ok).toBe(false)
     expect(h.deletedBuckets).toEqual([])
-    expect(result.message).toContain(BUCKET)
-    expect(result.message, '手を付けていない2件目が残りとして出ていない').toContain(BUCKET2)
+    // 手を付けていない2件目も残りとして返る（名前は、結果の一覧が言う。message では言い直さない）
     expect(result.remainingBuckets).toEqual([BUCKET, BUCKET2])
-    // 3つの公開先の「残っています」の行は同じ関数（bucketNamesText）で並べる。区切りを変えると、専有型・共用型と文が割れる（3B の検分）
-    expect(result.message).toContain(`保存場所『${BUCKET}』『${BUCKET2}』が残っています（消すまで月額が続きます）。`)
+    expect(result.message).not.toContain('が残っています')
   })
 
   it('★★ 片づいた分は残りに数えない（1件目は消えて、残りは2件目だけ）', async () => {
@@ -641,8 +637,7 @@ describe('HANAMII の破棄: 残った保存場所は全部名指しする', () 
     expect(h.deletedBuckets).toEqual([BUCKET])
     expect(result.remainingBuckets).toEqual([BUCKET2])
     // 消えたものを「残っています」と言わない（言うと、消した保存場所を探しに行かせる）
-    expect(result.message).toContain(`保存場所『${BUCKET2}』が残っています`)
-    expect(result.message).not.toContain(`『${BUCKET}』が残っています`)
+    expect(result.message).not.toContain('が残っています')
   })
 })
 
@@ -832,7 +827,7 @@ describe('HANAMII の公開: koto-data を差し替えたら、黙らない（�
     expect(dataLayerText()).not.toBe(old)
     // **その事実が利用者に届く**（画面は executed をそのまま並べる）
     const executed = (r.executed ?? []).join('\n')
-    expect(executed, '差し替えたのに黙っている（指摘13 の HANAMII 経路が残っている）').toContain('差し替えました')
+    expect(executed, '差し替えたのに黙っている（指摘13 の HANAMII 経路が残っている）').toContain('更新しました')
     expect(executed).toContain(DATA_LAYER_FILE)
   })
 
@@ -861,7 +856,7 @@ describe('HANAMII の公開: koto-data を差し替えたら、黙らない（�
     expect(r.ok).toBe(false)
     expect(dataLayerText()).toBe(TEMPLATE_CJS)
     expect(dataLayerText()).not.toBe(old)
-    expect(String(r.message), '差し替えたのに黙っている').toContain('差し替えました')
+    expect(String(r.message), '差し替えたのに黙っている').toContain('更新しました')
     expect(String(r.message)).toContain(DATA_LAYER_FILE)
     // 失敗の理由も落とさない（差し替えの1行で上書きしない）
     expect(String(r.message)).toContain('公開に失敗しました')
@@ -876,8 +871,8 @@ describe('HANAMII の公開: koto-data を差し替えたら、黙らない（�
     const r = await publishPlain()
 
     expect(r.ok).toBe(false)
-    expect(String(r.message)).toContain('HANAMII で公開できる形になっていません')
-    expect(String(r.message), '差し替えたのに黙っている').toContain('差し替えました')
+    expect(String(r.message)).toContain('公開できる形になっていません')
+    expect(String(r.message), '差し替えたのに黙っている').toContain('更新しました')
   })
 
   it('★ 差し替えていない回は、余計なお知らせを出さない', async () => {
@@ -887,7 +882,7 @@ describe('HANAMII の公開: koto-data を差し替えたら、黙らない（�
     const r = await publishPlain()
 
     expect(r.ok).toBe(true)
-    expect((r.executed ?? []).join('\n')).not.toContain('差し替えました')
+    expect((r.executed ?? []).join('\n')).not.toContain('更新しました')
   })
 
   // ★ ここを踏み外すと、データベース版に差し替えた利用者の仕事を消す
@@ -900,7 +895,7 @@ describe('HANAMII の公開: koto-data を差し替えたら、黙らない（�
 
     expect(r.ok).toBe(true)
     expect(dataLayerText()).toBe(mine)
-    expect((r.executed ?? []).join('\n')).not.toContain('差し替えました')
+    expect((r.executed ?? []).join('\n')).not.toContain('更新しました')
   })
 })
 
@@ -952,11 +947,11 @@ describe('★★★ HANAMII の破棄: ほかのプロジェクトの記録に�
     expect(result.ok).toBe(true)
     expect(h.deletedBuckets).toEqual([])
     expect(h.deletedKeys, '0.6.24 R1-b: 読めない兄弟は複製かもしれない。データ（キー）にも手を付けない').toEqual([])
-    expect(result.executed).toContain(`保存場所『${BUCKET}』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確かめられませんでした。`)
+    expect(result.executed).toContain(`保存場所『${BUCKET}』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確認できませんでした。`)
     expect(result.keptBucketName).toBe(BUCKET)
     expect(result.keptBucketsUsedByOthers).toBeUndefined()
     const warning = teardownRemainingWarnings(result).join('\n')
-    expect(warning).toContain('使っているプロジェクトが無いか確かめてください')
+    expect(warning).toContain('使っているプロジェクトが無いか確認してください')
     expect(warning).not.toContain('ほかのプロジェクトも使っています')
   })
 
@@ -968,7 +963,7 @@ describe('★★★ HANAMII の破棄: ほかのプロジェクトの記録に�
 
     expect(result.ok).toBe(true)
     expect(h.deletedBuckets).toEqual([BUCKET])
-    expect(result.executed).toContain(`保存場所『${BUCKET}』のデータを削除しました — 保存場所ごと削除しました。月額の課金も止まります。`)
+    expect(result.executed).toContain(`保存場所『${BUCKET}』のデータを削除しました — 保存場所も削除しました。月額の課金も止まります。`)
   })
 })
 
@@ -1016,7 +1011,7 @@ describe('★★★ HANAMII の破棄: 回帰 — 同じ保存場所を使う A�
     expect(h.storageCalls.filter(c => c === `deleteBucket ${BUCKET}`)).toHaveLength(1)
     expect(second.keptBucketName).toBeUndefined()
     expect(second.keptBucketsUsedByOthers).toBeUndefined()
-    expect(second.executed).toContain(`保存場所『${BUCKET}』のデータを削除しました — 保存場所ごと削除しました。月額の課金も止まります。`)
+    expect(second.executed).toContain(`保存場所『${BUCKET}』のデータを削除しました — 保存場所も削除しました。月額の課金も止まります。`)
   })
 
   it('★★ 兄弟が S を同意済みでも、公開の記録が無い・目印も無い（一度も公開していない「用意しただけ」）→ 数えない＝バケットごと消す。目印があればキーで数える＝残す', async () => {
@@ -1038,5 +1033,141 @@ describe('★★★ HANAMII の破棄: 回帰 — 同じ保存場所を使う A�
     expect(kept.ok).toBe(true)
     expect(h.deletedBuckets).toEqual([])
     expect(kept.keptBucketsUsedByOthers).toEqual([BUCKET])
+  })
+})
+
+// ── 前回残した保存場所の印があり、設定（env.json）に名前のある保存場所が1件も無い回（P-156 の双子）────────────────
+// 専有型と同じ判断を当てる。「済んだ」と返すと、骨が印ごと記録を消し、さくら側に残っていれば月額が続くのに辿れなくなる。
+
+describe('HANAMII の破棄: 印があり、設定に名前のある保存場所が無い回は「済んだ」と返さず、印を残す', () => {
+  const metaOf = () => JSON.parse(fs.readFileSync(path.join(projectDir, '.sakuraide.json'), 'utf-8'))
+  const recordWithMark = (buckets: string[]) => fs.writeFileSync(path.join(projectDir, '.sakuraide.json'), JSON.stringify({ publish: { hanamii: { projectId: PROJECT_ID, storageLeftoverBuckets: buckets } } }, null, 2), 'utf-8')
+
+  it('★★★ 印 [X]・設定に保存場所なし・DELETE が 404: ok:false。保存場所へ要求を出さず、削除すると言わず、印も projectId も記録に残す', async () => {
+    setupProject({ storage: false })
+    recordWithMark([BUCKET])
+    h.hanamiiStatus = 404
+    const result = await call()
+
+    expect(result.ok).toBe(false)
+    expect(touched(), '保存場所へ要求を出さない').toEqual([])
+    expect(h.deletedBuckets).toEqual([])
+    expect(result.remainingBuckets).toEqual([BUCKET])
+    expect(result.message).toBe('HANAMII のプロジェクトは見つかりませんでした。削除済みか、参照できない状態です。'
+      + '前回の破棄で残った保存場所『koto-data-x』は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。'
+      + '残っていると月額が続きます。'
+      + 'コントロールパネルで確認してください。'
+      + '')
+    expect(metaOf().publish.hanamii.projectId, '記録は消えない').toBe(PROJECT_ID)
+    expect(metaOf().publish.hanamii.storageLeftoverBuckets, '印は残る').toEqual([BUCKET])
+  })
+
+  it('★★ 対照: 印が無い回・設定に保存場所がある回は今のまま（保存場所を使わないプロジェクトは ok:true・保存場所は片づける）', async () => {
+    setupProject({ storage: false })
+    expect((await run()).ok).toBe(true)
+    h.hanamiiCalls = []
+    setupProject()
+    recordProjectId()
+    h.hanamiiStatus = 200
+    expect((await call()).ok).toBe(true)
+    expect(h.deletedBuckets).toEqual([BUCKET])
+  })
+})
+
+// ── 印の重ね方（H1〜H3・H5）。出口は 📡 の「一覧から削除」（記録の projectId と印ごと外す）──────────────────────────
+describe('HANAMII の破棄: 設定に名前の無い印は残す（印だけ・混じり・形違い）', () => {
+  const Y = 'koto-data-y'
+  const metaOf = () => JSON.parse(fs.readFileSync(path.join(projectDir, '.sakuraide.json'), 'utf-8'))
+  const recordWithMark = (marks: unknown) => fs.writeFileSync(path.join(projectDir, '.sakuraide.json'), JSON.stringify({ publish: { hanamii: { projectId: PROJECT_ID, storageLeftoverBuckets: marks } } }, null, 2), 'utf-8')
+  const FORGET = ''
+  const PANEL = 'コントロールパネルで確認してください。' // ほかのプロジェクトも使うことがあるので、削除を無条件には勧めない
+
+  it('★★★ 印が2件 [X,Y]・設定に保存場所なし: ok:false。remainingBuckets と文が両方の名前を言い、記録の印は [X,Y] のまま。要求は DELETE だけ', async () => {
+    setupProject({ storage: false })
+    recordWithMark([BUCKET, Y])
+    h.hanamiiStatus = 404
+    const r = await call()
+    expect(r.ok).toBe(false)
+    expect(r.remainingBuckets).toEqual([BUCKET, Y])
+    expect(r.message).toContain('前回の破棄で残った保存場所『koto-data-x』『koto-data-y』は')
+    expect(r.message).toContain(PANEL + FORGET)
+    expect(metaOf().publish.hanamii.storageLeftoverBuckets).toEqual([BUCKET, Y])
+    expect(metaOf().publish.hanamii.projectId).toBe(PROJECT_ID)
+    expect(touched()).toEqual([])
+    expect(h.hanamiiCalls).toHaveLength(1)
+  })
+
+  it('★★★ DELETE が 200（このとき削除できた）でも同じ ok:false。文は「プロジェクトは削除しました」と言い、見つからなかったとは言わない', async () => {
+    setupProject({ storage: false })
+    recordWithMark([BUCKET, Y])
+    h.hanamiiStatus = 200
+    const r = await call()
+    expect(r.ok).toBe(false)
+    expect(r.appDeleted).toBe(true)
+    expect(r.remainingBuckets).toEqual([BUCKET, Y])
+    expect(r.message.startsWith('HANAMII のプロジェクトは削除しました。')).toBe(true)
+    expect(r.message).not.toContain('見つかりませんでした')
+    expect(metaOf().publish.hanamii.storageLeftoverBuckets).toEqual([BUCKET, Y])
+  })
+
+  it('★★★ 混じり（印 [X,Y]・設定は X だけ）: X は消す要求が出る。設定に無い Y は残り、ok:false・印は [Y]・projectId は残る', async () => {
+    setupProject()
+    recordWithMark([BUCKET, Y])
+    const r = await call()
+    expect(h.deletedBuckets).toEqual([BUCKET])
+    expect(r.ok).toBe(false)
+    expect(r.remainingBuckets).toEqual([Y])
+    expect(r.message).toContain('前回の破棄で残った保存場所『koto-data-y』は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。')
+    expect(r.message).toContain(PANEL + FORGET)
+    expect(r.message).not.toContain('『koto-data-x』は設定')
+    expect(metaOf().publish.hanamii.storageLeftoverBuckets).toEqual([Y])
+    expect(metaOf().publish.hanamii.projectId).toBe(PROJECT_ID)
+  })
+
+  it('★★ 混じりで保存場所の片づけが途中で止まった回も、Y を残りの印に足す（X・Y とも名前が出る）', async () => {
+    setupProject()
+    recordWithMark([BUCKET, Y])
+    h.listThrows = true
+    const r = await call()
+    expect(r.ok).toBe(false)
+    expect([...r.remainingBuckets].sort()).toEqual([BUCKET, Y].sort())
+    expect([...metaOf().publish.hanamii.storageLeftoverBuckets].sort()).toEqual([BUCKET, Y].sort())
+  })
+
+  it('★★ 混じりでAPIキーが未登録の回も、Y を残りの印に足す', async () => {
+    setupProject()
+    recordWithMark([BUCKET, Y])
+    h.hasCreds = false
+    const r = await call()
+    expect(r.ok).toBe(false)
+    expect([...r.remainingBuckets].sort()).toEqual([BUCKET, Y].sort())
+  })
+
+  it.each([
+    ['文字列（配列でない）', 'koto-data-x'],
+    ['文字列でない要素', [BUCKET, 5]],
+    ['空の名前', ['']],
+  ])('★★★ 印の形が違う（%s）: 「印は無い」と読まず ok:false。Koto からは保存場所を削除せず、記録も印もそのまま残る', async (_n, marks) => {
+    setupProject({ storage: false })
+    recordWithMark(marks)
+    const r = await call()
+    expect(r.ok).toBe(false)
+    expect(touched()).toEqual([])
+    expect(r.message).toContain('前回の破棄で残った保存場所の記録を読めないため、保存場所は削除していません。')
+    expect(r.message).toContain(FORGET)
+    expect(metaOf().publish.hanamii.projectId).toBe(PROJECT_ID)
+    expect(metaOf().publish.hanamii.storageLeftoverBuckets).toEqual(marks)
+  })
+
+  it('★★★ readHanamiiStorageLeftoverFs: 記録が壊れている・無い回は null（「印は無い」の [] ではない）。印のキーが無い回は []', async () => {
+    const { readHanamiiStorageLeftoverFs } = await import('../src/main/publishMetaFs')
+    setupProject({ storage: false })
+    const file = path.join(projectDir, '.sakuraide.json')
+    fs.writeFileSync(file, '{ "publish": { "hanamii": { "projectId": ', 'utf-8')
+    expect(readHanamiiStorageLeftoverFs(projectDir)).toBeNull()
+    fs.rmSync(file)
+    expect(readHanamiiStorageLeftoverFs(projectDir)).toBeNull()
+    fs.writeFileSync(file, JSON.stringify({ publish: { hanamii: { projectId: PROJECT_ID } } }), 'utf-8')
+    expect(readHanamiiStorageLeftoverFs(projectDir)).toEqual([])
   })
 })

@@ -7,7 +7,7 @@ import { isNameConflictError, suggestAlternativeName } from '../nameConflict'
 import { mergeProjectMeta } from '../projectMeta'
 import FailureLines from './FailureLines'
 import GithubSaveScan from './GithubSaveScan'
-import { splitFailureDetail } from '../../shared/failureDetail'
+import { splitFailureDetail, joinFailureDetail } from '../../shared/failureDetail'
 
 // 💾 GitHubに保存（バックアップ・共有・P3-⑬ G1）。
 // 用語は GitHub の画面の標準に揃える（リポジトリ・コミット。2026-10-01 作者決定: 「保管場所」「保存の記録」はやめた）。
@@ -48,7 +48,7 @@ function formatDate(iso: string | null): string {
 export function SaveResultLine({ ok, text }: { ok: boolean; text: string }) {
   return (
     <p className={`text-xs rounded-lg px-3 py-2 leading-relaxed select-text break-all ${ok ? 'text-white bg-brand-green/90' : 'text-white bg-brand-red-fill'}`}>
-      {ok ? '✅ ' : '❌ '}<FailureLines text={text} />
+      <FailureLines text={text} />
     </p>
   )
 }
@@ -146,7 +146,7 @@ export default function GithubSaveModal({ projectDir, onClose, onOpenCredentials
       const now = new Date().toISOString()
       setLastSavedAt(now)
       await saveMeta({ repoFullName: repo, lastSavedAt: now })
-      setResult({ ok: true, text: `保存しました（${r.savedCount ?? 0}件のファイル）` })
+      setResult({ ok: true, text: `${r.savedCount ?? 0}件を保存しました` })
       setExcluded(r.excluded ?? [])
     } else {
       setResult({ ok: false, text: r.message ?? '保存に失敗しました' })
@@ -176,7 +176,7 @@ export default function GithubSaveModal({ projectDir, onClose, onOpenCredentials
           ) : !token ? (
             <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-3">
               <p className="text-sm text-ink leading-relaxed">
-                GitHubのトークンが未登録です。認証情報で登録してください。
+                GitHub のトークンが未登録です。
               </p>
               <button
                 onClick={onOpenCredentials}
@@ -186,9 +186,6 @@ export default function GithubSaveModal({ projectDir, onClose, onOpenCredentials
           ) : !repoFullName ? (
             <div className="rounded-xl border border-line bg-surface p-4 space-y-3">
               <h3 className="text-sm font-semibold text-ink">手順1 保存先を作成</h3>
-              <p className="text-xs text-ink-secondary leading-relaxed">
-                このプロジェクト専用の GitHub リポジトリ（プライベート・非公開）を作成します。
-              </p>
               <div>
                 <label className="text-[11px] font-medium text-ink-secondary">リポジトリ名</label>
                 <input
@@ -241,11 +238,11 @@ export default function GithubSaveModal({ projectDir, onClose, onOpenCredentials
             </div>
           )}
 
-          {result && <SaveResultLine ok={result.ok} text={result.text} />}
+          <SaveResultArea result={result} conflictCardShown={conflictCardShown} />
 
           {excluded.length > 0 && (
             <div className="rounded-xl border border-brand-yellow/70 bg-surface p-3 space-y-1.5">
-              <p className="text-[11px] font-semibold text-ink">⚠️ 除外したファイル（{excluded.length}件）</p>
+              <p className="text-[11px] font-semibold text-ink">除外したファイル（{excluded.length}件）</p>
               <ul className="text-[11px] text-ink-muted space-y-0.5 max-h-24 overflow-y-auto">
                 {excluded.map((f, i) => (
                   <li key={i} className="font-mono break-all">{f.path}（{f.reason === 'env' ? '秘密ファイル' : '5MB超過'}）</li>
@@ -255,7 +252,7 @@ export default function GithubSaveModal({ projectDir, onClose, onOpenCredentials
           )}
 
           <p className="text-[11px] text-ink-muted leading-relaxed bg-surface border border-line rounded-lg px-3 py-2">
-            保存した内容は GitHub（プライベートリポジトリ）に送信されます。.env などの秘密ファイルは自動で除外されます。
+            内容は GitHub の非公開リポジトリに送信されます。.env などの秘密ファイルは除外されます。
           </p>
 
           <div className="flex justify-end pt-1">
@@ -269,15 +266,31 @@ export default function GithubSaveModal({ projectDir, onClose, onOpenCredentials
 // リポジトリ名の衝突（重複）時に表示する、ワンクリックで代替名に変えて作成し直すブロック。
 // AppRunPanel / HanamiiPanel の同名コンポーネント（NameConflictRetry）と同じ考え方（所見28）。
 // suggested は currentName（≒直近に失敗した名前）が変わるたびに新しく算出する。
-function NameConflictRetry({ currentName, onRetry }: { currentName: string; onRetry: (suggested: string) => void }) {
+export function NameConflictRetry({ currentName, onRetry }: { currentName: string; onRetry: (suggested: string) => void }) {
   const suggested = useMemo(() => suggestAlternativeRepoName(currentName), [currentName])
   return (
     <div className="rounded-lg border border-brand-yellow/70 bg-overlay p-3 space-y-2">
-      <p className="text-xs text-ink font-semibold">⚠️ この名前（{currentName}）は既に使われています。</p>
+      <p className="text-xs text-ink font-semibold">リポジトリ名「{currentName}」は使われています。</p>
       <button
         onClick={() => onRetry(suggested)}
         className="text-xs text-sakura border border-sakura/50 rounded-md px-2.5 py-1.5 hover:bg-overlay"
       >『{suggested}』に変えて作成し直す</button>
     </div>
   )
+}
+
+/**
+ * 保存の結果の欄。名前の衝突は、リポジトリを作る枠のカード（NameConflictRetry）が言うので、同じことを赤い帯でも言わない
+ * （帯は出さず、詳細があるときだけカードの下に小さく出す）。衝突でない結果は、今までどおり帯で出す。
+ */
+export function SaveResultArea({ result, conflictCardShown }: { result: { ok: boolean; text: string } | null; conflictCardShown: boolean }) {
+  if (!result) return null
+  return conflictCardShown ? <ConflictDetail text={result.text} /> : <SaveResultLine ok={result.ok} text={result.text} />
+}
+
+/** 名前の衝突のカードが出る回に、帯の代わりに出す詳細（無ければ何も出さない）。 */
+function ConflictDetail({ text }: { text: string }) {
+  const { detail } = splitFailureDetail(text)
+  if (!detail) return null
+  return <p className="text-[11px] text-ink-muted leading-relaxed select-text break-all"><FailureLines text={joinFailureDetail('', detail)} /></p>
 }

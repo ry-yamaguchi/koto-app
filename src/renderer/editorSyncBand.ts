@@ -16,21 +16,21 @@ export interface SyncBand {
 
 const BANDS: Record<SaveBlock, SyncBand> = {
   changed: {
-    message: 'このファイルは Koto の外で書き換えられました。',
+    message: 'Koto の外で書き換えられました。',
     actions: [
       { id: 'reload', label: '外の内容を読み込む' },
       { id: 'keep', label: '自分の編集を保存する' },
     ],
   },
   missing: {
-    message: 'このファイルは Koto の外で削除または移動されました。',
+    message: 'Koto の外で削除または移動されました。',
     actions: [
       { id: 'recreate', label: '自分の内容で作り直す' },
       { id: 'close', label: '閉じる' },
     ],
   },
   unreadable: {
-    message: 'このファイルを読めないため、保存していません。Finder で権限を確かめてください。',
+    message: '読めないため、保存していません。Finder で権限を確認してください。',
     actions: [
       { id: 'retry', label: 'もう一度保存する' },
     ],
@@ -128,11 +128,11 @@ export function quitBlockedNotice(unsaved: Array<{ name: string; syncMark?: stri
   const guided = unsaved.some(f => syncBandOf(f.syncMark) !== null)
   const plain = unsaved.some(f => syncBandOf(f.syncMark) === null)
   const checks: string[] = []
-  if (guided) checks.push('ファイルの上の案内を確かめて')
-  if (plain) checks.push(guided ? '案内が出ていないファイルは、保存先の権限と空き容量を確かめて' : '保存先の権限と空き容量を確かめて')
+  if (guided) checks.push('ファイルの上の案内を確認し')
+  if (plain) checks.push(guided ? '案内が出ていないファイルは、保存先の権限と空き容量を確認し' : '保存先の権限と空き容量を確認し')
   return {
     title: '終了しませんでした',
-    body: `保存できていないファイルがあります。\n${unsavedNames(unsaved)}\n${checks.join('、')}から、もう一度終了してください。`,
+    body: `保存できていないファイルがあります。\n${unsavedNames(unsaved)}\n${checks.join('、')}、再度終了してください。`,
     confirmLabel: 'ファイルを見る',
     cancelLabel: '閉じる',
   }

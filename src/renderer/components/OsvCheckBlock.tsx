@@ -45,7 +45,7 @@ export default function OsvCheckBlock({ projectDir }: { projectDir: string }) {
   function renderLine(l: OsvViewLine, i: number) {
     switch (l.kind) {
       case 'head':
-        return <p key={i} className="text-xs font-semibold text-ink">{l.text}</p>
+        return <p key={i} className={`text-xs font-semibold ${view?.verdict === 'ok' ? 'text-brand-green' : view?.verdict === 'warn' ? 'text-brand-yellow' : 'text-ink'}`}>{l.text}</p>
       case 'note':
         return <p key={i} className="text-[11px] text-ink-muted">{l.text}</p>
       case 'failure':
@@ -65,7 +65,7 @@ export default function OsvCheckBlock({ projectDir }: { projectDir: string }) {
       case 'lib':
         return <p key={i} className="text-xs text-ink">{l.text}</p>
       default:
-        return <p key={i} className="text-xs text-ink-secondary leading-relaxed">{l.text}</p>
+        return <p key={i} className={`text-xs ${l.tone === 'warn' ? 'text-brand-yellow' : 'text-ink-secondary'} leading-relaxed`}>{l.text}</p>
     }
   }
 

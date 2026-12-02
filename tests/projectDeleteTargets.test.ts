@@ -213,7 +213,7 @@ describe('配線: publishRecord.ts', () => {
     const b = code.slice(code.indexOf('export async function readPublishTargetsOrThrow')).split(/\n}\n/)[0]
     expect(b).toContain('const meta = JSON.parse(await window.electronAPI.fs.readFile(metaPath(projectDir)))')
     expect(b).toContain('const targets = parsePublishTargets(meta)')
-    expect(b).toContain("if (targets === null) throw new Error('公開の記録の形を読めませんでした')")
+    expect(b).toContain("if (targets === null) throw new Error('公開の記録を読めませんでした')")
     expect(b).not.toContain('exists')
   })
 })

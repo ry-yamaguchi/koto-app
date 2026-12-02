@@ -45,7 +45,7 @@ describe('stageAndTar: 断る理由が、そのまま利用者への文面にな
     blocked.push({ name: 'bcrypt', reason: 'macho-only' })
 
     await expect(stageAndTar(projectWithDeps())).rejects.toThrow(
-      /お使いのパソコン（macOS）用のネイティブモジュールしか入っていません/)
+      /macOS 用で、公開先（Linux）では起動しません/)
     await expect(stageAndTar(projectWithDeps())).rejects.not.toThrow(/ビルドが必要/)
     // 0.6.21（作者の決定 2026-10-01）: 「部品」は「ネイティブモジュール」に揃えた。直す前の言い方は戻さない
     await expect(stageAndTar(projectWithDeps())).rejects.not.toThrow(/部品/)
@@ -55,14 +55,14 @@ describe('stageAndTar: 断る理由が、そのまま利用者への文面にな
     blocked.push({ name: '@img/sharp-linux-x64', reason: 'other-linux' })
 
     await expect(stageAndTar(projectWithDeps())).rejects.toThrow(
-      /公開先とは別の種類の Linux 用のネイティブモジュールです/)
+      /別の種類の Linux 用で/)
   })
 
   it('★★ ビルドされていないときは、これまでどおりの文面が出る', async () => {
     blocked.push({ name: 'better-sqlite3', reason: 'needs-build' })
 
     await expect(stageAndTar(projectWithDeps())).rejects.toThrow(
-      /OS ごとにビルドが必要なネイティブモジュールを含んでいます/)
+      /OS ごとのビルドが必要で/)
   })
 
   it('★★ 理由が混ざっても、ライブラリごとに正しい理由が付く', async () => {
@@ -76,7 +76,7 @@ describe('stageAndTar: 断る理由が、そのまま利用者への文面にな
     expect(build).toContain('better-sqlite3')
     expect(build, 'お使いのパソコン用しか無いライブラリに「ビルドが必要」と言っている')
       .not.toContain('only-mac')
-    expect(message).toContain('お使いのパソコン（macOS）用のネイティブモジュールしか入っていません')
+    expect(message).toContain('macOS 用で、公開先（Linux）では起動しません')
   })
 
   it('★ 持っていけないものが無ければ、層はできる（止めすぎていない）', async () => {

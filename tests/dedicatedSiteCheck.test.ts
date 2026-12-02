@@ -69,7 +69,7 @@ describe('runSiteCheck: 4つの軸を1回だけ調べる（偽物を差し込む
     expect(r.httpsOpen).toBe('rejected') // ブラウザは警告を出す
     expect(r.app).toBe('responding')     // アプリ自体は応答している
     expect(r.lines[1]).toContain('まだ発行されていません')
-    expect(r.lines[3]).toContain('応答することを確認しました')
+    expect(r.lines[3]).toContain('アプリは応答しています')
   })
 
   it('★★ 証明書は出ていて、アプリが応答していない——両方が読み取れる', async () => {
@@ -120,7 +120,7 @@ describe('runSiteCheck: 4つの軸を1回だけ調べる（偽物を差し込む
     }))
     expect(r.dns).toBe('unknown')
     expect(r.resolved).toBe(null)
-    expect(r.lines[0].startsWith('ℹ️')).toBe(true)
+    expect(r.lines[0]).toContain('ドメインの向き先を確認できませんでした')
   })
 
   it('★★ 1つの軸が固まっても、全体は時間切れで返る（待ちは差し込み口で短くする）', async () => {
@@ -181,7 +181,7 @@ describe('checkDedicatedSite: 記録からホスト名と IP を読む', () => {
       writeFileSync(join(dir, '.sakuraide.json'), JSON.stringify({ publish: { apprunDedicated: { clusterID: 'c1' } } }))
       const r = await checkDedicatedSite(dir, deps())
       expect(r.ok).toBe(false)
-      if (!r.ok) expect(r.message).toContain('まだアプリを公開していません')
+      if (!r.ok) expect(r.message).toContain('まだ公開していません')
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 

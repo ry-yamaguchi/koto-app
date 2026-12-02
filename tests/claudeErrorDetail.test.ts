@@ -121,7 +121,7 @@ describe('result の失敗', () => {
       const out = mapSdkMessage(result(extra))
       expect(out).toHaveLength(2)
       const message = (out[0] as { message: string }).message
-      expect(splitFailureDetail(message)).toEqual({ text: 'Claude の処理がエラーで終わりました。', detail: 'error_max_turns' })
+      expect(splitFailureDetail(message)).toEqual({ text: 'Claude の処理が失敗しました。', detail: 'error_max_turns' })
       expect(out[1]).toMatchObject({ kind: 'result', isError: true })
       expect(formatClaudeError(message).trimEnd().endsWith('詳細: error_max_turns')).toBe(true)
     }
@@ -131,7 +131,7 @@ describe('result の失敗', () => {
 
   it('成功の result には error を足さない', () => {
     expect(mapSdkMessage({ type: 'result', subtype: 'success', is_error: false, total_cost_usd: 0, duration_ms: 1 })).toEqual([
-      { kind: 'result', costUsd: 0, durationMs: 1, isError: false },
+      { kind: 'result', totalCostUsd: 0, sessionId: null, resumedFrom: null, durationMs: 1, isError: false },
     ])
   })
 })

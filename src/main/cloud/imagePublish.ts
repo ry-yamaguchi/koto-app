@@ -16,6 +16,7 @@ import { SakuraCloudClient, pickContainerRegistries } from './client'
 import { buildRef, dockerAvailable, buildImage, loginRegistry, pushImage } from './docker'
 import { builderAvailable, buildAndPush } from './imageBuild'
 import { tagForPublish } from '../../shared/publishTag'
+import { joinFailureDetail } from '../../shared/failureDetail'
 import { builtinBuildFailure, dockerBuildFailure, dockerLoginFailure, dockerPushFailure } from './imageFailure'
 import { resolvePublishRoot } from '../publishRootFs'
 import { missingDockerignoreLines } from '../../shared/publishExclude'
@@ -56,7 +57,7 @@ export async function prepareAppImage(input: PrepareAppImageInput): Promise<Prep
   // 1. 共通の前提: レジストリ認証情報。
   const regCreds = loadRegistryCredentials()
   if (!hasRegistryCredentials() || !regCreds) {
-    return { ok: false, message: 'コンテナレジストリの認証情報が未登録です（認証情報で登録、または「レジストリを自動作成」してください）' }
+    return { ok: false, message: 'レジストリの認証情報が未登録です。「共用型」タブの「🛠 レジストリを自動作成」を押してください。' }
   }
 
   // 1b. push 先が**このプロジェクトのレジストリ**かを確かめる。
@@ -66,18 +67,18 @@ export async function prepareAppImage(input: PrepareAppImageInput): Promise<Prep
   const push = resolvePushRegistry(state.meta?.registryName, regCreds.name)
   if ('error' in push) {
     if (push.error === 'no-credentials') {
-      return { ok: false, message: 'コンテナレジストリの認証情報が未登録です（「🛠 レジストリを自動作成」を押してください）' }
+      return { ok: false, message: 'レジストリの認証情報が未登録です。「共用型」タブの「🛠 レジストリを自動作成」を押してください。' }
     }
     return {
       ok: false,
       // renderer はこの印を見て「レジストリを設定し直す」ボタンを出す。
       // 平常時にそのボタンを常設すると誤爆の元になるため、必要なときだけ出す（2026-08-09）。
       hint: 'reset-registry' as const,
-      message: `このプロジェクトはコンテナレジストリ『${push.recorded}』を使う設定ですが、`
-        + `いまは別のレジストリ『${push.credential}』の接続情報が入っています`
-        + `（別のプロジェクトで公開の準備をしたためです）。`
-        + `下の「レジストリを設定し直す」を押してから、もう一度公開してください。`
-        + `このまま公開すると、別のプロジェクトのレジストリにこのアプリのイメージが入ってしまいます。`,
+      message: joinFailureDetail(
+        `レジストリ『${push.recorded}』と接続情報のレジストリ『${push.credential}』が違います。`
+          + `「レジストリを設定し直す」を押して、再度公開してください。`,
+        '別のプロジェクトで公開の準備をしたためです。',
+      ),
     }
   }
   // 記録が無いプロジェクトは、いま使っているレジストリを自分のものとして記録する
@@ -107,9 +108,11 @@ export async function prepareAppImage(input: PrepareAppImageInput): Promise<Prep
         return {
           ok: false,
           hint: 'reset-registry' as const,
-          message: `このプロジェクトが使うコンテナレジストリ『${push.use}』が見つかりません`
-            + '（コントロールパネルで削除された可能性があります）。'
-            + '下の「レジストリを設定し直す」を押してから、もう一度公開してください。',
+          message: joinFailureDetail(
+            `コンテナレジストリ『${push.use}』が見つかりません。`
+              + '「レジストリを設定し直す」を押して、再度公開してください。',
+            'コントロールパネルで削除された可能性があります。',
+          ),
         }
       }
     }
@@ -155,10 +158,10 @@ export async function prepareAppImage(input: PrepareAppImageInput): Promise<Prep
     // 'docker' にすれば canVerify（runtime === 'static' だけを見る）が false になり、確認をとばす。
     runtimeKind = 'docker'
     if (!(await dockerAvailable())) {
-      return { ok: false, message: 'Docker が見つかりません（エキスパートモードには Docker のインストールが必要です。標準モードなら Docker は不要です）' }
+      return { ok: false, message: 'Docker が見つかりません。インストールするか、ビルド方式を「標準」に切り替えてください。' }
     }
     if (!fs.existsSync(path.join(contextAbs, 'Dockerfile'))) {
-      return { ok: false, message: 'Dockerfile が見つかりません（エキスパートモードはビルドコンテキストに Dockerfile が必要です）' }
+      return { ok: false, message: 'Dockerfile が見つかりません。プロジェクト直下に置くか、ビルド方式を「標準」に切り替えてください。' }
     }
     // ── 公開物に Koto の内部フォルダ・秘密を入れない（2026-09-23 検分・4回目の穴）──
     // この経路だけは Koto がファイルを集めない。`docker build <公開の根>` が
@@ -179,28 +182,27 @@ export async function prepareAppImage(input: PrepareAppImageInput): Promise<Prep
           `${head}\n# Koto が追加: 公開物に入れないもの（手元のデータ・履歴・秘密）\n${missingIgnores.join('\n')}\n`,
           'utf-8',
         )
-        progress(`🛡️ .dockerignore に除外を追加しました（${missingIgnores.join(' / ')}）`)
+        progress(`.dockerignore に除外を追加しました（${missingIgnores.join(' / ')}）`)
       } catch {
         return {
           ok: false,
-          message: '公開を中止しました。`.dockerignore` を書き換えられないため、手元のデータ（.koto-data）や'
-            + 'チャット履歴がコンテナのイメージに入ってしまう恐れがあります。'
-            + `次の行を ${dockerignorePath} に追加してから、もう一度お試しください: ${missingIgnores.join(' / ')}`,
+          message: '公開を中止しました。手元のデータとチャット履歴を含めないため、'
+            + `次の行を ${dockerignorePath} に追加し、再度公開してください: ${missingIgnores.join(' / ')}`,
         }
       }
     }
-    progress('🐳 Dockerfile からイメージをビルドしています…')
+    progress('Dockerfile からイメージをビルドしています…')
     const b = await buildImage(contextAbs, ref)
     // 所見12: 生ログの行き止まりを避け、主文は「原因の見当＋次の行動」に。生ログは detail へ
     // （renderer 側が折りたたみ「詳細を見る」で表示。原因究明に役立つ実績があるため捨てない）。
     if (!b.ok) return dockerBuildFailure(b.log)
-    progress('🔑 レジストリにログインしています…')
+    progress('レジストリにログインしています…')
     const lg = await loginRegistry(server, regCreds.user, regCreds.password)
     if (!lg.ok) return dockerLoginFailure(lg.message ?? '')
-    progress('📤 レジストリへプッシュしています…')
+    progress('レジストリへプッシュしています…')
     const ps = await pushImage(ref)
     if (!ps.ok) return dockerPushFailure(ps.log)
-    progress('📤 レジストリへプッシュしました')
+    progress('レジストリへプッシュしました')
   } else {
     // ── 標準: 同梱 crane で「公開ベース＋ファイル層＋起動設定」を組み立てて push（Docker不要） ──
     if (!builderAvailable()) {
@@ -215,7 +217,8 @@ export async function prepareAppImage(input: PrepareAppImageInput): Promise<Prep
       // **黙って static で公開しない。** 動かないうえにソースが丸見えになる
       return { ok: false, message: choice.reason }
     }
-    progress(choice.kind === 'node' ? `📦 イメージをビルドしています…（${choice.entry} で起動）` : '📦 イメージをビルドしています…')
+    // 画面の publishProgressStep（AppRunDedicatedPanel.tsx）は stripMarks を通してから先頭一致で段に対応づけるので、頭の印は付けない。
+    progress(choice.kind === 'node' ? `イメージをビルドしています…（${choice.entry} で起動）` : 'イメージをビルドしています…')
     const built = await buildAndPush({
       contextAbs,
       ref,
@@ -229,7 +232,7 @@ export async function prepareAppImage(input: PrepareAppImageInput): Promise<Prep
     // 所見12: 生ログ（stderr要約）の行き止まりを避け、主文は「原因の見当＋次の行動」に。
     // 生ログは detail へ（renderer 側が折りたたみ「詳細を見る」で表示）。
     if (!built.ok) return builtinBuildFailure(built)
-    progress('📤 レジストリへプッシュしました')
+    progress('レジストリへプッシュしました')
   }
 
   return {

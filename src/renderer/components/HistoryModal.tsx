@@ -88,7 +88,7 @@ export default function HistoryModal({ projectDir, onClose, onRestored }: Props)
     setPendingRestore(null)
     if (r.ok) {
       const failed = r.failed ?? []
-      const done = `✅ ${formatDate(target.createdAt)} の状態に戻しました。この操作も履歴から取り消せます。`
+      const done = `${formatDate(target.createdAt)} の状態に戻しました。履歴から取り消せます。`
       if (failed.length) {
         // 成功の文を頭に、戻せなかった理由の文を続け、詳細（原文）は全体の最後の1行に置く
         const partial = splitFailureDetail(restorePartialLine(failed, r.failedReason))
@@ -114,7 +114,7 @@ export default function HistoryModal({ projectDir, onClose, onRestored }: Props)
           <SakuraLogo size={24} />
           <div>
             <h2 id="history-modal-title" className="text-lg font-bold text-ink">🕘 履歴（前の状態に戻す）</h2>
-            <p className="text-xs text-ink-secondary">AIの変更・自分の編集の直前を自動で記録しています（直近50件）。※AIが実行したコマンドでの変更・ゴミ箱へ移したものは記録されません</p>
+            <p className="text-xs text-ink-secondary">AIの変更・自分の編集の直前を自動で記録します。AIが実行したコマンドでの変更とゴミ箱へ移したものは記録されません。</p>
           </div>
           <button onClick={onClose} aria-label="閉じる" className="ml-auto text-ink-muted hover:text-ink w-7 h-7 rounded-lg hover:bg-overlay">✕</button>
         </div>
@@ -128,16 +128,16 @@ export default function HistoryModal({ projectDir, onClose, onRestored }: Props)
           {pendingRestore && (
             <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-3">
               <p className="text-sm font-semibold text-ink">
-                ⚠️ {formatDate(pendingRestore.createdAt)} の時点に戻します
+                {formatDate(pendingRestore.createdAt)} の時点に戻します
                 {pendingRestore.label && !isPreRestoreSnapshot(pendingRestore)
                   ? (isNamedOriginSnapshot(pendingRestore) ? `（「${pendingRestore.label}」）` : `（「${pendingRestore.label}」の直前）`)
                   : ''}
               </p>
               <p className="text-sm text-ink-secondary leading-relaxed">
-                この時点より後の変更をすべて取り消し、{pendingRestore.restoreCount}個のファイルが当時の内容に戻ります
-                {pendingRestore.deleteCount > 0 ? `（うち${pendingRestore.deleteCount}個は、この時点より後に作られたファイルなので削除されます）` : ''}。
+                {pendingRestore.restoreCount}個のファイルが当時の内容に戻ります
+                {pendingRestore.deleteCount > 0 ? `（うち${pendingRestore.deleteCount}個は削除されます）` : ''}。
                 <br />
-                <b className="text-ink">いまの状態も履歴に保存されるので、戻しすぎてもやり直せます。</b>
+                <b className="text-ink">いまの状態も履歴に保存されるので、やり直せます。</b>
               </p>
               <div className="flex justify-between items-center">
                 <button
@@ -173,7 +173,7 @@ export default function HistoryModal({ projectDir, onClose, onRestored }: Props)
               <p className="text-sm text-ink-secondary py-3">読み込み中…</p>
             ) : snapshots.length === 0 ? (
               <p className="text-sm text-ink-muted py-3 leading-relaxed">
-                まだ履歴がありません。
+                履歴はありません。
               </p>
             ) : (
               <ul className="divide-y divide-line max-h-96 overflow-y-auto">
@@ -226,7 +226,7 @@ export default function HistoryModal({ projectDir, onClose, onRestored }: Props)
 
             <p className="text-[11px] text-ink-muted leading-relaxed">
               50件より古い履歴は自動で消えます。
-              ※ここで戻せるのは手元のファイルだけです。公開しているサイト／アプリを前のバージョンに戻したいときは、【公開】の『⏪ 公開したものを前のバージョンに戻す』を使ってください。
+              公開したものは、【公開】の「⏪ 公開したものを前のバージョンに戻す」で戻してください。
             </p>
           </div>
 

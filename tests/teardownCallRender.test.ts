@@ -131,13 +131,13 @@ describe('前提: 実機の記録の形（本物の main が、202 のとき置�
 })
 
 describe('【公開】の結果カード（OpFinishedCard）: d1・d2', () => {
-  it('★★★ 受け付けただけの破棄: 見出しは「⏳ …の破棄は途中です」。「失敗」と言わない。押し直す案内は本文のまま', async () => {
+  it('★★★ 受け付けただけの破棄: 見出しは「{公開先}：破棄の途中です」（結果欄と同じ）。「失敗」と言わない。押し直す案内は本文のまま', async () => {
     const { rec } = await pressTeardown()
     const t = text(html(createElement(OpFinishedCard, { rec })))
-    expect(t).toContain(`⏳ ${LABEL}の破棄は途中です`)
+    expect(t).toContain(`${LABEL}：${HANAMII_TEARDOWN_WORDS.inProgressHeadline}`)
     expect(t, '受け付けただけの回を失敗と言っている').not.toContain('失敗')
-    expect(t).toContain('次に Koto を起動したときか、この画面を開き直したときに、続きを自動で確かめて、削除を終えます')
-    expect(t).not.toContain('の削除は途中です') // 言葉は opWordFor（HANAMII は「破棄」）
+    expect(t).toContain('保存場所と記録は残り、Koto を開き直すと自動で続きます')
+    expect(t).not.toContain('の削除は途中です') // 言葉は破棄の流れの words（HANAMII は「破棄」）
   })
 
   it('★★★ 本文と警告に同じ文があっても、1回だけ描かれる（d2）。黄色の枠のまま（途中は見逃させない）', async () => {
@@ -147,11 +147,12 @@ describe('【公開】の結果カード（OpFinishedCard）: d1・d2', () => {
     expect(h1).toContain('border-brand-yellow')
   })
 
-  it('★★★ 本当の失敗（HTTP 500 で断られた）は「失敗しました」のまま。途中とは言わない', async () => {
+  it('★★★ 本当の失敗（HTTP 500 で断られた）は、結果欄と同じ「破棄できませんでした」。途中とは言わない', async () => {
     h.status = 500
     const { rec } = await pressTeardown()
     const t = text(html(createElement(OpFinishedCard, { rec })))
-    expect(t).toContain(`⚠️ ${LABEL}の破棄に失敗しました`)
+    expect(t).toContain(`${LABEL}：${HANAMII_TEARDOWN_WORDS.failedHeadline}`)
+    expect(t, '直す前の見出し').not.toContain('の破棄に失敗しました')
     expect(t).not.toContain('途中です')
     expect(t).toContain('削除に失敗しました（HTTP 500）')
   })
@@ -161,13 +162,14 @@ describe('【公開】の結果カード（OpFinishedCard）: d1・d2', () => {
     const t = text(html(createElement(OpFinishedCard, { rec })))
     expect(count(t, HANAMII_DELETION_ACCEPTED_WARNING)).toBe(1)
     expect(count(t, '別の知らせです。月額が続きます')).toBe(1)
-    expect(t).toContain(`⏳ ${LABEL}の破棄は途中です`)
+    expect(t).toContain(`${LABEL}：${HANAMII_TEARDOWN_WORDS.inProgressHeadline}`)
   })
 
   it('★★ 警告が本文と別の文だけなら、そのまま出る（成功のあとの確認が必要な知らせ）', () => {
-    const rec = finished('hanamii', { ok: true, appDeleted: true, executed: ['✅ 破棄しました'], keptBucketName: 'koto-data-bucket' })
+    const rec = finished('hanamii', { ok: true, appDeleted: true, executed: ['破棄しました'], keptBucketName: 'koto-data-bucket' })
     const t = text(html(createElement(OpFinishedCard, { rec })))
-    expect(t).toContain(`⚠️ ${LABEL}の破棄は終わりましたが、確認が必要なことがあります`)
+    expect(t).toContain(`${LABEL}：${HANAMII_TEARDOWN_WORDS.doneHeadline}`)
+    expect(t, '直す前の見出し').not.toContain('確認が必要なことがあります')
     expect(t).toContain('koto-data-bucket')
   })
 
@@ -175,12 +177,12 @@ describe('【公開】の結果カード（OpFinishedCard）: d1・d2', () => {
     const label = PUBLISH_TARGET_LABEL['sakura-apprun-dedicated']
     const stopped = finished('sakura-apprun-dedicated', { ok: false, inProgress: { applicationID: 'app-1' }, message: '待ち切れませんでした' })
     const t = text(html(createElement(OpFinishedCard, { rec: stopped })))
-    expect(t).toContain(`⏳ ${label}の削除は途中です`)
+    expect(t).toContain(`${label}：${DEDICATED_TEARDOWN_WORDS.inProgressHeadline}`)
     expect(t).not.toContain('に失敗しました')
     const failed = finished('sakura-apprun-dedicated', { ok: false, remaining: { applicationID: 'app1' }, message: 'アプリの削除に失敗しました' })
-    expect(text(html(createElement(OpFinishedCard, { rec: failed })))).toContain(`⚠️ ${label}の削除に失敗しました`)
-    const done = finished('sakura-apprun-dedicated', { ok: true, executed: ['✅ 削除しました'] })
-    expect(text(html(createElement(OpFinishedCard, { rec: done })))).toContain(`✅ ${label}の削除が終わりました`)
+    expect(text(html(createElement(OpFinishedCard, { rec: failed })))).toContain(`${label}：${DEDICATED_TEARDOWN_WORDS.failedHeadline}`)
+    const done = finished('sakura-apprun-dedicated', { ok: true, executed: ['削除しました'] })
+    expect(text(html(createElement(OpFinishedCard, { rec: done })))).toContain(`${label}：${DEDICATED_TEARDOWN_WORDS.doneHeadline}`)
   })
 })
 
@@ -190,7 +192,7 @@ describe('📡 の結果（TeardownResultView）: 【公開】から始めた回
     serviceConsoleUrl: 'https://hanamii.jp/', storageConsoleUrl: 'https://secure.sakura.ad.jp/cloud/', ...over,
   }))
 
-  it('★★★ 📡 から始めた回（その場の返り値）: 「⏳ 破棄の途中です」。「失敗」と言わない', async () => {
+  it('★★★ 📡 から始めた回（その場の返り値）: 「破棄の途中です」。「失敗」と言わない', async () => {
     const { reply } = await pressTeardown()
     const t = text(render({ view: hanamiiTeardownSpec.toView(reply) }))
     expect(t).toContain(HANAMII_TEARDOWN_WORDS.inProgressHeadline)
@@ -203,7 +205,7 @@ describe('📡 の結果（TeardownResultView）: 【公開】から始めた回
     const second = await pressTeardown()
     const notes = [first.rec, second.rec].map(r => resumedTeardownNote(HANAMII_TEARDOWN_WORDS, r))
     const t = text(render({ view: resumedTeardownView('hanamii', second.rec.result), notes }))
-    expect(t).toContain('⏳ 途中です。')
+    expect(t).toContain('途中です。')
     expect(t, '同じ記録を、📡 で失敗と言っている').not.toContain('失敗しました')
     expect(t).toContain(HANAMII_TEARDOWN_WORDS.inProgressHeadline)
     expect(t).not.toContain('AIに相談する')
@@ -218,7 +220,7 @@ describe('📡 の結果（TeardownResultView）: 【公開】から始めた回
     const second = await pressTeardown()
     const notes = [first.rec, second.rec].map(r => resumedTeardownNote(HANAMII_TEARDOWN_WORDS, r))
     const t = text(render({ view: resumedTeardownView('hanamii', second.rec.result), notes }))
-    expect(t).toContain('⚠️ 失敗しました。 削除に失敗しました（HTTP 500）')
+    expect(t).toContain('失敗しました。削除に失敗しました（HTTP 500）')
     expect(t).toContain(HANAMII_TEARDOWN_WORDS.inProgressHeadline)
   })
 
@@ -251,28 +253,28 @@ describe('専有型のパネルの知らせ（DedicatedOpsParts の ResumedNotes
 
   it('★★★ 前の回が「待ち切れて止まった」（途中）なら「⏳ 途中です。」。「失敗しました」と言わない', () => {
     const stopped = finished('sakura-apprun-dedicated', { ok: false, inProgress: { applicationID: 'app-1' }, message: '待ち切れませんでした' })
-    const done = finished('sakura-apprun-dedicated', { ok: true, executed: ['✅ 削除しました'] })
+    const done = finished('sakura-apprun-dedicated', { ok: true, executed: ['削除しました'] })
     const t = text(html(createElement(DedicatedNotesView, { notes: notesOf([stopped, later(done)]) })))
-    expect(t).toContain('⏳ 途中です。 待ち切れませんでした')
+    expect(t).toContain('途中です。待ち切れませんでした')
     expect(t).not.toContain('失敗しました')
   })
 
   it('★★★ 前の回が「Koto の終了で止まりました」の知らせでも、失敗と言わず、次の操作の案内だけを出す', () => {
     const notice = stoppedNotice(DIR, 'sakura-apprun-dedicated', NOW)
-    const done = finished('sakura-apprun-dedicated', { ok: true, executed: ['✅ 削除しました'] })
+    const done = finished('sakura-apprun-dedicated', { ok: true, executed: ['削除しました'] })
     const t = text(html(createElement(DedicatedNotesView, { notes: notesOf([notice, later(done)]) })))
     expect(t).not.toContain('失敗しました')
     expect(t).toContain('Koto の終了で止まりました')
-    expect(t).toContain('もう一度削除を押すと、続きから進みます。')
+    expect(t).toContain('再度削除すると、続きから進みます。')
   })
 
   it('★★ 本当の失敗は「⚠️ 失敗しました。」、成功は「✅ 成功しました。」のまま', () => {
     const failed = finished('sakura-apprun-dedicated', { ok: false, remaining: { applicationID: 'app1' }, message: 'アプリの削除に失敗しました' })
-    const done = finished('sakura-apprun-dedicated', { ok: true, executed: ['✅ 削除しました'] })
+    const done = finished('sakura-apprun-dedicated', { ok: true, executed: ['削除しました'] })
     const t1 = text(html(createElement(DedicatedNotesView, { notes: notesOf([failed, later(done)]) })))
-    expect(t1).toContain('⚠️ 失敗しました。 アプリの削除に失敗しました')
+    expect(t1).toContain('失敗しました。アプリの削除に失敗しました')
     const t2 = text(html(createElement(DedicatedNotesView, { notes: notesOf([done, later(failed)]) })))
-    expect(t2).toContain('✅ 成功しました。')
+    expect(t2).toContain('成功しました。')
   })
 
   it('★★ 専有型の手順5・8の知らせ（作成・公開の記録）は、これまでどおり ok で成功・失敗を言う', () => {
@@ -283,6 +285,6 @@ describe('専有型のパネルの知らせ（DedicatedOpsParts の ResumedNotes
     const okRec = { ...failed, startedAt: failed.startedAt + 1, result: { ok: true, message: '', lines: [], warnings: [], extra: {} } } as ProjectOpRecordShape
     const notes = [failed, okRec].map(r => resumedNoteOf({ kind: 'create', record: r }))
     const t = text(html(createElement(DedicatedNotesView, { notes })))
-    expect(t).toContain('⚠️ 失敗しました。 クラスタを作れませんでした')
+    expect(t).toContain('失敗しました。クラスタを作れませんでした')
   })
 })

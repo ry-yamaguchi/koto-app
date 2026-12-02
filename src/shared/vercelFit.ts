@@ -130,30 +130,29 @@ export function judgeVercelFit(scan: VercelScan): PreflightCheck[] {
 
   // ── 配るファイル ────────────────────────────────────────────────────
   checks.push(scan.hasFiles
-    ? { id: 'files', label: '公開するファイル', status: 'ok', note: '公開できるファイルがあります。' }
+    ? { id: 'files', label: '公開するファイル', status: 'ok', note: '' }
     : {
         id: 'files', label: '公開するファイル', status: 'ng',
-        note: '公開できるファイルが見つかりません。まず【作る】でファイルを作ってください。',
+        note: '公開できるファイルがありません。【作る】でファイルを作ってください。',
       })
 
   // ── アプリの作り ────────────────────────────────────────────────────
   if (listens.length > 0) {
     checks.push({
       id: 'runtime', label: 'アプリの構成', status: 'ng',
-      note: `このアプリは、動き続けるサーバーとして作られています（${listens.slice(0, 2).join('、')}）。`
-        + 'Vercel ではこの作りは動きません。'
-        + '公開先を「さくらのAppRun」か「HANAMII」に変えると、この作りに対応しています。'
-        + 'Vercel のままにするなら、横の「AIに相談する」から書き直しを頼んでください。',
+      note: `サーバーとして作られています（${listens.slice(0, 2).join('、')}）。`
+        + 'Vercel では動きません。'
+        + '公開先を「さくらのAppRun」か「HANAMII」に変えてください。',
       fix: 'ask-ai',
     })
   } else if (looksLikeFramework(scan.packageJson)) {
-    checks.push({ id: 'runtime', label: 'アプリの構成', status: 'ok', note: 'Vercel が得意な作りです（ビルドして配信します）。' })
+    checks.push({ id: 'runtime', label: 'アプリの構成', status: 'ok', note: '' })
   } else if (!scan.packageJson) {
-    checks.push({ id: 'runtime', label: 'アプリの構成', status: 'ok', note: '静的なファイルをそのまま配信します。' })
+    checks.push({ id: 'runtime', label: 'アプリの構成', status: 'ok', note: '' })
   } else {
     checks.push({
       id: 'runtime', label: 'アプリの構成', status: 'warn',
-      note: '作りを判別できませんでした。公開したあと、ページが正しく表示されるか確かめてください。',
+      note: '作りを判別できませんでした。公開後、表示を確認してください。',
     })
   }
 
@@ -182,41 +181,23 @@ export function judgeVercelFit(scan: VercelScan): PreflightCheck[] {
     // 保存場所を用意してあっても**ファイルに書いたぶんは公開のたびに消える**。
     // 隣の storageNeed.ts の will-lose-data と**同じ趣旨**を、ここでも言う。
     const storageNote = writesLeft
-      ? 'ただし、ファイルに直接書いている箇所が残っているので'
-        + (writesWhere ? `（${writesWhere}）` : '')
-        + '、そこに書かれたデータは残りません（何もしなくても消えることがあります）。'
-        + '上の「AIに書き直してもらう」から、残っている書き込みも koto-data へ書き直してください。'
-        + (scan.hasStorage
-          ? '保存場所は用意してあるので、公開のときに環境変数を Vercel に登録します。koto-data へ書き直したぶんは残ります'
-            + '（データが置かれるのは日本国内です）。'
-          : 'さらに保存場所をまだ用意していないため、いまのままではどのデータも残りません。'
-            + '上の「保存場所を用意する」から用意してください。'
-            + '用意すると、公開のときに環境変数を Vercel に登録します（データが置かれるのは日本国内です）。')
+      ? `ファイルに直接書いている箇所${writesWhere ? `（${writesWhere}）` : ''}のデータは残りません。`
+        + '「AIに書き直してもらう」で書き直してください。'
+        + (scan.hasStorage ? '' : '保存場所もないため、どのデータも残りません。「保存場所を用意する」を押してください。')
       : scan.hasStorage
-        ? (writesKnown
-          // ファイル直書きが残っていないと**確かめられた**ときだけ言い切る
-          ? '公開のときに、さくらのオブジェクトストレージの環境変数を Vercel に登録するので、データは残ります'
-            + '（データが置かれるのは日本国内です）。'
-          // 確かめていないので言い切らない（どちらに倒しても嘘になりうる）
-          : '公開のときに、さくらのオブジェクトストレージの環境変数を Vercel に登録するので、'
-            + 'koto-data に保存したぶんは残ります（データが置かれるのは日本国内です）。'
-            + 'ファイルに直接書いている箇所が残っていると、そこに書かれたぶんは公開のたびに消えます'
-            + '（画面の上にある、データの保存についての案内も合わせて確かめてください）。')
-        : '保存場所をまだ用意していないため、いまのままではデータは残りません'
-          + '（何もしなくても消えることがあります）。'
-          + '上の「保存場所を用意する」から用意してください。'
-          + '用意すると、公開のときに環境変数を Vercel に登録します（データが置かれるのは日本国内です）。'
+        // ファイル直書きが残っていないと**確かめられた**ときは、言うことが無い（公開のときの環境変数の登録は Koto がする）。
+        // 確かめていないときは言い切らない（どちらに倒しても嘘になりうる）
+        ? (writesKnown ? '' : 'ファイルに直接書いている箇所が残っていると、そこに書いたデータは消えます。')
+        : '保存場所がないため、データは残りません。「保存場所を用意する」を押してください。'
     checks.push({
       id: 'storage', label: 'データの保存', status: 'warn',
-      note: `このアプリはデータの保存を使っています（${usesData.slice(0, 2).join('、')}）。`
+      note: `データの保存を使っています（${usesData.slice(0, 2).join('、')}）。`
         + storageNote
         // 画面には素のテキストとして出る。**Markdown 記法は使わない**（v0.2.98 の教訓）。
-        + 'ただし、ブラウザ側（ページの中）からは使えません。サーバーレス関数（Next.js の API ルートなど）の'
-        + '中から呼んでください。'
         // 純粋な静的サイト（96行目で ok になる作り）には、呼ぶ場所そのものが無い。
         // 常駐サーバの分岐と同じく、**逃げ道を示す**（2026-09-24 検分の指摘8）。
-        + 'サーバーレス関数が無いアプリ（ページだけのサイト）では、公開先を「さくらのAppRun」か'
-        + '「HANAMII」に変えると、書き直さずにデータの保存が使えます。',
+        + 'サーバーレス関数の中からだけ使えます。'
+        + 'ページだけのサイトは、公開先を「さくらのAppRun」か「HANAMII」に変えてください。',
       fix: 'ask-ai',
     })
   } else if (writesLeft || memoryLeft) {
@@ -228,23 +209,18 @@ export function judgeVercelFit(scan: VercelScan): PreflightCheck[] {
     // ── メモリだけに持つ形も、同じ枠で知らせる（2026-10-01 rc.5 の実機）──────────────
     // ファイルにも koto-data にも書かないので、これまでは「✅ データの保存を使っていません」で
     // 通っていた。サーバーレス関数の先頭に置いた配列は、入れ替われば消える（`keepsInMemory` の説明）。
-    // ファイル直書きだけの回の文は、これまでと**一字も変えない**。
-    const direct = 'ファイルに直接書いて保存している箇所があります' + (writesWhere ? `（${writesWhere}）` : '')
-    const inMemory = '入力されたデータをプログラムの中（メモリ）だけに持っている箇所があるようです'
-      + (memoryWhere ? `（${memoryWhere}）` : '')
+    const direct = `ファイルに直接書いている箇所${writesWhere ? `（${writesWhere}）` : ''}`
+    const inMemory = `メモリだけにデータを持っている箇所${memoryWhere ? `（${memoryWhere}）` : ''}`
     checks.push({
       id: 'storage', label: 'データの保存', status: 'warn',
-      note: 'このアプリはデータの保存（koto-data）を使っていませんが、'
-        + (writesLeft && memoryLeft ? `${direct}。また、${inMemory}` : writesLeft ? direct : inMemory)
-        + '。'
-        + (writesLeft
-          ? 'そこに書かれたデータは残りません（何もしなくても消えることがあります）。'
-          : 'Vercel では、アプリが動く場所が入れ替わったり複数に分かれたりするため、そこに持ったデータは残りません（何もしなくても消えることがあります）。')
-        + '上の「AIに書き直してもらう」から koto-data へ書き直すと、データが残るようになります。',
+      note: (writesLeft && memoryLeft ? `${direct}と、${inMemory}があるようです。データは残りません。`
+        : writesLeft ? `${direct}のデータは残りません。`
+        : `${inMemory}があるようです。データは残りません。`)
+        + '「AIに書き直してもらう」で書き直してください。',
       fix: 'ask-ai',
     })
   } else {
-    checks.push({ id: 'storage', label: 'データの保存', status: 'ok', note: 'このアプリはデータの保存を使っていません。' })
+    checks.push({ id: 'storage', label: 'データの保存', status: 'ok', note: '' })
   }
 
   return checks

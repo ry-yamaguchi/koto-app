@@ -11,6 +11,7 @@ import { failureCopyNow } from '../failureCopy'
 import OsvCheckBlock from './OsvCheckBlock'
 import PublishScanResult from './PublishScanResult'
 import { runPublishScanResult, type PublishScanOutcome } from '../publishScanRun'
+import StatusIcon from './ui/StatusIcon'
 import {
   PUBLISH_SCAN_PROGRESS, PUBLISH_SCAN_BUTTON_NO_AI, PUBLISH_SCAN_BUSY, PUBLISH_SCAN_NO_AI_NOTE,
 } from '../publishScanWords'
@@ -182,17 +183,14 @@ export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { p
       <p className="text-[11px] text-ink-muted leading-relaxed">
         {apiKey ? (
           <>
-            秘密情報の書き込みや危険な記述がないかを、Koto の点検と AI の確認で調べます。<br />
-            公開されるファイルを、原則すべて確認します（確認しきれなかったファイルは、結果に名前を出します）。<br />
-            AI の確認では、ファイルの中身をさくらのAI Engine へ送ります。パスワードなどに見えるものは伏せて送ります。<br />
-            チェック後、修正するかどうか選択可能です。<br />
-            簡易的な確認であるため、最終的にはご自身で確認してください。
+            Koto の点検と AI の確認で調べます。<br />
+            AI の確認では、パスワードなどに見える値を伏せて、ファイルの中身をさくらのAI Engine へ送ります。<br />
+            最終的にはご自身で確認してください。
           </>
         ) : (
           <>
-            秘密情報の書き込みや危険な記述がないかを、Koto が点検します。<br />
-            公開されるファイルを、原則すべて確認します（確認しきれなかったファイルは、結果に名前を出します）。<br />
-            簡易的な確認であるため、最終的にはご自身で確認してください。
+            Koto が点検します。<br />
+            最終的にはご自身で確認してください。
           </>
         )}
       </p>
@@ -205,15 +203,7 @@ export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { p
 
       {mine && (
         <>
-          <p className="text-xs text-ink-secondary">⏳ {progress || '準備しています…'}</p>
-          {/* 待たされている人に、止められることを字で伝える（ボタンだけだと気づかれない） */}
-          {aiRunning && (
-            <p className="text-[11px] text-ink-muted">
-              {stopping
-                ? '中止しています。少しお待ちください。'
-                : '時間がかかるときは「⏹ 中止する」で AI の確認を止められます。途中までの結果は「確認した」ことにはしません。'}
-            </p>
-          )}
+          <p className="text-xs text-ink-secondary">{progress || '準備しています…'}</p>
         </>
       )}
 
@@ -231,12 +221,12 @@ export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { p
         foldSecurity(result) ? (
           <details className="rounded-lg border border-line p-3">
             <summary className="cursor-pointer select-none text-xs font-semibold text-ink hover:text-sakura">
-              ✅ 問題なし（内訳を見る）
+              <StatusIcon kind="ok" /> 問題なし（内訳を見る）
             </summary>
             <div className="mt-2 space-y-2">
               {result.mode && (
                 <p className="text-[11px] text-ink-muted">
-                  {result.mode === 'node' ? 'アプリとして検査（サーバーで実行される前提）' : 'サイトとして検査（ファイルがそのまま見える前提）'}
+                  {result.mode === 'node' ? 'アプリとして検査' : 'サイトとして検査'}
                 </p>
               )}
               <div className="flex items-center justify-end">
@@ -249,10 +239,10 @@ export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { p
           <div className={`rounded-lg border p-3 space-y-2 ${result.verdict === 'warn' ? 'border-brand-red/60' : 'border-line'}`}>
             <div className="flex items-center gap-2">
               <p className="text-xs font-semibold text-ink flex-1">
-                {result.verdict === 'warn' ? '⚠️ 要確認' : aborted ? '⏹ 中止しました' : '⏭ 実施できませんでした'}
+                {result.verdict === 'warn' ? '要確認' : aborted ? '中止しました' : '実施できませんでした'}
                 {result.mode && (
                   <span className="ml-2 font-normal text-ink-muted">
-                    {result.mode === 'node' ? 'アプリとして検査（サーバーで実行される前提）' : 'サイトとして検査（ファイルがそのまま見える前提）'}
+                    {result.mode === 'node' ? 'アプリとして検査' : 'サイトとして検査'}
                   </span>
                 )}
               </p>
@@ -276,9 +266,6 @@ export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { p
             }}
             className="sakura-gradient text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:opacity-90"
           >🛠 AIに修正させる</button>
-          {/* W-104: 「AIが直します」は言い切りすぎ。応答中は入力欄に置かれるだけで、
-              自動では送られない・直せない項目もあることを添える（決定: 案2）。 */}
-          <span className="ml-2 text-[11px] text-ink-muted">押すとチャットに移り、AIに直すよう頼みます（AIが応答中のときは入力欄に入るので、終わってから送信してください）</span>
         </span>
       )}
       <OsvCheckBlock projectDir={projectDir} />

@@ -58,7 +58,7 @@ type Reply = { ok: boolean; message?: string }
 
 const WORDS: TeardownWords = {
   verb: '破棄', confirmTitle: 'テストの公開を破棄します', confirmLabel: '破棄する', activityLabel: 'テストの破棄', rowButton: '🗑 破棄', running: '破棄しています…',
-  doneHeadline: '✅ 破棄しました', inProgressHeadline: '⏳ 破棄の途中です', failedHeadline: '⚠️ 破棄できませんでした',
+  doneHeadline: '破棄しました', inProgressHeadline: '破棄の途中です', failedHeadline: '破棄できませんでした',
   factsUnreadable: '破棄するものの記録を読めませんでした', nothingToDo: '破棄するものはありません（テスト）。', askAiTarget: 'テスト',
 }
 const REG: ConfirmChoice = { id: 'deleteRegistry', label: 'レジストリも削除する', defaultChecked: true }

@@ -37,7 +37,7 @@ describe('公開中の進捗が、利用者に見えるところに出る', () =
     const imagePublish = readFileSync(join(__dirname, '..', 'src', 'main', 'cloud', 'imagePublish.ts'), 'utf-8')
     expect(imagePublish).toContain('イメージをビルドしています')
     expect(imagePublish).not.toContain('イメージを組み立てています')
-    for (const step of ['AppRun に反映しています', 'アプリが動いているか確かめています']) {
+    for (const step of ['AppRun に反映しています', 'アプリが動いているか確認しています']) {
       expect(ipc).toContain(step)
     }
   })

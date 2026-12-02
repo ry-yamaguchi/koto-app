@@ -167,8 +167,8 @@ describe('保存場所を用意する（偽のさくらへ実際に流す）', (
     const msg = String(r.message ?? '')
     // 409 は「削除した月のうちは作り直せない」と言い、この入口の次の操作を添える（「しばらく待って」とは言わない）
     expect(msg).toContain(`保存場所『${BUCKET}』を作れませんでした。`)
-    expect(msg).toContain('削除した月のうちは作り直せません')
-    expect(msg).toContain('「設定 → データの保存」で別の名前の保存場所を作ってから、【公開】を開き直して選んでください。')
+    expect(msg).toContain('削除後十分な時間が経過していません')
+    expect(msg).toContain('「設定 → データの保存」で別の名前の保存場所を作り、再度選んでください。')
     // 実在しないボタン名（記録があるときのボタンは「保存場所を選び直す…」）を案内しない
     expect(msg).not.toContain('「保存場所を用意する…」')
     expect(msg).toContain('HTTP 409')
@@ -192,7 +192,7 @@ describe('保存場所を用意する（偽のさくらへ実際に流す）', (
     expect(r.ok).toBe(false)
     const msg = String(r.message ?? '')
     expect(msg).toContain('一覧にまだ出ていません')
-    expect(msg).toContain('しばらく待ってからお試しください')
+    expect(msg).toContain('しばらく待って再度お試しください')
     expect(msg).toContain('HTTP 200')
     expect(msg).not.toContain('削除した月のうち')
     expect(msg).not.toContain('作り直せません')

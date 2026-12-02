@@ -58,21 +58,34 @@ describe('Koto の点検の文書', () => {
     }
   })
 
-  it('使い方ガイドの「AIの利用量がかかる場面」は、Koto の点検を AI を使う場面に挙げていない', () => {
+  it('使い方ガイドの「AI の利用料金がかかる場面」は、Koto の点検を AI を使う場面に挙げていない', () => {
     expect(usageSection).toContain('🛡 簡易セキュリティチェック')
     const row = usageSection.split('\n').find(l => l.includes('🛡 簡易セキュリティチェック')) as string
-    expect(row).toContain('AI の確認')
-    expect(row).toContain('Koto の点検だけのときは、AI を使いません')
-    for (const l of usageSection.split('\n').filter(x => x.includes('Koto の点検'))) expect(l).toContain('AI を使いません')
+    // Koto の点検が AI を使わないことは、🛡 の節の表が言う（2026-12-02）。場面の表の行は、AI の確認のボタンだけを挙げる
+    expect(row).toContain('【AIに確認してもらう】を押したとき')
+    expect(row).not.toContain('ファイルを点検する')
+    expect(usageSection).not.toContain('Koto の点検')
+    const scanRow = guideSection.split('\n').find(l => l.includes('<b>Koto の点検</b></td>')) ?? ''
+    expect(scanRow).toContain('送信しません。AI も使いません。')
   })
 
-  it('文書に書いた上限の数値が、定数と合う', () => {
+  it('README と使い方ガイドは、Koto の点検が調べないもの（素材・ロックファイル・ビルド設定・見本の名前のファイル）を言う。SECURITY.md は README の (12) を指す', () => {
+    // 判断の実物は src/shared/publishScanTargets.ts の scanTargetOf（素材・ロックファイル・ビルド設定は skip）と、writeCheck.ts の見本の名前
+    for (const doc of [readmeSection, guideSection]) {
+      const line = doc.split('\n').find(l => l.includes('点検の対象外')) ?? ''
+      for (const w of ['素材', '文字として読めないファイル', 'ロックファイル', 'ビルド設定', '見本の名前のファイル', '調べません']) expect(line, w).toContain(w)
+    }
+    expect(security).toContain('Koto の点検が調べないもの（画像などの素材・文字として読めないファイル・ロックファイル・ビルド設定・見本の名前のファイル）は README の (12) にあります')
+    expect(security).toContain('大きすぎる・読めない・量が多いなどで点検できなかったファイルは、結果に名前を出します')
+  })
+
+  // 点検の上限の数値は、使い方ガイドからも外した（2026-12-02。点検できなかったファイルは、結果に名前が出る）。数値そのものは定数（src/shared/publishScanLimits.ts）の1か所
+  it('README と使い方ガイドは、点検できなかったファイルの名前が結果に出て、問題なしと扱わないと言う。上限の数値は書かない', () => {
+    expect(readmeSection).toMatch(/\*\*点検できなかったファイル\*\* — .*名前.*問題なしとは扱いません/)
+    expect(guideSection).toMatch(/<b>点検できなかったファイル<\/b> — .*名前.*問題なしとは扱いません/)
     const fmt = (n: number) => n.toLocaleString('en-US')
-    for (const sec of [readmeSection, guideSection]) {
-      expect(sec).toContain(`${fmt(PUBLISH_SCAN_FILE_LIMIT_BYTES)} バイトを超える`)
-      expect(sec).toContain(`${fmt(PUBLISH_SCAN_TOTAL_LIMIT_BYTES)} バイト`)
-      expect(sec).toContain(`${fmt(PUBLISH_SCAN_MAX_FILES)} ファイル`)
-      expect(sec).toContain(`${fmt(WRITE_CHECK_MAX_LINE_CHARS)} 字を超える行`)
+    for (const doc of [readmeSection, guideSection]) {
+      for (const n of [PUBLISH_SCAN_FILE_LIMIT_BYTES, PUBLISH_SCAN_TOTAL_LIMIT_BYTES, PUBLISH_SCAN_MAX_FILES, WRITE_CHECK_MAX_LINE_CHARS]) expect(doc).not.toContain(fmt(n))
     }
   })
 })

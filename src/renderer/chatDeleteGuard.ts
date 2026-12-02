@@ -43,16 +43,16 @@ export function deleteConfirmKind(input: { shownLength: number | null; load: Del
   return Math.max(shownLength ?? 0, loaded) > 0 ? 'messages' : 'none'
 }
 
-/** 確認の本文。題（「会話を削除します」）は呼び手が付ける。 */
-export function deleteConfirmBody(kind: Exclude<DeleteConfirmKind, 'none'>, title: string): string {
-  if (kind === 'unreadable') return `「${title}」の記録を読めませんでした。削除すると、読めなかった記録も消えます。元に戻せません。`
-  if (kind === 'copies') return `「${title}」を削除します。この会話の保存フォルダにある、読めなかった記録の写しも消えます。元に戻せません。`
-  return `「${title}」を削除します。よろしいですか？（元に戻せません）`
+/** 確認の本文。題（「会話を削除します」）と、どの会話か（窓の target）は呼び手が付ける。会話の題は本文で重ねない。 */
+export function deleteConfirmBody(kind: Exclude<DeleteConfirmKind, 'none'>): string {
+  if (kind === 'unreadable') return '記録を読めませんでした。削除すると記録も消え、元に戻せません。'
+  if (kind === 'copies') return '保存フォルダにある、読めなかった記録の写しも消えます。元に戻せません。'
+  return '元に戻せません。'
 }
 
 export interface DeleteSessionArgs {
   id: string
-  /** 確認の本文に入れる会話の題。 */
+  /** 会話の題（確認の窓の target は呼び手が付ける。本文には入れない）。 */
   title: string
   /** 表示中の会話の、画面にある吹き出しの数。表示していない会話は null。 */
   shownLength: number | null
@@ -83,7 +83,7 @@ export async function runDeleteSession(args: DeleteSessionArgs, deps: DeleteSess
     await deps.remove(args.id)
     return { cancelled: false, result: undefined }
   }
-  return runDeleteConversation(args.id, deleteConfirmBody(kind, args.title), {
+  return runDeleteConversation(args.id, deleteConfirmBody(kind), {
     confirm: deps.confirm,
     remove: (id) => deps.remove(id),
   })

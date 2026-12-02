@@ -18,15 +18,14 @@ const FORBIDDEN = /Claude Code|無償|無料|[①-⑳㉑-㊿]/
 describe('appRunSharedCardNote（AppRun の選択カードの文）', () => {
   it('既定の文は、共用型の使った分の課金・レジストリの月額・専有型の常時課金を、この順に言う', () => {
     expect(appRunSharedCardNote()).toBe(
-      'アプリを動かせる公開先です。準備は Koto がまとめて行います。'
-      + `「共用型」はアプリの実行が使った分の課金で、ほかにコンテナレジストリの月額${REGISTRY_MONTHLY_YEN}円（税込）がかかります。`
-      + '独自ドメインが使える「専有型」は上級者向けの常時課金です。',
+      `実行した分の課金と、コンテナレジストリ（月額${REGISTRY_MONTHLY_YEN}円）がかかります。`
+      + '独自ドメインは専有型で利用できます。',
     )
   })
 
   it('金額を引数で上書きすると、その金額が出る（定数を直書きに戻すと落ちる）', () => {
     const n = appRunSharedCardNote({ registryYen: 999 })
-    expect(n).toContain('月額999円（税込）')
+    expect(n).toContain('月額999円')
     expect(n).not.toContain(`${REGISTRY_MONTHLY_YEN}円`)
   })
 
@@ -53,8 +52,8 @@ describe('appRunSharedCardNote（AppRun の選択カードの文）', () => {
 
 describe('otherTargetPriceNote（HANAMII・Vercel の料金の案内）', () => {
   it('HANAMII と Vercel それぞれの名前で、公式サイトで確かめるよう言う', () => {
-    expect(otherTargetPriceNote('hanamii')).toBe('料金は HANAMII の公式サイトでご確認ください。')
-    expect(otherTargetPriceNote('vercel')).toBe('料金は Vercel の公式サイトでご確認ください。')
+    expect(otherTargetPriceNote('hanamii')).toBe('料金は HANAMII の公式サイトで確認してください。')
+    expect(otherTargetPriceNote('vercel')).toBe('料金は Vercel の公式サイトで確認してください。')
   })
 
   it('数字も円も書かない（原本で確かめていない金額を言わない）。禁句の検査も通る', () => {
@@ -160,7 +159,7 @@ describe('「↻ 設定し直す」の下の文（AppRunPanel.tsx）', () => {
     const note = block.indexOf('{registryNotFoundCostNote()}')
     expect(button).toBeGreaterThan(0)
     expect(note).toBeGreaterThan(button)
-    expect(registryNotFoundCostNote()).toBe(`見つからないときは新しく作るので、月額${REGISTRY_MONTHLY_YEN}円（税込）がかかります。`)
+    expect(registryNotFoundCostNote()).toBe(`新しく作る場合は、月額${REGISTRY_MONTHLY_YEN}円（税込）がかかります。`)
   })
 
   it('金額を直に組まない。「設定し直す」の2つの説明（確認の結果・失敗の hint）が同じ作り手を通る', () => {

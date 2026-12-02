@@ -18,8 +18,8 @@ const sentence = (e: unknown): string => splitFailureDetail(updateFailureText(e)
 const downloaded: UpdateState = { kind: 'downloaded', version: '0.4.0' }
 
 // ── 更新の確認の失敗の文（完全一致）──
-const T_OFFLINE = '更新を確認できませんでした。インターネットに接続してから、もう一度お試しください。'
-const T_OTHER = '更新を確認できませんでした。しばらくしてから、もう一度お試しください。'
+const T_OFFLINE = '更新を確認できませんでした。接続を確認し、再度お試しください。'
+const T_OTHER = '更新を確認できませんでした。しばらくして再度お試しください。'
 
 describe('いま再起動して適用してよいか', () => {
   it('準備ができていて、何もしていなければ適用してよい', () => {
@@ -90,7 +90,7 @@ describe('利用者に見せる文', () => {
   it('ダウンロード済みは「次回起動で切り替わる」と伝える（勝手に再起動しないことを明示）', () => {
     const t = updateStatusText(downloaded)
     expect(t).toContain('0.4.0')
-    expect(t).toContain('次に Koto を起動したとき')
+    expect(t).toContain('次に起動したとき')
   })
 
   it('進行中は割合を出す', () => {

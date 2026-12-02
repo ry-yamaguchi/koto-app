@@ -4,7 +4,7 @@
 
 // 実体は shared へ移した（B'-3b）。extractUrls / wantsWebSearch は src/shared/webContextCore.ts を参照。
 import { extractUrls, wantsWebSearch } from '../shared/webContextCore'
-import { wrapUntrusted } from '../shared/untrustedBlock'
+import { wrapUntrusted, failureForAi } from '../shared/untrustedBlock'
 export { extractUrls, wantsWebSearch }
 
 /**
@@ -61,6 +61,6 @@ export async function autoSearchBlock(text: string, config: WebSearchConfig | nu
       `\n\nこの検索結果を根拠に回答してください。結果に無い事実は推測で創作しないこと。さらに詳しいページ本文が必要なら fetch_url（対応モデルのみ）で取得できます。`
     )
   } catch (e: any) {
-    return `\n\n# IDEが実行したWeb検索（クエリ: "${query}"）\n（検索に失敗しました: ${e?.message ?? e}。推測で創作せず、その旨を伝えてください）`
+    return `\n\n# IDEが実行したWeb検索（クエリ: "${query}"）\n（検索に失敗しました: ${failureForAi(String(e?.message ?? e))}。推測で創作せず、その旨を伝えてください）`
   }
 }

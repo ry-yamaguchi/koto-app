@@ -146,7 +146,7 @@ describe('共用型 AppRun の公開: koto-data を差し替えたら、黙ら�
     expect(dataLayerText()).not.toBe(old)
     // **その事実が利用者に届く**（画面は executed を「実行（executed）」として並べる）
     const executed = (r.executed ?? []).join('\n')
-    expect(executed, '差し替えたのに黙っている（指摘13 が残っている）').toContain('差し替えました')
+    expect(executed, '差し替えたのに黙っている（指摘13 が残っている）').toContain('更新しました')
     expect(executed).toContain('koto-data.js')
     // もとの実行の記録は落とさない
     expect(executed).toContain('AppRun アプリを作成（テスト）')
@@ -166,7 +166,7 @@ describe('共用型 AppRun の公開: koto-data を差し替えたら、黙ら�
     const r = await apply(EVENT, projectDir, { confirmed: true })
 
     expect(r.ok).toBe(false)
-    expect(String(r.message)).toContain('差し替えました')
+    expect(String(r.message)).toContain('更新しました')
     expect(String(r.message)).toContain('koto-data.js')
     // 失敗の理由も落とさない（差し替えの1行で上書きしない）
     expect(String(r.message)).toContain('イメージを組み立てられませんでした')
@@ -183,7 +183,7 @@ describe('共用型 AppRun の公開: koto-data を差し替えたら、黙ら�
     expect(dataLayerText()).toBe(TEMPLATE_ESM)
     expect(dataLayerText()).not.toBe(old)
     expect(String(r.message)).toContain('APIキー未登録')
-    expect(String(r.message), '差し替えたのに黙っている').toContain('差し替えました')
+    expect(String(r.message), '差し替えたのに黙っている').toContain('更新しました')
   })
 
   it('★ 差し替えていない回は、余計なお知らせを出さない', async () => {
@@ -191,7 +191,7 @@ describe('共用型 AppRun の公開: koto-data を差し替えたら、黙ら�
     fs.writeFileSync(path.join(projectDir, 'koto-data.js'), TEMPLATE_ESM, 'utf-8')   // 既に新しい版
     const r = await apply(EVENT, projectDir, { confirmed: true })
     expect(r.ok).toBe(true)
-    expect((r.executed ?? []).join('\n')).not.toContain('差し替えました')
+    expect((r.executed ?? []).join('\n')).not.toContain('更新しました')
   })
 
   it('★ 初めて置いただけの回も、差し替えの知らせは出さない（書き換えていない）', async () => {
@@ -199,7 +199,7 @@ describe('共用型 AppRun の公開: koto-data を差し替えたら、黙ら�
     const r = await apply(EVENT, projectDir, { confirmed: true })
     expect(r.ok).toBe(true)
     expect(dataLayerText()).toBe(TEMPLATE_ESM)       // 約束どおり置く
-    expect((r.executed ?? []).join('\n')).not.toContain('差し替えました')
+    expect((r.executed ?? []).join('\n')).not.toContain('更新しました')
   })
 
   // ★ ここを踏み外すと、データベース版に差し替えた利用者の仕事を消す
@@ -211,6 +211,6 @@ describe('共用型 AppRun の公開: koto-data を差し替えたら、黙ら�
 
     expect(r.ok).toBe(true)
     expect(dataLayerText()).toBe(mine)
-    expect((r.executed ?? []).join('\n')).not.toContain('差し替えました')
+    expect((r.executed ?? []).join('\n')).not.toContain('更新しました')
   })
 })

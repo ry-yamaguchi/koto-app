@@ -41,6 +41,8 @@ afterEach(() => { teardownEach() })
 const run = async () => { await startServer(CLUSTER_GONE); return teardown(EVENT, dir, AUTH, GO) }
 /** 押し直し（資源の記録はもう空）。さくらへの要求は出ないので、偽サーバは要らない。 */
 const rerun = () => teardown(EVENT, dir, AUTH, GO)
+/** 押し直しで、画面が「記録を外す」確認で名前を挙げた印も運ぶ（P-156 の出口）。 */
+const rerunWithMarks = (names: string[]) => teardown(EVENT, dir, AUTH, { ...GO, shownLeftoverMarks: names })
 const rowExists = (): boolean => targetsOf().includes(D)
 const envBuckets = (): string[] => JSON.parse(fs.readFileSync(path.join(dir, '.sakura-cloud', 'env.json'), 'utf-8'))?.persistence?.objectStorage?.map((b: any) => b.bucket) ?? []
 const warnedOf = (r: { executed: string[] }): string[] => r.executed.filter(l => l.startsWith('⚠️'))
@@ -50,9 +52,20 @@ const marks = () => { const rec = readApprunDedicatedFs(dir); return [rec.storag
 const writesMark = (patch: Record<string, unknown>) => Array.isArray(patch.storageLeftoverBuckets)
 const clearsMark = (patch: Record<string, unknown>) => 'storageLeftoverBuckets' in patch && patch.storageLeftoverBuckets === null
 
-const MARK_FAILED = '⚠️ 残っている保存場所を公開の記録に書けませんでした。さくらのクラウドのコントロールパネル（オブジェクトストレージ）で、残っている保存場所を確かめて削除してください。'
-const CLEAR_FAILED = '⚠️ 保存場所は残っていませんが、公開の記録の「保存場所が残っている」印を消せませんでした。フォルダの書き込み権限を確かめて、もう一度削除を実行してください。'
-const LEFTOVER_AB = '\n保存場所『koto-data-a』『koto-data-b』が残っています（消すまで月額が続きます）。'
+const MARK_FAILED = '⚠️ 残っている保存場所を記録できませんでした。コントロールパネル（オブジェクトストレージ）で確認し、削除してください。'
+const CLEAR_FAILED = '⚠️ 保存場所は残っていませんが、「保存場所が残っている」という記録を消せませんでした。フォルダの書き込み権限を確認し、再度削除してください。'
+/** 設定に名前が見つからない印の保存場所を、Koto から削除できないと言う文（書き下す）。 */
+const NOT_IN_SETTINGS_TAIL = 'は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。'
+  + '残っていると月額が続きます。コントロールパネルで確認してください。'
+  + '消しても、手順6の表示は残り、プロジェクトは削除できません。'
+const NOT_IN_SETTINGS_AB = `前回の削除で残った保存場所『koto-data-a』『koto-data-b』${NOT_IN_SETTINGS_TAIL}`
+/** 設定に名前のある保存場所がもう無い回は、次に手順6を押すと「記録を外す」確認が出る。「このまま残ります」と言わない。 */
+const NOT_IN_SETTINGS_AB_REMOVABLE = `前回の削除で残った保存場所『koto-data-a』『koto-data-b』${NOT_IN_SETTINGS_TAIL.replace('消しても、手順6の表示は残り、プロジェクトは削除できません。', '再度削除すると、記録を消去できます。')}`
+const NOT_IN_SETTINGS_A = `前回の削除で残った保存場所『koto-data-a』${NOT_IN_SETTINGS_TAIL}`
+/** 確認後に記録が変わった回（運ばれた印が無い・食い違う）。何も外さない。 */
+const CHANGED = '確認後に記録が変わりました。やり直してください。'
+/** 「記録を外す」の確認を出していない回（印の運びのキーが無い）。何も外さない・markRemoval は立てない（D2）。 */
+const SETTINGS_CHANGED = '確認後に設定が変わったため、削除していません。やり直してください。'
 
 // ── M 押し直しの印を書けない・下ろせない ──────────────────────────────────
 
@@ -66,7 +79,7 @@ describe('M 押し直しの印を書けなかった回は、黙らず結果に�
 
     expect(r.ok).toBe(false)
     expect(r.remainingBuckets).toEqual([A, B])
-    expect(r.message).toContain(LEFTOVER_AB)
+    expect(r.message).not.toContain('が残っています')
     expect(warnedOf(r)).toEqual([MARK_FAILED])
     expect(rowExists(), '保存場所が残ったので行は残る（D1）').toBe(true)
     expect(marks(), '前提: 印は書けていない').toEqual([null, null])
@@ -82,8 +95,8 @@ describe('M 押し直しの印を書けなかった回は、黙らず結果に�
     const r = await run()
 
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('保存場所を削除できませんでした: 片づけが投げました（テスト）')
-    expect(r.message).toContain(LEFTOVER_AB)
+    expect(r.message).toContain('保存場所を削除できませんでした。片づけが投げました（テスト）')
+    expect(r.message).not.toContain('が残っています')
     expect(warnedOf(r)).toEqual([MARK_FAILED])
     expect(r.executed[0], '計算資源の削除の行は、知らせより前に残る').not.toBe(MARK_FAILED)
     expect(marks()).toEqual([null, null])
@@ -114,21 +127,33 @@ describe('M 押し直しの印を書けなかった回は、黙らず結果に�
 describe('M 押し直しの印を下ろせなかった回も、黙らない。もう一度実行すれば下りる', () => {
   const STORED = { clusterID: 'c1', storageLeftoverBucket: A, storageLeftoverBuckets: [A, B] }
 
-  it('★★★ 保存場所が0件になっていた回（env.json から外れている）に印を下ろせない → 警告が1行。印は残る。もう一度実行すると下りて、警告は出ない', async () => {
+  it('★★★ P-156 計算資源を消した回で、保存場所が0件（env.json から外れている）: 印を下ろさず（書き込みもしない）、削除できないと言う。行は残る。押し直しも同じ', async () => {
     project({ storage: [], record: STORED })
-    h.failRecordWrite = clearsMark
+    const wrote: Array<Record<string, unknown>> = []
+    h.failRecordWrite = patch => { wrote.push(patch); return clearsMark(patch) }
 
     const r = await run()
 
-    expect(r.ok).toBe(true)
-    expect(warnedOf(r)).toEqual([CLEAR_FAILED])
-    expect(marks(), '前提: 印が下りていない').toEqual([A, [A, B]])
-    expect(toTeardownView(D, r).warnings).toContain(CLEAR_FAILED)
+    expect(r.ok).toBe(false)
+    expect(r.appDeleted, '計算資源は消えている').toBe(true)
+    expect(r.message).toBe(NOT_IN_SETTINGS_AB_REMOVABLE)
+    expect(r.message).not.toContain('このまま残ります')
+    expect(wrote.filter(clearsMark), '印を下ろす書き込みを試みない').toEqual([])
+    expect(marks()).toEqual([A, [A, B]])
+    expect(rowExists(), '📡 の行は残る').toBe(true)
 
+    // 計算資源はもう無く、設定にも名前のある保存場所が無い押し直しは、確認で名前を挙げた印が運ばれないかぎり、印を下ろさない（下ろすと残った保存場所に辿れなくなる）
     h.failRecordWrite = null
     const again = await rerun()
-    expect(again.ok).toBe(true)
-    expect(warnedOf(again)).toEqual([])
+    expect(again.ok).toBe(false)
+    expect(again.message).toBe(SETTINGS_CHANGED)
+    expect('markRemoval' in again).toBe(false)
+    expect(marks()).toEqual([A, [A, B]])
+    // 確認で名前を挙げた印が全部一致すれば外す（保存場所は削除しない）
+    const removed = await rerunWithMarks([B, A])
+    expect(removed.ok).toBe(true)
+    expect(removed.executed).toEqual(['保存場所『koto-data-a』『koto-data-b』の記録を消去しました。残っていると月額が続くため、コントロールパネルで確認してください。'])
+    expect(h.deletedBuckets).toEqual([])
     expect(marks()).toEqual([null, null])
   })
 
@@ -146,9 +171,14 @@ describe('M 押し直しの印を下ろせなかった回も、黙らない。�
     expect(summarizeResult(r).warnings).toContain(CLEAR_FAILED)
 
     h.failRecordWrite = null
+    // 保存場所はもう消えている。押し直しは、確認で名前を挙げた印が運ばれたときだけ、印（記録）を外す
     const again = await rerun()
-    expect(again.ok).toBe(true)
-    expect(warnedOf(again)).toEqual([])
+    expect(again.ok).toBe(false)
+    expect(again.message).toBe(SETTINGS_CHANGED)
+    expect('markRemoval' in again).toBe(false)
+    expect(marks()).toEqual([A, [A]])
+    const removed = await rerunWithMarks([A])
+    expect(removed.ok).toBe(true)
     expect(marks()).toEqual([null, null])
   })
 
@@ -159,7 +189,7 @@ describe('M 押し直しの印を下ろせなかった回も、黙らない。�
     const r = await run()
 
     expect(r.ok).toBe(true)
-    expect(r.executed.join('\n')).not.toContain('印を消せませんでした')
+    expect(r.executed.join('\n')).not.toContain('という記録を消せませんでした')
     expect(warnedOf(r)).toEqual([])
   })
 })
@@ -167,8 +197,8 @@ describe('M 押し直しの印を下ろせなかった回も、黙らない。�
 // ── N 計算資源に何もしなかった回の message ──────────────────────────────────
 
 describe('N 保存場所だけを片づけた押し直しは、「記録がありません（何も作られていません）」を message に持たない', () => {
-  const NO_RECORD = '記録がありません（このプロジェクトでは何も作られていません）。'
-  const FLOW_DONE = '削除の要求はすべて受け付けられ、一覧から消えたことを確認しました。コントロールパネルでもご確認ください。'
+  const NO_RECORD = '削除するものはありません。'
+  const FLOW_DONE = '一覧から消えたことを確認しました。'
 
   it('★★★ 保存場所だけが残った記録を押し直して全部片づく → ok・保存場所の削除の行が出て、message は空。さくらへの要求は0本。画面に渡す view の message も空', async () => {
     project({ storage: [A, B], record: { storageLeftoverBucket: A, storageLeftoverBuckets: [A, B] } })
@@ -185,14 +215,18 @@ describe('N 保存場所だけを片づけた押し直しは、「記録があ�
     expect(JSON.stringify(r)).not.toContain(NO_RECORD)
   })
 
-  it('★★ 保存場所が0件で印だけ下ろす押し直し（executed も空）も、message は空', async () => {
+  it('★★★ P-156 保存場所が0件で印だけの押し直しは、確認で名前を挙げた印が運ばれないかぎり、印を下ろさず断る（何も消さず、さくらへ要求0本。行も残る）', async () => {
     project({ storage: [], record: { storageLeftoverBucket: A } })
-    await startServer({})
+    const calls = await startServer({})
     const r = await teardown(EVENT, dir, AUTH, GO)
-    expect(r.ok).toBe(true)
+    expect(r.ok).toBe(false)
     expect(r.executed).toEqual([])
-    expect(r.message).toBe('')
-    expect(marks()).toEqual([null, null])
+    expect(r.message).toBe(SETTINGS_CHANGED)
+    expect('markRemoval' in r).toBe(false)
+    expect(r.appDeleted).toBe(false)
+    expect(calls).toEqual([])
+    expect(h.deletedBuckets).toEqual([])
+    expect(marks()[0]).toBe(A)
   })
 
   it('★★ 計算資源を実際に消した回の message は、流れの文のまま（空にするのは何も消さなかった回だけ）', async () => {
@@ -207,7 +241,7 @@ describe('N 保存場所だけを片づけた押し直しは、「記録があ�
 // ── K 止まった回・外せなかった回の事実 ──────────────────────────────────────
 
 describe('K 外せなかった設定・残した保存場所の事実は、結果に載る', () => {
-  const FORGET_FAILED = '⚠️ 保存場所の記録（公開の設定）は残しています。次に公開する前に、【公開】の「保存場所を用意する」からやり直してください'
+  const FORGET_FAILED = '⚠️ 設定に保存場所の記録が残っています。公開前に「保存場所を用意する」をやり直してください。'
 
   it('★★★ バケットごと消したのに設定（env.json）から外せなかった → 起きたことの最後に警告が1行。画面の結果にも記録にも出る。設定にはバケットが残る。外せた回は出ない', async () => {
     project({ storage: [A] })

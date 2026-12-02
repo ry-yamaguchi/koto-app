@@ -325,7 +325,7 @@ describe('IPC の頭の落とし方は1か所（shared/failureText.ts）', () =>
     }
   })
 
-  it('★ cleanRemoteError を呼ぶ7か所は、呼び出しの形ごとそのまま残っている（名前を変えない）', () => {
+  it('★ cleanRemoteError を呼ぶ8か所は、呼び出しの形ごとそのまま残っている（名前を変えない）', () => {
     // ファイル操作の断り（3）は failureText(e, …) に替わった（手元のファイルの失敗を日本語の文＋詳細にするため）。cleanRemoteError は残っていない
     const ops = code('src/renderer/fileEntryOps.ts')
     expect(count(ops, 'cleanRemoteError')).toBe(0)
@@ -335,12 +335,14 @@ describe('IPC の頭の落とし方は1か所（shared/failureText.ts）', () =>
     // 認証情報: クラウドのキー保存（1）と、5つのテストボタン（5）
     const cred = code('src/renderer/components/CredentialsModal.tsx')
     expect(count(cred, 'return { ok: false, message: cleanRemoteError(e) }')).toBe(1)
-    expect(count(code('src/renderer/components/CredentialsTestButtons.tsx'), "setState('ng'); setDetail(cleanRemoteError(e))")).toBe(5)
-    // 木全体でも7か所（定義と import は呼び出しではない）
+    // 2026-12-01: 6つのテストボタンの catch は共通の部品（ConnectionTestButton.tsx）の1か所になった
+    expect(count(code('src/renderer/components/CredentialsTestButtons.tsx'), 'cleanRemoteError')).toBe(0)
+    expect(count(code('src/renderer/components/ConnectionTestButton.tsx'), "setResult({ state: 'ng', text: cleanRemoteError(e) })")).toBe(1)
+    // 木全体でも3か所（定義と import は呼び出しではない）
     const calls = srcFiles(ROOT).map(f => [f, count(code(f), 'cleanRemoteError(e)')] as const).filter(([, n]) => n > 0)
     expect(calls).toEqual([
+      ['src/renderer/components/ConnectionTestButton.tsx', 1],
       ['src/renderer/components/CredentialsModal.tsx', 1],
-      ['src/renderer/components/CredentialsTestButtons.tsx', 5],
       ['src/renderer/components/OnboardingModal.tsx', 1],
     ])
   })
@@ -349,7 +351,7 @@ describe('IPC の頭の落とし方は1か所（shared/failureText.ts）', () =>
     for (const rel of ['src/renderer/fileEntryOps.ts', 'src/renderer/components/OnboardingModal.tsx']) {
       expect(countRaw(fs.readFileSync(path.join(ROOT, rel), 'utf-8')), rel).toBe(0)
     }
-    const cred = code('src/renderer/components/CredentialsModal.tsx') + code('src/renderer/components/CredentialsTestButtons.tsx')
+    const cred = code('src/renderer/components/CredentialsModal.tsx') + code('src/renderer/components/CredentialsTestButtons.tsx') + code('src/renderer/components/ConnectionTestButton.tsx')
     expect(cred).not.toMatch(/setDetail\(\s*e\??\.message/)
     expect(cred).not.toMatch(/setDetail\(\s*String\(e/)
     expect(cred).not.toMatch(/message:\s*e\??\.message/)

@@ -157,7 +157,7 @@ describe('C: 手順3のボタンは「押さないと進まない」と読ませ
     expect(investigateFailed({ workerError: '403' })).toBe(true)
     expect(investigateFailed({ lbError: '403' })).toBe(true)
     expect(investigateFailed({ clusterError: '403' })).toBe(true)
-    expect(investigateFailed({ checkError: 'さくらのクラウドAPIキーが未登録です。手順1で登録してください。' })).toBe(true)
+    expect(investigateFailed({ checkError: 'APIキーが未登録です。手順1で登録してください。' })).toBe(true)
   })
 })
 
@@ -231,16 +231,17 @@ describe('C: 画面の配線（自動で投げる・失敗したときだけボ�
 })
 
 describe('C: 自動にしたのは「何も作らず、何も変えない」取得だけ（課金の歯止めは変えない）', () => {
-  it('★ 手順3の説明は「何も作らず、何も変更しません」のまま（自動になっても意味が変わらない）', () => {
-    expect(panel).toContain('APIキーを登録すると、制限・プラン・既存クラスタの件数を自動で取得します（何も作らず、何も変更しません）。')
+  it('★ 手順3の説明は「何も作りません」のまま（自動になっても意味が変わらない）', () => {
+    expect(panel).toContain('何も作りません。')
   })
 
   it('★ 常時課金の一文・手順4の同意の記録は変わっていない', () => {
-    expect(panel).toContain('⚠️ 最小構成でも${s.amountText}の常時課金です（動いていなくても請求されます）。')
-    expect(panel).toContain('共用型（さくらのAppRun）は使った分だけの従量課金ですが、専有型は日額・月額の固定費です。')
+    expect(panel).toContain('最小構成でも${s.amountText}かかります。動いていなくても請求されます。')
+    // 共用型との比べ書きは、同じ事実（動いていなくても請求される）を言うので外した（2026-12-01）
+    expect(panel).not.toContain('共用型（さくらのAppRun）は使った分だけの従量課金ですが')
     // 手順4の同意（consentedAt の記録）は自動化の対象外
     expect(panel).toContain('await saveMeta({ consentedAt: iso })')
-    expect(panel).toContain('const confirmMessage = `${price.text}\\n\\nこの費用が毎月かかります。よろしいですか？`')
+    expect(panel).toContain('const confirmMessage = `${price.text}\\n\\nこの費用が毎月かかります。`')
   })
 
   it('★ 作る操作は自動にならない: 確認が no なら create は一度も呼ばれない（振る舞いで固定）', async () => {

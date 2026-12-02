@@ -49,16 +49,17 @@ describe('registryPreflightRow', () => {
 
   it('一覧が失敗（HTTP 503）・例外のときは warn で確認できませんでした', async () => {
     const a = await registryPreflightRow(fake({ dryRun: false, ok: false, status: 503, data: null }).client, 'is1a', 'myapp')
-    expect(a).toMatchObject({ status: 'warn', note: '確認できませんでした（公開はできます）。' })
+    expect(a).toMatchObject({ status: 'warn', note: '確認できませんでした。' })
     const b = await registryPreflightRow({ listContainerRegistries: async () => { throw new Error('x') } } as any, 'is1a', 'myapp')
     expect(b.status).toBe('warn')
     // 原文を捨てない: 日本語の文のまま、最後の行に詳細が残る
-    expect(b.note).toMatch(/^確認できませんでした（公開はできます）。\n詳細: x$/)
+    expect(b.note).toMatch(/^確認できませんでした。\n詳細: x$/)
   })
 })
 
 describe('配線（cloud:preflight と cloud:inventory は、一覧を読めなかった回を「0件」と読まない）', () => {
   const ipc = readFileSync(join(__dirname, '..', 'src/main/ipc/cloud.ts'), 'utf-8')
+  const inv = readFileSync(join(__dirname, '..', 'src/main/ipc/cloudInventory.ts'), 'utf-8')
   it('preflight は registryPreflightRow を通り、pickContainerRegistries を直接使わない', () => {
     const at = ipc.indexOf("ipcMain.handle('cloud:preflight'")
     const body = ipc.slice(at, ipc.indexOf('ipcMain.handle', at + 10))
@@ -66,10 +67,10 @@ describe('配線（cloud:preflight と cloud:inventory は、一覧を読めな�
     expect(body).not.toContain('pickContainerRegistries(')
   })
   it('棚卸しは readContainerRegistryList を通り、読めなければ failed に積む', () => {
-    const at = ipc.indexOf("ipcMain.handle('cloud:inventory'")
-    const body = ipc.slice(at, ipc.indexOf('ipcMain.handle', at + 10))
+    const at = inv.indexOf('export async function collectInventory(')
+    const body = inv.slice(at)
     expect(body).toContain('const regs = readContainerRegistryList(r.data)')
-    expect(body).toContain("if (regs === null) failed.push('コンテナレジストリ')")
+    expect(body).toContain('if (regs === null) failed.push(INVENTORY_KIND_NAME.registry)')
     expect(body).not.toContain('pickContainerRegistries(')
   })
 })

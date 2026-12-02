@@ -3,6 +3,7 @@ import CopyButton from './CopyButton'
 import FailureLines from './FailureLines'
 import { failureCopyNow } from '../failureCopy'
 import { registryCreateNote } from '../../shared/cloudCost'
+import StatusIcon from './ui/StatusIcon'
 
 // ── 前提チェックリスト（構築時：内蔵ビルダー / レジストリ登録） ──
 // Docker のインストールも Dockerfile も不要。IDE 同梱のビルダーで組み立てる。
@@ -30,10 +31,10 @@ export default function AppRunPrereqChecklist({
   const isDocker = prereqs?.builderMode === 'docker'
   const registry = !!prereqs?.registry
   const mark = (ok: boolean) =>
-    ok ? <span className="text-brand-green font-semibold">✓</span> : <span className="text-brand-red font-semibold">✗</span>
+    <StatusIcon kind={ok ? 'ok' : 'ng'} />
   return (
     <div className="rounded-lg border border-line bg-overlay p-3 space-y-2">
-      <p className="text-[11px] font-semibold text-ink-secondary">{isDocker ? '公開するための前提' : '公開するための前提（Docker は不要です）'}</p>
+      <p className="text-[11px] font-semibold text-ink-secondary">公開の前提</p>
       <ul className="space-y-1.5 text-xs">
         {isDocker ? (
           <>
@@ -45,14 +46,13 @@ export default function AppRunPrereqChecklist({
             <li className="flex items-center gap-2 flex-wrap">
               {mark(!!prereqs?.dockerfile)}
               <span className="text-ink">Dockerfile</span>
-              <span className="text-ink-muted">プロジェクト直下に Dockerfile が必要</span>
+              <span className="text-ink-muted">プロジェクト直下に必要</span>
             </li>
           </>
         ) : (
           <li className="flex items-center gap-2 flex-wrap">
             {mark(!!prereqs?.builder)}
             <span className="text-ink">内蔵ビルダー</span>
-            <span className="text-ink-muted">Koto に内蔵のビルド機能</span>
           </li>
         )}
         <li className="flex items-center gap-2 flex-wrap">
@@ -65,8 +65,8 @@ export default function AppRunPrereqChecklist({
                 disabled={regCreating || !keyReady}
                 className="px-2 py-0.5 rounded bg-sakura/10 text-sakura hover:bg-sakura/20 disabled:opacity-50"
                 title={!keyReady
-                  ? '先に認証情報でクラウドのAPIキーを登録してください'
-                  : 'Kotoがコンテナレジストリを自動作成します'}
+                  ? '先にAPIキーを登録してください'
+                  : undefined}
               >{regCreating ? '作成中…' : '🛠 レジストリを自動作成'}</button>
               <button onClick={onOpenCredentials} className="text-ink-muted hover:underline">手動で登録</button>
               <p className="w-full text-[11px] text-ink-secondary select-text break-words">{registryCreateNote()}</p>

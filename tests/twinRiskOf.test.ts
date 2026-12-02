@@ -71,19 +71,19 @@ describe('★★★ teardownPlanFor: unread → データにもバケットに�
   const OTHERS = ['projects/other/.koto-keep']
   const UNREAD_KEPT = { deleteBucket: false, deletePrefix: null, keptData: true, keptReasons: { ownFiles: false, usedByOthers: false } }
 
-  it('名前があるとき: 「フォルダ『X』（・『Y』）の記録を読めないため、同じデータを使っているか確かめられませんでした。」。共有・専用のどちらでも', () => {
+  it('名前があるとき: 「フォルダ『X』（・『Y』）の記録を読めないため、同じデータを使っているか確認できませんでした。」。共有・専用のどちらでも', () => {
     for (const p of [shared, dedicated]) {
       expect(teardownPlanFor(p, MINE, { known: false, samePrefix: [], samePrefixUnread: ['broken'], samePrefixChecked: true }), p.bucket)
-        .toEqual({ ...UNREAD_KEPT, note: 'フォルダ『broken』の記録を読めないため、同じデータを使っているか確かめられませんでした。' })
+        .toEqual({ ...UNREAD_KEPT, note: 'フォルダ『broken』の記録を読めないため、同じデータを使っているか確認できませんでした。' })
       expect(teardownPlanFor(p, MINE, { known: true, users: [], samePrefix: [], samePrefixUnread: ['a copy', 'b'], samePrefixChecked: true }).note, p.bucket)
-        .toBe('フォルダ『a copy』・『b』の記録を読めないため、同じデータを使っているか確かめられませんでした。')
+        .toBe('フォルダ『a copy』・『b』の記録を読めないため、同じデータを使っているか確認できませんでした。')
     }
   })
 
   it('名前が無いとき（確かめ自体ができなかった）: 「ほかのフォルダの記録を読めないため、…」', () => {
     for (const p of [shared, dedicated]) {
       expect(teardownPlanFor(p, MINE, { known: false, samePrefix: [], samePrefixUnread: [], samePrefixChecked: false }), p.bucket)
-        .toEqual({ ...UNREAD_KEPT, note: 'ほかのフォルダの記録を読めないため、同じデータを使っているか確かめられませんでした。' })
+        .toEqual({ ...UNREAD_KEPT, note: 'ほかのフォルダの記録を読めないため、同じデータを使っているか確認できませんでした。' })
     }
   })
 
@@ -91,7 +91,7 @@ describe('★★★ teardownPlanFor: unread → データにもバケットに�
     for (const rec of [undefined, { known: true, users: [], samePrefix: [] }, { known: true, users: [] }] as unknown[]) {
       const t = teardownPlanFor(shared, MINE, rec as BucketRecordUsers)
       expect(t, JSON.stringify(rec)).toMatchObject(UNREAD_KEPT)
-      expect(t.note).toBe('ほかのフォルダの記録を読めないため、同じデータを使っているか確かめられませんでした。')
+      expect(t.note).toBe('ほかのフォルダの記録を読めないため、同じデータを使っているか確認できませんでした。')
     }
   })
 
@@ -121,7 +121,7 @@ describe('★★★ teardownPlanFor: unread → データにもバケットに�
   it('結果の行は、既存の storageTeardownDoneLine で「データは残しました — …」になる', () => {
     const t = teardownPlanFor(shared, MINE, { known: false, samePrefix: [], samePrefixUnread: ['broken'], samePrefixChecked: true })
     expect(storageTeardownDoneLine('koto-data-x', t.note, t.keptData)).toBe(
-      '保存場所『koto-data-x』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確かめられませんでした。',
+      '保存場所『koto-data-x』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確認できませんでした。',
     )
   })
 })

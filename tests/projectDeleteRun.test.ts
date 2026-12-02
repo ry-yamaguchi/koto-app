@@ -79,7 +79,7 @@ describe('R runProjectDelete: 止める理由があれば何もしない。破�
     expect(h.calls).toEqual(['teardown'])
   })
 
-  it('★★★ 「公開も一緒に破棄する」を外した・破棄する公開先が無い: 破棄を呼ばずに移す', async () => {
+  it('★★★ 「公開を停止し削除する」を外した・破棄する公開先が無い: 破棄を呼ばずに移す', async () => {
     const off = harness()
     expect((await runProjectDelete(DIR, plan(['hanamii']), false, off.deps)).phase).toBe('trashed')
     expect(off.h.calls).toEqual(TRASH)
@@ -138,18 +138,18 @@ describe('R moveProjectToTrash: 移す直前に、走っている操作をもう
 
   it('★★ もうフォルダが無い（一覧が古かった）: ゴミ箱は呼ばず、成功扱い', async () => {
     const { h, deps } = harness({ exists: false })
-    expect(await moveProjectToTrash(DIR, [], deps, [])).toEqual({ phase: 'trashed', steps: [] })
+    expect(await moveProjectToTrash(DIR, [], deps, [])).toEqual({ phase: 'trashed', steps: [], alreadyGone: true }) // 何も移していない印つき（知らせの文が変わる）
     expect(h.calls).toEqual(['runningOp', 'exists'])
   })
 
   it('★★★ ゴミ箱が投げた・exists が投げた: trashFailed。message に元の文。steps は残る', async () => {
-    const a = harness({ trashThrows: 'EPERM（テスト）' })
+    const a = harness({ trashThrows: '移せませんでした（テスト）。' })
     const steps = [done('sakura-apprun')]
-    expect(await moveProjectToTrash(DIR, steps, a.deps, [])).toEqual({ phase: 'trashFailed', steps, message: 'プロジェクトを削除できませんでした: EPERM（テスト）' })
+    expect(await moveProjectToTrash(DIR, steps, a.deps, [])).toEqual({ phase: 'trashFailed', steps, message: '移せませんでした（テスト）。' })
     const b = harness()
-    b.deps.exists = async () => { throw new Error('存在を確かめられない（テスト）') }
+    b.deps.exists = async () => { throw new Error('存在を確かめられません（テスト）。') }
     const r = await moveProjectToTrash(DIR, steps, b.deps, [])
-    expect(r).toMatchObject({ phase: 'trashFailed', message: 'プロジェクトを削除できませんでした: 存在を確かめられない（テスト）' })
+    expect(r).toMatchObject({ phase: 'trashFailed', message: '存在を確かめられません（テスト）。' })
     expect(b.h.trashed).toEqual([])
   })
 })
@@ -182,12 +182,12 @@ describe('R pressProjectDelete: 押し直しは前回の phase で経路が決�
 
   it('★★★ trashFailed の2回目: 破棄を走らせ直さず、移すだけ（teardown 0回）。移せたら trashed', async () => {
     const { h, deps } = harness()
-    const run: ProjectDeletePhase = { phase: 'trashFailed', steps: [done('sakura-apprun')], message: 'プロジェクトを削除できませんでした: EPERM' }
+    const run: ProjectDeletePhase = { phase: 'trashFailed', steps: [done('sakura-apprun')], message: '削除できませんでした: EPERM' }
     const r = await pressProjectDelete(DIR, { plan: plan(['sakura-apprun']), run, seen: facts() }, true, deps)
     expect(r).toEqual({ run: { phase: 'trashed', steps: run.steps }, facts: null })
     expect(h.calls).toEqual(TRASH)
-    const again = harness({ trashThrows: 'まだ EPERM' })
-    expect((await pressProjectDelete(DIR, { plan: plan(['sakura-apprun']), run, seen: facts() }, true, again.deps)).run).toMatchObject({ phase: 'trashFailed', message: 'プロジェクトを削除できませんでした: まだ EPERM' })
+    const again = harness({ trashThrows: 'まだ移せません。' })
+    expect((await pressProjectDelete(DIR, { plan: plan(['sakura-apprun']), run, seen: facts() }, true, again.deps)).run).toMatchObject({ phase: 'trashFailed', message: 'まだ移せません。' })
     expect(again.h.calls).toEqual(TRASH)
   })
 

@@ -38,5 +38,5 @@ export function splitByTwins(targets: readonly PublishTargetKind[], twins: Recor
 
 /** 複製があるので破棄しない公開先の、赤い箱へ出す文（止めない）。 */
 export function twinnedNote(entry: TwinnedTarget): string {
-  return `${PUBLISH_TARGET_LABEL[entry.target]}は破棄しません（${folderNamesText(entry.folders)}にも同じ公開の記録があります）。`
+  return `${folderNamesText(entry.folders)}にも同じ公開の記録があるため、${PUBLISH_TARGET_LABEL[entry.target]}は破棄しません。`
 }

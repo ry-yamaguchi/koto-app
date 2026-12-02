@@ -118,7 +118,7 @@ describe('専有型のハンドラは、段の切り替わりを記録へ渡し�
     const prepareImage = b.indexOf('await prepareAppImage(')
     const flow = b.indexOf('await publishAppFlow(')
     const keyCleanup = b.indexOf('onStage(STAGE.publishKeyCleanup)')
-    const cleanupText = b.indexOf("progress('🧹 保存場所の古いアクセスキーを削除しています…')")
+    const cleanupText = b.indexOf("progress('保存場所の古いアクセスキーを削除しています…')")
     expect([prepare, loadSpec, image, prepareImage, flow, keyCleanup, cleanupText].every(i => i > -1)).toBe(true)
     expect(prepare).toBeLessThan(loadSpec)
     expect(image).toBeLessThan(prepareImage)
@@ -128,7 +128,7 @@ describe('専有型のハンドラは、段の切り替わりを記録へ渡し�
 
   it('保存場所の段は、文（STORAGE_TEARDOWN_PROGRESS）に段の内部名を添えて渡す。手順6も 📡 の 🗑 も同じ破棄の道（apprunDedicated:teardown）を通る', () => {
     expect(td).toContain('progress(STORAGE_TEARDOWN_PROGRESS, { stage: STAGE.teardownStorage })')
-    expect(td).toContain('teardownProjectStorage(auth, projectDir, res, progress, onStage, ctx.opts.shownPlacements, hadCompute)')
+    expect(td).toContain('teardownProjectStorage(auth, projectDir, res, progress, onStage, ctx.opts.shownPlacements, ctx.opts.shownLeftoverMarks, \'shownLeftoverMarks\' in rawOpts, hadCompute)')
     expect(ipc).not.toContain('STORAGE_TEARDOWN_PROGRESS')
   })
 
@@ -150,7 +150,7 @@ describe('画面: 結果の下の「かかった時間を見る」と、待っ�
     expect(panel).toContain("import StageTimingDetails from './StageTimingDetails'")
     expect(panel).toContain('<StageTimingDetails timings={createResult.stageTimings} />')
     // 手順6の結果は 📡 の行と共有する部品（TeardownResultView）が描く（手順6の節が置く）。その中に同じ部品を置く。
-    expect(teardownResult).toContain('<StageTimingDetails timings={view.stageTimings} />')
+    expect(teardownResult).toContain('<StageTimingDetails timings={view.stageTimings} {...(LOOK_CLASS[look].timing ? { className: LOOK_CLASS[look].timing } : {})} />')
     expect(count(teardownResult, '<StageTimingDetails')).toBe(1)
     expect(teardownSection).toContain('<TeardownResultView')
     expect(panel).toContain('<StageTimingDetails timings={publishResult.stageTimings} />')
@@ -184,7 +184,7 @@ describe('画面: 結果の下の「かかった時間を見る」と、待っ�
     expect(panel).toContain("import StageEstimate from './StageEstimate'")
     expect(panel).toContain('stage={runningRecord?.progress?.stage}') // 手順5（RunningLines）
     // 手順6は 📡 の行と共有する部品（TeardownProgress）が、記録の progress.stage で目安を引く。手順6の節がそれを置く。
-    expect(teardownProgress).toContain('{running && <StageEstimate stage={runningRecord?.progress?.stage} />}')
+    expect(teardownProgress).toContain('{running && <StageEstimate stage={runningRecord?.progress?.stage} {...(large ? { className: subClass } : {})} />}')
     expect(teardownSection).toContain('<TeardownProgress')
     expect(teardownSection).toContain('running={running} runningRecord={runningRecord} nowMs={nowMs}')
     expect(panel).toContain("{runningKind === 'publish' && <StageEstimate stage={runningRecord?.progress?.stage} />}")
@@ -240,41 +240,14 @@ describe('固定の目安の文が残っていない（同じ数字を2か所に
   })
 })
 
-describe('使い方ガイド・README に、目安と「かかった時間を見る」が書いてある（掟9）', () => {
-  it('使い方ガイドの専有型の節: 見る場所・目安の決め方（最近5回の中央値／開発時の実測）・測っていない段には出さない・外へ送らない', () => {
-    const guide = read('docs/usage-guide.html')
-    const a = guide.indexOf('id="apprun-dedicated"')
-    expect(a).toBeGreaterThan(-1)
-    const section = guide.slice(a)
-    expect(section).toContain('かかった時間を見る')
-    expect(section).toContain('最近5回の中央値')
-    expect(section).toContain('開発時に測った値')
-    expect(section).toContain('測っていないステップには目安を出しません')
-    expect(section.slice(section.indexOf('かかった時間を見る'), section.indexOf('かかった時間を見る') + 600), '画面の言葉は「段」ではなく「ステップ」（wording-decisions.md）').not.toContain('段')
-    expect(section).toContain('外へは送りません')
-    expect(guide).not.toMatch(/[①-⓿❶-➓㉑-㊿]/) // 丸数字を使わない
+// 目安と「かかった時間を見る」の説明は、文書から外した（README は 2026-12-02、使い方ガイドも 2026-12-02。画面の「かかった時間を見る」がその場で言う）。
+describe('目安と「かかった時間を見る」: 文書は丸数字を使わない・止まった回の言葉は画面の定数', () => {
+  it('使い方ガイドに丸数字が無い', () => {
+    expect(read('docs/usage-guide.html')).not.toMatch(/[①-⓿❶-➓㉑-㊿]/)
   })
 
-  it('README: 1行（かかった時間を見る・目安・外へは送らない）', () => {
-    const readme = read('README.md')
-    expect(readme).toContain('「かかった時間を見る」')
-    expect(readme).toContain('最近5回の中央値')
-    expect(readme).toContain('外へは送りません')
-  })
-
-  // 途中で止まった回（設計書 10.13.14 の3）。画面の言い回しは実物の定数から引く（文書だけが別の言い方をしない）。
-  it('★ README・使い方ガイド: 止まった回の段と時間も並べて出す／合計は止まっていた間を除く／目安に入れない／止まった削除は1回お知らせする', () => {
-    const notice = stoppedWhenText(undefined) // 「Koto の終了で止まりました」
-    expect(notice).toBe('Koto の終了で止まりました')
-    for (const [name, doc] of [['README.md', read('README.md')], ['docs/usage-guide.html', read('docs/usage-guide.html')]] as const) {
-      expect(doc, name).toContain('削除の途中で Koto を終了して止まったとき')
-      expect(doc, name).toContain('（または待ち切れずに止まったとき）')
-      expect(doc, name).toContain('止まった回のステップと時間も')
-      expect(doc, name).toContain('止まっていた間を除いて')
-      expect(doc, name).toContain('止まった回の時間は、目安には入れません')
-      expect(doc, name).toContain(`「${notice}」と`)
-      expect(doc, name).toContain('1回お知らせ')
-    }
+  it('★ 止まった回の知らせと、合計の行の言葉（実物の定数）', () => {
+    expect(stoppedWhenText(undefined)).toBe('Koto の終了で止まりました')
     // 合計の行の名前の「止まっていた間を除く」は、画面の定数と同じ言い回し
     expect(STAGE_TIMING_STOPPED_WORDS.totalWithStopped).toContain('止まっていた間を除く')
   })

@@ -90,7 +90,7 @@ export default function TitleBar({
             <button
               onClick={onPublish}
               disabled={!hasProject}
-              title={hasProject ? 'プロジェクトを公開（レンタルサーバ / AppRun / HANAMII）' : NO_PROJECT_REASON}
+              title={hasProject ? undefined : NO_PROJECT_REASON}
               style={NO_DRAG}
               className="flex-none whitespace-nowrap flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold sakura-gradient text-white hover:opacity-90 transition-opacity shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
             >
@@ -99,7 +99,7 @@ export default function TitleBar({
             <button
               onClick={onOpenGithubSave}
               disabled={!hasProject}
-              title={hasProject ? 'GitHubに保存（バックアップ・共有）' : NO_PROJECT_REASON}
+              title={hasProject ? undefined : NO_PROJECT_REASON}
               style={NO_DRAG}
               className="flex-none whitespace-nowrap flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-overlay transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
@@ -110,21 +110,21 @@ export default function TitleBar({
             <button
               onClick={onOpenHistory}
               disabled={!hasProject}
-              title={hasProject ? '前の状態に戻す（作業の履歴から選びます）' : NO_PROJECT_REASON}
+              title={hasProject ? '履歴から選んで戻します' : NO_PROJECT_REASON}
               style={NO_DRAG}
               className="flex-none whitespace-nowrap flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium text-ink-secondary hover:text-ink hover:bg-overlay transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
             >
               🕘 元に戻す
             </button>
             <span className="w-px h-4 bg-line mx-0.5" />
-            <ToggleChip active={showChat} onClick={onToggleChat} label="AI" title="AIチャットパネルの表示/非表示" />
-            <ToggleChip active={showTerminal} onClick={onToggleTerminal} label="ターミナル" title="ターミナルの表示/非表示" />
+            <ToggleChip active={showChat} onClick={onToggleChat} label="AI" />
+            <ToggleChip active={showTerminal} onClick={onToggleTerminal} label="ターミナル" />
             <span className="w-px h-4 bg-line mx-0.5" />
           </>
         )}
         <button
           onClick={onOpenKnowledge}
-          title="📚 資料（AIに読ませる資料の管理）"
+          title="資料"
           style={NO_DRAG}
           className="w-7 h-7 flex items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-overlay transition-colors text-[15px]"
         >
@@ -133,7 +133,7 @@ export default function TitleBar({
         <ThemeToggle theme={theme} onSwitch={onSwitchTheme} />
         <button
           onClick={onOpenSettings}
-          title="設定（AIの利用設定・使用量）"
+          title="設定"
           style={NO_DRAG}
           className="w-7 h-7 flex items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-overlay transition-colors"
         >

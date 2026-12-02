@@ -34,10 +34,19 @@ export interface FailureInfo {
 export interface FailureTextOptions {
   /** 接続テスト・一覧などの読み取り。省略時は書き込み側の慎重な文（操作が済んだかは分からない）。 */
   readOnly?: boolean
-  /** 再試行を促す言い方（既定は「もう一度お試しください」。チャットは「もう一度送信してください」）。 */
+  /** 再試行を促す言い方（既定は「再度お試しください」。チャットは「もう一度送信してください」）。 */
   tail?: string
   /** 書き込みの途中で切れたとき、状態を確かめる場所（例: ファイル一覧）。無ければ「この画面を開き直して」と言う。 */
   checkAt?: string
+  /** 作る操作で「まだ作られていない」と言える回に、文の後ろへ添える事実（例: 保存場所は作られていません）。 */
+  notMade?: string
+  /** true: 失敗の種類によらず、この操作ではまだ書き込みの要求を1本も出していない（書き込みより前の、読むだけの段で失敗した）。
+   *  つなぐ前の時間切れ（UND_ERR_CONNECT_TIMEOUT）の書き込みで「済んだか」の断りを外せるのは、この回だけ。notMade と組で使う。 */
+  requestNotSent?: boolean
+  /** true: この操作は、失敗した要求より前の段ですでに書き込んだ（例: 保存場所を作ったあとの一覧の確かめ）。
+   *  失敗した1本が届いていなくても「まだ済んでいない」とは言えないので、つながらなかった失敗（ENOTFOUND など）でも「済んだかは確かめられていません」と言う（notMade は添えない）。
+   *  つなぐ前の時間切れは、requestNotSent を渡さない回は priorWrite が無くても断りを残す（requestNotSent と priorWrite が両方あれば priorWrite が勝つ）。 */
+  priorWrite?: boolean
   /** false: 詳細の行を付けない。呼び出し元が自分で詳細を運ぶとき（既定は true）。 */
   detail?: boolean
 }
@@ -219,12 +228,17 @@ export function classifyFailure(e: unknown): FailureInfo {
   return info
 }
 
-const RETRY = 'もう一度お試しください'
+const RETRY = '再度お試しください'
 
 /** 書き込みの途中で切れた（または切れたかもしれない）ときの文。「もう一度」とは言わない（二重に作る・二重に課金されるおそれがある）。 */
 function interruptedWriteText(checkAt: string | undefined): string {
+  return `通信が途中で切れました。${unconfirmedWriteTail(checkAt)}`
+}
+
+/** 書き込みで、済んだかを確かめられないときの断り（文の後半）。 */
+function unconfirmedWriteTail(checkAt: string | undefined): string {
   const where = checkAt?.trim() ? `${checkAt.trim()}で` : 'この画面を開き直して'
-  return `通信が途中で切れました。操作が済んだかは確かめられていません。少し待ってから、${where}状態を確かめてください。`
+  return `操作が済んだか確認できていません。少し待ってから、${where}状態を確認してください。`
 }
 
 /** 失敗を利用者向けの日本語1文にする。見分けられない失敗は原文のまま返す（IPC の頭だけ落とす）。
@@ -244,9 +258,62 @@ export function maskForCopy(text: string): string {
   return maskHomePath(maskSecretShapes(text))
 }
 
+/**
+ * 見分けられた失敗は failureText の文（権限・空き容量・回線など、次の操作がある文）を、見分けられない失敗（と、ファイルが見つからないだけの失敗）は
+ * 呼び出し側の固定の文に原文を詳細として添える。**日本語が含まれるかでは分けない**（パスに日本語が入った英語の失敗も、固定の文＋詳細になる）。
+ * main が「文＋詳細」に直して返した失敗は、そのまま返す。見つからない失敗を固定の文に寄せるのは、failureText の文が何の失敗かを言わないため
+ * （「ファイルまたはフォルダが見つかりませんでした」だけでは、何を読もうとしたか分からない）。
+ */
+export function failureTextOr(e: unknown, fixed: string, opts: FailureTextOptions = {}): string {
+  const already = stripRemoteHead(e)
+  if (splitFailureDetail(already).detail !== '') return already
+  const kind = classifyFailure(e).kind
+  // 見分けられず、main が書いた日本語の文（「。」で終わる）でもない失敗は、固定の文に原文を添える。main が自分で書いた日本語の文（見分ける印を持たない）は、そのまま出す。
+  if (kind === 'unknown') return isMainJapaneseSentence(already) ? already : withFailureDetail(fixed, e)
+  return kind === 'fs-missing' ? withFailureDetail(fixed, e) : failureText(e, opts)
+}
+
+/** main が自分で書いた日本語の文か。**文字種（パスや名前に日本語が入ったか）では分けない**:
+ *  空白のあるパス（/Users/山田 太郎/アプリ）は、パスを取り除く手では取り切れず、英語の原文を日本語の文と取り違える。
+ *  main が書いた文は、日本語の字を含み、**「。」で文が終わる**（FS_TRASH_MESSAGES・NOT_CONFIRMED_MESSAGE など）。
+ *  errno の文・net::ERR_・パスで終わる英語の原文は「。」で終わらない。迷う文（「。」の無い日本語など）は固定の文＋詳細の側へ倒す（原文は詳細に残る）。
+ *  「詳細: 」が付いた文は、呼び出し側（failureTextOr）が先にそのまま返す。 */
+export function isMainJapaneseSentence(text: string): boolean {
+  const t = text.trim()
+  return /[ぁ-んァ-ヶ一-龠]/.test(t) && /。[」』）)”"]*$/.test(t)
+}
+
 /** 置き換えた日本語の文に、原文（詳細）を添える。自前の固定文で原文を捨てる所が使う。 */
 export function withFailureDetail(sentence: string, e: unknown): string {
   return joinFailureDetail(sentence, failureDetailOf(e))
+}
+
+/** HTTP の応答の本文（JSON・文字列）から、相手が言った理由を1つ取り出す。無ければ ''。 */
+function reasonOfBody(body: unknown): string {
+  if (body === undefined || body === null) return ''
+  if (typeof body === 'string') return body
+  if (typeof body !== 'object') return String(body)
+  const d = body as Record<string, unknown>
+  const str = (v: unknown): string => (typeof v === 'string' && v.trim() !== '' ? v : '')
+  const err = d.error
+  const errObj = err && typeof err === 'object' && !Array.isArray(err) ? err as Record<string, unknown> : null
+  const first = Array.isArray(d.errors) ? d.errors[0] : undefined
+  const firstMsg = typeof first === 'string' ? first : str((first as { message?: unknown } | undefined)?.message)
+  // さくらのクラウドは error_msg、入れ子の errors[0].message の形（apiErrorMessage と同じ）もある
+  const nested = Array.isArray(errObj?.errors) ? (errObj.errors[0] as { message?: unknown } | undefined) : undefined
+  const picked = str(errObj?.message) || str(nested?.message) || str(err) || str(d.error_msg) || str(d.message) || str(d.detail) || firstMsg || str(errObj?.code)
+  if (picked) return picked
+  try { return JSON.stringify(body) ?? '' } catch { return '' }
+}
+
+/** 状態の番号（401・403 など）で決めた固定の文に、番号と相手の本文（原文）を詳細として添える。
+ *  「<文>\n詳細: HTTP <番号> <相手の本文の理由>」。秘密の形とホームのパスは failureDetailOf が伏せる。
+ *  状態の番号で固定の文を返す口は、文を作るのをこの1つに寄せる（番号と本文を捨てない）。 */
+export function withHttpDetail(sentence: string, r: { status?: number; body?: unknown }): string {
+  const reason = reasonOfBody(r.body).replace(/\s+/g, ' ').trim()
+  const head = typeof r.status === 'number' && r.status > 0 ? `HTTP ${r.status}` : ''
+  const raw = [head, reason].filter(Boolean).join(' ')
+  return joinFailureDetail(sentence, raw ? failureDetailOf(new Error(raw)) : '')
 }
 
 /** 置き換えた文に添える原文。原因の連なり・符号・状態番号を足し、秘密の形とホームのパスを伏せて、長ければ切る。無ければ ''。 */
@@ -280,24 +347,60 @@ function isReadingDenied(original: string, opts: FailureTextOptions): boolean {
 }
 
 function sentenceOf(info: FailureInfo, opts: FailureTextOptions): string {
+  const sentence = baseSentenceOf(info, opts)
+  // 書き込みの要求がまだ1本も出ていないと呼び出し側が言う回（requestNotSent）だけ、作られていないと言い添える。
+  // 失敗した1本が届いていないことは、前の段が書いていないことにならない（転送を辿った先の失敗でも最初の要求は届いている）ので、分類（sent）では言い添えない
+  const note = opts.notMade?.trim()
+  const connKind = info.kind === 'offline' || info.kind === 'interrupted' || info.kind === 'timeout'
+  if (note && opts.requestNotSent === true && opts.priorWrite !== true && connKind) {
+    const i = sentence.indexOf('。')
+    return i < 0 ? sentence : `${sentence.slice(0, i + 1)}${note.replace(/。$/, '')}。${sentence.slice(i + 1)}`
+  }
+  return sentence
+}
+
+/** 書き込みとして「まだ済んでいない」と言えるか（つながらなかった・書き込みより前の段）。前の段がもう書いた回（priorWrite）は、失敗した1本が届いていなくても言えない。
+ *  つなぐ前の時間切れ（timeout・sent:'no'）は、この判定に使わない（baseSentenceOf）: 転送を辿った先の時間切れでも最初の要求は届いているので、
+ *  呼び出し側が requestNotSent と言った回だけ断りを外す。 */
+function unsentOf(info: FailureInfo, opts: FailureTextOptions): boolean {
+  return opts.priorWrite !== true && (opts.requestNotSent === true || info.sent === 'no')
+}
+
+function baseSentenceOf(info: FailureInfo, opts: FailureTextOptions): string {
+  const unsent = unsentOf(info, opts)
   const retry = (opts.tail ?? RETRY).replace(/。$/, '')
   const pathNote = info.path ? `（${info.path}）` : ''
   switch (info.kind) {
     case 'offline':
       // 要求が出ていないと言い切れる失敗は、書き込みでも「もう一度」と言ってよい
-      if (opts.readOnly || info.sent === 'no') return `インターネットに接続できませんでした。接続を確かめてから、${retry}。`
+      if (opts.readOnly || unsent) return `インターネットに接続できませんでした。接続を確認し、${retry}。`
+      // 前の段がもう書いた回（priorWrite）の、つながらなかった失敗。「途中で切れた」とは言わず、つながらなかったことと、済んだかの断りを言う
+      if (opts.priorWrite === true && info.sent === 'no') return `インターネットに接続できませんでした。${unconfirmedWriteTail(opts.checkAt)}`
       return interruptedWriteText(opts.checkAt)
     case 'tls':
-      return '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確かめてください。'
+      return '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確認してください。'
     case 'interrupted':
     case 'timeout':
-      // 要求が出ていないと言い切れる失敗（つながる前に止まった）は、書き込みでも「済んだか」を言わない
-      if (opts.readOnly || (info.kind === 'timeout' && info.sent === 'no')) return `時間内に返事がありませんでした。混み合っているかもしれません。少し待ってから、${retry}。`
-      return interruptedWriteText(opts.checkAt)
+      {
+        // つなぐ前の時間切れは、最初の文を事実どおり「つながりませんでした」にする（つなぐ前に止まったので、返事を待ってはいない）
+        const connectTimeout = info.kind === 'timeout' && info.sent === 'no'
+        // 通信が切れた回（interrupted）は、返事を待ったのではなく切れたので「通信が途中で切れました」（時間切れ（timeout）だけが「返事がありませんでした」）。
+        // 書き込みで要求が出ていない回（requestNotSent）も、読み取り（readOnly）も同じ。
+        const cutOff = info.kind === 'interrupted' && (opts.requestNotSent === true || opts.readOnly === true)
+        const lead = connectTimeout ? '時間内につながりませんでした。' : cutOff ? '通信が途中で切れました。' : '時間内に返事がありませんでした。'
+        // 読み取り・書き込みの要求がまだ1本も出ていない回（requestNotSent）だけ、書き込みでも「済んだか」を言わない
+        // 切れた回（cutOff）には「混み合っているかもしれません」を付けない（切れた原因は混雑とは限らない。付けてよいのは時間切れの回だけ）
+        if (opts.readOnly || (opts.requestNotSent === true && opts.priorWrite !== true)) return `${lead}少し待って、${retry}。`
+        // fetch のつなぐ前の時間切れ（UND_ERR_CONNECT_TIMEOUT）は、前の段がもう書いたかもしれない（転送の先でつなぐ前に切れた回の最初の要求は届いている）ので、断りを残す
+        if (connectTimeout && info.code === 'UND_ERR_CONNECT_TIMEOUT') return `${lead}${unconfirmedWriteTail(opts.checkAt)}`
+        // 英語の道具（crane・docker の push・内蔵ビルダー）の dial tcp … i/o timeout・TLS handshake timeout は、前からの「もう一度」のまま（push は送り直しても害が無い）
+        if (connectTimeout) return `${lead}少し待って、${retry}。`
+        return interruptedWriteText(opts.checkAt)
+      }
     case 'fs-denied':
       // 読み取りで断られたのに「書き込めません」「別の場所を選ぶか」と言うと、原因も直し方も取り違える
-      if (isReadingDenied(info.original, opts)) return `読み込めませんでした${pathNote}。Finder で権限を確かめてください。`
-      return `このフォルダには書き込めません${pathNote}。別の場所を選ぶか、Finder で権限を確かめてください。`
+      if (isReadingDenied(info.original, opts)) return `読み込めませんでした${pathNote}。Finder で権限を確認してください。`
+      return `フォルダに書き込めません${pathNote}。別の場所を選ぶか、Finder で権限を確認してください。`
     case 'fs-full':
       return `ディスクの空きが足りません。空きを作ってから、${retry}。`
     case 'fs-missing':

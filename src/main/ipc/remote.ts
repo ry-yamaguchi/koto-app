@@ -85,7 +85,7 @@ function runExecFile(cmd: string, args: string[]): Promise<{ ok: boolean; stdout
 function friendlySshError(stderr: string, opts: { timedOut?: boolean; readOnly?: boolean; checkAt?: string } = {}): string {
   const s = (stderr || '').toLowerCase()
   if (s.includes('permission denied') || s.includes('publickey') || s.includes('password')) {
-    return withFailureDetail('SSHで接続できませんでした。公開の「初めての準備」ガイドに従ってSSHを有効化し、鍵認証（SSH鍵）を設定してください。', stderr)
+    return withFailureDetail('SSHで接続できませんでした。公開の「初めての準備」で、SSHを有効にしてSSH鍵を設定してください。', stderr)
   }
   if (s.includes('host key verification') || s.includes('remote host identification')) {
     return withFailureDetail('サーバの鍵情報の確認でエラーになりました。known_hosts の設定を確認してください。', stderr)

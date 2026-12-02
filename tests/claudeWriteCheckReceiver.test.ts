@@ -104,7 +104,7 @@ describe('Claude のストリーム: writeCheck の受け取り', () => {
       { kind: 'session', sessionId: 's1' },
       { kind: 'text', text: '書きました' },
       { kind: 'writeCheck', text: NOTICE, marks: MARKS, projectDir: PROJECT },
-      { kind: 'result', costUsd: 0.01, durationMs: 5, isError: false },
+      { kind: 'result', totalCostUsd: 0.01, sessionId: null, resumedFrom: null, durationMs: 5, isError: false },
     ])
     const msgs = appended()
     const i = msgs.findIndex(m => m.writeFix)
@@ -117,7 +117,7 @@ describe('Claude のストリーム: writeCheck の受け取り', () => {
   it('★★★ 別の印の回の writeCheck は、この会話に入れない（掟11）', async () => {
     await runTurn([
       { kind: 'writeCheck', text: NOTICE, marks: MARKS, projectDir: '/work/another-project', turn: 'ct-other-00000000' },
-      { kind: 'result', costUsd: 0.01, durationMs: 5, isError: false },
+      { kind: 'result', totalCostUsd: 0.01, sessionId: null, resumedFrom: null, durationMs: 5, isError: false },
     ])
     expect(appended().filter(m => m.writeFix)).toEqual([])
     expect(appended().some(m => m.content === NOTICE)).toBe(false)
@@ -126,13 +126,13 @@ describe('Claude のストリーム: writeCheck の受け取り', () => {
   it('印が同じなら、projectDir が違っても入る（絞るのは印だけ。同じ判断を2か所に持たない）', async () => {
     await runTurn([
       { kind: 'writeCheck', text: NOTICE, marks: MARKS, projectDir: '/work/another-project' },
-      { kind: 'result', costUsd: 0.01, durationMs: 5, isError: false },
+      { kind: 'result', totalCostUsd: 0.01, sessionId: null, resumedFrom: null, durationMs: 5, isError: false },
     ])
     expect(appended().filter(m => m.writeFix)).toHaveLength(1)
   })
 
   it('writeCheck が無ければ、印つきの吹き出しは出ない（対照）', async () => {
-    await runTurn([{ kind: 'result', costUsd: 0.01, durationMs: 5, isError: false }])
+    await runTurn([{ kind: 'result', totalCostUsd: 0.01, sessionId: null, resumedFrom: null, durationMs: 5, isError: false }])
     expect(appended().filter(m => m.writeFix)).toEqual([])
   })
 })

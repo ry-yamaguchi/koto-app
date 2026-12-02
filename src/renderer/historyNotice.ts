@@ -5,7 +5,7 @@ import { wrapFailureText } from '../shared/failureDetail'
 /** 復元そのものが失敗したときの文。原因が空なら前置きだけ。 */
 export function restoreFailedNotice(message: string | null | undefined): string {
   const cause = (message ?? '').trim()
-  return cause ? wrapFailureText(cause, t => `⚠️ 復元できませんでした: ${t}`) : '⚠️ 復元できませんでした'
+  return cause ? wrapFailureText(cause, t => `復元できませんでした: ${t}`) : '復元できませんでした'
 }
 
 /** 復元はできたが、一部のファイルだけ戻せなかったときの1行（成功の文のあとに足す）。理由が無ければ、理由を言わずに名前だけ並べる。 */
@@ -13,6 +13,6 @@ export function restorePartialLine(failed: readonly string[], reason: string | n
   const names = failed.join('、')
   const cause = (reason ?? '').trim()
   return cause
-    ? wrapFailureText(cause, t => `⚠️ ただし次のファイルは戻せませんでした: ${names}。${t}`)
-    : `⚠️ ただし次のファイルは戻せませんでした: ${names}`
+    ? wrapFailureText(cause, t => `ただし次のファイルは戻せませんでした: ${names}。${t}`)
+    : `ただし次のファイルは戻せませんでした: ${names}`
 }

@@ -73,10 +73,9 @@ const storageCheck = async () => {
 }
 
 describe('Vercel の公開前チェック: 保存場所の有無が画面まで届いている', () => {
-  it('★ 用意してあるとき「残ります」と出す（「残りません」とは言わない）', async () => {
+  it('★ 用意してあるとき「残りません」と言わず、保存場所の用意も促さない（残ることは「データの保存」の枠が言う）', async () => {
     setupProject({ storage: true })
     const { check, result } = await storageCheck()
-    expect(check.note).toContain('残ります')
     expect(check.note).not.toContain('残りません')
     expect(check.note).not.toContain('保存場所を用意する')
     expect(result.canPublish).toBe(true)
@@ -86,7 +85,7 @@ describe('Vercel の公開前チェック: 保存場所の有無が画面まで�
     setupProject({ storage: false })
     const { check, result } = await storageCheck()
     expect(check.note).toContain('残りません')
-    expect(check.note).toContain('保存場所を用意する')
+    expect(check.note).toContain('「保存場所を用意する」を押してください')
     // **止めない。** データが残らないのは困るが、公開そのものはできる
     expect(check.status).toBe('warn')
     expect(result.canPublish).toBe(true)
@@ -152,7 +151,7 @@ describe('Vercel の公開前チェック: 保存場所の有無が画面まで�
       'utf-8',
     )
     const { check } = await storageCheck()
-    expect(check.note).toContain('データは残りません（何もしなくても消えることがあります）')
+    expect(check.note).toContain('データは残りません')
     expect(check.note).not.toContain('公開のたびに消えます') // 直す前の形
     expect(check.note).toContain('server.js')
   })
@@ -164,7 +163,7 @@ describe('Vercel の公開前チェック: 保存場所の有無が画面まで�
     // （＝新しい分岐が本番では一度も通らない死んだ枝になっている）。
     setupProject({ storage: true })                     // koto-data を使い、直書きは無い
     const { check } = await storageCheck()
-    expect(check.note).toContain('データは残ります')
+    expect(check.note).not.toContain('消えます')
     expect(check.note, '直書きを確かめたのに「残っていると…」と但し書きが出ている').not.toContain('残っていると')
     expect(check.note).not.toContain('公開のたびに消えます')
   })
@@ -192,7 +191,7 @@ describe('Vercel の公開前チェック: 保存場所の有無が画面まで�
     expect(check.note, '打ち切られたのに「データは残ります」と断定している').not.toContain('データは残ります')
     // 但し書き（分からない側）へ倒れていること
     expect(check.note).toContain('ファイルに直接書いている箇所が残っていると')
-    expect(check.note).toContain('公開のたびに消えます')
+    expect(check.note).toContain('そこに書いたデータは消えます')
   })
 
   it('★★★ 打ち切られても、見つかった直書きは捨てない（データの行ごと ✅ に戻さない）', async () => {
@@ -223,7 +222,7 @@ describe('Vercel の公開前チェック: 保存場所の有無が画面まで�
     makeScanTruncate()
     const { check } = await storageCheck()
     expect(check.note).toContain('server.js')
-    expect(check.note).toContain('データは残りません（何もしなくても消えることがあります）')
+    expect(check.note).toContain('データは残りません')
     expect(check.note).not.toContain('公開のたびに消えます') // 直す前の形
     expect(check.note).not.toContain('データは残ります')
   })

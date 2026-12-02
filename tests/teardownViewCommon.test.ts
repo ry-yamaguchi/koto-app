@@ -1,3 +1,4 @@
+import { opWarningText } from '../src/shared/opsText'
 import { describe, it, expect } from 'vitest'
 import { createElement, type ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -14,7 +15,6 @@ import {
 } from '../src/shared/teardownResult'
 import { summarizeResult } from '../src/main/projectOps'
 import { askAiAboutFailure } from '../src/shared/askAi'
-import { PUBLISH_QUIT_STOPS } from '../src/renderer/activity'
 import { PUBLISH_TARGET_CONSOLE } from '../src/renderer/publishStatus'
 
 // ── 段階0（0d）: 破棄（削除）の結果・進み具合・行の見た目（公開先によらず共通の部品）────────────────────────────
@@ -38,9 +38,9 @@ const WORDS: TeardownWords = {
   activityLabel: 'HANAMII の破棄',
   rowButton: '🗑 破棄',
   running: '破棄しています…',
-  doneHeadline: '✅ 破棄しました',
-  inProgressHeadline: '⏳ 破棄の途中です',
-  failedHeadline: '⚠️ 破棄できませんでした',
+  doneHeadline: '破棄しました',
+  inProgressHeadline: '破棄の途中です',
+  failedHeadline: '破棄できませんでした',
   factsUnreadable: '破棄するものの記録を読めませんでした',
   nothingToDo: 'HANAMII のプロジェクトIDが記録に無いため、ここからは削除できません。',
   askAiTarget: 'HANAMII',
@@ -53,9 +53,9 @@ const DEDICATED_WORDS: TeardownWords = {
   activityLabel: '専有型クラスタの削除',
   rowButton: '🗑 削除',
   running: '削除しています…',
-  doneHeadline: '✅ すべて削除しました',
-  inProgressHeadline: '⏳ 削除中です',
-  failedHeadline: '⚠️ 削除できませんでした',
+  doneHeadline: 'すべて削除しました',
+  inProgressHeadline: '削除中です',
+  failedHeadline: '削除できませんでした',
   askAiTarget: 'さくらのAppRun（専有型）',
 }
 
@@ -102,9 +102,9 @@ describe('TeardownResultView: 見出し3種は仕様書の言葉（words）で�
 
   it('★ 成功: 「破棄しました」と、起きたことの一覧（✅）。残っているものの赤い欄・管理画面の案内は出ない', () => {
     const t = text(render(view({ executed: ['プロジェクトを削除しました', '保存場所のデータを削除しました'], appDeleted: true })))
-    expect(t).toContain('✅ 破棄しました')
-    expect(t).toContain('✅ プロジェクトを削除しました')
-    expect(t).toContain('✅ 保存場所のデータを削除しました')
+    expect(t).toContain('破棄しました')
+    expect(t).toContain('プロジェクトを削除しました')
+    expect(t).toContain('保存場所のデータを削除しました')
     expect(t).not.toContain('課金が続きます')
     expect(t).not.toContain('管理画面')
     expect(t).not.toContain('コントロールパネル')
@@ -122,8 +122,8 @@ describe('TeardownResultView: 失敗 — 残っているもの', () => {
     expect(v.warnings.some(w => w.startsWith(TEARDOWN_REMAINING_WARNING_HEAD)), '警告には入っている').toBe(true)
     const h = render(v, { words: DEDICATED_WORDS })
     const t = text(h)
-    expect(t).toContain('⚠️ 削除できませんでした')
-    expect(t).toContain('削除できずに残っているものがあります。残っている間は課金が続きます。コントロールパネルから直接削除することもできます。')
+    expect(t).toContain('削除できませんでした')
+    expect(t).toContain('削除できずに残っているものがあります。消すまで課金が続きます。')
     expect(count(t, '削除できずに残っているものがあります')).toBe(1) // 警告の欄に同じ文を重ねない
     const at = ["アプリケーション『app1』", "ロードバランサ『l1』", "オートスケーリンググループ『a1』", "クラスタ『c1』", "保存場所『koto-data-x』（月額が続きます）"].map(k => t.indexOf(k))
     expect(at.every(i => i >= 0)).toBe(true)
@@ -133,21 +133,21 @@ describe('TeardownResultView: 失敗 — 残っているもの', () => {
   })
 
   // 残った保存場所は、ほかのプロジェクトも使っていることがある（Koto は中身を確かめていない）。「直接削除することもできます」の隣に、削除する前の確かめを添える。
-  it('★★★ 保存場所が残ったときだけ、「ほかのプロジェクトも使っていないか確かめてから削除してください」を、1度だけ言う。message が同じ文を言っているときは重ねない', () => {
-    const CHECK = '保存場所は、ほかのプロジェクトも使っていないか確かめてから削除してください。消すと、そのプロジェクトのデータも消えます。'
+  it('★★★ 保存場所が残ったときだけ、「ほかのプロジェクトも使っていないか確認してから削除してください」を、1度だけ言う。message が同じ文を言っているときは重ねない', () => {
+    const CHECK = '保存場所は、ほかのプロジェクトも使っていないか確認してから削除してください。使っていると、そのデータも消えます。'
     const withStorage = text(render(view({ ok: false, state: 'failed', remaining: [LB_LEFT, STORAGE_LEFT], message: '失敗' })))
     expect(count(withStorage, CHECK)).toBe(1)
     // 公開先のものだけが残った回には言わない（保存場所の話ではない）
     expect(text(render(view({ ok: false, state: 'failed', remaining: [LB_LEFT, CLUSTER_LEFT], message: '失敗' })))).not.toContain('ほかのプロジェクトも使っていないか')
     // main の message が同じ確かめを言っている回（共用型・HANAMII の保存場所の失敗）は、画面で重ねない
-    const said = text(render(view({ ok: false, state: 'failed', remaining: [STORAGE_LEFT], message: `失敗です。やり直しても消えないときは、コントロールパネルで、${CHECK}` })))
-    expect(count(said, 'ほかのプロジェクトも使っていないか確かめてから削除してください')).toBe(1)
+    const said = text(render(view({ ok: false, state: 'failed', remaining: [STORAGE_LEFT], message: `失敗です。コントロールパネル（オブジェクトストレージ）で、${CHECK}` })))
+    expect(count(said, 'ほかのプロジェクトも使っていないか確認してから削除してください')).toBe(1)
   })
 
   it('★★ 何も始まっていない失敗（断られた・キーが無い・記録に無い）には、赤い「課金が続きます」を出さない。理由の文（message）は出す', () => {
-    for (const message of ['いま別の操作（公開）を実行中です。終わってからもう一度お試しください。', 'トークンが未登録です', WORDS.nothingToDo]) {
+    for (const message of ['いま別の操作（公開）を実行中です。終わってから再度お試しください。', 'トークンが未登録です', WORDS.nothingToDo]) {
       const t = text(render(view({ ok: false, state: 'failed', message })))
-      expect(t, message).toContain('⚠️ 破棄できませんでした')
+      expect(t, message).toContain('破棄できませんでした')
       expect(t).toContain(message)
       expect(t, message).not.toContain('課金が続きます')
       expect(t).not.toContain('削除できずに残っているものがあります')
@@ -164,28 +164,28 @@ describe('TeardownResultView: 失敗 — 残っているもの', () => {
   it('★ 実行したことがあって残りが無い失敗（保存場所の削除だけが失敗した等）も、赤い欄を出す。書き出しの動詞は、その流れの言葉（破棄の入口は「破棄できずに」・削除の入口は「削除できずに」）', () => {
     const failed = view({ ok: false, state: 'failed', executed: ['プロジェクトを削除しました'], message: '保存場所を削除できませんでした' })
     const t = text(render(failed))
-    expect(t).toContain('破棄できずに残っているものがあります。残っている間は課金が続きます。コントロールパネルから直接削除することもできます。')
+    expect(t).toContain('破棄できずに残っているものがあります。消すまで課金が続きます。')
     const removal = text(render(failed, { words: DEDICATED_WORDS }))
-    expect(removal).toContain('削除できずに残っているものがあります。残っている間は課金が続きます。コントロールパネルから直接削除することもできます。')
+    expect(removal).toContain('削除できずに残っているものがあります。消すまで課金が続きます。')
   })
 
   it('★★★ 赤い欄の書き出しは、見出し（破棄できませんでした）と同じ言葉。1回の流れの中で「破棄」と「削除」を混ぜない（D3）', () => {
     // 残っているものの一覧つきの失敗（HANAMII 風の保存場所だけが残った回を含む）
     for (const left of [[STORAGE_LEFT], [LB_LEFT, CLUSTER_LEFT]]) {
       const t = text(render(view({ ok: false, state: 'failed', remaining: left, message: '失敗' })))
-      expect(t).toContain('⚠️ 破棄できませんでした')
-      expect(t).toContain('破棄できずに残っているものがあります。残っている間は課金が続きます')
+      expect(t).toContain('破棄できませんでした')
+      expect(t).toContain('破棄できずに残っているものがあります。消すまで課金が続きます')
       expect(t, '見出しは「破棄」なのに赤い欄が「削除できずに」と言っている').not.toContain('削除できずに')
     }
     // 削除の流れでは、見出しも赤い欄も「削除」
     const t2 = text(render(view({ ok: false, state: 'failed', remaining: [LB_LEFT], message: '失敗' }), { words: DEDICATED_WORDS }))
-    expect(t2).toContain('⚠️ 削除できませんでした')
-    expect(t2).toContain('削除できずに残っているものがあります。残っている間は課金が続きます')
+    expect(t2).toContain('削除できませんでした')
+    expect(t2).toContain('削除できずに残っているものがあります。消すまで課金が続きます')
     expect(t2).not.toContain('破棄')
   })
 
   it('★★ 一覧を出せない回（残ったものが1件も無い）は、同じ書き出しの警告でも落とさず警告の欄に出す', () => {
-    const w = `${TEARDOWN_REMAINING_WARNING_HEAD}。コントロールパネルから直接削除することもできます: 名前不明`
+    const w = `${TEARDOWN_REMAINING_WARNING_HEAD}: 名前不明`
     const h = render(view({ ok: false, state: 'failed', message: '失敗', warnings: [w] }))
     expect(h).toContain('data-teardown-warnings')
     expect(text(h)).toContain(w)
@@ -194,7 +194,7 @@ describe('TeardownResultView: 失敗 — 残っているもの', () => {
   it('★★ 別の警告は、一覧を出す回でも落とさず警告の欄に出る', () => {
     const h = render(view({ ok: false, state: 'failed', remaining: [LB_LEFT], warnings: [`${TEARDOWN_REMAINING_WARNING_HEAD}。x`, '⚠️ 鍵の無効化に失敗しました'] }))
     expect(h).toContain('data-teardown-warnings')
-    expect(text(h)).toContain('⚠️ 鍵の無効化に失敗しました')
+    expect(text(h)).toContain('鍵の無効化に失敗しました')
     expect(text(h)).not.toContain(`${TEARDOWN_REMAINING_WARNING_HEAD}。x`)
   })
 })
@@ -204,32 +204,36 @@ describe('TeardownResultView: 待ち切れず止まった（途中）', () => {
     ok: false, executed: [], message: '待ち切れませんでした', remaining: { loadBalancerID: 'l1' }, inProgress: { loadBalancerID: 'l1', asgID: 'a1', clusterID: 'c1' },
   }
 
-  it('★★ 黄色い「{動詞}中です。しばらくして{retryHint}をもう一度押してください」と、止まったものの一覧。赤い失敗の文・同じ警告は出ない', () => {
+  it('★★ 黄色い「しばらくして再度{retryHint}を押してください」と、止まったものの一覧。赤い失敗の文・同じ警告は出ない', () => {
     const v = toTeardownView(DEDICATED, IN_PROGRESS_RAW)
     expect(v.state).toBe('inProgress')
     expect(v.warnings.some(w => w.startsWith(TEARDOWN_IN_PROGRESS_WARNING_HEAD)), '警告には入っている').toBe(true)
-    const list = text(render(v, { words: DEDICATED_WORDS, retryHint: 'この一覧の 🗑 破棄' }))
-    const step6 = text(render(v, { words: DEDICATED_WORDS, retryHint: '手順6' }))
-    expect(step6).toContain('⏳ 削除中です')
-    expect(step6).toContain('削除中です。しばらくして手順6をもう一度押してください。')
-    expect(list).toContain('削除中です。しばらくしてこの一覧の 🗑 破棄をもう一度押してください。')
+    const list = text(render(v, { words: DEDICATED_WORDS, retryHint: '「🗑 破棄」' }))
+    const step6 = text(render(v, { words: DEDICATED_WORDS, retryHint: '手順6「すべて削除する」' }))
+    expect(step6).toContain('削除中です')
+    expect(step6).toContain('しばらくして再度手順6「すべて削除する」を押してください。')
+    expect(list).toContain('しばらくして再度「🗑 破棄」を押してください。')
+    expect(step6.split('削除中です').length - 1, '「削除中です」は見出しの1回だけ（行で言い直さない）').toBe(1)
     // 違うのは押し直す場所の呼び方だけ（ほかの文・並びは同じ）
-    expect(list.replace('この一覧の 🗑 破棄', '手順6')).toBe(step6)
+    expect(list.replace('「🗑 破棄」', '手順6「すべて削除する」')).toBe(step6)
     for (const k of ["ロードバランサ『l1』", "オートスケーリンググループ『a1』", "クラスタ『c1』"]) expect(step6).toContain(k)
     expect(step6).not.toContain('削除できずに残っているものがあります') // 赤い失敗の文とは別
     expect(step6).not.toContain('待ち切れずに止まりました') // 警告の文を重ねない
   })
 
-  it('動詞は公開先の言葉（破棄の入口なら「破棄中です」）', () => {
+  it('途中の見出しは公開先の言葉（破棄の入口なら「破棄の途中です」）。押し直しの行は、何を破棄中かを言い直さない', () => {
     const v = toTeardownView(DEDICATED, IN_PROGRESS_RAW)
-    expect(text(render(v, { words: WORDS, retryHint: 'この一覧の 🗑 破棄' }))).toContain('破棄中です。しばらくしてこの一覧の 🗑 破棄をもう一度押してください。')
+    const t = text(render(v, { words: WORDS, retryHint: '「🗑 破棄」' }))
+    expect(t).toContain(WORDS.inProgressHeadline)
+    expect(t).toContain('しばらくして再度「🗑 破棄」を押してください。')
+    expect(t).not.toContain('破棄中です')
   })
 
   it('★★ 止まったものの一覧が空（HANAMII の受付済みなど）: 黄色い押し直しの枠は出さない。文は警告が言う。message と同じ文の警告は重ねない', () => {
     const accepted = 'HANAMII が削除を受け付けましたが、まだ終わっていません。しばらくしてから、もう一度破棄を押してください。'
     const same = render(view({ ok: false, state: 'inProgress', appDeleted: false, message: accepted, warnings: [accepted] }))
-    expect(text(same)).toContain('⏳ 破棄の途中です')
-    expect(text(same)).not.toContain('破棄中です。しばらくして')
+    expect(text(same)).toContain('破棄の途中です')
+    expect(text(same)).not.toContain('しばらくして再度')
     expect(count(text(same), accepted)).toBe(1) // message と警告が同じ文でも、1度だけ
     expect(same).not.toContain('data-teardown-warnings')
     const different = render(view({ ok: false, state: 'inProgress', appDeleted: false, message: '受付済み', warnings: [accepted] }))
@@ -240,7 +244,7 @@ describe('TeardownResultView: 待ち切れず止まった（途中）', () => {
   it('★ 途中でない結果（成功）は、止まったものの一覧があっても黄色い押し直しの枠を出さない。同じ書き出しの警告は警告の欄に出る', () => {
     const w = `${TEARDOWN_IN_PROGRESS_WARNING_HEAD}。しばらくしてから、もう一度`
     const h = render(view({ ok: true, state: 'done', inProgress: [LB_LEFT], warnings: [w] }))
-    expect(text(h)).not.toContain('破棄中です。しばらくして')
+    expect(text(h)).not.toContain('しばらくして再度')
     expect(text(h)).toContain(w)
   })
 
@@ -256,8 +260,8 @@ describe('TeardownResultView: 警告 — ⚠️・※ の行は「✅」を付�
     const v = toTeardownView('hanamii', { ok: true, executed: ['プロジェクトを削除しました', '⚠️ アクセスキーの無効化に失敗しました'] })
     const h = render(v)
     const t = text(h)
-    expect(t).toContain('✅ プロジェクトを削除しました')
-    expect(t).toContain('⚠️ アクセスキーの無効化に失敗しました')
+    expect(t).toContain('プロジェクトを削除しました')
+    expect(t).toContain('アクセスキーの無効化に失敗しました')
     expect(t).not.toContain('✅ ⚠️')
     expect(h).toContain('data-teardown-warnings')
     expect(h).toContain('text-brand-yellow')
@@ -266,23 +270,24 @@ describe('TeardownResultView: 警告 — ⚠️・※ の行は「✅」を付�
   it('中身の無い警告（空の文）は出さない（「⚠️ 」だけの行にしない）。ほかの警告は出る', () => {
     const h = render(view({ warnings: ['', '月額が続きます'] }))
     expect(count(h, 'whitespace-pre-wrap">')).toBe(1)
-    expect(text(h)).toContain('⚠️ 月額が続きます')
+    expect(text(h)).toContain('月額が続きます')
     expect(render(view({ warnings: [''] }))).not.toContain('data-teardown-warnings')
   })
 
-  it('警告は ⚠️ を付けた1行にする（印が付いていれば二重に付けない）', () => {
+  it('警告は印を付けない（付いていれば外す。注意は枠と色が言う）', () => {
     const t = text(render(view({ warnings: ['月額が続きます', '⚠️ 印あり', '※ 注意'] })))
-    expect(t).toContain('⚠️ 月額が続きます')
-    expect(t).toContain('⚠️ 印あり')
+    expect(t).toContain('月額が続きます')
+    expect(t).toContain('印あり')
     expect(t).not.toContain('⚠️ ⚠️')
-    expect(t).toContain('※ 注意')
+    expect(t).toContain('注意')
+    expect(t).not.toContain('※')
     expect(t).not.toContain('⚠️ ※')
   })
 
   it('★ 成功でも、保存場所を残した月額の警告は出る（HANAMII）', () => {
     const v = toTeardownView('hanamii', { ok: true, executed: [], keptBucketName: 'koto-data-x' })
     const t = text(render(v))
-    expect(t).toContain('✅ 破棄しました')
+    expect(t).toContain('破棄しました')
     expect(t).toContain('koto-data-x')
     expect(t).toContain('月額')
   })
@@ -292,9 +297,9 @@ describe('TeardownResultView: message・AI に相談・保存場所の押し直�
   it('message は選択・コピーできる枠に出す。空なら枠を出さない', () => {
     const h = render(view({ ok: false, state: 'failed', message: 'HANAMII が断りました' }))
     expect(h).toContain('select-text')
-    expect(h).toContain('title="メッセージをコピー"')
+    expect(h).not.toContain('title="メッセージをコピー"') // ボタンの名前「コピー」と同じなので title を付けない
     expect(text(h)).toContain('HANAMII が断りました')
-    expect(render(view({ message: '' }))).not.toContain('メッセージをコピー')
+    expect(render(view({ message: '' }))).not.toContain('コピー')
   })
 
   it('★ 「🤖 AIに相談する」は、失敗のときだけ・出す入口だけ。押すと仕様書の公開先名つきの定型文が渡る（message が空なら「失敗しました」）', () => {
@@ -317,15 +322,15 @@ describe('TeardownResultView: message・AI に相談・保存場所の押し直�
   })
 
   it('★ 保存場所だけが残った失敗: 押し直す場所の案内とボタンを添える。ほかの条件（案内が無い入口・保存場所が残っていない・成功・途中）では出さない', () => {
-    const hint = 'もう一度破棄するには、下の「このプロジェクトを開く」から押してください（テスト用の文）'
-    const action = { label: 'このプロジェクトを開く', onClick: () => {} }
+    const hint = 'もう一度破棄するには、下の「プロジェクトを開く」から押してください（テスト用の文）'
+    const action = { label: 'プロジェクトを開く', onClick: () => {} }
     const storageOnly = view({ ok: false, state: 'failed', appDeleted: true, message: '保存場所を削除できませんでした', remaining: [STORAGE_LEFT] })
     const h = render(storageOnly, { storageRetryHint: hint, storageRetryAction: action })
-    expect(h).toContain('>このプロジェクトを開く</button>')
-    expect(h.indexOf('>このプロジェクトを開く</button>'), '案内の文より前にボタンがある').toBeGreaterThan(h.indexOf(hint))
-    expect(render(storageOnly, { storageRetryAction: action })).not.toContain('>このプロジェクトを開く</button>') // 文が無い入口
+    expect(h).toContain('>プロジェクトを開く</button>')
+    expect(h.indexOf('>プロジェクトを開く</button>'), '案内の文より前にボタンがある').toBeGreaterThan(h.indexOf(hint))
+    expect(render(storageOnly, { storageRetryAction: action })).not.toContain('>プロジェクトを開く</button>') // 文が無い入口
     expect(text(render(storageOnly, { storageRetryHint: hint }))).toContain(hint)
-    expect(render(storageOnly, { storageRetryHint: hint })).not.toContain('>このプロジェクトを開く</button>') // ボタンだけ無い
+    expect(render(storageOnly, { storageRetryHint: hint })).not.toContain('>プロジェクトを開く</button>') // ボタンだけ無い
     const serviceOnly = view({ ok: false, state: 'failed', remaining: [LB_LEFT] })
     expect(text(render(serviceOnly, { storageRetryHint: hint, storageRetryAction: action }))).not.toContain(hint) // 保存場所が残っていない
     expect(text(render(view(), { storageRetryHint: hint, storageRetryAction: action }))).not.toContain(hint)
@@ -456,12 +461,12 @@ describe('★★★ 警告の書き出しは、main の summarizeResult の実�
       const v = resumedTeardownView(DEDICATED, rec)
       // 開き直した画面そのもの。フックは最新の1件を、結果欄（view）と知らせ（notes）の両方へ渡す。
       const t = text(render(v, { words: DEDICATED_WORDS, notes: [note] }))
-      for (const w of rec.warnings) {
+      for (const w of rec.warnings.map(opWarningText)) {
         const times = count(t, w)
         // 同じ警告を2か所で言わない（その場の結果は1回。開き直しても1回）。
         expect(times, `2回出ている: ${w}`).toBeLessThanOrEqual(1)
         // 落とさない: 文として出ていなければ、結果欄の一覧（残っているもの・止まったもの）がその知らせを言っている。
-        expect(times === 1 || t.includes('削除できずに残っているものがあります') || t.includes('待ち切れずに止まりました') || t.includes('削除中です。しばらくして'), `どこにも出ていない: ${w}`).toBe(true)
+        expect(times === 1 || t.includes('削除できずに残っているものがあります') || t.includes('待ち切れずに止まりました') || t.includes('しばらくして再度'), `どこにも出ていない: ${w}`).toBe(true)
       }
     }
   })
@@ -476,15 +481,15 @@ describe('★★★ 警告の書き出しは、main の summarizeResult の実�
     expect(note.warnings.some(w => w.includes('koto-data-x'))).toBe(true) // 知らせの側は警告を持っている（結果欄が出す分は、描くときに重ねない）
     const reopened = text(render(resumedTeardownView('hanamii', rec), { notes: [note] }))
     expect(count(reopened, 'koto-data-x'), '開き直すと警告が2回出る').toBe(1)
-    expect(reopened).toContain('🔔 破棄の結果')
+    expect(reopened).toContain('破棄の結果')
     expect(reopened).not.toContain('結果です') // T162: 見出しに「です」と句点が無い
-    expect(reopened).toContain('✅ 破棄しました')
+    expect(reopened).toContain('破棄しました')
   })
 
   it('★★ 古い記録の知らせの警告は、全件ここに残る（結果欄は最新の1件だけを出すので、古い警告は結果欄に無い）。最新の1件の警告だけが、結果欄と重ならない', () => {
     // 古い記録の警告に、最新の警告と同じ文（2回続けて同じ保存場所を残した）を含める。古いほうは別の出来事なので落とさない。
-    const old = { startedAt: 1, finishedAt: 2, ok: true, call: 'doneWithWarnings' as const, headline: '🔔 破棄の結果（古い）', message: '', warnings: ['⚠️ 古い記録の月額の知らせです', '⚠️ 保存場所『koto-data-x』は残しました'] }
-    const latest = { startedAt: 2, finishedAt: 3, ok: true, call: 'doneWithWarnings' as const, headline: '🔔 破棄の結果（新しい）', message: '', warnings: ['⚠️ 保存場所『koto-data-x』は残しました', '⚠️ 結果欄に無い別の知らせです'] }
+    const old = { startedAt: 1, finishedAt: 2, ok: true, call: 'doneWithWarnings' as const, headline: '破棄の結果（古い）', message: '', warnings: ['⚠️ 古い記録の月額の知らせです', '⚠️ 保存場所『koto-data-x』は残しました'] }
+    const latest = { startedAt: 2, finishedAt: 3, ok: true, call: 'doneWithWarnings' as const, headline: '破棄の結果（新しい）', message: '', warnings: ['⚠️ 保存場所『koto-data-x』は残しました', '⚠️ 結果欄に無い別の知らせです'] }
     const v = view({ warnings: ['保存場所『koto-data-x』は残しました'] })
     const t = text(render(v, { notes: [old, latest] }))
     expect(count(t, '古い記録の月額の知らせです')).toBe(1)
@@ -505,14 +510,14 @@ describe('★★★ 警告の書き出しは、main の summarizeResult の実�
 
 describe('TeardownResultView: 閉じて開き直したあとの知らせ（見逃してはいけない警告）', () => {
   const note = (over: Partial<TeardownResumedNote> = {}): TeardownResumedNote => ({
-    startedAt: 1, finishedAt: 2, ok: true, call: 'doneWithWarnings', headline: '🔔 破棄の結果', message: '', warnings: ['⚠️ 保存場所『x』は残しました。月額が続きます'], ...over,
+    startedAt: 1, finishedAt: 2, ok: true, call: 'doneWithWarnings', headline: '破棄の結果', message: '', warnings: ['⚠️ 保存場所『x』は残しました。月額が続きます'], ...over,
   })
 
   it('★ 知らせが結果の上に出る。結果が無くても知らせは出る。知らせが無ければ何も出ない', () => {
     const t = text(render(view({ executed: ['x を削除しました'] }), { notes: [note()] }))
-    expect(t).toContain('🔔 破棄の結果')
+    expect(t).toContain('破棄の結果')
     expect(t).toContain('保存場所『x』は残しました。月額が続きます')
-    expect(t.indexOf('🔔')).toBeLessThan(t.indexOf('✅ 破棄しました'))
+    expect(t.indexOf('🔔')).toBeLessThan(t.indexOf('破棄しました'))
     const only = text(render(null, { notes: [note()] }))
     expect(only).toContain('保存場所『x』は残しました')
     expect(only).not.toContain('破棄しました')
@@ -523,11 +528,11 @@ describe('TeardownResultView: 閉じて開き直したあとの知らせ（見�
     const old = note({ startedAt: 1, ok: false, call: 'failed', message: '1回目は断られました', warnings: [] })
     const latest = note({ startedAt: 2, ok: true, call: 'done', message: '2回目の一言', warnings: [] })
     const t = text(render(null, { notes: [old, latest] }))
-    expect(t).toContain('⚠️ 失敗しました。 1回目は断られました')
+    expect(t).toContain('失敗しました。1回目は断られました')
     expect(t).not.toContain('2回目の一言')
     expect(t).not.toContain('✅ 成功しました。')
     const okOld = text(render(null, { notes: [note({ startedAt: 1, ok: true, call: 'done', message: '', warnings: [] }), latest] }))
-    expect(okOld).toContain('✅ 成功しました。')
+    expect(okOld).toContain('成功しました。')
   })
 })
 
@@ -544,16 +549,16 @@ describe('TeardownProgress: 進み具合', () => {
       runningRecord: { startedAt: START, progress: { stage: 'teardown.lb' } }, nowMs: START + 3 * 60_000 + 5000,
     })))
     expect(t).toContain('ロードバランサの削除を待っています（3分経過）…')
-    expect(t).toContain('始まってから約3分')
-    expect(t).toContain('この画面を閉じても、削除は最後まで進みます。')
-    expect(t).toContain(PUBLISH_QUIT_STOPS)
+    expect(t).toContain('開始から約3分')
+    expect(t).toContain('画面を閉じても、削除は進みます。')
+    expect(t).toContain('画面を閉じても、削除は進みます。Koto を終了すると止まります。')
   })
 
-  it('「閉じても…」の動詞は公開先の言葉（破棄の入口なら「破棄は最後まで進みます」）', () => {
+  it('「閉じても…」の動詞は公開先の言葉（破棄の入口なら「破棄は進みます」）', () => {
     const t = text(html(createElement(TeardownProgress, { words: WORDS, progress: null, running: true, runningRecord: { startedAt: START }, nowMs: START })))
-    expect(t).toContain('この画面を閉じても、破棄は最後まで進みます。')
+    expect(t).toContain('画面を閉じても、破棄は進みます。')
     expect(t).not.toContain('削除は最後まで')
-    expect(t).toContain('始まってから1分未満')
+    expect(t).toContain('開始から1分未満')
   })
 
   it('記録が「走っている」と言わない（この画面が始めた直後）あいだは、文だけを出す', () => {
@@ -613,7 +618,7 @@ describe('TeardownRow: 📡 の行の 🗑（描画）', () => {
     expect(text(h)).toBe('🗑 破棄')
     expect(h).not.toContain('disabled=""')
     expect(h).not.toContain('data-teardown-row-progress')
-    expect(h).toContain('title="公開を止めて、作られたものをすべて破棄します"')
+    expect(h).not.toContain('title=') // 押せるときは title を付けない（ボタン名と確認の窓が言う）
   })
 
   it('ほかの行の破棄が走っているあいだは、押せない', () => {

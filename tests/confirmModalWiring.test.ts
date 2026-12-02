@@ -342,7 +342,7 @@ describe('ChatApp.tsx: 会話の削除は runDeleteSession（→ runDeleteConver
   it('chatDeleteGuard.ts の runDeleteSession は、確認を要する回を runDeleteConversation（confirm が false なら remove に触れない門）へ通す', () => {
     const guard = read('src/renderer/chatDeleteGuard.ts')
     expect(guard).toContain("import { runDeleteConversation, type ActionOutcome, type ConfirmFn } from './confirmedActions'")
-    expect(guard).toContain('return runDeleteConversation(args.id, deleteConfirmBody(kind, args.title), {')
+    expect(guard).toContain('return runDeleteConversation(args.id, deleteConfirmBody(kind), {')
   })
 })
 

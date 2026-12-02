@@ -71,7 +71,7 @@ describe('createProjectOnDisk: files 引数の置き場所（掟1・実物で確
 describe('createProjectOnDisk: 既存フォルダへのマージ（allowExisting）は従来どおり', () => {
   it('既に同名フォルダがあり allowExisting=false なら例外', () => {
     fs.mkdirSync(path.join(parentDir, 'dup'))
-    expect(() => createProjectOnDisk(parentDir, 'dup', [], false, false)).toThrow(/既に同名のフォルダ/)
+    expect(() => createProjectOnDisk(parentDir, 'dup', [], false, false)).toThrow(/同名のフォルダがあります/)
   })
 
   it('allowExisting=true なら既存ファイルを上書きせず skipped に積む', () => {

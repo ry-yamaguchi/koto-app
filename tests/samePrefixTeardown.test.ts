@@ -120,8 +120,8 @@ describe('★★★ 共用型の破棄 cloud:teardown: 複製を破棄しても�
 
     expect(reply.ok).toBe(true)
     expect(deletions()).toEqual([`deleteKeys ${S}`, `deleteBucket ${S}`])
-    expect(reply.executed.find((l: string) => l.includes(S))).toBe(`${DELETED_LINE_HEAD} — 保存場所ごと削除しました。月額の課金も止まります。`)
-    expect(reply.message).toBe('保存場所にあった、このプロジェクトのデータを削除しました。')
+    expect(reply.executed.find((l: string) => l.includes(S))).toBe(`${DELETED_LINE_HEAD} — 保存場所も削除しました。月額の課金も止まります。`)
+    expect('message' in reply, '行が言うので、本文で言い直さない').toBe(false)
   })
 })
 
@@ -262,6 +262,6 @@ describe('★★★ 公開の apply の保存場所の削除（applyPlan）: 複
     expect(r.ok).toBe(true)
     expect(calls.deletedKeys).toEqual(KEYS)
     expect(calls.deletedBuckets).toEqual([S])
-    expect(r.executed).toEqual([`保存場所『${S}』を削除 — 保存場所ごと削除しました。月額の課金も止まります。`])
+    expect(r.executed).toEqual([`保存場所『${S}』を削除 — 保存場所も削除しました。月額の課金も止まります。`])
   })
 })

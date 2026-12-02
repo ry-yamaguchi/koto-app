@@ -34,7 +34,7 @@ function CopyReportButton({ error }: { error: unknown }) {
     <button
       onClick={async () => setCopied(await copyReport(error))}
       className="px-3 py-1.5 rounded-md border border-border text-sm text-ink-secondary hover:text-sakura"
-    >{copied === true ? '✓ コピーしました' : copied === false ? 'コピーできませんでした' : '診断情報をコピー'}</button>
+    >{copied === true ? 'コピーしました' : copied === false ? 'コピーできませんでした' : '診断情報をコピー'}</button>
   )
 }
 

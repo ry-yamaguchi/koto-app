@@ -128,7 +128,7 @@ export function makeStorageAdapter(
           bucket,
           status: created.status,
           responseText: created.text,
-          nextStep: '「設定 → データの保存」で別の名前の保存場所を作ってから、【公開】を開き直して選び直してください。',
+          nextStep: '「設定 → データの保存」で別の名前の保存場所を作り、再度選んでください。',
           extra: `いまある保存場所: ${names.length > 0 ? names.join('、 ') : 'なし'}`,
           // 呼び出し元の apply が「保存場所『X』を用意できませんでした: 」と前置きする。名前と失敗を2回言わない
           omitHead: true,

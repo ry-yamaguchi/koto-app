@@ -47,7 +47,7 @@ function InlineCode({ lang, code }: { lang: string; code: string }) {
         <button
           onClick={() => { navigator.clipboard.writeText(code); setCopied(true); setTimeout(() => setCopied(false), 1500) }}
           className="text-[11px] text-ink-muted hover:text-sakura"
-        >{copied ? '✓ コピーしました' : 'コピー'}</button>
+        >{copied ? 'コピーしました' : 'コピー'}</button>
       </div>
       <pre className="bg-base px-3 py-2 overflow-x-auto text-[12px] font-mono text-ink leading-relaxed"><code>{code}</code></pre>
     </div>
@@ -89,13 +89,13 @@ function FileCard({ path, lang, code, onApply, applyHint }: {
               state === 'done' ? 'bg-brand-green/20 text-brand-green' : 'sakura-gradient text-white hover:opacity-90 disabled:opacity-50'
             }`}
           >
-            {state === 'applying' ? '保存中…' : state === 'done' ? '✓ 保存しました' : '💾 プロジェクトに保存'}
+            {state === 'applying' ? '保存中…' : state === 'done' ? '保存しました' : '💾 プロジェクトに保存'}
           </button>
         )}
       </div>
       {state === 'error' && <ErrorBand text={err} className="px-3 py-1.5 text-[11px] text-white bg-brand-red-fill" />}
       {applyHint && (
-        <div className="px-3 py-1.5 text-[11px] text-ink-muted border-t border-line-soft">💡 {applyHint}</div>
+        <div className="px-3 py-1.5 text-[11px] text-ink-muted border-t border-line-soft">{applyHint}</div>
       )}
       {open && (
         <pre className="bg-base px-3 py-2 overflow-x-auto text-[12px] font-mono text-ink leading-relaxed max-h-72">

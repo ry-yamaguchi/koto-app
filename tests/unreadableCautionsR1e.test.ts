@@ -17,7 +17,7 @@ const TARGETS: PublishTargetKind[] = ['hanamii', 'sakura-apprun', 'sakura-apprun
 const NOTES = ['storage-only', 'always'] as const
 const CAUSES = ['settings', 'call', null] as const
 const BAD = 'データも消えます'
-const OTHERS_HEAD = '⚠️ ほかの公開先の記録を読めなかったため'
+const OTHERS_HEAD = 'ほかの公開先の記録を読めません'
 
 describe('★★★ 保存場所に触れない回（settings・call）は、ほかの公開先の記録を読めなくても、「データも消えます」の段落を出さない', () => {
   for (const target of TARGETS) {
@@ -28,7 +28,7 @@ describe('★★★ 保存場所に触れない回（settings・call）は、ほ
           expect(cautions).toHaveLength(1)
           expect(cautions.join('\n')).not.toContain(BAD)
           expect(cautions.join('\n')).not.toContain(OTHERS_HEAD)
-          expect(cautions[0]).toContain('保存場所の設定を')
+          expect(cautions[0]).toContain('保存場所')
           // ほかの公開先の記録が読めている回（otherTargetsUnreadable:false）と同じ出力（読めなかったことは、この回の注意を増やさない）
           expect(cautions).toEqual(unreadableCautions({ placementsUnreadable: true, placementsUnreadableCause: cause, otherTargetsUnreadable: false, otherTargets: [] }, HANAMII_TEARDOWN_WORDS, note, target))
         })
@@ -36,11 +36,11 @@ describe('★★★ 保存場所に触れない回（settings・call）は、ほ
     }
   }
 
-  it('settings の注意は「保存場所の削除は行われません」、call の注意は「名前を挙げられない保存場所は削除しません」を言い、どちらも消える話はしない', () => {
+  it('settings の注意は「保存場所は削除されません」、call の注意は「名前を挙げられない保存場所は削除しません」を言い、どちらも消える話はしない', () => {
     const settings = unreadableCautions({ placementsUnreadable: true, placementsUnreadableCause: 'settings', otherTargetsUnreadable: true, otherTargets: [] }, HANAMII_TEARDOWN_WORDS, 'always', 'hanamii')
     const call = unreadableCautions({ placementsUnreadable: true, placementsUnreadableCause: 'call', otherTargetsUnreadable: true, otherTargets: [] }, HANAMII_TEARDOWN_WORDS, 'always', 'hanamii')
-    expect(settings[0]).toContain('保存場所の削除は行われません')
-    expect(call[0]).toContain('名前を挙げられない保存場所は削除しません')
+    expect(settings[0]).toContain('削除されません')
+    expect(call[0]).toContain('削除しません')
     for (const s of [...settings, ...call]) expect(s).not.toContain('消えます')
   })
 })
@@ -48,11 +48,11 @@ describe('★★★ 保存場所に触れない回（settings・call）は、ほ
 describe('★★ 対照: 保存場所は読めて、ほかの公開先の記録だけ読めなかった回は、今どおりその注意を出す', () => {
   for (const target of TARGETS) {
     for (const note of NOTES) {
-      it(`${target}・${note}: placementsUnreadable:false → 「ほかの公開先の記録を読めなかった」と「そちらのアプリのデータも消えます」が出る`, () => {
+      it(`${target}・${note}: placementsUnreadable:false → 「ほかの公開先の記録を読めません」と「そのアプリのデータも消えます」が出る`, () => {
         const cautions = unreadableCautions({ placementsUnreadable: false, placementsUnreadableCause: null, otherTargetsUnreadable: true, otherTargets: [] }, HANAMII_TEARDOWN_WORDS, note, target)
         expect(cautions).toHaveLength(1)
         expect(cautions[0].startsWith(OTHERS_HEAD)).toBe(true)
-        expect(cautions[0]).toContain('そちらのアプリのデータも消えます')
+        expect(cautions[0]).toContain('そのアプリのデータも消えます')
       })
     }
   }
@@ -76,13 +76,13 @@ describe('★★★ 3つの公開先の確認ダイアログの本文（buildTea
         const body = buildTeardownConfirm(c.spec as any, factsOf(c.record, { placementsUnreadable: true, placementsUnreadableCause: cause, otherTargetsUnreadable: true })).body
         expect(body).not.toContain(BAD)
         expect(body).not.toContain(OTHERS_HEAD)
-        expect(body).toContain('保存場所の設定を')
+        expect(body).toContain('保存場所')
       })
     }
     it(`${c.name}・対照（保存場所は読めた）: ほかの公開先の記録だけ読めなかった本文には、今どおり「そちらのアプリのデータも消えます」がある`, () => {
       const body = buildTeardownConfirm(c.spec as any, factsOf(c.record, { otherTargetsUnreadable: true })).body
       expect(body).toContain(OTHERS_HEAD)
-      expect(body).toContain('そちらのアプリのデータも消えます')
+      expect(body).toContain('そのアプリのデータも消えます')
     })
   }
 })

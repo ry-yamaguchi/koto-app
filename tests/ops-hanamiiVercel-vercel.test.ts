@@ -84,8 +84,8 @@ describe('VercelPanel: 公開の結果の notice（次にすべきこと）を�
     const screen = open()
     await settle()
     expect(screen.has('もう一度「公開する」を押すと、データの保存が使えるようになります'), '次にすべきことを見逃している').toBe(true)
-    expect(screen.has('ℹ️ ' + FIRST_TIME_NOTICE)).toBe(true)
-    expect(screen.has('状態: ✅ 公開済み')).toBe(true)
+    expect(screen.has(FIRST_TIME_NOTICE)).toBe(true)
+    expect(screen.has('公開済み')).toBe(true)
     expect(screen.has('https://app-test.vercel.test')).toBe(true)
   })
 
@@ -133,7 +133,7 @@ describe('VercelPanel: 公開の結果の notice（次にすべきこと）を�
     await publishInMain()
     const screen = open()
     await settle()
-    expect(screen.has('状態: ✅ 公開済み')).toBe(true)
+    expect(screen.has('公開済み')).toBe(true)
     expect(screen.has('次にすべきことをAIに聞く')).toBe(false)
   })
 
@@ -144,10 +144,10 @@ describe('VercelPanel: 公開の結果の notice（次にすべきこと）を�
     await settle()
     expect(screen.count('公開に失敗しました（HTTP 403）: トークンの範囲が足りません')).toBe(1)
     expect(screen.has('AIに相談する')).toBe(true)
-    expect(screen.has('状態: ✅ 公開済み')).toBe(false)
+    expect(screen.has('公開済み')).toBe(false)
     expect(screen.has('次にすべきことをAIに聞く')).toBe(false)
-    // 生の応答は折りたたみの中（詳細を見る）
-    expect(screen.has('詳細を見る')).toBe(true)
+    // 生の応答は折りたたみの中（詳細を表示）
+    expect(screen.has('詳細を表示')).toBe(true)
   })
 
   it('★★ 失敗の AI 相談は「公開の失敗」として送る', async () => {
@@ -192,7 +192,7 @@ describe('VercelPanel: 進み具合は記録から（開いている間しか届
     await settle()
     screen.button('🚀 公開する')!.click()
     await settle()
-    expect(screen.has('公開は終わりましたが、設定（トークンの選択・公開名）を保存できませんでした')).toBe(true)
-    expect(screen.has('状態: ✅ 公開済み'), '公開の結果まで消えている').toBe(true)
+    expect(screen.has('公開は完了しましたが、設定を保存できませんでした')).toBe(true)
+    expect(screen.has('公開済み'), '公開の結果まで消えている').toBe(true)
   })
 })

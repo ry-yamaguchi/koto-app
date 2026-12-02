@@ -142,7 +142,7 @@ describe('Claude の経路: 書いたファイルの点検', () => {
     }])
     expect(kinds(events)).toEqual(['session', 'writeCheck', 'result'])
     const [c] = checks(events)
-    expect(c.text.startsWith('⚠️')).toBe(true)
+    expect(c.text).not.toMatch(/^⚠/) // 文の頭に印を付けない（0.6.41）
     expect(c.text).toContain('public/app.js')
     expect(c.marks).toEqual([{ file: 'public/app.js', kind: 'known-key', line: 1 }])
     expect(c.projectDir).toBe(projectDir)

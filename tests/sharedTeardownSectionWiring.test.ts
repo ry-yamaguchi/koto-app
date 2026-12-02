@@ -107,17 +107,14 @@ describe('S1・S2: 結果は共通の結果欄で描く（その場も、開き�
   })
 })
 
-describe('S1・S2: 手順6の注記（T046）は2文目だけ。専有型のテストが見る位置と文は変えない', () => {
-  it('★★ 「公開する」は事前チェックを…の1文目が無く、「破棄する」はデータの保存場所も含めて削除する場合があります。だけが残る', () => {
+describe('S1・S2: 手順6の注記は、保存場所のデータが残らない旨だけ（2026-12-01 作者決定: 破棄ボタンの説明は消した）', () => {
+  it('★★ 「公開する」の事前チェックの説明も、「破棄する」の説明も出さず、公開ボタンの近くに ephemeralDataNote だけが残る', () => {
     const c = read(PANEL)
     expect(c).not.toContain('「公開する」は事前チェックを表示して確認してから実行します。')
-    expect(c).toContain('「破棄する」はデータの保存場所も含めて削除する場合があります。')
+    expect(c).not.toContain('「破棄する」はデータの保存場所も含めて削除する場合があります。')
     // 公開ボタンの文字から1,400字以内（apprunDedicatedWiring.test.ts が同じ位置を見る）
     const btn = c.indexOf('>{publishButtonLabel(published)}</button>')
     expect(btn).toBeGreaterThan(0)
-    const note = c.indexOf('「破棄する」はデータの保存場所も含めて削除する場合があります。', btn)
-    expect(note - btn).toBeGreaterThan(0)
-    expect(note - btn).toBeLessThan(1400)
     expect(c.indexOf('{ephemeralDataNote()}', btn) - btn).toBeLessThan(1400)
   })
 })

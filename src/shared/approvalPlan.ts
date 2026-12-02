@@ -49,7 +49,7 @@ export function planApproval(toolName: string, toolArgsJson: string, opts: PlanA
     const isEdit = toolName === 'edit_file'
     // W-41: パスだけでは「読む・消す・保存する」のどれかが分からない。進行中の見出しと同じ
     // 「✏️ ファイルの保存／編集」の形にそろえる（パスは省略せず全部出す）。
-    return { label: `✏️ ファイルの${isEdit ? '編集' : '保存'}（${relPath || '(不明なファイル)'}）` }
+    return { label: `ファイルの${isEdit ? '編集' : '保存'}（${relPath || '(不明なファイル)'}）` }
   }
   // コマンド実行：危険なコマンドは常に、また「毎回確認」モードでは全コマンドで許可を取る
   if (toolName === 'run_command') {
@@ -90,7 +90,7 @@ function shortUrl(rawUrl: string): string {
 
 /** Claude のページを読む道具（fetch_url）の、取得する前の確認の文（「✋ 毎回確認」のときだけ出す）。 */
 export function fetchUrlApprovalLabel(url: string): string {
-  return `🌐 ページの読み取り（${shortUrl(url) || '(不明なURL)'}）`
+  return `ページの読み取り（${shortUrl(url) || '(不明なURL)'}）`
 }
 
 /** fetch_url が断られたとき、AIへ返す文面。 */

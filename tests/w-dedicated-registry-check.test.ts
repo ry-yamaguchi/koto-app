@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { splitFailureDetail } from '../src/shared/failureDetail'
 
 // ── W-38（2026-09-27 決定・案2）: 専有型①の接続テストの注記「レジストリの権限は、アプリの
 // 公開に対応したときに確認します。」がもう古い ─────────────────────────────────
@@ -60,7 +61,20 @@ registerApprunDedicatedHandlers({} as any)
 const testConnection = h.handlers.get('apprunDedicated:testConnection')!
 const AUTH = { token: 'tok', secret: 'sec' }
 
+// 保存場所の参照（サイト一覧の GET）は fetch を直接叩く。本物のネットワークへは出ない（偽の fetch に流す）。
+const sent: string[] = []
+const auths: string[] = []
+let siteStatus = 200
 beforeEach(() => {
+  sent.length = 0
+  auths.length = 0
+  siteStatus = 200
+  vi.stubGlobal('fetch', async (_url: unknown, init?: { method?: string; headers?: Record<string, string> }) => {
+    sent.push(String(init?.method ?? 'GET').toUpperCase())
+    const h = init?.headers ?? {}
+    auths.push(String(h.Authorization ?? h.authorization ?? ''))
+    return new Response(JSON.stringify({ data: [{ id: 'is1a', plan_family: 'standard' }] }), { status: siteStatus })
+  })
   h.registryResult = { dryRun: false, ok: true, status: 200, data: {} }
   h.registryCalls = 0
   h.authStatusResult = { dryRun: false, ok: true, status: 200, data: { Account: { ID: 'acc-1' } } }
@@ -108,5 +122,33 @@ describe('W-38: apprunDedicated:testConnection がコンテナレジストリの
     expect(r.checks.registry.ok).toBe(false)
     expect(r.checks.billing.ok).toBe(false)
     expect(h.registryCalls).toBe(0) // キーが無ければレジストリへも一切問い合わせない
+  })
+})
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('専有型の接続テストも、オブジェクトストレージ（保存場所）の参照を確かめる（共用型と同じ checkStorage）', () => {
+  it('★★ すべて成功なら storage も ok。要求は GET だけ（POST・PUT・DELETE は0件）', async () => {
+    const r = await testConnection(null, AUTH)
+    expect(r.checks.storage.ok).toBe(true)
+    expect(r.ok).toBe(true)
+    expect(sent.length).toBeGreaterThan(0)
+    expect(sent.filter(m => m !== 'GET')).toEqual([])
+  })
+
+  it('★★ 渡したキー（Basic tok:sec）だけで要求する（別のキーで引かない）', async () => {
+    await testConnection(null, AUTH)
+    expect(auths.length).toBeGreaterThan(0)
+    expect(new Set(auths)).toEqual(new Set(['Basic ' + Buffer.from('tok:sec').toString('base64')]))
+  })
+
+  it('★★ サイト一覧が 403 なら storage だけが落ち、全体も ng。文は共用型と同じ（同じ checkStorage）', async () => {
+    siteStatus = 403
+    const r = await testConnection(null, AUTH)
+    expect(r.checks.storage.ok).toBe(false)
+    expect(splitFailureDetail(r.checks.storage.message!).text).toBe('権限不足または認証失敗。データの保存を使うときに必要です。')
+    expect(splitFailureDetail(r.checks.storage.message!).detail).toContain('HTTP 403')
+    expect(r.checks.api.ok && r.checks.registry.ok && r.checks.billing.ok).toBe(true)
+    expect(r.ok).toBe(false)
   })
 })

@@ -11,7 +11,7 @@ import { opWordFor } from '../../shared/opWord'
 import type { TeardownView } from '../../shared/teardownResult'
 import type { PlacementKeep } from '../../shared/twinFactsTypes'
 import { isKeptPlacement } from '../../shared/keptDataNote'
-import { dedicatedTeardownHasWork, dedicatedStorageLeftoverNames, dedicatedLeftoverAllKept, bucketNamesText, teardownDataNoteForAll, teardownSupport } from '../../shared/teardownSupport'
+import { dedicatedTeardownHasWork, dedicatedStorageLeftoverNames, dedicatedLeftoverAllKept, dedicatedMarksNotInSettings, storageLeftoverBlockText, bucketNamesText, teardownDataNoteForAll, teardownSupport, markRemovableOf } from '../../shared/teardownSupport'
 import { BUCKET_MONTHLY_YEN, REGISTRY_MONTHLY_YEN, registryIsOnlyThisProjects, type RegistryOrigin } from '../../shared/cloudCost'
 import { splitByTwins, twinFoldersOf, type RecordTwinsFacts, type TwinnedTarget } from './projectDeleteTwins'
 import { sharedLeftoverGateOf } from './sharedLeftoverGate'
@@ -38,7 +38,7 @@ export type ProjectDeleteBlock =
   | { reason: 'running'; op: RunningOpName; target: RunningOpEntry['target'] }   // このプロジェクトの公開・破棄・作成が進んでいる。op は記録の語（文にするときは opWordFor を通す）
   | { reason: 'record-unreadable' }                            // 公開の記録（.sakuraide.json・state.json）を読めない。main もフォルダを移さずに断る
   | { reason: 'dedicated' }                                    // 専有型の公開の記録か、リソースの ID がある
-  | { reason: 'dedicated-storage-leftover'; buckets: readonly string[] }   // 専有型の削除で、保存場所だけが残った（残っている全件の名前）
+  | { reason: 'dedicated-storage-leftover'; buckets: readonly string[]; notInSettings?: readonly string[]; recordRemovable?: true }   // 専有型の削除で、保存場所だけが残った（残っている全件の名前。notInSettings はそのうち設定に名前が見つからず Koto から削除できないもの。P-156）
 
 /**
  * プロジェクトの削除を止める理由（規則は上から。最初に当たったものを返す）。
@@ -55,12 +55,13 @@ export type ProjectDeleteBlock =
  *  3. publish.targets に専有型の行だけがあり、記録が空（幽霊の行）→ dedicated
  *  4. どれでもない → null
  * 専有型は、クラスタ・LB の記録がフォルダ（.sakura-cloud・.sakuraide.json）の中にしかなく、フォルダを移すと月額を Koto から止められなくなる。
- * 「公開も一緒に破棄する」のチェックの有無に関わらず止める（外すと破棄は呼ばれないため）。ID は publish.targets とは別の場所
+ * 「公開を停止し削除する」のチェックの有無に関わらず止める（外すと破棄は呼ばれないため）。ID は publish.targets とは別の場所
  * （publish.apprunDedicated）にあるので、手順5でクラスタだけ作った回も見る。「何か残っているか」は dedicatedTeardownHasWork に任せ、
  * ここは理由の言い分けだけをする（判断を2つ持たない）。専有型の行だけがあり記録が空の回（幽霊の行）も止める。
  */
 export function projectDeleteBlockOf(
   targets: readonly PublishTargetKind[], dedicated: DedicatedResourceIds, dedicatedTwinned: boolean, running?: RunningOpEntry | null, recordUnreadable?: boolean, leftoverAllKept?: boolean,
+  notInSettings?: readonly string[], recordRemovable?: boolean, // 印のうち設定に名前が見つからないもの（`dedicatedMarksNotInSettings`。P-156）／設定に名前のある保存場所が無い回（手順6で「記録を外す」が出る。`=== true` だけ）
 ): ProjectDeleteBlock {
   if (running) return { reason: 'running', op: running.op, target: running.target }
   if (recordUnreadable === true) return { reason: 'record-unreadable' }
@@ -71,7 +72,7 @@ export function projectDeleteBlockOf(
   const hasId = !!(dedicated?.applicationID || dedicated?.clusterID || dedicated?.asgID || dedicated?.loadBalancerID)
   const buckets = dedicatedStorageLeftoverNames(dedicated)
   // 保存場所だけが残った回だけ、言い分ける（行があっても）。形が読めない値（文字列でない）は、安全側（dedicated）に倒す。全部が残す保存場所の回は止めない（`=== true` だけ。渡し忘れ・形違いは外さない）。
-  if (!hasId && buckets.length > 0) return leftoverAllKept === true ? null : { reason: 'dedicated-storage-leftover', buckets }
+  if (!hasId && buckets.length > 0) return leftoverAllKept === true ? null : { reason: 'dedicated-storage-leftover', buckets, ...(notInSettings && notInSettings.length > 0 ? { notInSettings } : {}), ...(recordRemovable === true ? { recordRemovable: true as const } : {}) }
   return { reason: 'dedicated' }
 }
 
@@ -80,16 +81,14 @@ export function projectDeleteBlockNote(block: Exclude<ProjectDeleteBlock, null>)
   switch (block.reason) {
     case 'running':
       // 記録の op は共用型・HANAMII の破棄も専有型の削除も '削除'。画面の言葉は公開先で決める（破棄の流れの「破棄」と揃える。D3）
-      return `いまこのプロジェクトの${opWordFor(block.op, block.target)}が進んでいます。終わってから、もう一度このプロジェクトを削除してください。`
+      return `${opWordFor(block.op, block.target)}が進んでいます。終わってから再度削除してください。`
     case 'record-unreadable':
       return `${PUBLISH_RECORD_UNREADABLE_NOTE}${PUBLISH_RECORD_UNREADABLE_FIX_NOTE}`
     case 'dedicated':
-      return 'さくらのAppRun 専有型のリソースが残っているため、この画面からは削除できません。'
-        + '先に「📦 さくらのAppRun」の専有型タブ「手順6 作ったものを削除する」で、クラスタ・ロードバランサを含めて削除してから、もう一度このプロジェクトを削除してください。'
-        + '手順6の削除ボタンが出ていないときは、📡 公開したもの一覧の「一覧から削除」でその行を消してください。'
-    case 'dedicated-storage-leftover':
-      return `さくらのAppRun 専有型の削除で、保存場所${bucketNamesText(block.buckets)}だけが残っています（消すまで月額が続きます）。`
-        + '先に「📦 さくらのAppRun」の専有型タブ「手順6 作ったものを削除する」で残った保存場所を削除してから、もう一度このプロジェクトを削除してください。'
+      return '専有型のリソースが残っているため、削除できません。'
+        + '先に専有型タブの手順6「すべて削除する」で削除してください。'
+        + 'ボタンが出ていないときは、📡 公開したもの一覧の「一覧から削除」で記録を消去してください。'
+    case 'dedicated-storage-leftover': return storageLeftoverBlockText(block.buckets, block.notInSettings, block.recordRemovable === true)
   }
 }
 
@@ -100,20 +99,20 @@ export function projectDeleteBlockNote(block: Exclude<ProjectDeleteBlock, null>)
  * 以前は「移すと…破棄できなくなります」で、断らない前提の文だった）。読めた回（記録が無いだけの回を含む）には出さない。
  */
 export const PUBLISH_RECORD_UNREADABLE_NOTE =
-  '公開の記録（.sakuraide.json・.sakura-cloud/）を読めないため、削除できません。記録を直してから、もう一度削除してください。'
+  '公開の記録（.sakuraide.json・.sakura-cloud/）を読めないため、削除できません。'
 
 /** 止める文（PUBLISH_RECORD_UNREADABLE_NOTE）のすぐ後ろに続ける、直し方。ダイアログと結果欄の赤い文は、どちらも projectDeleteBlockNote でこの2つを続ける。記録は名前が「.」で始まるので、Finder では見えない（Koto のファイル一覧の 👁 で出せる）。 */
-export const PUBLISH_RECORD_UNREADABLE_FIX_NOTE = 'Koto でこのプロジェクトを開き、ファイル一覧の 👁 で隠しファイルを表示すると、そのファイルを開いて直せます。直したら、この画面を開き直してください。'
+export const PUBLISH_RECORD_UNREADABLE_FIX_NOTE = 'プロジェクトを開き、ファイル一覧の 👁 で隠しファイルを表示して修正し、再度削除してください。'
 
 /**
  * 共用型の記録（.sakura-cloud/）の問い合わせだけが失敗した回（facts.unconfirmed。行が無い回）の、弱い注意。止めない（利用者が直せない原因で止めると行き止まりになる）。
  * 「削除できません」とは言わない（main はこの回を断らない）。お金（月額が続きうる）と戻し方（ゴミ箱から戻せる）は削らない（掟5）。
  */
 export const PUBLISH_RECORD_UNCONFIRMED_NOTE =
-  '共用型の記録（.sakura-cloud/）を確かめられませんでした。残っているものがあると、削除したあとは Koto から破棄できず、月額が続くことがあります（フォルダはゴミ箱から戻せます）。'
+  '共用型の記録（.sakura-cloud/）を確認できませんでした。残っているものがあると、削除後は Koto から破棄できず、月額が続くことがあります。'
 
 /**
- * プロジェクト削除で「公開も一緒に破棄する」を外したとき、保存場所が残ることを伝える文（W-22）。
+ * プロジェクト削除で「公開を停止し削除する」を外したとき、保存場所が残ることを伝える文（W-22）。
  * 同じ保存場所を別のプレフィックスで2件持つと同じバケット名が2回並ぶので、名前は重複を除いて出す。
  * 金額は保存場所が2つ以上あるときだけ「1つにつき」と明記する（月額は**バケット単位**。合算すると同じ保存場所を2重に数えかねない）。
  * 保存場所の `keep`（消さずに残す理由）は見ない（チェックを外した回は、全部の保存場所が残る。理由の文は remainingPlacementsNoteWithKeep）。
@@ -121,7 +120,7 @@ export const PUBLISH_RECORD_UNCONFIRMED_NOTE =
 export function remainingPlacementsNote(placements: Array<{ bucket: string }>): string {
   const names = Array.from(new Set(placements.map(p => p.bucket)))
   const amount = names.length > 1 ? `1つにつき月額${BUCKET_MONTHLY_YEN}円・税込` : `月額${BUCKET_MONTHLY_YEN}円・税込`
-  return `保存場所「${names.join('・')}」とその中のデータは残ります（消すまで${amount}が続きます）。`
+  return `保存場所${bucketNamesText(names)}とデータは残ります。消すまで${amount}が続きます。`
 }
 
 /**
@@ -168,6 +167,7 @@ export type ProjectDeleteFacts = {
   dedicated: DedicatedResourceIds // apprunDedicated.state。読めなければ null
   /** 保存場所の全件。`keep` は SharedLeftover.placements と同じ（読めた回だけ付く）。 */
   placements: Array<{ bucket: string; prefix: string; shared: boolean; keep?: PlacementKeep }>
+  placementsRead?: boolean        // 保存場所の設定を読めたか。読めない回は placements が [] でも「名前のある保存場所が無い」と言えない（止めの文が「記録を外せます」と案内しない。`=== true` だけ）
   running: RunningOpEntry | null  // いま main が走らせている操作と公開先（聞けなければ null）
   sharedLeftover: SharedLeftover | null // targets に 'sakura-apprun' が無いのに、共用型の記録に消すものがある
   /** targets に 'sakura-apprun' があるときの、共用型の記録のコンテナレジストリ。記録にレジストリが無い・記録を読めなかった・行が無い回は null。 */
@@ -207,7 +207,7 @@ export function planProjectDeleteTeardown(facts: ProjectDeleteFacts): ProjectDel
   // 専有型は、覆う複製があれば止めを外す。破棄はしない（この画面は元々専有型を破棄しない）ので、止めを外した回だけ「破棄しません」を言う。
   const dedicatedFolders = twinFoldersOf(facts.twins, 'sakura-apprun-dedicated')
   const dedicatedTwinned = dedicatedFolders.length > 0
-  const block = projectDeleteBlockOf(facts.targets, facts.dedicated, dedicatedTwinned, facts.running, facts.unreadable === true, dedicatedLeftoverAllKept(facts.dedicated, facts.placements))
+  const block = projectDeleteBlockOf(facts.targets, facts.dedicated, dedicatedTwinned, facts.running, facts.unreadable === true, dedicatedLeftoverAllKept(facts.dedicated, facts.placements), dedicatedMarksNotInSettings(facts.dedicated, facts.placements), markRemovableOf(facts.dedicated, facts.placements, facts.placementsRead === true))
   // 公開の記録を読めない回は、破棄する公開先も、複製の免除も持たない（main が断る回に、読めた分の公開先を先に破棄すると、公開先だけ消えてフォルダが残る）
   if (block !== null && block.reason === 'record-unreadable') return { block, teardown: [], twinned: [] }
   // 門: 残りの段を足すか（止める理由が無いときだけ。足す回の並びは、HANAMII の後ろ＝PROJECT_DELETE_TEARDOWN_ORDER の位置）
@@ -260,7 +260,7 @@ export function sharedLeftoverNote(leftover: SharedLeftover, opts?: { withKeep?:
   const registry = leftover.registryName
     ? `コンテナレジストリ『${leftover.registryName}』も残ります`
       + (registryIsOnlyThisProjects({ registryName: leftover.registryName, origin: leftover.registryOrigin, otherUsers: leftover.registryUsers.length })
-        ? `（消すまで月額${REGISTRY_MONTHLY_YEN}円・税込が続きます）。`
+        ? `。消すまで月額${REGISTRY_MONTHLY_YEN}円・税込が続きます。`
         : '。')
     : ''
   const storage = leftover.placements.length === 0 ? '' : opts?.withKeep === true ? remainingPlacementsNoteWithKeep(leftover.placements) : remainingPlacementsNote(leftover.placements)
@@ -268,7 +268,7 @@ export function sharedLeftoverNote(leftover: SharedLeftover, opts?: { withKeep?:
 }
 
 /**
- * 「公開も一緒に破棄する」を外したとき、コンテナレジストリの月額が続くと言う文。言わないときは空。
+ * 「公開を停止し削除する」を外したとき、コンテナレジストリの月額が続くと言う文。言わないときは空。
  *
  * **言うのは、先に破棄する公開先に共用型があり、その記録のレジストリが「このプロジェクトのために Koto が作ったもの（owned）で、
  * ほかのプロジェクトが使っていない」ときだけ。** 次のときは、その月額はこのプロジェクトの話ではない、または分からないので言わない:
@@ -298,7 +298,7 @@ export type LeftoverStepMark = {
 
 /** 公開先1つぶんの破棄の結果（teardownPublished が返す）。 */
 export type ProjectDeleteStep = (
-  | { target: PublishTargetKind; kind: 'done'; view: TeardownView; words: TeardownWords }
+  | { target: PublishTargetKind; kind: 'done'; view: TeardownView; words: TeardownWords; shown?: ReadonlyArray<{ bucket: string; prefix: string }> } // shown＝この段が確認で見せた保存場所の組（結果の重なりを同じ prefix に限って除く材料。projectDeleteDedupe。無ければ「分からない」）
   | { target: PublishTargetKind; kind: 'nothingToDo'; message: string }
   | {
       target: PublishTargetKind; kind: 'failed'; line: string; view: TeardownView | null; words: TeardownWords | null
@@ -378,22 +378,22 @@ export function noticesAddedSince(seen: ProjectDeleteFacts, fresh: ProjectDelete
 }
 
 // ── 画面の文（もとの window.alert の文を、意味を変えずに移した。「OK を押すと」だけ「🗑 ゴミ箱に移動」を押すと、に言い換えた）──
-export const PROJECT_DELETE_STOPPED_HEAD = '破棄を完了できなかったため、プロジェクトの削除を中止しました。'
+export const PROJECT_DELETE_STOPPED_HEAD = '破棄を完了できなかったため、削除を中止しました。'
 export const PROJECT_DELETE_STOPPED_TAIL =
-  'このままフォルダを削除すると、どこに何を公開したかの記録も消えて、Koto から破棄できなくなります。'
-  + '【公開】の画面から破棄するか、各サービスの管理画面で削除してください。'
+  '削除すると、公開の記録も消え、Koto から破棄できなくなります。'
+  + '【公開】から破棄するか、各サービスの管理画面で削除してください。'
 // 公開していない回（plan.leftover の noun が文字列＝保存場所・コンテナレジストリの残りを破棄する段だけの回。projectDeleteCheckWords が同じ判断）の尻（0.6.24 A-7）。
 // 結果の欄がどちらの尻を出すかの出し分けは ProjectDeleteResults.tsx（走らせる側の単位）。
 // 後半は、残りの呼び名（step の label。「保存場所」「コンテナレジストリ」「保存場所・コンテナレジストリ」）で言う（0.6.24 R4-c。名詞が「保存場所」なら、これまでの文と1文字も同じ）。
 // 前半「保存場所などの記録も消えて」は、名詞によらず今のまま。
 export const projectDeleteStoppedTailLeftover = (noun: string): string =>
-  'このままフォルダを削除すると、保存場所などの記録も消えて、Koto から破棄できなくなります。'
-  + `もう一度「🗑 ゴミ箱に移動」を押してください。${noun}がもう無いことをコントロールパネルで確かめたときだけ、チェックを外して削除できます。`
+  '削除すると、保存場所などの記録も消え、Koto から破棄できなくなります。'
+  + `再度「🗑 ゴミ箱に移動」を押してください。${noun}が無いことをコントロールパネルで確認したときだけ、チェックを外して削除できます。`
 /** 名詞が「保存場所」の回の尻（projectDeleteStoppedTailLeftover('保存場所')。文書が引く文）。 */
 export const PROJECT_DELETE_STOPPED_TAIL_LEFTOVER = projectDeleteStoppedTailLeftover('保存場所')
-export const PROJECT_DELETE_REVIEW_HEAD = '破棄は済みましたが、残ったものがあります。'
+export const PROJECT_DELETE_REVIEW_HEAD = '破棄しましたが、残っているものがあります。'
 // 残ったものの中心は、ほかのプロジェクトも使うので残した保存場所と、借りた・ほかも使うコンテナレジストリ。そのまま削除を勧めると、ほかのプロジェクトのデータが消える・アプリが止まる（消さないと決めた理由そのもの。
 // 結果の警告〔shared/cloudCost.ts の remainingCostWarning・keptSharedRegistryNote〕も、これらには「後で消す場合は」と言わない）。
 export const PROJECT_DELETE_REVIEW_TAIL =
-  '「🗑 ゴミ箱に移動」を押すと、フォルダをゴミ箱へ移します。残ったものは、各サービスの管理画面から削除できます。'
-  + 'ほかのプロジェクトも使う保存場所とコンテナレジストリは、消さないでください。消すと、保存場所はそのプロジェクトのデータが消え、コンテナレジストリはそのアプリが止まります。'
+  '「🗑 ゴミ箱に移動」を押すと、フォルダをゴミ箱へ移します。残ったものは各サービスの管理画面で削除できます。'
+  + 'ほかのプロジェクトも使う保存場所・コンテナレジストリを削除すると、そのデータが消え、アプリが止まります。'

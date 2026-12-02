@@ -177,7 +177,7 @@ export const TWIN_TARGETS = ['hanamii', 'sakura-apprun', 'sakura-apprun-dedicate
 export type RecordTwinsByTarget = Record<(typeof TWIN_TARGETS)[number], string[]>
 
 /** `cloud:recordTwins` が、複製の有無を確かめられなかった（親フォルダの一覧を読めない・記録を読めない）ときの文。画面は読めなかった扱い（破棄から外さない側）。 */
-export const RECORD_TWINS_UNKNOWN_MESSAGE = '同じ公開の記録を持つフォルダがあるか確かめられませんでした。'
+export const RECORD_TWINS_UNKNOWN_MESSAGE = '同じ公開の記録を持つフォルダを確認できませんでした。'
 
 /**
  * `cloud:recordTwins` の本体。**読むだけ**（外へ要求を出さない・何も書かない）。**投げない**。

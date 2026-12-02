@@ -19,22 +19,22 @@ describe('planApproval: write_file / edit_file', () => {
   // 進行中の見出しと同じ「✏️ ファイルの保存／編集（パス）」の形にそろえる。
   it('止めるべき例: confirm モードの write_file は承認が要り、label が「✏️ ファイルの保存（パス）」', () => {
     const r = planApproval('write_file', '{"path":"src/a.js","content":"x"}', { writeMode: 'confirm' })
-    expect(r).toEqual({ label: '✏️ ファイルの保存（src/a.js）' })
+    expect(r).toEqual({ label: 'ファイルの保存（src/a.js）' })
   })
 
   it('止めるべき例: confirm モードの edit_file は「✏️ ファイルの編集（パス）」', () => {
     const r = planApproval('edit_file', '{"path":"src/a.js"}', { writeMode: 'confirm' })
-    expect(r).toEqual({ label: '✏️ ファイルの編集（src/a.js）' })
+    expect(r).toEqual({ label: 'ファイルの編集（src/a.js）' })
   })
 
   it('パスが読めない（壊れたJSON）ときは「(不明なファイル)」で確認を出す（黙って通さない）', () => {
     const r = planApproval('write_file', 'not json', { writeMode: 'confirm' })
-    expect(r).toEqual({ label: '✏️ ファイルの保存（(不明なファイル)）' })
+    expect(r).toEqual({ label: 'ファイルの保存（(不明なファイル)）' })
   })
 
   it('path が空文字のときも「(不明なファイル)」', () => {
     const r = planApproval('write_file', '{"path":""}', { writeMode: 'confirm' })
-    expect(r).toEqual({ label: '✏️ ファイルの保存（(不明なファイル)）' })
+    expect(r).toEqual({ label: 'ファイルの保存（(不明なファイル)）' })
   })
 })
 
@@ -75,7 +75,7 @@ describe('planApproval: run_command', () => {
       writeMode: 'confirm', scopeDir: '/Users/x/projA', scopeRoot: '/Users/x/projB',
     })
     expect(r).toEqual({
-      label: 'コマンド実行: ls\n⚠️ 通常と異なる場所で実行しようとしています。'
+      label: 'コマンド実行: ls\n通常と異なる場所で実行しようとしています。'
         + 'いま開いているのは「projA」ですが、「projB」の中で実行されます。心当たりがなければ拒否してください。',
     })
   })

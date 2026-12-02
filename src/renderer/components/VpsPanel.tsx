@@ -4,7 +4,7 @@ import { beginActivity } from '../activity'
 import CopyButton from './CopyButton'
 import FailureLines from './FailureLines'
 import { failureCopyNow } from '../failureCopy'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { splitFailureDetail, joinFailureDetail, moveFailureToDetail, foldFailureIntoDetail } from '../../shared/failureDetail'
 import { mergeProjectMeta } from '../projectMeta'
 
 // さくらのVPS 公開機能 V1a: 「手順1 接続」のみ（手順2 初期セットアップ・手順3 公開は次フェーズ。ここでは作らない）。
@@ -42,13 +42,17 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
   const [initialUser, setInitialUser] = useState('root')
   const [initialPassword, setInitialPassword] = useState('')
   const [installBusy, setInstallBusy] = useState(false)
-  const [installMsg, setInstallMsg] = useState('')
+  // 鍵の設置の知らせ。印（✅）の文字で成否を見分けず、成否（ok）を持つ。
+  const [installResult, setInstallResult] = useState<{ ok: boolean; text: string }>({ ok: false, text: '' })
+  const installMsg = installResult.text
+  const setInstallMsg = (text: string, ok = false) => setInstallResult({ ok, text })
 
   // 共有: 接続確認・ホスト鍵指紋（TOFU）
   const [testBusy, setTestBusy] = useState(false)
   const [testResult, setTestResult] = useState<{ ok: boolean; message?: string } | null>(null)
   const [fingerprint, setFingerprint] = useState<string | null>(null)
   const [fpAlert, setFpAlert] = useState<string | null>(null) // ホスト鍵のフィンガープリント不一致（赤で中断・バイパス不可）
+  const [fpAlertFrom, setFpAlertFrom] = useState<HostKeyRoute>('A') // 不一致が出た押し方（ルートAの「接続を確認」／ルートBの「鍵を設置して接続」）。案内が指すボタンを決める
   const [hardened, setHardened] = useState(false)
 
   const readMeta = useCallback(async (): Promise<any> => {
@@ -153,7 +157,7 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
       }
       const r = await window.electronAPI.vps.testConnection(hostInfo.host, hostInfo.port, hostInfo.user, keys.privateKey, fp)
       if (!r.ok) {
-        if ((r.message ?? '').includes('フィンガープリントが記録済みの値と一致しません')) { setFpAlert(r.message ?? ''); return }
+        if ((r.message ?? '').includes('ホスト鍵が記録済みの値と一致しません')) { setFpAlert(r.message ?? ''); setFpAlertFrom('A'); return }
         setTestResult({ ok: false, message: r.message ?? '接続に失敗しました' })
         return
       }
@@ -190,13 +194,13 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
         setFingerprint(fp)
         await saveVpsMeta({ entryId, host: hostInfo.host, port: hostInfo.port, hostKeyFingerprint: fp })
       }
-      if (!fp) { setInstallMsg('鍵は設置しましたが、ホスト鍵のフィンガープリントが確認できませんでした。「接続を確認」を押して再度お試しください。'); return }
+      if (!fp) { setInstallMsg(`鍵は設置しましたが、ホスト鍵を確認できませんでした。パスワードを入れ直し、再度「${VPS_INSTALL_BUTTON}」を押してください。`); return }
 
       setInstallMsg('鍵認証で接続を確認しています…')
       const check = await window.electronAPI.vps.testConnection(hostInfo.host, hostInfo.port, hostInfo.user, k.privateKey, fp)
       if (!check.ok) {
-        if ((check.message ?? '').includes('フィンガープリントが記録済みの値と一致しません')) { setFpAlert(check.message ?? ''); setInstallMsg(''); return }
-        setInstallMsg(`鍵は設置しましたが、鍵認証での接続確認に失敗しました: ${check.message ?? ''}`)
+        if ((check.message ?? '').includes('ホスト鍵が記録済みの値と一致しません')) { setFpAlert(check.message ?? ''); setFpAlertFrom('B'); setInstallMsg(''); return }
+        setInstallMsg(foldFailureIntoDetail(check.message ?? '', '鍵は設置しましたが、鍵認証で接続できませんでした。'))
         return
       }
       await saveVpsMeta({ keyVerifiedAt: new Date().toISOString() })
@@ -204,7 +208,7 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
 
       setInstallMsg('パスワード認証を無効化しています…')
       const harden = await window.electronAPI.vps.hardenSshd(hostInfo.host, hostInfo.port, hostInfo.user, k.privateKey, fp)
-      if (!harden.ok) { setInstallMsg(wrapFailureText(harden.message ?? '', t => `鍵認証での接続は確認できましたが、パスワード認証の無効化に失敗しました: ${t}（鍵認証自体は有効です）`)); return }
+      if (!harden.ok) { setInstallMsg(moveFailureToDetail(harden.message ?? '', 'パスワード認証を無効化できませんでした。鍵認証では接続できます。')); return }
       setHardened(true)
       await saveVpsMeta({ sshdHardened: true, hardenedAt: new Date().toISOString() })
       setInstallMsg('')
@@ -220,7 +224,7 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
       <div className="rounded-xl border border-line bg-surface p-4 space-y-1">
         <p className="text-sm font-semibold text-ink">🖥 さくらのVPSで公開（手順1 接続）</p>
         <p className="text-xs text-ink-muted leading-relaxed">
-          自由度の高い仮想サーバ。まずは「鍵認証だけで安全に接続できる状態」を作ります。このバージョンでは接続確認までです。
+          鍵認証だけで接続できる状態を作ります。
         </p>
       </div>
 
@@ -230,7 +234,7 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
         <section className="rounded-xl border border-line bg-surface p-4 space-y-2">
           <p className="text-sm font-semibold text-ink">ホスト情報が未登録です</p>
           <p className="text-xs text-ink-secondary leading-relaxed">
-            「認証情報」の「さくらのVPS」で、契約したVPSのホスト名またはIPアドレスを登録してください（ポート・ユーザー名は既定のままで構いません）。
+            「認証情報」の「さくらのVPS」に、ホスト名または IP アドレスを登録してください。
           </p>
           <button onClick={onOpenCredentials} className="sakura-gradient text-white rounded-lg px-4 py-2 text-sm font-semibold hover:opacity-90">
             🔑 認証情報を開いて登録
@@ -259,21 +263,12 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
             )}
           </section>
 
-          {fpAlert && (
-            <div className="rounded-xl border border-brand-red/70 bg-overlay p-4 space-y-2">
-              <p className="text-sm font-semibold text-brand-red">⚠️ ホスト鍵のフィンガープリントが記録済みの値と一致しません（接続を中断しました）</p>
-              <p className="text-xs text-ink-secondary leading-relaxed select-text">{fpAlert}</p>
-              <p className="text-[11px] text-ink-muted leading-relaxed">
-                心当たりがない場合は接続を再開せず、サーバの状態をさくらのVPSコントロールパネルで確認してください。
-                サーバを作り直した等の心当たりがある場合は、「認証情報」でこのVPSの鍵を消去し、この接続を最初からやり直してください。
-              </p>
-            </div>
-          )}
+          {fpAlert && <HostKeyMismatchBox message={fpAlert} from={fpAlertFrom} />}
 
           {testResult?.ok && !fpAlert && (
             <div className="rounded-xl border border-brand-green/60 bg-surface p-4">
               <p className="text-sm font-semibold text-brand-green">
-                {hardened ? '✅ 鍵認証で接続できます（パスワード認証は無効化しました）' : '✅ 鍵認証で接続できます'}
+                {hardened ? '鍵認証で接続できます（パスワード認証は無効化しました）' : '鍵認証で接続できます'}
               </p>
             </div>
           )}
@@ -296,7 +291,7 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
               {!keys ? (
                 <>
                   <p className="text-xs text-ink-secondary leading-relaxed">
-                    Kotoが鍵ペアを生成し、公開鍵だけを埋め込んだ初期設定スクリプトを作ります。パスワードは一切扱いません。
+                    Koto が鍵を生成し、公開鍵だけを入れた初期設定スクリプトを作ります。パスワードは扱いません。
                   </p>
                   <button
                     onClick={ensureKey}
@@ -313,15 +308,15 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
                   </div>
                   <pre className="rounded-lg border border-line bg-overlay p-3 text-[11px] font-mono text-ink whitespace-pre-wrap break-all max-h-56 overflow-y-auto select-text">{script}</pre>
                   <ol className="list-decimal pl-4 space-y-1 text-xs text-ink-secondary leading-relaxed">
-                    <li>上のスクリプトをコピーし、さくらのVPSコントロールパネルの「マイスクリプト」に登録する</li>
-                    <li>サーバの新規追加、または既存サーバのOS再インストール時に、そのスクリプトを選択する（Ubuntu想定）</li>
+                    <li>コピーして、コントロールパネルの「マイスクリプト」に登録する</li>
+                    <li>サーバの新規追加、またはOS再インストール時に、そのスクリプトを選ぶ（Ubuntu）</li>
                     <li>起動を待つ（数分）</li>
                   </ol>
                   <button
                     onClick={testConnection}
                     disabled={testBusy}
                     className="w-full sakura-gradient text-white rounded-lg px-4 py-2.5 text-sm font-semibold hover:opacity-90 disabled:opacity-40"
-                  >{testBusy ? '確認中…' : '📡 接続を確認'}</button>
+                  >{testBusy ? '確認中…' : VPS_CHECK_BUTTON}</button>
                   {testResult && !testResult.ok && <ErrorMessageBlock msg={testResult.message ?? '接続に失敗しました'} />}
                 </>
               )}
@@ -330,8 +325,8 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
             <section className="rounded-xl border border-line bg-surface p-4 space-y-3">
               <p className="text-sm font-semibold text-ink">ルートB: パスワードで鍵を設置</p>
               <p className="text-xs text-ink-secondary leading-relaxed">
-                さくらのVPS作成時に設定した初期パスワードで一度だけ接続し、鍵を設置します。鍵認証での接続確認が取れてから、
-                初めてパスワード認証を無効化します（先に無効化して締め出されることはありません）。
+                初期パスワードで一度だけ接続し、鍵を設置します。鍵認証で接続できたら、
+                パスワード認証を無効化します。
               </p>
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -357,9 +352,9 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
                 onClick={installAndSecure}
                 disabled={installBusy || !initialPassword}
                 className="w-full sakura-gradient text-white rounded-lg px-4 py-2.5 text-sm font-semibold hover:opacity-90 disabled:opacity-40"
-              >{installBusy ? (installMsg || '処理中…') : '🔑 鍵を設置して接続'}</button>
+              >{installBusy ? (installMsg || '処理中…') : VPS_INSTALL_BUTTON}</button>
               {!installBusy && installMsg && (
-                installMsg.startsWith('✅')
+                installResult.ok
                   ? <p className="text-xs text-brand-green font-semibold">{installMsg}</p>
                   : <ErrorMessageBlock msg={installMsg} />
               )}
@@ -383,6 +378,29 @@ export function ErrorMessageBlock({ msg }: { msg: string }) {
           title="メッセージをコピー"
         >コピー</button>
       </div>
+    </div>
+  )
+}
+
+// ── ホスト鍵の不一致の枠 ──────────────────────────────────────────────────
+// 不一致は、ルートAの「接続を確認」からも、ルートBの「鍵を設置して接続」からも出る。案内が指すボタンは、その回に押したルートの、この画面に実在するものだけ。
+export type HostKeyRoute = 'A' | 'B'
+export const VPS_CHECK_BUTTON = '📡 接続を確認'
+export const VPS_INSTALL_BUTTON = '🔑 鍵を設置して接続'
+
+/** 不一致の案内の文（描くのは FailureLines。詳細は原文）。押し直すボタンは、不一致が出た押し方のもの。 */
+export function hostKeyMismatchAdvice(from: HostKeyRoute): string {
+  const button = from === 'B' ? VPS_INSTALL_BUTTON : VPS_CHECK_BUTTON
+  return `サーバを作り直した覚えがなければ、コントロールパネルで確認してください。作り直したなら、「認証情報」でVPSの鍵を消去し、再度「${button}」を押してください。`
+}
+
+export function HostKeyMismatchBox({ message, from }: { message: string; from: HostKeyRoute }) {
+  return (
+    <div className="rounded-xl border border-brand-red/70 bg-overlay p-4 space-y-2">
+      <p className="text-sm font-semibold text-brand-red">ホスト鍵が記録済みの値と一致しません。接続を中断しました。</p>
+      <p className="text-xs text-ink-secondary leading-relaxed select-text whitespace-pre-wrap break-all">
+        <FailureLines text={joinFailureDetail(hostKeyMismatchAdvice(from), splitFailureDetail(message).detail)} />
+      </p>
     </div>
   )
 }

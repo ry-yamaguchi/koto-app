@@ -15,6 +15,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { summarizeResult, type OpResult } from '../src/main/projectOps'
+import { stripMarks } from '../src/shared/markText'
 
 // ── 写し（JSON）の置き場と型 ────────────────────────────────────────────────────────
 
@@ -121,17 +122,17 @@ export type IntendedConfirmDifference = {
 
 export const CALL_CAUTION_HEAD = '⚠️ 保存場所の設定を問い合わせられなかったため'
 /** 0.6.24 F-6 の 'call' の注意（1段落。写しの「…削除される場合があります。」を置き換える）。 */
-export const CALL_CAUTION_F6 = `${CALL_CAUTION_HEAD}、保存場所の名前を挙げられません。名前を挙げられない保存場所は削除しません（使っていれば残り、月額が続きます）。`
+export const CALL_CAUTION_F6 = '⚠️ 保存場所を確認できなかったため、削除しません。残っていると月額が続きます。'
 /** 以前の V4 が足していた、ほかの公開先の名前を挙げる段落。0.6.24 F-6 で足さなくなった（消えない保存場所のデータが消えると言わない）。足されていないことを見張る。 */
 export const ADDED_SENTENCE = (names: string) =>
   `⚠️ このプロジェクトが保存場所を使っていて、それをほかの公開先（${names}）も使っていれば、そちらで公開中のアプリのデータも消えます（アプリ自体は消えません）。`
 
 /** 「ほかの公開先の記録を読めなかった」注意の段落の先頭（0.6.24 R1-e が、保存場所に触れない回では出さなくなった）。 */
-export const OTHERS_UNREADABLE_HEAD = '⚠️ ほかの公開先の記録を読めなかったため'
+export const OTHERS_UNREADABLE_HEAD = '⚠️ ほかの公開先の記録を読めません'
 
-export const OLD_EXAMPLE = '保存場所をほかの公開先（HANAMII・共用型など）が使っていれば'
-export const NEW_EXAMPLE = '保存場所をほかの公開先（HANAMII・Vercel・共用型など）が使っていれば'
-export const T161_NEW = 'でも使っているため、そちらで公開中のアプリのデータも消えます'
+export const OLD_EXAMPLE = '保存場所を HANAMII・共用型などが使っていると'
+export const NEW_EXAMPLE = '保存場所を HANAMII・Vercel・共用型などが使っていると'
+export const T161_NEW = 'でも使っているため、そのアプリのデータも消えます。アプリは消えません。'
 
 export const INTENDED_CONFIRM_DIFFERENCES: IntendedConfirmDifference[] = [
   {
@@ -171,7 +172,56 @@ export const INTENDED_CONFIRM_DIFFERENCES: IntendedConfirmDifference[] = [
     count: 2,
     apply: (body, c) => {
       const others = (c.otherTargets ?? []).join('・')
-      return others ? body.replace(`でも使っています。${others} で公開中のアプリのデータも消えます`, T161_NEW) : body
+      return others ? body.replace(new RegExp(`(?:この|これらの)保存場所は ${others} でも使っています。${others} で公開中のアプリのデータも消えます（アプリ自体は消えません）。`), `保存場所は ${others} ${T161_NEW}`) : body
+    },
+  },
+  {
+    id: 'W1a',
+    why: "0.6.41 同じことを2回言わない: 先頭の段落（次を削除します: …）が消す保存場所の名前を全部挙げている回は、💾 の段落から「保存場所『…』のデータも削除します。」の1文を外す（名前を挙げない回・残す保存場所が混じる回は写しのまま）",
+    count: 8,
+    apply: body => {
+      const paragraphs = body.split('\n\n')
+      // 写しは段落の頭に印つき。印は外して見る（外した文で比べる側も、最後に印を外す）
+      const plain = paragraphs.map(p => stripMarks(p))
+      const head = plain.find(p => p.startsWith('次を')) ?? ''
+      // 残す保存場所が混じる回（「残ります」の文が続く）は、そのまま
+      if (plain.some(p => /残ります/.test(p) && p.startsWith('保存場所'))) return body
+      return paragraphs.map((p, i) => {
+        const m = /^(保存場所(?:『[^』]+』)+)のデータも削除します。(?=ほかのプロジェクト)/.exec(plain[i])
+        return m && head.includes(`${m[1]}のデータ`) ? plain[i].slice(m[0].length) : p
+      }).join('\n\n')
+    },
+  },
+  {
+    id: 'W1b',
+    why: "0.6.41 同じことを2回言わない: 最後の段落の「削除すると、」を外す（課金の文は主語（アプリ・保存場所の課金）から始まるので、そのまま「元に戻せません。」に続く）",
+    count: 21,
+    apply: body => {
+      const paragraphs = body.split('\n\n')
+      const last = paragraphs.length - 1
+      paragraphs[last] = paragraphs[last].replace(/削除すると、/, '')
+      return paragraphs.join('\n\n')
+    },
+  },
+  {
+    id: 'M0641-project',
+    why: "0.6.41 名前を目立たせる: 本文の先頭の「プロジェクト: 『myapp』」の段落をやめる（確認の窓の target として、見出しの下に大きく出す。本文の外）",
+    count: 22,
+    apply: body => body.replace(/^プロジェクト: 『[^』]*』(?:\n\n)?/, ''),
+  },
+  {
+    id: 'M0641-list',
+    why: "0.6.41 名前を目立たせる: 「次を削除します: A・B」を、1行に1つの箇条書き（「次を削除します:\n・A\n・B」）にする",
+    count: 21,
+    apply: body => {
+      const paragraphs = body.split('\n\n')
+      return paragraphs.map(p => {
+        const m = /^次を(破棄|削除)します: ([\s\S]+)$/.exec(p)
+        // 名前の無い回（「（名前が記録にありません）」）は1行のまま
+        if (!m || m[2].startsWith('（名前が記録にありません）')) return p
+        const items = m[2].split(/・(?![^『]*』)/)
+        return `次を${m[1]}します:\n${items.map(t => `・${t}`).join('\n')}`
+      }).join('\n\n')
     },
   },
 ]
@@ -188,8 +238,8 @@ export type GoldenReply = {
   stageTimings?: { totalMs: number; stages: Array<{ stage: string; ms: number }> }
 }
 
-export const STEP6_KEY_MISSING = 'さくらのクラウドAPIキーが未登録です。手順1で登録してください。'
-export const LIST_KEY_MISSING = 'さくらのクラウドの API キーが未登録です。「認証情報」で登録してから、もう一度お試しください。'
+export const STEP6_KEY_MISSING = 'APIキーが未登録です。手順1で登録してください。'
+export const LIST_KEY_MISSING = 'さくらのクラウドのAPIキーが未登録です。「認証情報」で登録してください。'
 
 const OK: GoldenReply = {
   ok: true,
@@ -208,10 +258,10 @@ const STORAGE_ONLY: GoldenReply = {
   ok: false, executed: ['アプリケーション『app1』を削除しました（消えたことを確認）'], message: '保存場所を削除できませんでした',
   remaining: { storageBucket: 'koto-data-x' }, appDeleted: true,
 }
-const HINT = 'もう一度削除するには、下の「このプロジェクトを開く」から手順6を押してください（テスト用の文）'
+const HINT = 'もう一度削除するには、下の「プロジェクトを開く」から手順6を押してください（テスト用の文）'
 const NOTE = {
   kind: 'teardown' as const, startedAt: 1, finishedAt: 2, ok: true,
-  headline: '🔔 手順6 すべて削除の結果です。', message: '', warnings: ['⚠️ 保存場所『x』は残しました。月額が続きます'],
+  headline: '手順6 すべて削除の結果です。', message: '', warnings: ['⚠️ 保存場所『x』は残しました。月額が続きます'],
 }
 export type GoldenNote = typeof NOTE
 
@@ -223,12 +273,12 @@ export type GoldenResultCase = {
   /** 「🤖 AIに相談する」を出す入口（手順6）か。 */
   askAi?: boolean
   storageRetryHint?: string
-  /** 「このプロジェクトを開く」のボタンを渡す入口（📡）か。 */
+  /** 「プロジェクトを開く」のボタンを渡す入口（📡）か。 */
   storageRetryAction?: boolean
 }
 
-const STEP6 = '手順6'
-const LIST = 'この一覧の 🗑 破棄'
+const STEP6 = '手順6「すべて削除する」'
+const LIST = '「🗑 破棄」'
 export const GOLDEN_RESULT_CASES: GoldenResultCase[] = [
   { name: '全部消えた（手順6）', result: OK, retryHint: STEP6 },
   { name: '全部消えた（message が空）', result: { ...OK, message: '' }, retryHint: STEP6 },
@@ -263,7 +313,7 @@ export const GOLDEN_RESULT_CASES: GoldenResultCase[] = [
     result: { ...STORAGE_ONLY, message: "保存場所『koto-a』の削除に失敗しました: 403", remaining: { storageBucket: 'koto-a' } },
     retryHint: STEP6,
   },
-  { name: '何も始まっていない失敗（別の操作が走っていた）', result: { ok: false, executed: [], message: 'いま別の操作（公開）を実行中です。終わってからもう一度お試しください。', remaining: {} }, retryHint: STEP6 },
+  { name: '何も始まっていない失敗（別の操作が走っていた）', result: { ok: false, executed: [], message: 'いま別の操作（公開）を実行中です。終わってから再度お試しください。', remaining: {} }, retryHint: STEP6 },
   { name: 'キーが無い（手順6の文）', result: { ok: false, executed: [], message: STEP6_KEY_MISSING, remaining: {} }, retryHint: STEP6 },
   { name: 'キーが無い（📡 の文）', result: { ok: false, executed: [], message: LIST_KEY_MISSING, remaining: {} }, retryHint: LIST },
   { name: '知らせつき（開き直したあと）', result: OK, retryHint: STEP6, notes: [NOTE] },
@@ -307,7 +357,7 @@ export const GOLDEN_NOTE_CASES: GoldenNoteCase[] = [
   { name: '記録に結果が無い', startedAt: 100, finishedAt: GOLDEN_FINISHED_AT, result: null },
   {
     name: '残ったものの ID が1つも無いのに「残っています」の知らせがある（落とさない）', startedAt: 100, finishedAt: GOLDEN_FINISHED_AT,
-    result: { ok: false, message: '失敗', lines: [], warnings: ['削除できずに残っているものがあります。残っている間は課金が続きます（別の知らせ）'], extra: {} },
+    result: { ok: false, message: '失敗', lines: [], warnings: ['削除できずに残っているものがあります。消すまで課金が続きます（別の知らせ）'], extra: {} },
   },
 ]
 

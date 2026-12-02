@@ -98,8 +98,8 @@ describe('cloud:cleanupImages: 権限を戻す処理の失敗', () => {
     const r = await cleanup(dir, true)
     expect(r.ok).toBe(false)
     const { text, detail } = splitFailureDetail(r.message)
-    // 書き込みの途中なので「済んだかは確かめられていません」と言い、もう一度とは言わない
-    expect(text).toContain('操作が済んだかは確かめられていません')
+    // 書き込みの途中なので「済んだか確認できていません」と言い、もう一度とは言わない
+    expect(text).toContain('操作が済んだか確認できていません')
     expect(text).toContain(RESTORE_WARNING)
     expect(detail).toContain('ECONNRESET')
     expect(r.message.endsWith(`詳細: ${detail}`)).toBe(true)

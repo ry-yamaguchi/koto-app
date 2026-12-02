@@ -2,13 +2,13 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-// ── 何も消さないと分かっている回は、確認を出さず・IPC も呼ばず、画面が結果「⚠️ 破棄していません」を組む（流れ・門・3つの仕様書）──────────────────────
+// ── 何も消さないと分かっている回は、確認を出さず・IPC も呼ばず、画面が結果「破棄していません」を組む（流れ・門・3つの仕様書）──────────────────────
 // 門は teardown/keptNothing.ts の1つ（共用型・HANAMII・専有型の3つの仕様書が同じ関数を通る）。決める材料は確認の confirmDestroysNothing と同じもの。
 // 偽の口に流し、実際に呼ばれた回数と順を見る（ソースの文字列は読まない・掟10）。本物の main と並べた比べは tests/keptNothingRealMain.test.ts。
 //   ・飛ばす回: 消す資源が無く（共用型: アプリ無し・レジストリ名無し／HANAMII: プロジェクトが無く保存場所だけが残った回／専有型: 資源の記録が無く保存場所だけが残った回）、
 //     保存場所が1件以上あり、全件に keep がある（cloud:twinFacts が読めた回だけ）。確認 0 回・キー 0 回・IPC 0 回・活動レジストリ 0 回。
 //   ・飛ばさない回: 消せる保存場所が1つでもある／keep の読みに失敗／レジストリ名がある／アプリ・プロジェクト・資源がある／保存場所が無い（空の行は今の nothingToDo のまま）
-//   ・結果: ok:true・keptOnly・見出しは「⚠️ 破棄していません」（専有型は「⚠️ 削除していません」）・行と黄色の月額の警告は残る
+//   ・結果: ok:true・keptOnly・見出しは「破棄していません」（専有型は「削除していません」）・行と黄色の月額の警告は残る
 // 変異: 全件 keep でないのに飛ばす／keep の読み失敗を全件 keep と読む／レジストリ名があっても飛ばす／アプリ・プロジェクト・資源があっても飛ばす／
 //       飛ばした回に IPC を呼ぶ／3つの仕様書のうち1つだけ門を通さない／📡 の一言を出さない。
 
@@ -72,9 +72,9 @@ afterEach(() => { delete (globalThis as any).window })
 
 type Case = { name: string; door: Door; spec: TargetSpec<any, any, any>; ghost: unknown; withWork: unknown; headline: string }
 const CASES: Case[] = [
-  { name: '共用型', door: 'cloud', spec: sharedTeardownSpec, ghost: SHARED_GHOST, withWork: SHARED_WITH_APP, headline: '⚠️ 破棄していません' },
-  { name: 'HANAMII', door: 'hanamii', spec: hanamiiTeardownSpec, ghost: HANAMII_GHOST, withWork: HANAMII_WITH_PROJECT, headline: '⚠️ 破棄していません' },
-  { name: '専有型', door: 'apprunDedicated', spec: dedicatedTeardownSpec, ghost: DEDICATED_GHOST, withWork: DEDICATED_WITH_RESOURCES, headline: '⚠️ 削除していません' },
+  { name: '共用型', door: 'cloud', spec: sharedTeardownSpec, ghost: SHARED_GHOST, withWork: SHARED_WITH_APP, headline: '破棄していません' },
+  { name: 'HANAMII', door: 'hanamii', spec: hanamiiTeardownSpec, ghost: HANAMII_GHOST, withWork: HANAMII_WITH_PROJECT, headline: '破棄していません' },
+  { name: '専有型', door: 'apprunDedicated', spec: dedicatedTeardownSpec, ghost: DEDICATED_GHOST, withWork: DEDICATED_WITH_RESOURCES, headline: '削除していません' },
 ]
 
 function factsOf(record: unknown, placements: TeardownPlacement[], over: Partial<TeardownFacts<any>> = {}): TeardownFacts<any> {
@@ -143,7 +143,7 @@ describe('★★★ 門: 消す資源が無く、保存場所が全件 keep → 
       const { out, order } = await runFlow(c.spec, factsOf(c.ghost, [B_KEPT]))
       expect(order).toEqual(['loadFacts'])
       const view = c.spec.toView((out as any).result)
-      expect(view.executed).toEqual(['保存場所『koto-data-b』のデータは残しました — フォルダ『broken-env』の記録を読めないため、同じデータを使っているか確かめられませんでした。'])
+      expect(view.executed).toEqual(['保存場所『koto-data-b』のデータは残しました — フォルダ『broken-env』の記録を読めないため、同じデータを使っているか確認できませんでした。'])
       expect(view.warnings).toHaveLength(1)
       expect(view.warnings[0]).toContain('データの保存場所『koto-data-b』は残るため、月額495円（税込）の課金は続きます。')
       expect(view.warnings[0]).not.toContain('ほかのプロジェクトも使っています')
@@ -185,7 +185,8 @@ describe('★★★ 門: 消す資源が無く、保存場所が全件 keep → 
 
     it(`${c.name}: 保存場所の設定を読めなかった（placementsUnreadable）→ 飛ばさない`, async () => {
       const { order } = await runFlow(c.spec, factsOf(c.ghost, [], { placementsUnreadable: true, placementsUnreadableCause: 'call' }))
-      expect(order).toEqual(FULL_FLOW)
+      // 専有型の「印だけ」の記録は、保存場所を1件も消せないので、確認の前に断る（P-156。tests/dedicatedRefusalBeforeConfirm.test.ts）。ほかの2つは今までどおり
+      expect(order).toEqual(c.name === '専有型' ? ['loadFacts'] : FULL_FLOW)
     })
 
     it(`${c.name}: 消す資源がある回（${c.name === '共用型' ? 'アプリ' : c.name === 'HANAMII' ? 'プロジェクト' : '資源の記録'}）は、保存場所が全件 keep でも飛ばさない（今までどおり確認 → IPC）`, async () => {
@@ -291,7 +292,7 @@ describe('★★ 結果の形（仕様書ごと）: main が同じ入力で返�
     expect((out as any).result).toMatchObject({ ok: true, message: '', remaining: {}, keptOnly: true })
   })
 
-  it('HANAMII: 画面が組んだ結果だけ keptOnly を読む。main の返り値（keptOnly が付かない）の見出しは今までどおり「✅ 破棄しました」', () => {
+  it('HANAMII: 画面が組んだ結果だけ keptOnly を読む。main の返り値（keptOnly が付かない）の見出しは今までどおり「破棄しました」', () => {
     const fromMain = { ok: true, appDeleted: true, executed: ['x'], keptBucketName: 'koto-data-a', keptBucketNames: ['koto-data-a'], keptBucketsUsedByOthers: ['koto-data-a'] }
     expect('keptOnly' in hanamiiTeardownSpec.toView(fromMain)).toBe(false)
     // 付いていても、失敗の回は読まない（成否が先）
@@ -347,16 +348,16 @@ describe('★★ 門の純関数（keptNothingPlacements）: 確認の confirmDe
   })
 })
 
-describe('★★ 📡 の一言: 何も消さないと分かっていた回にだけ「この行は「一覧から削除」で消せます。」を添える', () => {
+describe('★★ 📡 の一言: 何も消さないと分かっていた回にだけ「「一覧から削除」で、記録を消去できます。」を添える', () => {
   it('★★★ keptNothing の回は一言を出す。文は作者の決定のとおり1文字も違えない', () => {
-    expect(LIST_ROW_FORGET_HINT).toBe('この行は「一覧から削除」で消せます。')
+    expect(LIST_ROW_FORGET_HINT).toBe('「一覧から削除」で、記録を消去できます。')
     const html = text(renderToStaticMarkup(createElement(KeptNothingHint, { outcome: { keptNothing: true } })))
-    expect(html).toBe('この行は「一覧から削除」で消せます。')
+    expect(html).toBe('「一覧から削除」で、記録を消去できます。')
   })
 
   it('★★★ main まで届いて何も消さなかった回（結果の view が keptOnly）にも同じ一言を出す。keptNothing は付かない（その行は main も消さずに残している）', () => {
     const html = text(renderToStaticMarkup(createElement(KeptNothingHint, { outcome: { view: { keptOnly: true } } })))
-    expect(html).toBe('この行は「一覧から削除」で消せます。')
+    expect(html).toBe('「一覧から削除」で、記録を消去できます。')
     expect(text(renderToStaticMarkup(createElement(KeptNothingHint, { outcome: { keptNothing: true, view: { keptOnly: true } } })))).toBe(html)
   })
 

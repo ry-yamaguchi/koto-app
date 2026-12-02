@@ -19,6 +19,7 @@
 
 import { DATA_LAYER_FILES } from './objectStorage'
 import { publishExcludedDirNames } from './publishExclude'
+import { joinFailureDetail } from './failureDetail'
 
 /**
  * 参照が無くても要る慣習ファイル（常に「使用中」扱いにする）。
@@ -234,5 +235,5 @@ export function nextFreeMaterialName(base: string, isTaken: (name: string) => bo
     const candidate = n === 1 ? base : `${stem}-${n}${ext}`
     if (!isTaken(candidate)) return candidate
   }
-  throw new Error(`「${base}」の空いている名前が見つかりませんでした（${LIMIT}件まで試しました）`)
+  throw new Error(joinFailureDetail(`移動先に「${base}」の空き名がありません。`, `${LIMIT}件まで試しました。`))
 }

@@ -27,7 +27,7 @@ import { isValidBucketName } from '../src/shared/objectStorage'
 //   ・配線（StorageNotice.tsx が、どの入口からも同じ controller を呼ぶこと）は、呼び出しの形ごと一意に当てる。
 //     StorageNotice は SSR でしか描けない（tests/storageNoticeMarkerAndDataLayerLine.test.ts の流儀）ため。
 //
-// 配線の入口: 読み直し = 作った直後・マウント・確認を開く・用意の失敗・用意の成功・設定の知らせ・破棄の知らせ（＋失敗時の「もう一度確かめる」）、
+// 配線の入口: 読み直し = 作った直後・マウント・確認を開く・用意の失敗・用意の成功・設定の知らせ・破棄の知らせ（＋失敗時の「再確認」）、
 //            選ぶ = ラジオ、押せるか = canPrepare。
 //
 // ミューテーション（当てて落ちることを確認した・python の完全一致置換で戻し、sha256 で復元を確認した）:
@@ -917,14 +917,14 @@ describe('StorageNotice の配線（呼び出しの形ごと一意に当てる�
     // 確認パネルのほうには、一覧の失敗を重ねて出さない（同じ事実は1回）
     expect(notice.slice(confirmingAt)).not.toContain('bucketList.listFailed')
     expect(notice.slice(confirmingAt)).not.toContain('bucketList.listError')
-    expect(notice.slice(confirmingAt)).not.toContain('もう一度確かめる')
+    expect(notice.slice(confirmingAt)).not.toContain('再確認')
     // 失敗の表示を、記録があるときの条件 (!placement || missing) の中に置いていない
     expect(notice).not.toContain('(!placement || missing) && bucketList.listFailed')
   })
 
-  it('★★★ 失敗の表示: 見出しの文・理由（listError・選択可能）・「もう一度確かめる」（reload・読み直し中は押せない）', () => {
-    const failure = between(notice, '{bucketList.listFailed && (', 'もう一度確かめる</button>')
-    expect(failure).toContain('⚠️ 保存場所の一覧を確かめられませんでした。')
+  it('★★★ 失敗の表示: 見出しの文・理由（listError・選択可能）・「再確認」（reload・読み直し中は押せない）', () => {
+    const failure = between(notice, '{bucketList.listFailed && (', '再確認</button>')
+    expect(failure).toContain('保存場所の一覧を確認できませんでした。')
     // 理由は捨てない（APIキー未登録なら、それが直し方になる）。選んでコピーできる
     expect(failure).toContain('{bucketList.listError && (')
     // 失敗の文の下の「詳細: 原文」の行を分けて出す（<FailureLines>）
@@ -932,10 +932,10 @@ describe('StorageNotice の配線（呼び出しの形ごと一意に当てる�
     expect(failure).toContain('onClick={() => { void bucketListRef.current?.reload() }}')
     expect(failure).toContain('disabled={bucketList.loading}')
     // 画面の文を足したのは、listError の表示と「確かめています…」だけ（掟5）。同じ文を2回出さない
-    expect(count(notice, '保存場所の一覧を確かめられませんでした。')).toBe(1)
-    expect(count(notice, 'もう一度確かめる')).toBe(1)
+    expect(count(notice, '保存場所の一覧を確認できませんでした。')).toBe(1)
+    expect(count(notice, '再確認')).toBe(1)
     expect(count(notice, 'bucketList.listError')).toBe(2) // 出すかの条件と、出す文
-    expect(count(notice, '保存場所を確かめています…')).toBe(1)
+    expect(count(notice, '保存場所を確認しています…')).toBe(1)
   })
 
   it('★★★ 選ぶ口はラジオだけ（pick）。選びを直接書く口が無い', () => {
@@ -955,7 +955,7 @@ describe('StorageNotice の配線（呼び出しの形ごと一意に当てる�
     // 「用意する（費用に同意）」のボタンだけを切り出す（隣の「キャンセル」の disabled に当たらない）
     const button = between(component, 'onClick={prepare}', '用意する（費用に同意）\'}</button>')
     expect(button).toContain('disabled={!canPrepare(bucketList, busy)}')
-    expect(button).toContain("{busy ? '用意しています…' : bucketList.loading ? '保存場所を確かめています…' : '用意する（費用に同意）'}")
+    expect(button).toContain("{busy ? '用意しています…' : bucketList.loading ? '保存場所を確認しています…' : '用意する（費用に同意）'}")
     // 直す前の形（読み直し中・一覧の失敗を見ない）へ戻っていない
     expect(component).not.toContain('disabled={busy || reloading}')
     expect(component).not.toContain('onClick={prepare}\n                disabled={busy}\n')

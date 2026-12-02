@@ -24,6 +24,14 @@ const hooks = vi.hoisted(() => ({
   rendered: [] as { type: unknown; props: any; key: unknown }[],
 }))
 
+/**
+ * 一覧の行の見た目（PublishedListRow）は状態を持たない関数なので、描かれたらその場で中身（ボタンなど）も描かせる（0.6.41 で一覧から切り出した。
+ * 代役は関数の部品を展開しないので、ここで展開しないと行のボタンが描いたものに現れない）。
+ */
+const expandRow = (type: unknown, props: any): void => {
+  if (typeof type === 'function' && type.name === 'PublishedListRow') (type as (p: unknown) => unknown)(props)
+}
+
 vi.mock('react', () => ({
   useState: (init: unknown) => {
     const i = hooks.index++
@@ -37,11 +45,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); expandRow(type, props); return null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); expandRow(type, props); return null }
   return { jsxDEV, Fragment: () => null }
 })
 
@@ -179,7 +187,7 @@ describe('📡 一覧 → 専有型の行（TeardownRow＋dedicatedTeardownSpec�
     expect(view!.props.notes).toEqual([])
     expect(view!.props.words).toBe(dedicatedTeardownSpec.words)
     // V1: 押し直す場所の呼び方は「この一覧の 🗑 削除」。専有型の行のボタンの名前と同じ
-    expect(view!.props.retryHint).toBe('この一覧の 🗑 削除')
+    expect(view!.props.retryHint).toBe('「🗑 削除」')
     expect(view!.props.retryHint).toContain(dedicatedTeardownSpec.words.rowButton)
     // 管理画面の行き先: 公開先もコントロールパネルも、さくらのクラウドのコントロールパネル（専有型は同じ入口）
     expect(view!.props.serviceConsoleUrl).toBe(PUBLISH_TARGET_CONSOLE['sakura-apprun-dedicated'])
@@ -190,8 +198,8 @@ describe('📡 一覧 → 専有型の行（TeardownRow＋dedicatedTeardownSpec�
   })
 
   // 2026-10-08 検分 C: 保存場所だけが残ったあとの案内は「プロジェクトを開く」から手順6を押す、だったが、その時点で行は一覧から消えていて、
-  // 案内した「プロジェクトを開く」ボタンがどこにも無かった。結果欄に「このプロジェクトを開く」を足し、行のボタンと同じ処理にする。
-  it('★★★ 保存場所だけが残った結果欄に「このプロジェクトを開く」があり、行の「プロジェクトを開く」と同じ処理（onOpenProject(dir) → onClose）を呼ぶ。案内の文が指す名前と一致する', async () => {
+  // 案内した「プロジェクトを開く」ボタンがどこにも無かった。結果欄に「プロジェクトを開く」を足し、行のボタンと同じ処理にする。
+  it('★★★ 保存場所だけが残った結果欄に「プロジェクトを開く」があり、行の「プロジェクトを開く」と同じ処理（onOpenProject(dir) → onClose）を呼ぶ。案内の文が指す名前と一致する', async () => {
     await openList()
     const alpha = rowOf('alpha')
     alpha.props.onOutcome(alpha.props.entry, outcomeOf(STORAGE_ONLY))
@@ -199,13 +207,13 @@ describe('📡 一覧 → 専有型の行（TeardownRow＋dedicatedTeardownSpec�
     const view = hooks.rendered.find(el => el.type === TeardownResultView)
     expect(view, '結果の部品が描かれない').toBeTruthy()
     const action = view!.props.storageRetryAction
-    expect(action, '案内の下に出す「このプロジェクトを開く」ボタンが渡されていない').toBeTruthy()
-    expect(action.label).toBe('このプロジェクトを開く')
+    expect(action, '案内の下に出す「プロジェクトを開く」ボタンが渡されていない').toBeTruthy()
+    expect(action.label).toBe('プロジェクトを開く')
     // V9: 保存場所だけが残った回は行が残る（main は保存場所まで片づくまで公開の記録を消さない）。案内は、この行のボタンでもう一度押すと言う。
     // 案内の文は、画面に実在するボタンの名前で言う（もう無いボタンを指さない）: 行のボタン（words.rowButton）と、専有型タブの手順6「すべて削除する」
     const hint: string = view!.props.storageRetryHint
-    expect(hint).toBe('保存場所だけが残りました。この行の「🗑 削除」をもう一度押すと、残った保存場所だけを削除します。専有型タブの手順6「すべて削除する」からも削除できます。')
-    expect(hint).toContain(`この行の「${dedicatedTeardownSpec.words.rowButton}」をもう一度押す`)
+    expect(hint).toBe('保存場所が残っています。再度「🗑 削除」を押してください。')
+    expect(hint).toContain(`再度「${dedicatedTeardownSpec.words.rowButton}」を押してください`)
     expect(hint).not.toContain('破棄')
     expect(hint, '行が一覧から消えると言う旧い文へ戻っている').not.toContain('一覧から消えます')
     const panelFiles = ['src/renderer/components/AppRunDedicatedPanel.tsx', 'src/renderer/components/DedicatedTeardownSection.tsx']
@@ -303,7 +311,7 @@ describe('📡 一覧 → 専有型の行（TeardownRow＋dedicatedTeardownSpec�
 // 3B の検分: 「一覧から削除」のツールチップは、全部の行で「先に「破棄」してください」と直書きだった。専有型の行のボタンは「🗑 削除」で食い違い、
 // レンタルサーバ・Vercel の行には破棄のボタン自体が無い（V1 の言い換えは「🗑 破棄」の完全一致で数えたため、この言い回しは拾えていなかった）。
 describe('「一覧から削除」のツールチップは、その行の公開先のボタン名で、先に消す操作を言う', () => {
-  const HEAD = '記録だけを消します。公開したもの自体は消えません'
+  const HEAD = '記録を消去'
   const forgetTitle = (): string => {
     const b = hooks.rendered.find(el => el.type === 'button' && textOf(el.props).trim() === '一覧から削除')
     expect(b, '「一覧から削除」が描かれていない').toBeTruthy()
@@ -317,22 +325,21 @@ describe('「一覧から削除」のツールチップは、その行の公開�
     ['sakura-apprun-dedicated', dedicatedTeardownSpec, '「🗑 削除」'],
     ['sakura-apprun', sharedTeardownSpec, '「🗑 破棄」'],
     ['hanamii', hanamiiTeardownSpec, '「🗑 破棄」'],
-  ] as const)('★★★ %s の行（🗑 がある）: 先に%sを押す、と言う。行のボタンの名前（words.rowButton）と同じ', async (target, spec, quoted) => {
+  ] as const)('★★★ %s の行（🗑 がある）: ツールチップは「記録を消去」だけ（先に押すボタンは言わない）', async (target, spec) => {
     only(target)
     await openList()
     const row = hooks.rendered.find(el => el.type === TeardownRow && el.props.spec === spec)
     expect(row, `${target} の行が描かれていない`).toBeTruthy()
     hooks.rendered = []
     row!.props.render({ button: 'BTN', below: null, busy: false })
-    expect(forgetTitle()).toBe(`${HEAD}（先に${quoted}を押してください）`)
-    expect(forgetTitle()).toContain(`「${spec.words.rowButton}」`)
+    expect(forgetTitle()).toBe(HEAD)
   })
 
   it.each(['vercel', 'sakura-rental'])('★★★ %s の行（🗑 が無い）: 存在しない「破棄」を指さず、上の案内に従うと言う', async (target) => {
     only(target)
     await openList()
     expect(hooks.rendered.filter(el => el.type === TeardownRow), '前提: この公開先に 🗑 は無い').toHaveLength(0)
-    expect(forgetTitle()).toBe(`${HEAD}（先に上の案内のとおり、サービス側で消してください）`)
+    expect(forgetTitle()).toBe(HEAD)
     expect(forgetTitle()).not.toContain('破棄')
   })
 })

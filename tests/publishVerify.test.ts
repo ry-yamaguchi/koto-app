@@ -74,7 +74,7 @@ describe('待ち方', () => {
 describe('画面に出す言葉', () => {
   it('★★ 古いままなら、そう言う（黙って成功に見せない）', () => {
     const m = verifyMessage('stale')
-    expect(m).toContain('まだ古い内容')
+    expect(m).toContain('古い内容')
     expect(m).toContain('公開')
   })
 
@@ -84,7 +84,8 @@ describe('画面に出す言葉', () => {
 
   it('★★ 確認できなかっただけのときは、失敗と混ぜない', () => {
     const m = verifyMessage('unreachable')
-    expect(m).toContain('公開そのものは完了しています')
+    expect(m).toContain('確認できません')
+    expect(m).not.toContain('失敗')
   })
 
   // B（D-7b・検分の指摘）: 画面（AppRunDedicatedPanel.tsx 等）は文言を素の <p> に流すだけで
@@ -225,7 +226,7 @@ describe('専有型の確認の言葉（D-7）', () => {
 
   it('★★ 503（後ろに健全なコンテナがいない）は、はっきり「応答していない」と言い、ログの場所まで案内する', () => {
     const m = dedicatedVerifyMessage('no-backend')
-    expect(m).toContain('アプリがまだ応答していません')
+    expect(m).toContain('アプリが応答していません')
     expect(m).toContain('503')
     expect(m).toContain('ランタイムログ')
     // 「公開しました」で終わらせない（2026-09-16 の事故そのもの）
@@ -235,14 +236,16 @@ describe('専有型の確認の言葉（D-7）', () => {
   it('★★ 古い内容のままなら、そう言う（黙って成功に見せない）', () => {
     const m = dedicatedVerifyMessage('stale')
     expect(m).toContain('古い内容のまま')
-    expect(m).toContain('手順8')
+    expect(m).toContain('再度「🚀 公開する（更新）」を押してください。')
+    expect(m, '節の名前でボタンを指さない').not.toContain('手順8')
     expect(m, '旧い丸数字の案内が戻っている').not.toContain('⑧')
   })
 
   it('★★ 確かめられなかっただけのときは、失敗と混ぜない', () => {
     const m = dedicatedVerifyMessage('unreachable')
-    expect(m).toContain('確かめられませんでした')
-    expect(m).toContain('公開の処理自体は完了しています')
+    expect(m).toContain('確認できませんでした')
+    expect(m).toContain('公開は完了しています')
+    expect(m).toContain('公開先を開いて確認してください') // 次の操作（手本25）
     expect(m).not.toContain('手続き') // 0.6.21（作者の決定 2026-10-01）: 「手続きは通りました」は「処理は完了しました」に揃えた。直す前の言い方は戻さない
   })
 
@@ -281,8 +284,8 @@ describe('専有型の確認の言葉（D-7）', () => {
   // ── D-19（2026-09-16）: Node アプリの結果 `responding` ───────────────────────────
   it('★★ responding は「応答した」と言い切り、**中身が新しいかは確かめていない**と断る', () => {
     const m = dedicatedVerifyMessage('responding')
-    expect(m).toContain('応答することを確認しました')
-    expect(m).toContain('中身が新しいかまでは確かめていません')
+    expect(m).toContain('応答しています')
+    expect(m).toContain('中身が新しいかは確認していません')
     // ok の一文（言い切り）と同じ文字列にしない——同じなら、確かめていないことを確かめたことにする
     expect(m).not.toBe(dedicatedVerifyMessage('ok'))
   })
@@ -578,7 +581,7 @@ describe('O-1 judgePeerCertificate: 相手の証明書の状態', () => {
     expect(judgePeerCertificate({ ...OK_CERT, valid_from: 'Oct  1 00:00:00 2026 GMT' }, HOST, NOW)).toBe('not-yet-valid')
     const line = siteCheckLines({ dns: 'match', cert: 'not-yet-valid', httpsOpen: 'rejected', app: null })[1]
     expect(line).not.toContain('期限が切れています')
-    expect(line).toContain('まだ有効な期間に入っていません')
+    expect(line).toContain('まだ有効期間に入っていません')
   })
 
   it('★★ このホスト名を含まない → name-mismatch', () => {
@@ -657,7 +660,7 @@ describe('O-1 siteCheckLines: 画面に出す行（1行につき1つの軸）', 
     const lines = siteCheckLines({ dns: 'match', cert: 'issued', httpsOpen: 'ok', app: 'no-backend' })
     expect(lines[1]).toBe('✅ https の証明書が発行されています')
     expect(lines[3].startsWith('❌')).toBe(true)
-    expect(lines[3]).toContain('アプリがまだ応答していません')
+    expect(lines[3]).toContain('アプリが応答していません')
     // アプリの文は手順8と同じ一元定義（同じ観測に2つの言い方を作らない・掟10）
     expect(lines[3]).toBe(dedicatedVerifyMessage('no-backend'))
   })
@@ -667,16 +670,16 @@ describe('O-1 siteCheckLines: 画面に出す行（1行につき1つの軸）', 
     expect(notIssued[1]).toContain('まだ発行されていません')
     const unknown = siteCheckLines({ dns: 'unknown', cert: 'unknown', httpsOpen: 'unknown', app: null })
     for (const line of unknown) {
-      expect(line.startsWith('ℹ️')).toBe(true)
+      expect(line.startsWith('ℹ️')).toBe(false)
       expect(line).not.toContain('ありません（')
     }
     // 2026-10-09 画面の文を短くする（T035）: ドメインの向き先の行だけ、「確かめられませんでした（この端末から調べられませんでした）」を
     // 「この端末から調べられませんでした」の1つにした。ここは引けなかったこと自体が観測なので「この端末」と言ってよい。
-    expect(unknown[0]).toContain('この端末から調べられませんでした')
-    expect(unknown[0]).not.toContain('確かめられませんでした（')
+    expect(unknown[0]).toContain('ドメインの向き先を確認できませんでした')
+    expect(unknown[0]).not.toContain('確認できませんでした（')
     // 証明書・ブラウザ・アプリの3行は、原因を「この端末」と断定しない（今までどおり）
     for (const line of unknown.slice(1)) {
-      expect(line).toContain('確かめられませんでした')
+      expect(line).toContain('確認できませんでした')
       expect(line).not.toContain('この端末から')
     }
   })
@@ -689,7 +692,7 @@ describe('O-1 siteCheckLines: 画面に出す行（1行につき1つの軸）', 
     expect(lines[0].startsWith('❌')).toBe(true)
     for (const line of lines.slice(1)) {
       expect(line, `✅ のまま出ている: ${line}`).not.toMatch(/^✅/)
-      expect(line).toContain('このアプリのものとは限りません')
+      expect(line).toContain('このアプリとは限りません')
     }
     // ドメインが向いていると確かめられたときは、そのまま ✅（不必要に悪い側へも倒さない）
     const ok = siteCheckLines({ dns: 'match', cert: 'issued', httpsOpen: 'ok', app: 'responding' })
@@ -708,7 +711,7 @@ describe('O-1 siteCheckLines: 画面に出す行（1行につき1つの軸）', 
     expect(line).not.toContain('取り直す') // 0.6.21: 「取り直す」は「再取得」に揃えた。直す前の言い方は戻さない
     // 本当に引けなかったときだけ「この端末から」と言う
     expect(siteCheckLines({ dns: 'unknown', cert: 'unknown', httpsOpen: 'unknown', app: null })[0])
-      .toContain('この端末から調べられませんでした')
+      .toContain('ドメインの向き先を確認できませんでした')
   })
 
   it('★ 並びは ドメイン → 証明書 → ブラウザ → アプリ（先に直すべきものが上）', () => {
@@ -718,7 +721,7 @@ describe('O-1 siteCheckLines: 画面に出す行（1行につき1つの軸）', 
     expect(lines[2]).toContain('ブラウザ')
   })
 
-  it('★ 各行の頭は ✅／⚠️／❌／ℹ️ のどれか。次の一手が要る行には、それも書く', () => {
+  it('★ 各行の頭に ℹ️ を付けない。次の一手が要る行には、それも書く', () => {
     const all: Array<Parameters<typeof siteCheckLines>[0]> = []
     for (const dns of ['match', 'mismatch', 'not-found', 'no-record', 'unknown'] as const) {
       for (const cert of ['issued', 'not-issued', 'name-mismatch', 'expired', 'not-yet-valid', 'unknown'] as const) {
@@ -731,12 +734,12 @@ describe('O-1 siteCheckLines: 画面に出す行（1行につき1つの軸）', 
     }
     for (const r of all) {
       for (const line of siteCheckLines(r)) {
-        expect(line, `頭に印が無い: ${line}`).toMatch(/^(✅|⚠️|❌|ℹ️)/)
+        expect(line, `ℹ️ が付いている: ${line}`).not.toMatch(/^ℹ️/)
       }
     }
     // 直し方が要る行には、次に何をするかが書いてある
     expect(siteCheckLines({ dns: 'not-found', cert: 'unknown', httpsOpen: 'unknown', app: null })[0]).toContain('A レコード')
-    expect(siteCheckLines({ dns: 'match', cert: 'not-issued', httpsOpen: 'rejected', app: null })[1]).toContain('もう一度')
+    expect(siteCheckLines({ dns: 'match', cert: 'not-issued', httpsOpen: 'rejected', app: null })[1]).toContain('再度')
     expect(siteCheckLines({ dns: 'match', cert: 'expired', httpsOpen: 'rejected', app: null })[1]).toContain('コントロールパネル')
   })
 

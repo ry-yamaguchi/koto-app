@@ -325,18 +325,18 @@ describe('restoreNoteMessage', () => {
     const msg = restoreNoteMessage({ label: 'トップページを青くして', restored: 3, deleted: 1 })
     expect(msg).toEqual({
       role: 'assistant',
-      content: '🕘 「トップページを青くして」の時点までファイルを戻しました（3件を復元・1件を削除。会話はそのまま残っています）',
+      content: '「トップページを青くして」の時点までファイルを戻しました。復元3件・削除1件。会話は残っています。',
     })
   })
 
   it('label が無ければ「選んだ時点」になる', () => {
     const msg = restoreNoteMessage({ label: null, restored: 0, deleted: 2 })
-    expect(msg.content).toBe('🕘 選んだ時点までファイルを戻しました（0件を復元・2件を削除。会話はそのまま残っています）')
+    expect(msg.content).toBe('選んだ時点までファイルを戻しました。復元0件・削除2件。会話は残っています。')
   })
 
   it('件数が0でもそのまま埋め込む（該当なしを隠さない）', () => {
     const msg = restoreNoteMessage({ label: null, restored: 0, deleted: 0 })
-    expect(msg.content).toContain('0件を復元・0件を削除')
+    expect(msg.content).toContain('復元0件・削除0件')
   })
 
   // toolNote を付けると AI へ送られなくなり（chatTurn.ts の TurnMessage のコメント参照）、

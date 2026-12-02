@@ -4,7 +4,7 @@ import { currentAiChoice, rememberProjectBrain, type AiBrain } from '../projectA
 import { subscribeAiChoice, getAiChoiceVersion } from '../aiChoiceSignal'
 
 /** チャットモードの表示（押せない）のツールチップ。 */
-export const CHAT_MODE_TITLE = 'Claude は、プロジェクトを開いた画面（IDEモード）で使えます'
+export const CHAT_MODE_TITLE = 'Claude は IDEモードで使えます'
 
 export type BrainToggleView = {
   /** 押して切り替えられる表示か（false なら button ではなく span で出す）。 */
@@ -16,7 +16,7 @@ export type BrainToggleView = {
 /**
  * 表示の中身（純関数）。chatMode は、Claude のキー・compact にかかわらず、押せない固定の表示。
  * ただし さくらのAI Engine のキーが無いとき（hasEngineKey=false）は何も出さない（null）。そのチャットは誰も答えず、
- * 画面の中央が「Claudeモードは、プロジェクトを開いた画面（IDEモード）でご利用ください」と案内するので、
+ * 画面の中央が「Claude は IDEモードで使えます」と案内するので、
  * 「さくらのAI Engine」と出すと食い違う（2026-10-15 検分。送信欄の下も、キーが無ければ AI Engine と書かない）。
  * chatMode でないとき（IDE の右下・AIチャット欄の横）は、両方のキーがあるときだけ押せる（canToggle）。
  */
@@ -25,8 +25,8 @@ export function brainToggleView(o: { canToggle: boolean; claudeActive: boolean; 
   // ツールチップは compact でも省略せず正式名称で出す（表示名だけを短くする）。
   const title = o.canToggle
     ? (o.claudeActive
-      ? 'このプロジェクトで使う AI: Claude（クリックで さくらのAI Engine に切り替え）'
-      : 'このプロジェクトで使う AI: さくらのAI Engine（クリックで Claude に切り替え）')
+      ? '使う AI: Claude（押すと さくらのAI Engine に切り替え）'
+      : '使う AI: さくらのAI Engine（押すと Claude に切り替え）')
     : (o.claudeActive ? '使う AI: Claude' : '使う AI: さくらのAI Engine')
   const label = o.compact
     ? (o.claudeActive ? '🧠 Claude' : '🧠 AI Engine')

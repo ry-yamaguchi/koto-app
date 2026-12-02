@@ -231,7 +231,7 @@ describe('A. main の想定外の throw: 足りない吹き出し（依頼→失
     h.runImpl = async (_spec, ports) => {
       ports.emit({ kind: 'append', msg: { role: 'user', content: 'こんにちは' } })
       ports.emit({ kind: 'append', msg: { role: 'assistant', content: '' } })
-      ports.emit({ kind: 'replaceLast', msg: failureBubbleOf('（画像の読み取りに失敗しました。もう一度お試しください）') })
+      ports.emit({ kind: 'replaceLast', msg: failureBubbleOf('画像を読み取れませんでした。再度送信してください。') })
     }
     const dir = mkDir()
     const { wc } = fakeWc()

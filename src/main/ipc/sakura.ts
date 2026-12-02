@@ -34,9 +34,9 @@ type ChatMsg = {
 // src/main/github/client.ts の describeCreateRepoError、src/main/claude/client.ts の describeClaudeError と
 // 同じ考え方（既知の原因のみ日本語化し、未知はメッセージの先頭を短く見せる）。
 // 状態番号と、回線断・時間切れ・安全な接続の判定と文は、チャットの失敗文（shared/aiToolsCore.ts の formatChatError）と
-// 同じ共通の層（shared/failureText.ts）を通る。接続テストは読み取りなので「もう一度お試しください」と言う。
-const SAKURA_NOT_FOUND = 'さくらのAI Engine からモデルの一覧を取得できませんでした（404）。しばらく待ってから、もう一度お試しください。'
-const SAKURA_SERVER = 'さくらのAI Engine 側で一時的な問題が起きています。しばらく待ってから、もう一度お試しください。'
+// 同じ共通の層（shared/failureText.ts）を通る。接続テストは読み取りなので「再度お試しください」と言う。
+const SAKURA_NOT_FOUND = 'さくらのAI Engine からモデルの一覧を取得できませんでした（404）。しばらく待ってから、再度お試しください。'
+const SAKURA_SERVER = 'さくらのAI Engine 側で一時的な問題が起きています。しばらく待ってから、再度お試しください。'
 // 共通の層が見分けられない回線断の文面（node-fetch の 'request to … failed, reason: …' など）の文を得るための、SDK の回線断の文面。
 const OFFLINE_SAMPLE = 'Connection error.'
 
@@ -49,7 +49,7 @@ export function describeSakuraError(e: unknown): string {
     return withFailureDetail('APIキーが正しくないようです。コピーし直して貼り付けてください', e)
   }
   if (status === 429) {
-    return withFailureDetail('アクセスが集中しています。しばらく待ってからもう一度お試しください', e)
+    return withFailureDetail('アクセスが集中しています。しばらく待ってから、再度お試しください。', e)
   }
   if (status === 404) return withFailureDetail(SAKURA_NOT_FOUND, e)
   if (status !== undefined && status >= 500 && status < 600) return withFailureDetail(SAKURA_SERVER, e)

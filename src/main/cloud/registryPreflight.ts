@@ -6,9 +6,10 @@
 import { readContainerRegistryList, type SakuraCloudClient } from './client'
 import type { PreflightCheck } from '../../shared/preflight'
 import { withFailureDetail } from '../../shared/failureText'
+import { joinFailureDetail } from '../../shared/failureDetail'
 
 const LABEL = 'コンテナレジストリ'
-export const REGISTRY_UNREADABLE_NOTE = 'レジストリの一覧の応答を読み取れませんでした（公開はできます）。'
+export const REGISTRY_UNREADABLE_NOTE = joinFailureDetail('確認できませんでした。', 'レジストリの一覧の応答を確認できませんでした。')
 
 type Row = Pick<PreflightCheck, 'status' | 'note' | 'fix'>
 
@@ -18,7 +19,7 @@ export async function registryPreflightRow(
   recorded: string | undefined,
 ): Promise<{ id: 'registry'; label: string } & Row> {
   const row = (r: Row) => ({ id: 'registry' as const, label: LABEL, ...r })
-  const unconfirmed = (e?: unknown) => row({ status: 'warn', note: e === undefined ? '確認できませんでした（公開はできます）。' : withFailureDetail('確認できませんでした（公開はできます）。', e) })
+  const unconfirmed = (e?: unknown) => row({ status: 'warn', note: e === undefined ? '確認できませんでした。' : withFailureDetail('確認できませんでした。', e) })
   try {
     const listed = await client.listContainerRegistries(region)
     if (!(listed.dryRun === false && listed.ok)) return unconfirmed()
@@ -28,6 +29,6 @@ export async function registryPreflightRow(
     if (rows === null) return row({ status: 'warn', note: REGISTRY_UNREADABLE_NOTE })
     if (rows.some(r => r.subdomainLabel === recorded)) return row({ status: 'ok', note: `『${recorded}』が使えます。` })
     // **直し方が分かっているなら、その場で押せるようにする**（2026-08-14 Ryosuke 指摘）
-    return row({ status: 'ng', note: `『${recorded}』が見つかりません（削除された可能性があります）。下のボタンで作り直せます。`, fix: 'reset-registry' })
+    return row({ status: 'ng', note: joinFailureDetail(`『${recorded}』が見つかりません。`, '削除された可能性があります。'), fix: 'reset-registry' })
   } catch (e) { return unconfirmed(e ?? new Error('unknown')) }
 }

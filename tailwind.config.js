@@ -13,6 +13,8 @@ module.exports = {
         surface: 'rgb(var(--bg-surface-rgb) / <alpha-value>)',
         elevated: 'rgb(var(--bg-elevated-rgb) / <alpha-value>)',
         overlay: 'rgb(var(--bg-overlay-rgb) / <alpha-value>)',
+        shelf: 'rgb(var(--shelf-rgb) / <alpha-value>)',
+        card: 'rgb(var(--card-rgb) / <alpha-value>)',
         line: 'rgb(var(--border-rgb) / <alpha-value>)',
         'line-soft': 'rgb(var(--border-soft-rgb) / <alpha-value>)',
         ink: {

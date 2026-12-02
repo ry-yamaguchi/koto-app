@@ -231,7 +231,7 @@ const rows = () => rowsOf(view())
 /** 「保存場所: koto-rc-s1022　（ほかのプロジェクトと共有）」の行（無ければ undefined）。 */
 const placementRow = () => rows().find(t => t.startsWith('保存場所: '))
 const headline = () => rows()[0]
-const warned = (rs: string[] = rows()) => rs.some(t => t.includes('⚠️ この保存場所は見つかりません'))
+const warned = (rs: string[] = rows()) => rs.some(t => t.includes('保存場所が見つかりません'))
 
 /** 要求を受けた時点の画面を残す（描画の最中に呼ばれたときは残さない）。 */
 function record(at: string): void {
@@ -687,7 +687,7 @@ describe('controller: 応答の siteReady を状態に入れる（true と確か
 })
 
 describe('部品の描画: 記録にある保存場所が見つからないときの黄色い注意', () => {
-  it('★★★ h1. 読めた0件の一覧＋記録あり → 「⚠️ この保存場所は見つかりません」が出る', async () => {
+  it('★★★ h1. 読めた0件の一覧＋記録あり → 「保存場所が見つかりません」が出る', async () => {
     disk.placement[A] = rec(S1022)
     disk.buckets = []
     await mount()
@@ -707,7 +707,7 @@ describe('部品の描画: 記録にある保存場所が見つからないと�
     await mount()
     expect(placementRow()).toContain(S1022)
     expect(warned()).toBe(false)
-    expect(rows().some(t => t.includes('⚠️ 保存場所の一覧を確かめられませんでした。'))).toBe(true)
+    expect(rows().some(t => t.includes('保存場所の一覧を確認できませんでした。'))).toBe(true)
   })
 
   it('★★ h4. 設定の知らせで一覧が0件になったとき（記録は残っている）も出る', async () => {
@@ -726,7 +726,7 @@ describe('部品の描画: 記録にある保存場所が見つからないと�
     await mount()
     expect(placementRow()).toContain(S1022)
     expect(warned(), '利用開始を確かめられていないのに「見つかりません」と言った').toBe(false)
-    expect(rows().some(t => t.includes('⚠️ 保存場所の一覧を確かめられませんでした。'))).toBe(false)
+    expect(rows().some(t => t.includes('保存場所の一覧を確認できませんでした。'))).toBe(false)
   })
 
   it('★★★ h6. h5 の問い合わせが直って、読み直しで siteReady: true の0件になれば、そのとき「見つかりません」が出る', async () => {

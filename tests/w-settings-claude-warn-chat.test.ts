@@ -44,7 +44,7 @@ describe('W-53: claudeChatWarningText（超えたときにチャット欄へ出�
   it('★ 超えていれば注記を返し、送信を止めない旨を含む', () => {
     const text = claudeChatWarningText(6, 5)
     expect(text).not.toBeNull()
-    expect(text).toContain('⚠️')
+    expect(text).toContain('超えています')
     expect(text).toMatch(/\$/) // 金額を示す
     expect(text).toContain('止めていません') // 送信は止めない
   })

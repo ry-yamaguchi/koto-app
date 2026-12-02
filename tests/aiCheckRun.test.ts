@@ -122,7 +122,7 @@ describe('返事を信用しない', () => {
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', 'key-1')
     expect(r.verdict).toBe('skip')
-    expect(r.report).toBe('AI の返事を読み取れませんでした。もう一度試すか、設定で別のモデルを選んでください。')
+    expect(r.report).toBe('AI の返事を確認できませんでした。再度実行するか、別のモデルを選んでください。')
   })
 
   it('空の返事も読めない回', async () => {
@@ -131,7 +131,7 @@ describe('返事を信用しない', () => {
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', 'key-1')
     expect(r.verdict).toBe('skip')
-    expect(r.report).toContain('AI の返事を読み取れませんでした。')
+    expect(r.report).toContain('AI の返事を確認できませんでした。')
   })
 
   it('★ 送っていないファイル名の指摘は、result にも report にも出ない', async () => {
@@ -184,7 +184,7 @@ describe('利用量', () => {
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', 'key-1')
     expect(sent).toHaveLength(0)
-    expect(r).toEqual({ verdict: 'skip', report: 'AI利用上限に達しているため、セキュリティチェックを省略しました。' })
+    expect(r).toEqual({ verdict: 'skip', report: 'AI利用上限に達したため、確認を省略しました。' })
   })
 
   it('キーが無いとき、要求は0件で、今の文の skip', async () => {
@@ -192,7 +192,7 @@ describe('利用量', () => {
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', '')
     expect(sent).toHaveLength(0)
-    expect(r.report).toBe('APIキーが未設定のため、セキュリティチェックを省略しました。')
+    expect(r.report).toBe('APIキーが未設定のため確認できませんでした。認証情報で設定してください。')
   })
 
   it('対象が無いとき、要求は0件で、今の文の skip', async () => {
@@ -200,7 +200,7 @@ describe('利用量', () => {
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', 'key-1')
     expect(sent).toHaveLength(0)
-    expect(r).toEqual({ verdict: 'skip', report: 'チェック対象のコードファイルが見つかりませんでした。' })
+    expect(r).toEqual({ verdict: 'skip', report: 'チェックするコードファイルがありません。' })
   })
 })
 
@@ -213,12 +213,12 @@ describe('runAiCheck を直に呼ぶ（計画のあと）', () => {
 
     const noKey = await runAiCheck(plan, '')
     expect(sent).toHaveLength(0)
-    expect(noKey).toEqual({ verdict: 'skip', report: 'APIキーが未設定のため、セキュリティチェックを省略しました。' })
+    expect(noKey).toEqual({ verdict: 'skip', report: 'APIキーが未設定のため確認できませんでした。認証情報で設定してください。' })
 
     mocks.budget = { allowed: false, message: 'x' }
     const over = await runAiCheck(plan, 'key-1')
     expect(sent).toHaveLength(0)
-    expect(over).toEqual({ verdict: 'skip', report: 'AI利用上限に達しているため、セキュリティチェックを省略しました。' })
+    expect(over).toEqual({ verdict: 'skip', report: 'AI利用上限に達したため、確認を省略しました。' })
   })
 
   it('許されているとき、計画のとおりに送り、warning は報告の2行目に入る', async () => {
@@ -335,7 +335,7 @@ describe('依頼文に載せていない名前への指摘は、送った名前�
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', 'key-1')
     expect(r.findings!.map(x => x.file)).toEqual([secrets[19]])
-    expect(r.report).toContain('読み取れなかったものが1件')
+    expect(r.report).toContain('読み取れなかった指摘が1件')
   })
 
   it('★ 対象外の名前が上限（80件）を超えたぶんは、指しても読み取れなかった指摘になる', async () => {
@@ -345,7 +345,7 @@ describe('依頼文に載せていない名前への指摘は、送った名前�
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', 'key-1')
     expect(r.findings!.map(x => x.file)).toEqual([others[79]])
-    expect(r.report).toContain('読み取れなかったものが1件')
+    expect(r.report).toContain('読み取れなかった指摘が1件')
   })
 
   it('★ .env への指摘は、公開されないので取り上げない（要確認にもならない）', async () => {

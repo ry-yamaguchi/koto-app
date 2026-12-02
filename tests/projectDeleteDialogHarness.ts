@@ -29,11 +29,11 @@ export type Fake = {
 }
 
 export const DIR = '/tmp/ws/proj-a'
-export const emptyFacts = (): ProjectDeleteFacts => ({ targets: [], unreadable: false, unconfirmed: false, dedicated: null, placements: [], running: null, sharedLeftover: null, sharedRegistry: null, twins: null })
+export const emptyFacts = (): ProjectDeleteFacts => ({ targets: [], unreadable: false, unconfirmed: false, dedicated: null, placements: [], placementsRead: true, running: null, sharedLeftover: null, sharedRegistry: null, twins: null })
 
 export function createDialogHarness(hooks: Hooks, fake: Fake) {
   /** 画面が呼んだ順（runningOp・exists・trash・close・deleted）と、その中身。'trash' はプロジェクトのフォルダを移す口 fs.trashProject の呼び出し（0.6.24 E-4）。汎用の fs.trash は 'fs.trash' と残す（ここへ来たら失敗）。 */
-  const t = { calls: [] as string[], trashed: [] as string[], trashOpts: [] as unknown[], deleted: [] as string[] }
+  const t = { calls: [] as string[], trashed: [] as string[], trashOpts: [] as unknown[], deleted: [] as string[], notices: [] as { title: string; body: string }[] }
   const api = {
     /** 走っている操作の答え（readRunningOp）。Error なら聞くと投げる。 */
     running: null as { op: '作成' | '削除' | '公開'; target: string } | null | Error,
@@ -45,11 +45,14 @@ export function createDialogHarness(hooks: Hooks, fake: Fake) {
     /** fs.trashProject が返す値そのもの（形の違う答えの試験用）。 */
     trashAnswer: undefined as unknown,
     alerts: [] as string[],
+    /** 画面が window.dispatchEvent で送った知らせの種類（'sakura-meta-changed' など）。 */
+    events: [] as string[],
   }
   ;(globalThis as any).window = {
     // 画面が window.alert を呼んだら失敗にする（プロジェクト削除の window.alert は 0 件。呼ばれたら記録して、テストが見つける）
     alert: (m: string) => { t.calls.push('alert'); api.alerts.push(m) },
     confirm: () => { t.calls.push('confirm'); return true },
+    dispatchEvent: (e: { type: string }) => { api.events.push(e.type); return true },
     electronAPI: {
       publishMeta: { runningOp: async () => { t.calls.push('runningOp'); if (api.running instanceof Error) throw api.running; return api.running } },
       fs: {
@@ -64,17 +67,21 @@ export function createDialogHarness(hooks: Hooks, fake: Fake) {
       },
     },
   }
+  const hooksState = { deletedThrows: null as null | Error }
   const props = {
     projectDir: DIR,
     onClose: () => { t.calls.push('close') },
-    onDeleted: async (p: string) => { t.calls.push('deleted'); t.deleted.push(p) },
+    /** deleted.throws を立てると、後始末（onDeleted）が投げる回を作れる（知らせが後始末より前に出ることの試験用）。 */
+    onDeleted: async (p: string) => { t.calls.push('deleted'); t.deleted.push(p); if (hooksState.deletedThrows) throw hooksState.deletedThrows },
+    /** 移し終えた知らせ（notify）。calls には積まない（呼び順の既存の表明を変えない）。数と中身は notices。 */
+    notify: async (o: { title: string; body: string }) => { t.notices.push(o) },
   }
 
   const reset = () => {
-    t.calls.length = 0; t.trashed.length = 0; t.trashOpts.length = 0; t.deleted.length = 0; api.alerts.length = 0
+    t.calls.length = 0; t.trashed.length = 0; t.trashOpts.length = 0; t.deleted.length = 0; t.notices.length = 0; api.alerts.length = 0; api.events.length = 0
     fake.facts = emptyFacts(); fake.readCalls = []; fake.gate = null
     fake.teardownCalls = []; fake.teardownResult = () => Promise.resolve([])
-    api.running = null; api.exists = true; api.trash = null; api.trashThrows = null; api.trashAnswer = undefined
+    api.running = null; api.exists = true; api.trash = null; api.trashThrows = null; api.trashAnswer = undefined; hooksState.deletedThrows = null
   }
   const clearCalls = () => { t.calls.length = 0; api.alerts.length = 0 }
 
@@ -114,8 +121,11 @@ export function createDialogHarness(hooks: Hooks, fake: Fake) {
     const flat = (c: any): string => Array.isArray(c) ? c.map(flat).join('') : (typeof c === 'string' || typeof c === 'number') ? String(c) : ''
     return flat(p?.children)
   }
-  const paragraphs = () => els('p').map(el => textOf(el.props))
-  const mainButton = () => hooks.rendered.find(el => el.type === 'button' && /ゴミ箱に移動|破棄しています/.test(textOf(el.props)))!
+  // 0.6.41: 画面の文の頭の印は外した。段落の種類（保存場所の行・注意の行）は data-note で持つので、ここで頭に印を付け直して返す
+  // （試験が「どの種類の段落か」を言うための目印。画面の文には印は無い）。
+  const NOTE_LABEL: Record<string, string> = { storage: '💾 ', warn: '⚠️ ' }
+  const paragraphs = () => els('p').map(el => (NOTE_LABEL[(el.props as any)?.['data-note']] ?? '') + textOf(el.props))
+  const mainButton = () => hooks.rendered.find(el => el.type === 'button' && /ゴミ箱に移動|破棄しています|公開を停止しています|削除しています|確認しています|移しています/.test(textOf(el.props)))!
   const cancelButton = () => hooks.rendered.find(el => el.type === 'button' && /^キャンセル$/.test(textOf(el.props)))!
   const checkbox = () => els('input')[0]
   /** 窓（ui/Modal）。背景クリック・Esc は、Modal が onRequestClose(理由) で伝えるので、その理由を渡して呼ぶ。 */
@@ -134,7 +144,7 @@ export function createDialogHarness(hooks: Hooks, fake: Fake) {
   const withTargets = (targets: PublishTargetKind[], unreadable = false) => withFacts({ targets, unreadable })
 
   return {
-    t, api, props, reset, clearCalls, settle, rerender, render, mount, open, els, textOf, paragraphs, mainButton, cancelButton, checkbox, modal, requestClose, results, press,
+    t, api, hooksState, props, reset, clearCalls, settle, rerender, render, mount, open, els, textOf, paragraphs, mainButton, cancelButton, checkbox, modal, requestClose, results, press,
     done, failed, cancelled, nothingToDo, withFacts, withTargets,
   }
 }

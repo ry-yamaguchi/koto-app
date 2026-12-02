@@ -81,7 +81,7 @@ describe('★★★ 走っている操作の言葉: 鍵 → IPC → 材料 → �
       // 止める判断: どの公開先の何が走っていても、走っていれば止める（言葉だけが公開先で決まる）
       expect(plan.block).toEqual({ reason: 'running', op, target })
       expect(plan.teardown).toEqual([])
-      expect(projectDeleteBlockNote(plan.block!)).toBe(`いまこのプロジェクトの${word}が進んでいます。終わってから、もう一度このプロジェクトを削除してください。`)
+      expect(projectDeleteBlockNote(plan.block!)).toBe(`${word}が進んでいます。終わってから再度削除してください。`)
     })
   })
 

@@ -8,6 +8,7 @@ import {
   DATA_LAYER_FILE, DATA_LAYER_FILE_CJS,
   type StoragePlacement, type BucketRecordUsers,
 } from '../src/shared/objectStorage'
+import { storageTeardownDoneLine } from '../src/shared/teardownSupport'
 
 // 2026-08-13。公開したアプリに永続データを持たせる（S-1）。
 //
@@ -186,7 +187,8 @@ describe('破棄で何を消すか（★いちばん危ない判断）', () => {
   it('専用バケットは、Koto の分だけなら消してよい', () => {
     const t = teardownPlanFor(dedicated, MINE, NONE)
     expect(t.deleteBucket).toBe(true)
-    expect(t.note).toContain('失われ')
+    expect(t.note).toContain('保存場所も削除しました') // データを削除したことは、行の前半（storageTeardownDoneLine）が言う
+    expect(storageTeardownDoneLine('koto-x', t.note)).toBe('保存場所『koto-x』のデータを削除しました — 保存場所も削除しました。月額の課金も止まります。')
   })
 
   // 「利用者のデータあり」は「ほかのプロジェクトあり」より優先して伝える
@@ -291,8 +293,8 @@ describe('破棄で何を消すか（★いちばん危ない判断）', () => {
     it('★★ バケットごと消した回の note は、消したことを過去形で言い、勧める形（できます・します）にしない', () => {
       const s = teardownPlanFor(shared, MINE, NONE)
       const d = teardownPlanFor(dedicated, MINE, NONE)
-      expect(s.note).toBe('保存場所ごと削除しました。月額の課金も止まります。')
-      expect(d.note).toBe('このプロジェクト専用の保存場所ごと削除しました。中のデータはすべて失われ、月額の課金も止まります。')
+      expect(s.note).toBe('保存場所も削除しました。月額の課金も止まります。')
+      expect(d.note).toBe('保存場所も削除しました。月額の課金も止まります。')
       for (const t of [s, d]) expect(t.note).not.toMatch(/削除できます|削除します|ほかにありません/)
     })
   })
@@ -378,7 +380,7 @@ describe('費用の説明', () => {
   it('専用は月額の費用がかかると言う', () => {
     expect(storageCostNote('dedicated', 495)).toContain('495')
     expect(storageCostNote('dedicated', 495)).toContain('月額495円（税込）')
-    expect(storageCostNote('dedicated', 495)).toContain('作る前に金額を確認')
+    expect(storageCostNote('dedicated', 495)).toContain('作る前に確認')
   })
 
   // 共有の弱点（アクセスキーが漏れると他プロジェクトのデータにアクセスできてしまう）を隠さない

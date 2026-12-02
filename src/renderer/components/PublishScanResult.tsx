@@ -8,7 +8,7 @@ export default function PublishScanResult({ view, hideTitle }: { view: ScanView;
   function renderLine(l: ScanViewLine, i: number) {
     switch (l.kind) {
       case 'head':
-        return <p key={i} className="text-xs font-semibold text-ink">{l.text}</p>
+        return <p key={i} className={`text-xs font-semibold ${view.verdict === 'ok' ? 'text-brand-green' : view.verdict === 'warn' ? 'text-brand-yellow' : 'text-ink'}`}>{l.text}</p>
       case 'group':
         return <p key={i} className="text-[11px] font-semibold text-ink-secondary pt-1">{l.text}</p>
       case 'finding':

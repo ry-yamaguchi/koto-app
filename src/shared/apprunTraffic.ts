@@ -151,7 +151,7 @@ export function buildRollbackBody(versionName: string | null): unknown[] {
  * ②公開し直せば最新に戻ること——を伝える文言にする。
  */
 export function pinnedNotice(versionName: string): string {
-  return `⚠️ いま『${versionName}』に固定されていて、訪問者にはこのバージョンが見えています。Koto から公開し直すと、最新のバージョンに戻ります。`
+  return `『${versionName}』に固定されています。公開し直すと最新に戻ります。`
 }
 
 /**
@@ -166,7 +166,7 @@ export function pinnedNotice(versionName: string): string {
  * まるで通常運転であるかのような文言だった（この経路自体、誤った前提の上にあった）。
  */
 export function pinnedAfterApplyNotice(versionName: string): string {
-  return `⚠️ 公開しましたが、いまも『${versionName}』に固定されています（想定と違う状態です）。『最新に戻す』を押してください。`
+  return `公開しましたが、『${versionName}』に固定されたままです。「↺ 最新に戻す」を押してください。`
 }
 
 /** バージョン一覧の各行に「いま配信中」を付けるための判定材料（配分が乗っている名前）。 */

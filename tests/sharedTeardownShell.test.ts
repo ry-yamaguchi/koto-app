@@ -84,7 +84,7 @@ describe('C-1〜C-5: 断る回は、さくらのクラウドへも保存場所�
     const second = await teardown(EVENT, dir, OK_AUTH, GO)
     expect(second).toEqual({ ok: false, message: projectBusyMessage(running!, 'sakura-apprun') })
     // 共用型の破棄が走っている間は「破棄」と言う（記録の op の「削除」をそのまま言わない。破棄の確認・進み具合・結果と揃える）
-    expect(second.message).toBe('いま別の操作（破棄）を実行中です。終わってからもう一度お試しください。')
+    expect(second.message).toBe('いま別の操作（破棄）を実行中です。終わってから再度お試しください。')
     expect(h.calls).toEqual(['deleteApp app-1'])        // 2回目は1本も出ていない
 
     open()
@@ -97,7 +97,7 @@ describe('C-1〜C-5: 断る回は、さくらのクラウドへも保存場所�
     h.creds = null
     const noKey = await teardown(EVENT, dir, OK_AUTH, GO)
     expect(noKey.ok).toBe(false)
-    expect(noKey.message).toContain('APIキー未登録')
+    expect(noKey.message).toContain('APIキーが未登録です')
     h.creds = { token: 'TEST-TOKEN', secret: 'TEST-SECRET' }
 
     fs.writeFileSync(path.join(dir, '.sakura-cloud', 'env.json'), '{ これは JSON ではない', 'utf-8')
@@ -138,9 +138,8 @@ describe('C-7 保存場所の削除に失敗: 残りを全件言い、押し直�
     const first = await teardown(EVENT, dir, OK_AUTH, GO)
     expect(h.calls.some(c => c.startsWith('deleteKeys ') || c.startsWith('deleteBucket '))).toBe(false)
     expect(first).toMatchObject({ ok: false, appDeleted: true, remainingBucket: A, remainingBuckets: [A] })
-    expect(first.message).toContain(`保存場所『${A}』が残っています（消すまで月額が続きます）`)
-    expect(first.message).toContain('もう一度 🗑 破棄を押すと、保存場所の削除だけをやり直します')
-    expect(first.message).toContain('コントロールパネル')
+    expect(first.message).not.toContain('が残っています') // 残りの名前は、結果の一覧が言う（2026-12-01）
+    expect(first.message).toContain('再度破棄してください。')
     expect(stateKinds(dir)).toEqual(['bucket'])          // 消えたアプリは記録に残らない（次の公開が 404 にならない）
     expect(envBuckets(dir)).toEqual([A])
     expect(publishTargets(dir)['sakura-apprun']).toBeDefined()
@@ -176,8 +175,7 @@ describe('C-7 保存場所の削除に失敗: 残りを全件言い、押し直�
     const reply = await teardown(EVENT, dir, OK_AUTH, GO)
     expect(reply).toMatchObject({ ok: false, appDeleted: true, remainingBuckets: [A, B] })
     expect(reply.message).toContain('接続できないため')
-    // 3つの公開先の「残っています」の行は同じ関数（bucketNamesText）で並べる。区切りを変えると、専有型・HANAMII と文が割れる（3B の検分）
-    expect(reply.message).toContain(`保存場所『${A}』『${B}』が残っています（消すまで月額が続きます）。`)
+    expect(reply.message).not.toContain('が残っています') // 残りの名前は、結果の一覧が言う（2026-12-01）
     expect(stateKinds(dir)).toEqual(['bucket'])
     expect(envBuckets(dir)).toEqual([A, B])
   })
@@ -213,13 +211,13 @@ describe('C-8 コンテナレジストリ: deleteRegistry === true で、確認�
     expect(stateMeta(dir)).toBeUndefined()
   })
 
-  it('true で名前が違う・null → 削除0件・※の行・keptRegistryName（確認のあとで記録が変わった）', async () => {
+  it('true で名前が違う・null → 削除0件・※の行・keptRegistryName（確認後に記録が変わった）', async () => {
     for (const asked of ['other-registry', null, '']) {
       setup(dir, { env: [], resources: [APP], meta: { registryName: 'myreg' } })
       h.calls = []
       const reply = await teardown(EVENT, dir, OK_AUTH, { confirmed: true, deleteRegistry: true, registryName: asked })
       expect(registryCalls(), String(asked)).toEqual([])
-      expect(reply.executed.some((l: string) => l.startsWith('※ 確認のあとで、記録にあるコンテナレジストリが変わったため'))).toBe(true)
+      expect(reply.executed.some((l: string) => l.startsWith('※ 確認後にレジストリの記録が変わったため'))).toBe(true)
       expect(reply.keptRegistryName, String(asked)).toBe('myreg')
     }
   })
@@ -257,9 +255,9 @@ describe('C-8 コンテナレジストリ: deleteRegistry === true で、確認�
     setup(dir, { env: [], resources: [APP] })
     const reply = await teardown(EVENT, dir, OK_AUTH, { confirmed: true, deleteRegistry: true, registryName: 'myreg' })
     expect(registryCalls()).toEqual([])
-    expect(reply.executed.some((l: string) => l.includes('どのコンテナレジストリを使っていたかの記録がない'))).toBe(true)
+    expect(reply.executed.some((l: string) => l.includes('使っていたレジストリの記録が無い'))).toBe(true)
     // 結びは作り手 registryCheckInPanelNote の文（コントロールパネルでの確認と、月額が続くこと）で終わる
-    expect(reply.executed.some((l: string) => l.includes('どのコンテナレジストリを使っていたかの記録がない') && l.endsWith(registryCheckInPanelNote()))).toBe(true)
+    expect(reply.executed.some((l: string) => l.includes('使っていたレジストリの記録が無い') && l.endsWith(registryCheckInPanelNote()))).toBe(true)
     expect(reply.keptRegistryName).toBeUndefined()
     expect(reply.keptRegistryUnnamed).toBeUndefined()
   })
@@ -306,13 +304,13 @@ describe('W3 進み具合の動詞: 共用型の破棄の進み具合は「破�
     return labels
   }
 
-  it('★★ アプリだけを消す回: 進み具合のどれも「削除しています」と言わず、アプリの段は「🗑 公開したものを破棄しています…」', async () => {
+  it('★★ アプリだけを消す回: 進み具合のどれも「削除しています」と言わず、アプリの段は「公開したものを破棄しています…」', async () => {
     setup(dir, { env: [], resources: [APP] })
     const labels = collectProgress()
     expect((await teardown(EVENT, dir, OK_AUTH, GO)).ok).toBe(true)
-    expect(labels).toContain('🗑 公開したものを破棄しています…')
+    expect(labels).toContain('公開したものを破棄しています…')
     expect(labels.filter(l => l.includes('削除しています')), JSON.stringify(labels)).toEqual([])
-    expect(labels.filter(l => l.includes('破棄しています')), JSON.stringify(labels)).toEqual(['🗑 公開したものを破棄しています…'])
+    expect(labels.filter(l => l.includes('破棄しています')), JSON.stringify(labels)).toEqual(['公開したものを破棄しています…'])
     // 記録が最初に置く1行も「破棄」（記録の op は '削除' だが、画面の言葉は公開先で決まる）
     expect(labels[0]).toContain('破棄')
   })
@@ -321,7 +319,7 @@ describe('W3 進み具合の動詞: 共用型の破棄の進み具合は「破�
     setup(dir, { env: [A], resources: [bucketRef(A), APP] })
     const labels = collectProgress()
     expect((await teardown(EVENT, dir, OK_AUTH, GO)).ok).toBe(true)
-    expect(labels).toContain('🗑 公開したものを破棄しています…')
+    expect(labels).toContain('公開したものを破棄しています…')
     expect(labels).not.toContain('🗑 公開したものを削除しています…')
     expect(labels.filter(l => l.includes('削除しています')), JSON.stringify(labels)).toEqual([STORAGE_TEARDOWN_PROGRESS])
   })

@@ -21,7 +21,7 @@ describe('leftoverScanLine - 括弧の中へ入れるのは日本語の文だけ
     const line = leftoverScanLine({ ok: false, message: shown })
     const { text, detail } = splitFailureDetail(line)
     expect(detail).toContain('ENOTFOUND')
-    expect(text).toBe(`ℹ️ いま入っているデータを確かめられませんでした。${splitFailureDetail(shown).text}`)
+    expect(text).toBe(`いま入っているデータを確認できませんでした。${splitFailureDetail(shown).text}`)
     // 詳細は文の途中に入らない
     expect(text).not.toContain('詳細')
     expect(line.endsWith(`\n詳細: ${detail}`)).toBe(true)
@@ -30,18 +30,18 @@ describe('leftoverScanLine - 括弧の中へ入れるのは日本語の文だけ
 
   it('詳細の無い失敗・message の無い失敗は従来の文のまま', () => {
     expect(leftoverScanLine({ ok: false, message: '読めません' }))
-      .toBe('ℹ️ いま入っているデータを確かめられませんでした（読めません）。少し待ってから、もう一度お試しください。')
+      .toBe('いま入っているデータを確認できませんでした（読めません）。再度お試しください。')
     expect(leftoverScanLine({ ok: false }))
-      .toBe('ℹ️ いま入っているデータを確かめられませんでした。少し待ってから、もう一度お試しください。')
+      .toBe('いま入っているデータを確認できませんでした。再度お試しください。')
   })
 })
 
 describe('RollbackSection の「⚠️ 」の付け方', () => {
   it('wrapFailureText で包むと、⚠️ は文の頭・詳細は最後の行', () => {
     const shown = failureText(offline())
-    const w = wrapFailureText(shown, t => `⚠️ ${t}`)
+    const w = wrapFailureText(shown, t => `${t}`)
     const { text, detail } = splitFailureDetail(w)
-    expect(text.startsWith('⚠️ ')).toBe(true)
+    expect(text).not.toMatch(/^[⚠✅]/)
     expect(text).not.toContain('詳細')
     expect(detail).toContain('ENOTFOUND')
   })
@@ -93,9 +93,9 @@ describe('描き口は FailureLines を通る（ソースの形）', () => {
   })
   it('PublishedInventoryCard・PublishedListModal・RollbackSection・StorageNotice', () => {
     expect(read(COMP + 'PublishedInventoryCard.tsx')).toContain('<FailureLines text={inventory.message')
-    expect(read(COMP + 'PublishedListModal.tsx')).toContain('読み込みに失敗しました: <FailureLines text={error} />')
+    expect(read(COMP + 'PublishedListModal.tsx')).toContain('<FailureLines text={error} detailClassName={FAILURE_DETAIL_CLASS_LARGE} />')
     const rb = read(COMP + 'RollbackSection.tsx')
-    expect(rb).toContain('⚠️ <FailureLines text={error} />')
+    expect(rb).toContain('<FailureLines text={error} />')
     expect(rb).toContain('<FailureLines text={actionMsg} />')
     expect(rb).not.toContain('select-text">{actionMsg}</p>')
     const sn = read(COMP + 'StorageNotice.tsx')

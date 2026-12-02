@@ -76,13 +76,10 @@ export function costSummaryLines(opts: {
 }): string[] {
   const registryYen = opts.registryYen ?? REGISTRY_MONTHLY_YEN
   const bucketYen = opts.bucketYen ?? BUCKET_MONTHLY_YEN
-  const usingScaleLabel = opts.scaleMin >= 1
-    ? '（いまの設定は「常時起動」です）'
-    : '（いまの設定は「最初のアクセスが遅くてもよい」です）'
   return [
-    `コンテナレジストリ 月額${registryYen}円（公開したアプリを消しても残る）`,
-    `データの保存場所 月額${bucketYen}円（使う場合${opts.hasBucket ? '・このプロジェクトは使っています' : ''}）`,
-    `アプリ本体: 使った分だけ。『常時起動』にすると待機中も料金${usingScaleLabel}`,
+    `コンテナレジストリ 月額${registryYen}円（アプリを消しても残る）`,
+    `データの保存場所 月額${bucketYen}円（${opts.hasBucket ? '使用中' : '使う場合'}）`,
+    'アプリ本体: 使った分だけ。「常時起動」は待機中も課金されます。',
   ]
 }
 
@@ -92,6 +89,9 @@ export function costSummaryLines(opts: {
 // 強調が要る箇所は呼び出し側の CSS（色・太さ）で行い、文言では語順で優先度を示す。
 // この決まりは tests/cloudCost.test.ts の「画面文言に Markdown 記法を混ぜない」で固定している。
 
+/** 【公開】の共用型の手順6のボタンの名前（AppRunPanel.tsx のボタンと同じ。文が引くときは、略さずこの全名を使う）。 */
+export const SHARED_TEARDOWN_BUTTON_LABEL = '🗑 破棄する（削除）'
+
 /**
  * コンテナレジストリを**新しく作る操作の行**に、常に出す一文（前提チェックの「レジストリ登録」が ✗ のとき）。
  *
@@ -100,13 +100,13 @@ export function costSummaryLines(opts: {
  * 金額がボタンの hover（`title`）にしかないと、押す前に目に入らない。かといって公開の確認カードに足すと、
  * 作らない回（既存のレジストリを借りる回）にも費用を言ってしまう。だから**作る操作の行そのもの**に置く。
  *
- * 言うのは、月額と、使い終わったときの次の操作（「🗑 破棄する」）。アプリを消すだけではレジストリの課金は止まらない。
+ * 言うのは、月額と、使い終わったときの次の操作（同じ画面の下にあるボタン「🗑 破棄する（削除）」）。アプリを消すだけではレジストリの課金は止まらない。
  * 金額は必ず `REGISTRY_MONTHLY_YEN` から取る（`registryYen` で上書きできるのはテスト用——定数を直書きに戻す変異を検知するため）。
  */
 export function registryCreateNote(opts: { registryYen?: number } = {}): string {
   const yen = opts.registryYen ?? REGISTRY_MONTHLY_YEN
-  return `コンテナレジストリを新しく作ると、月額${yen}円（税込）がかかります。`
-    + `使い終わったら「🗑 破棄する」で削除してください。アプリを消すだけでは止まりません。`
+  return `コンテナレジストリを作ると、月額${yen}円（税込）がかかります。`
+    + `止めるには「${SHARED_TEARDOWN_BUTTON_LABEL}」を押してください。`
 }
 
 /**
@@ -115,7 +115,7 @@ export function registryCreateNote(opts: { registryYen?: number } = {}): string 
  */
 export function registryNotFoundCostNote(opts: { registryYen?: number } = {}): string {
   const yen = opts.registryYen ?? REGISTRY_MONTHLY_YEN
-  return `見つからないときは新しく作るので、月額${yen}円（税込）がかかります。`
+  return `新しく作る場合は、月額${yen}円（税込）がかかります。`
 }
 
 /** 破棄の確認画面に出す、レジストリ削除チェックの説明。 */
@@ -130,7 +130,17 @@ export function registryDeleteLabel(registryName: string | null): string {
  */
 export function registryCheckInPanelNote(opts: { registryYen?: number } = {}): string {
   const yen = opts.registryYen ?? REGISTRY_MONTHLY_YEN
-  return `さくらのクラウドのコントロールパネルで確認し、不要なら削除してください（月額${yen}円がかかり続けます）。`
+  return `コントロールパネルで確認し、不要なら削除してください。残っていると月額${yen}円が続きます。`
+}
+
+/**
+ * 破棄で、コンテナレジストリの削除が断られた回（消えなかったと分かっている）の文（破棄の結果の「※」の行）。
+ * 「残す」と選んだ回ではないので、結果の警告（`teardownRemainingWarnings`）は月額を言わない。ここで言わないと、月額が続くことが画面のどこにも出ない。
+ * 金額の取り方は `registryCreateNote` と同じ（`registryYen` はテスト用の上書き）。
+ */
+export function registryDeleteFailedNote(registryName: string, opts: { registryYen?: number } = {}): string {
+  const yen = opts.registryYen ?? REGISTRY_MONTHLY_YEN
+  return `レジストリ『${registryName}』を削除できませんでした。残っていると月額${yen}円が続くため、コントロールパネルで削除してください。`
 }
 
 /**
@@ -145,9 +155,8 @@ export function registryCheckInPanelNote(opts: { registryYen?: number } = {}): s
  */
 export function appRunSharedCardNote(opts: { registryYen?: number } = {}): string {
   const yen = opts.registryYen ?? REGISTRY_MONTHLY_YEN
-  return `アプリを動かせる公開先です。準備は Koto がまとめて行います。`
-    + `「共用型」はアプリの実行が使った分の課金で、ほかにコンテナレジストリの月額${yen}円（税込）がかかります。`
-    + `独自ドメインが使える「専有型」は上級者向けの常時課金です。`
+  return `実行した分の課金と、コンテナレジストリ（月額${yen}円）がかかります。`
+    + `独自ドメインは専有型で利用できます。`
 }
 
 /** 料金の案内を出す、さくら以外の公開先。 */
@@ -163,7 +172,7 @@ const OTHER_TARGET_PRICE_NAME: Record<OtherPricedTarget, string> = { hanamii: 'H
  * 選択カードはボタンなので、リンクは置かない（選ぶと開くパネルに同じ文とリンクがある）。
  */
 export function otherTargetPriceNote(target: OtherPricedTarget): string {
-  return `料金は ${OTHER_TARGET_PRICE_NAME[target]} の公式サイトでご確認ください。`
+  return `料金は ${OTHER_TARGET_PRICE_NAME[target]} の公式サイトで確認してください。`
 }
 
 /**
@@ -177,12 +186,12 @@ export function otherTargetPriceNote(target: OtherPricedTarget): string {
  */
 export function registryDeleteHelp(deleteIt: boolean, onlyThisProjects: boolean): string {
   if (deleteIt) {
-    return `月額${REGISTRY_MONTHLY_YEN}円（税込）の課金が止まります。中の登録済みイメージも消えます。`
-      + `心当たりのない名前のときはチェックを外してください。`
+    return `月額${REGISTRY_MONTHLY_YEN}円（税込）が止まります。中のイメージも消えます。`
+      + `心当たりのない名前なら、チェックを外してください。`
   }
   return onlyThisProjects
-    ? `レジストリは残ります。月額${REGISTRY_MONTHLY_YEN}円（税込）の課金は続きます。`
-      + `後で消す場合は、さくらのクラウドのコントロールパネルから削除してください。`
+    ? `月額${REGISTRY_MONTHLY_YEN}円（税込）が続きます。`
+      + `後で消す場合は、コントロールパネルから削除してください。`
     : ''
 }
 
@@ -236,7 +245,7 @@ export function registryDeleteDefault(opts: { registryName: string | null; origi
  * このコンテナレジストリは、このプロジェクトだけのものか（Koto がこのプロジェクトのために作り〔`owned`〕、ほかのプロジェクトが使っていない）。
  * 名前が無ければ、レジストリの記録が無いので false。`otherUsers` は 0 とちょうど等しいときだけ（数でない値は「分からない」なので false）。
  *
- * **この判断を使う所は2つ**: 破棄の確認の「置き場も削除する」の既定オン（registryDeleteDefault）と、プロジェクトの削除で「公開も一緒に破棄する」を外した
+ * **この判断を使う所は2つ**: 破棄の確認の「置き場も削除する」の既定オン（registryDeleteDefault）と、プロジェクトの削除で「公開を停止し削除する」を外した
  * ときの「コンテナレジストリの月額が続きます」の文（2026-10-19、0.6.22-rc.1 の実機。共用型の行があるだけで言っていた）。
  * 後者は、借りたもの・作ったか分からないもの・ほかが使っているもの・記録が無いものには言わない。その月額は、このプロジェクトを破棄しなくても
  * このプロジェクトの話ではない、または分からないため。「このプロジェクトだけのレジストリ」を2つ書かない。
@@ -248,16 +257,16 @@ export function registryIsOnlyThisProjects(opts: { registryName: string | null; 
 
 /** 借り物の置き場であることの断り（既定を外した理由を、その場で言う）。引き継ぎも、記録の無いプロジェクトの公開で借りたものも、この文。 */
 export function adoptedRegistryNote(registryName: string | null): string {
-  return `このコンテナレジストリ${registryName ? `『${registryName}』` : ''}は、このプロジェクトのために作ったものではありません。`
-    + 'ほかのアプリのイメージも入っている場合、消すとそれらが動かなくなります。'
-    + `消してよいと分かっているときだけ、チェックを入れてください（月額${REGISTRY_MONTHLY_YEN}円・税込が止まります）。`
+  return `コンテナレジストリ${registryName ? `『${registryName}』` : ''}は、このプロジェクト用に作ったものではありません。`
+    + 'ほかのアプリも使っていると、消すと動かなくなります。'
+    + `消してよいときだけ、チェックを入れてください（月額${REGISTRY_MONTHLY_YEN}円・税込が止まります）。`
 }
 
 /** 作ったか分からない置き場の断り（既定を外した理由を、その場で言う）。 */
 export function unknownOriginRegistryNote(registryName: string | null): string {
-  return `このコンテナレジストリ${registryName ? `『${registryName}』` : ''}を、このプロジェクトのために作ったか分かりません。`
-    + 'ほかのアプリも使っている場合、消すとそれらが動かなくなります。'
-    + `消してよいと分かっているときだけ、チェックを入れてください（月額${REGISTRY_MONTHLY_YEN}円・税込が止まります）。`
+  return `コンテナレジストリ${registryName ? `『${registryName}』` : ''}を、このプロジェクト用に作ったか分かりません。`
+    + 'ほかのアプリも使っていると、消すと動かなくなります。'
+    + `消してよいときだけ、チェックを入れてください（月額${REGISTRY_MONTHLY_YEN}円・税込が止まります）。`
 }
 
 /** 既定を外した理由（作ったか借りたかだけで決まるもの）。Koto が作ったもの（`owned`）は、これだけでは既定がオンなので、言うことが無い。 */
@@ -281,9 +290,9 @@ export function otherProjectsText(names: readonly string[]): string {
  * 作った側（`owned`）にも、借りた側にも、同じ文を出す。**使っている相手が分かっている**ので、「入っている場合」と推測では言わない。
  */
 export function sharedRegistryNote(registryName: string | null, users: readonly string[]): string {
-  return `ほかのプロジェクト（${otherProjectsText(users)}）も、このコンテナレジストリ${registryName ? `『${registryName}』` : ''}を使っています。`
+  return `ほかのプロジェクト（${otherProjectsText(users)}）も、コンテナレジストリ${registryName ? `『${registryName}』` : ''}を使っています。`
     + '消すと、それらのアプリが動かなくなります。'
-    + `消してよいと分かっているときだけ、チェックを入れてください（月額${REGISTRY_MONTHLY_YEN}円・税込が止まります）。`
+    + `消してよいときだけ、チェックを入れてください（月額${REGISTRY_MONTHLY_YEN}円・税込が止まります）。`
 }
 
 /**
@@ -304,9 +313,9 @@ export function registryChoiceNote(opts: { origin: RegistryOrigin; registryName:
  * v0.2.94 以前に公開した環境や、v0.2.99 以前の破棄で記録を失った環境が該当する。
  */
 export function registryUnknownNotice(): string {
-  return `このプロジェクトがどのコンテナレジストリを使っているかの記録がないため、`
-    + `Koto からは削除できません。さくらのクラウドのコントロールパネルで確認し、`
-    + `不要なら削除してください（残すと月額${REGISTRY_MONTHLY_YEN}円・税込がかかり続けます）。`
+  return `使っているコンテナレジストリの記録がないため、`
+    + `Koto からは削除できません。コントロールパネルで確認し、`
+    + `不要なら削除してください。残すと月額${REGISTRY_MONTHLY_YEN}円（税込）が続きます。`
 }
 
 /**
@@ -318,8 +327,7 @@ export function registryUnknownNotice(): string {
  * （2026-08-09 Ryosuke の指定）。
  */
 export function urlChangesOnTeardownNotice(): string {
-  return `公開URLは元に戻せません。破棄したあとに公開し直すと別のURLになるため、`
-    + `いま公開しているURLを誰かに伝えている場合は、届かなくなります。`
+  return `破棄したあとに公開すると、別のURLになります。`
 }
 
 /**
@@ -384,7 +392,7 @@ export function remainingCostWarning(opts: {
   // 「どこで消せるか」を必ず添える（2026-09-11 利用者目線レビュー）。📡 公開したもの一覧では
   // 破棄で記録の行が消えるため、この一文が片づけ先を知る唯一の手がかりになる。
   if (registryKept) {
-    tails.push(`${groups.length > 0 ? 'コンテナレジストリを' : ''}後で消す場合は、さくらのクラウドのコントロールパネルから削除してください。`)
+    tails.push(`${groups.length > 0 ? 'コンテナレジストリを' : ''}後で消す場合は、コントロールパネルから削除してください。`)
   }
   for (const g of groups) tails.push(keptBucketTail(g.why, named ? `データの保存場所${bucketNamesText(g.names)}` : null))
   return head + tails.join('')
@@ -407,9 +415,9 @@ function keptBucketTail(why: KeptBucketWhy, subject: string | null): string {
     case 'usedByOthers':
       return `${subject ? `${subject}は、` : ''}ほかのプロジェクトも使っています。消すと、そのプロジェクトのデータも消えます。`
     case 'ownFiles':
-      return `${subject ? `${subject}には、` : ''}Koto が作ったのではないファイルがあります。消す前に、さくらのクラウドのコントロールパネルで中身を確かめてください。`
+      return `${subject ? `${subject}には、` : ''}Koto が作ったのではないファイルがあります。消す前に、コントロールパネルで中身を確認してください。`
     case 'unknown':
-      return `${subject ? `${subject}は、` : ''}消す前に、さくらのクラウドのコントロールパネルで、使っているプロジェクトが無いか確かめてください。`
+      return `${subject ? `${subject}は、` : ''}消す前に、コントロールパネルで、使っているプロジェクトが無いか確認してください。`
   }
 }
 
@@ -427,14 +435,15 @@ function keptBucketTail(why: KeptBucketWhy, subject: string | null): string {
  * 作った（owned）が借り手を調べられなかった回。借りたもの・ほかのプロジェクトが使っていると分かっているものは、月額が続くのはこのプロジェクトの話ではないので、言わない。
  * 並びは強い順: 使っているプロジェクトが分かっている > 借りたもの > 作ったか分からない > 作ったが借り手を調べられなかった。
  */
-export function keptSharedRegistryNote(opts: { registryName: string | null; origin: RegistryOrigin; users: readonly string[] | null }): string {
+export function keptSharedRegistryNote(opts: { registryName: string | null; origin: RegistryOrigin; users: readonly string[] | null }, mode: { future?: boolean } = {}): string {
   const name = opts.registryName ? `『${opts.registryName}』` : ''
-  const kept = `⚠️ コンテナレジストリ${name}は残しました`
+  // future: 確認（これから残る）の言い方。同じ事実の文を、結果（残しました）と確認（残ります）で2つ書かない
+  const kept = mode.future ? `コンテナレジストリ${name}は残ります` : `⚠️ コンテナレジストリ${name}は残しました`
   if (opts.users && opts.users.length > 0) return `${kept}。ほかのプロジェクト（${otherProjectsText(opts.users)}）も使っています。`
-  if (opts.origin === 'adopted') return `${kept}。このプロジェクトのために作ったものではありません。`
+  if (opts.origin === 'adopted') return `${kept}。このプロジェクト用に作ったものではありません。`
   const money = `（月額${REGISTRY_MONTHLY_YEN}円・税込は続きます）`
-  if (opts.origin === 'unknown') return `${kept}${money}。このプロジェクトのために作ったか分かりません。ほかのアプリも使っていることがあります。`
-  return `${kept}${money}。ほかのプロジェクトが使っていないか確かめられませんでした。`
+  if (opts.origin === 'unknown') return `${kept}${money}。このプロジェクト用に作ったか分かりません。ほかのアプリも使っていることがあります。`
+  return `${kept}${money}。ほかのプロジェクトが使っていないか確認できませんでした。`
 }
 
 /**

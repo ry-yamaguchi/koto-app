@@ -17,9 +17,9 @@ const appRunPanel = readFileSync(join(__dirname, '..', 'src/renderer/components/
 const dedicatedPanel = readFileSync(join(__dirname, '..', 'src/renderer/components/AppRunDedicatedPanel.tsx'), 'utf-8')
 
 describe('ConnectionChecklist.tsx: ✓/✗ と項目名・失敗理由・注記を描く共通部品', () => {
-  it('items を map して ✓/✗ を出し、note があれば添える', () => {
+  it('items を map して StatusIcon（ok/ng）を出し、note があれば添える', () => {
     expect(checklist).toContain('items.map(c =>')
-    expect(checklist).toContain("c.ok ? '✓' : '✗'")
+    expect(checklist).toContain("<StatusIcon kind={c.ok ? 'ok' : 'ng'} />")
     expect(checklist).toContain('{note &&')
   })
 
@@ -47,16 +47,23 @@ describe('AppRunPanel（共用型）は AccessKeySection の test.checks に3項
     expect(appRunPanel).toContain('<AccessKeySection')
   })
 
-  it('AppRun参照/コンテナレジストリ一覧/請求（コスト）参照の3項目と注記を渡している', () => {
+  it('AppRun参照/コンテナレジストリ一覧/請求（コスト）参照/オブジェクトストレージ参照の4項目と注記を渡している', () => {
     const at = appRunPanel.indexOf('<AccessKeySection')
     expect(at).toBeGreaterThan(0)
     const end = appRunPanel.indexOf('</AccessKeySection>', at)
     expect(end).toBeGreaterThan(at)
     const block = appRunPanel.slice(at, end)
-    expect(block).toContain("label: 'AppRun 参照'")
-    expect(block).toContain("label: 'コンテナレジストリ 一覧'")
-    expect(block).toContain("label: '請求（コスト）参照'")
-    expect(block).toContain('※「作成」権限は実際に作成するまで確認できません')
+    // 4項目の定義は renderer/cloudConnectionItems.ts の1か所（認証情報の窓の接続テストも同じものを通る）
+    expect(block).toContain('checks: connChecks ? cloudCheckItems(connChecks) : undefined')
+    const items = readFileSync(join(__dirname, '..', 'src/renderer/cloudConnectionItems.ts'), 'utf-8')
+    expect(items).toContain("label: 'AppRun 参照'")
+    expect(items).toContain("label: 'コンテナレジストリ 一覧'")
+    expect(items).toContain("label: '請求（コスト）参照'")
+    expect(items).toContain('label: STORAGE_CHECK_LABEL')
+    expect(items).toContain("'オブジェクトストレージ 参照'")
+    expect(block).toContain('note: CLOUD_CHECK_NOTE')
+    expect(block).not.toContain('※ 「作成」権限は実際に作成するまで')
+    expect(items).toContain("export const CLOUD_CHECK_NOTE = '※ 「作成」権限は実際に作成するまで確認できません。'")
   })
 
   it('チェックリストの手描き（インラインの map）はもう無い（ConnectionChecklist に一元化した）', () => {
@@ -77,20 +84,32 @@ describe('AppRunDedicatedPanel（専有型）も AccessKeySection の test.check
     const end = dedicatedPanel.indexOf('</AccessKeySection>', at)
     expect(end).toBeGreaterThan(at)
     const block = dedicatedPanel.slice(at, end)
-    expect(block).toContain("label: '専有型API 参照（制限・プラン）'")
-    expect(block).toContain("label: 'コンテナレジストリ 一覧'")
-    expect(block).toContain("label: '請求（コスト）参照'")
+    // 行の定義は cloudConnectionItems.ts の1か所（registry・billing・storage は共用型と同じ定義から引く）
+    expect(block).toContain('checks: connChecks ? dedicatedCheckItems(connChecks) : undefined')
+    expect(block).not.toContain("label: '")
+    const items = readFileSync(join(__dirname, '..', 'src/renderer/cloudConnectionItems.ts'), 'utf-8')
+    expect(items).toContain("label: '専有型API 参照（制限・プラン）'")
+    expect(items.match(/label: 'コンテナレジストリ 一覧'/g)).toHaveLength(1)
+    expect(items.match(/label: '請求（コスト）参照'/g)).toHaveLength(1)
+    expect(items).toContain('label: STORAGE_CHECK_LABEL')
+    expect(dedicatedPanel).not.toContain("'コンテナレジストリ 一覧'")
     expect(block).not.toContain('レジストリの権限は、アプリの公開に対応したときに確認します') // 直す前の形
   })
 
   // roadmap #35 の元々の目的（共用型と専有型で①の文言を揃える）は、UX-E で
   // AccessKeySection.tsx に一元化したことでファイルレベルでも達成された——
-  // 「✅ すべて確認できました」「⚠️ 一部の権限が確認できませんでした」という文言は
+  // 「すべて確認できました」「一部の権限が確認できませんでした」という文言は
   // dedicatedPanel 自身にはもう出てこず、AccessKeySection.tsx に1箇所だけある。
   it('①の要約文言はもう複製していない（AccessKeySection.tsx に一元化）', () => {
-    expect(dedicatedPanel).not.toContain('✅ すべて確認できました')
-    expect(dedicatedPanel).not.toContain('⚠️ 一部の権限が確認できませんでした')
-    expect(accessKeySection).toContain('✅ すべて確認できました')
-    expect(accessKeySection).toContain('一部の権限が確認できませんでした')
+    expect(dedicatedPanel).not.toContain('すべて確認できました')
+    expect(dedicatedPanel).not.toContain('一部の権限が確認できませんでした')
+    expect(accessKeySection).not.toContain('すべて確認できました')
+    expect(accessKeySection).toContain('okSummary(test.checks)')
+    expect(accessKeySection).toContain('ngSummary(test.checks)')
+    expect(accessKeySection).not.toContain('一部の権限が確認できませんでした')
+    // 要約の文は connectionSummary.ts の1か所（AccessKeySection と認証情報の窓の両方が通る）
+    const summary = readFileSync(join(__dirname, '..', 'src/renderer/connectionSummary.ts'), 'utf-8')
+    expect(summary).toContain('すべて確認できました')
+    expect(summary).toContain('一部の権限が確認できませんでした')
   })
 })

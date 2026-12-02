@@ -123,7 +123,12 @@ describe('F-3 入口ごとの呼び出しの形（この文字列のとおり）
     // 3A-5b: 破棄は、押す口 pressProjectDelete に渡す deps の teardown として 1 か所だけ呼ぶ。先に破棄する公開先は pressProjectDelete が plan.teardown から渡す。
     // 返り値は公開先ごとの step。失敗の文・残ったもの（月額が続く保存場所など）は、step を結果の欄（ProjectDeleteResults）が描く（見せるのはフォルダを移す前。振る舞いは hanamiiProjectDelete.test.ts・projectDeleteRun.test.ts）
     // 第3引数 o は残りの段の印（plan.leftover）。渡さないと、残りの段の step に印と呼び名が付かない（0.6.24 A-5・U12）
-    expect(c).toContain('teardown: (d, ts, o) => teardownPublished(d, ts, { confirm, confirmWithChoices }, o),')
+    expect(c).toContain("teardown: (d, ts, o) => teardownPublished(d, ts, { confirm: askConfirm, confirmWithChoices: askConfirmWithChoices, onStart: () => setStage('teardown') }, o),")
+    // 直す前の形（確認の前から「破棄しています…」と言う・P-155）は戻さない
+    expect(c).not.toContain('teardownPublished(d, ts, { confirm, confirmWithChoices }, o)')
+    // 確認を出すたびに 'check' へ戻す（公開先が2つある回の2つ目の確認の間も）
+    expect(c).toContain("const askConfirm: typeof confirm = o => { setStage('check'); return confirm(o) }")
+    expect(c).toContain("const askConfirmWithChoices: typeof confirmWithChoices = o => { setStage('check'); return confirmWithChoices(o) }")
     expect(c).toContain('await pressProjectDelete(projectDir, { plan, run, seen: facts }, teardownOnDelete, deps)')
     expect(c, '知らせを受け取る口 onWarnings は無くなった（同じ事実を2つの道で返さない）').not.toContain('onWarnings')
     expect(c.match(/teardownPublished\(/g)).toHaveLength(1)

@@ -11,7 +11,7 @@ import OpenAI from 'openai'
 import {
   STREAM_FIRST_CHUNK_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS, STREAM_MAX_RETRIES,
   NON_STREAM_TIMEOUT_MS, DELEGATE_TIMEOUT_MS, MODELS_TIMEOUT_MS, MODELS_MAX_RETRIES,
-  streamTimeoutMessage, compactTimeoutMessage, delegateTimeoutMessage, isSdkTimeoutError,
+  streamTimeoutMessage, compactTimeoutMessage, compactTimeoutDetail, delegateTimeoutMessage, isSdkTimeoutError,
 } from '../src/shared/chatTimeouts'
 import {
   requestApproval, answerApproval, cancelApprovalsForTurn, listPending,
@@ -115,8 +115,8 @@ describe('待ち時間の上限（shared/chatTimeouts.ts）', () => {
     // よって STREAM_MAX_RETRIES=1 なら 120秒×2回＝およそ241秒待たされる。画面の経過秒
     // カウンタはその数字を出しているので、「120秒待っても」とだけ書くと食い違う。
     const msg = streamTimeoutMessage('first')
-    const totalSec = Math.round(STREAM_FIRST_CHUNK_TIMEOUT_MS * (STREAM_MAX_RETRIES + 1) / 1000)
-    expect(msg).toContain(`${totalSec}秒`)          // 合計の待ち時間が文に出ている
+    const perSec = Math.round(STREAM_FIRST_CHUNK_TIMEOUT_MS / 1000)
+    expect(msg).toContain(`${perSec}秒×${STREAM_MAX_RETRIES + 1}回`) // 1回の上限と回数が文に出ている（合計の秒数は言わない）
     expect(msg).toContain(`${STREAM_MAX_RETRIES + 1}回`) // 試行回数も明示する
   })
 
@@ -431,10 +431,10 @@ describe('進行中の1行（shared/chatStatusLine.ts）', () => {
   it('4通りの組み合わせ', () => {
     expect(chatStatusLine('', false)).toBe('考えています…')
     expect(chatStatusLine('📄 資料を探しています…', false)).toBe('📄 資料を探しています…')
-    expect(chatStatusLine('', true)).toBe(`⏳ 時間がかかっています…${STOP_HINT}`)
+    expect(chatStatusLine('', true)).toBe(`時間がかかっています…${STOP_HINT}`)
     expect(chatStatusLine('📄 資料を探しています…', true)).toBe(`📄 資料を探しています…${STOP_HINT}`)
     expect(chatStatusLine(null, false)).toBe('考えています…')
-    expect(chatStatusLine(undefined, true)).toBe(`⏳ 時間がかかっています…${STOP_HINT}`)
+    expect(chatStatusLine(undefined, true)).toBe(`時間がかかっています…${STOP_HINT}`)
   })
 
   it('★ 判断は1か所だけ。2つの画面は同じ純関数を呼ぶ（掟10・二重修正禁止）', () => {
@@ -571,9 +571,9 @@ describe('runEngineTurn: ラウンドの途中で ⏹ を押す', () => {
     expect(last.some(m => (m.content ?? '').includes('（⏹ 停止しました）'))).toBe(true)
     // ★ 実行していない「✏️ ファイルを保存しています…」が画面に残らない（2026-09-23 実機の訴え）
     const note = last.map(m => m.content ?? '').join('\n')
-    expect(note).toContain('📄')                       // 実際に走った読み取りの行は残る
+    expect(note).toContain('ファイルを読んでいます')                       // 実際に走った読み取りの行は残る
     expect(note).not.toContain('ファイルを保存しています') // 走っていない書き込みの行は消える
-    expect(note).toContain('⏹ 停止したため、残りの操作は実行していません。')
+    expect(note).toContain('停止したため、残りの操作は実行していません。')
   })
 
   it('★ すでに実行したツールの結果は捨てない（AIへの履歴が壊れない）', async () => {
@@ -620,7 +620,7 @@ describe('runEngineTurn: 書き込み確認の待ち中に ⏹', () => {
     // ★ 検分の指摘2・12: 利用者は「許可しない」を押していない。⏹ を押しただけ。
     // cancelApprovalsForTurn が resolve(false)＝拒否として解く都合を、そのまま画面へ出さない。
     expect(text).not.toContain('⛔ 許可されなかったため、実行していない操作があります。')
-    expect(text).toContain('⏹ 停止したため、残りの操作は実行していません。')
+    expect(text).toContain('停止したため、残りの操作は実行していません。')
     expect(text).toContain('（⏹ 停止しました）')
   })
 
@@ -633,8 +633,8 @@ describe('runEngineTurn: 書き込み確認の待ち中に ⏹', () => {
     })
     await runEngineTurn(spec(), ports)
     const text = shown(log).map(m => m.content ?? '').join('\n')
-    expect(text).toContain('⛔ 許可されなかったため、実行していない操作があります。')
-    expect(text).not.toContain('⏹ 停止したため、残りの操作は実行していません。')
+    expect(text).toContain('許可されなかったため、実行していない操作があります。')
+    expect(text).not.toContain('停止したため、残りの操作は実行していません。')
     expect(text).not.toContain('ファイルを保存しています')
   })
 })
@@ -655,11 +655,11 @@ describe('runEngineTurn: ツールが失敗したとき', () => {
     })
     await runEngineTurn(spec(), ports)
     const text = shown(log).map(m => m.content ?? '').join('\n')
-    expect(text).toContain('📄')                        // 成功した読み取りの行は残る
+    expect(text).toContain('ファイルを読んでいます')                        // 成功した読み取りの行は残る
     expect(text).not.toContain('ファイルを保存しています') // 失敗した書き込みの行は消える
     // 2026-09-23: 件数と「何が」を出すようにした（下の describe で詳しく固定している）
-    expect(text).toContain('⚠️ 実行できなかった操作があります（1件）。')
-    expect(text).toContain('　・✏️ ファイルの保存（b.txt）')
+    expect(text).toContain('実行できなかった操作があります（1件）。')
+    expect(text).toContain('　・ファイルの保存（b.txt）')
     expect(text).not.toContain('⛔')  // 拒否されたわけではない
     expect(text).not.toContain('⏹')  // 停止したわけでもない
   })
@@ -677,7 +677,7 @@ describe('runEngineTurn: ツールが失敗したとき', () => {
     })
     await runEngineTurn(spec(), ports)
     const text = shown(log).map(m => m.content ?? '').join('\n')
-    expect(text).toContain('ℹ️ 今回の依頼では、ファイルは変わっていません。')
+    expect(text).toContain('ファイルは変わっていません。')
   })
 })
 
@@ -724,7 +724,10 @@ describe('runEngineTurn: 時間切れ', () => {
     await runEngineTurn(spec(), ports)
     const text = shown(log).map(m => m.content ?? '').join('\n')
     expect(text).not.toMatch(/timed out/i)
-    expect(text).toContain(compactTimeoutMessage())
+    // 次の操作は1回だけ（時間切れの文の「再度お試しください」を連結しない）。秒数と回数は詳細へ送る。
+    expect(text).toContain('まとめを作れませんでした。古いやり取りの一部はAIへ送れていません。【🗂 まとめる】を押してください。')
+    expect(text).not.toContain('再度お試しください')
+    expect(text).toContain(`詳細: ${compactTimeoutDetail()}`)
   })
 
   it('★ あいさつの経路も時間切れを受け取る（空の吹き出しのまま黙らせない・検分の指摘5・15）', () => {
@@ -747,7 +750,7 @@ describe('runEngineTurn: 時間切れ', () => {
     const timedOutBlock = src.slice(timedOutAt, src.indexOf('}', applyOpAt) + 1)
     expect(timedOutBlock).toContain('content: GREETING_TIMED_OUT_TEXT')
     expect(timedOutBlock).not.toContain('streamTimeoutMessage(timedOut)') // 直す前の形
-    expect(src).toContain("export const GREETING_TIMED_OUT_TEXT =\n  '⏱ AIからの返事が届かなかったので、あいさつは省きました。つくりたいものを、そのまま送ってください。'")
+    expect(src).toContain("export const GREETING_TIMED_OUT_TEXT =\n  'あいさつを表示できませんでした。つくりたいものを送ってください。'")
     // ChatPanel は直に呼ばず、ports へつなぐだけ（ここへ戻していない）
     const panel = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components/ChatPanel.tsx'), 'utf8')
     expect(panel).not.toContain('const { usage, timedOut } = await window.electronAPI.sakura.chatStream(')
@@ -781,10 +784,10 @@ describe('runEngineTurn: 実行できなかった操作の名前を出す', () =
     })
     await runEngineTurn(spec(), ports)
     const text = shown(log).map(m => m.content ?? '').join('\n')
-    expect(text).toContain('📄 ファイルを読んでいます… server.js')   // 成功した操作の見出しは残る
-    expect(text).toContain('⚠️ 実行できなかった操作があります（2件）。')
-    expect(text).toContain('　・✏️ ファイルの保存（server.js）')
-    expect(text).toContain('　・⚡ コマンドの実行（npm test）')
+    expect(text).toContain('ファイルを読んでいます… server.js')   // 成功した操作の見出しは残る
+    expect(text).toContain('実行できなかった操作があります（2件）。')
+    expect(text).toContain('　・ファイルの保存（server.js）')
+    expect(text).toContain('　・コマンドの実行（npm test）')
     expect(text).not.toContain('ファイルを保存しています')             // 失敗した見出しは残さない
     expect(text).not.toMatch(/EACCES|permission denied/)               // 英語の生の文字列は出さない
   })
@@ -797,8 +800,8 @@ describe('runEngineTurn: 実行できなかった操作の名前を出す', () =
     })
     await runEngineTurn(spec(), ports)
     const text = shown(log).map(m => m.content ?? '').join('\n')
-    expect(text).toContain('⚠️ 実行できなかった操作があります（7件）。')
-    expect(text).toContain('　・✏️ ファイルの保存（e.txt）')      // 上限（5件）までは名前で出す
+    expect(text).toContain('実行できなかった操作があります（7件）。')
+    expect(text).toContain('　・ファイルの保存（e.txt）')      // 上限（5件）までは名前で出す
     expect(text).not.toContain('　・✏️ ファイルの保存（f.txt）')  // 6件目からは出さない
     expect(text).toContain('　・ほか 2件は省略しました。')          // 黙って捨てない
   })
@@ -811,9 +814,9 @@ describe('runEngineTurn: 実行できなかった操作の名前を出す', () =
     })
     await runEngineTurn(spec(), ports)
     const text = shown(log).map(m => m.content ?? '').join('\n')
-    expect(text).toContain('⚠️ 実行できなかった操作があります（1件）。')
+    expect(text).toContain('実行できなかった操作があります（1件）。')
     expect(text).not.toContain('⛔ 許可されなかったため、実行していない操作があります。')
-    expect(text).not.toContain('⏹ 停止したため、残りの操作は実行していません。')
+    expect(text).not.toContain('停止したため、残りの操作は実行していません。')
   })
 
   it('★ 許可しなかった操作は「失敗」に混ぜない（⛔ のまま）', async () => {
@@ -824,19 +827,19 @@ describe('runEngineTurn: 実行できなかった操作の名前を出す', () =
     })
     await runEngineTurn(spec(), ports)
     const text = shown(log).map(m => m.content ?? '').join('\n')
-    expect(text).toContain('⛔ 許可されなかったため、実行していない操作があります。')
+    expect(text).toContain('許可されなかったため、実行していない操作があります。')
     expect(text).not.toContain('実行できなかった操作があります')
   })
 })
 
 describe('toolActionName / unexecutedToolsNote（画面に出る文の一元定義）', () => {
   it('操作の名前は、見出しと同じ絵文字で、何をしようとしたかが分かる', () => {
-    expect(toolActionName('read_file', JSON.stringify({ path: 'server.js' }))).toBe('📄 ファイルの読み取り（server.js）')
-    expect(toolActionName('write_file', JSON.stringify({ path: 'server.js' }))).toBe('✏️ ファイルの保存（server.js）')
-    expect(toolActionName('edit_file', JSON.stringify({ path: 'server.js' }))).toBe('✏️ ファイルの編集（server.js）')
-    expect(toolActionName('run_command', JSON.stringify({ command: 'npm test' }))).toBe('⚡ コマンドの実行（npm test）')
-    expect(toolActionName('list_files', '{}')).toBe('📁 ファイル一覧の確認')
-    expect(toolActionName('search_web', JSON.stringify({ query: '予定表' }))).toBe('🔍 Webの検索（予定表）')
+    expect(toolActionName('read_file', JSON.stringify({ path: 'server.js' }))).toBe('ファイルの読み取り（server.js）')
+    expect(toolActionName('write_file', JSON.stringify({ path: 'server.js' }))).toBe('ファイルの保存（server.js）')
+    expect(toolActionName('edit_file', JSON.stringify({ path: 'server.js' }))).toBe('ファイルの編集（server.js）')
+    expect(toolActionName('run_command', JSON.stringify({ command: 'npm test' }))).toBe('コマンドの実行（npm test）')
+    expect(toolActionName('list_files', '{}')).toBe('ファイル一覧の確認')
+    expect(toolActionName('search_web', JSON.stringify({ query: '予定表' }))).toBe('Webの検索（予定表）')
   })
 
   it('長いコマンドは途中で切り、切ったことが分かる（画面が流れない）', () => {
@@ -847,7 +850,7 @@ describe('toolActionName / unexecutedToolsNote（画面に出る文の一元定�
   })
 
   it('引数が壊れていても、何の操作かは伝える', () => {
-    expect(toolActionName('write_file', '{壊れた')).toBe('✏️ ファイルの保存')
+    expect(toolActionName('write_file', '{壊れた')).toBe('ファイルの保存')
   })
 
   it('★ 表に無いツールでも、英語の内部名を画面に出さない', () => {
@@ -858,28 +861,28 @@ describe('toolActionName / unexecutedToolsNote（画面に出る文の一元定�
       const s = toolActionName(name, '{}')
       expect(s, `英語の内部名がそのまま出ている: ${s}`).not.toContain(name)
     }
-    expect(toolActionName('create_directory', '{}')).toBe('🔧 その他の操作')
+    expect(toolActionName('create_directory', '{}')).toBe('その他の操作')
   })
 
   it('一覧が空でも黙らない', () => {
-    expect(unexecutedToolsNote([])).toBe('⚠️ 実行できなかった操作があります。')
+    expect(unexecutedToolsNote([])).toBe('実行できなかった操作があります。')
   })
 
   it('実行中の見出し（toolStatusLabel）の文言は変えていない', () => {
     // 表にまとめ直したときに、見えている文が1文字も変わっていないことを固定する。
-    expect(toolStatusLabel('read_file', JSON.stringify({ path: 'a.txt' }))).toBe('📄 ファイルを読んでいます… a.txt')
-    expect(toolStatusLabel('write_file', JSON.stringify({ path: 'a.txt' }))).toBe('✏️ ファイルを保存しています… a.txt')
-    expect(toolStatusLabel('edit_file', JSON.stringify({ path: 'a.txt' }))).toBe('✏️ ファイルを編集しています… a.txt')
-    expect(toolStatusLabel('list_files', '{}')).toBe('📁 ファイル一覧を確認しています…')
-    expect(toolStatusLabel('run_command', JSON.stringify({ command: 'ls' }))).toBe('⚡ コマンドを実行しています… ls')
-    expect(toolStatusLabel('open_preview', '{}')).toBe('🌐 プレビューを開いています… index.html')
-    expect(toolStatusLabel('search_web', JSON.stringify({ query: 'あ' }))).toBe('🔍 Webを検索しています… 「あ」')
-    expect(toolStatusLabel('search_docs', JSON.stringify({ query: 'あ' }))).toBe('📚 資料を検索しています… 「あ」')
-    expect(toolStatusLabel('search_in_files', JSON.stringify({ query: 'あ' }))).toBe('🔍 内容を検索しています… 「あ」')
-    expect(toolStatusLabel('fetch_url', JSON.stringify({ url: 'https://example.com' }))).toBe('🌐 ページを取得しています… https://example.com')
+    expect(toolStatusLabel('read_file', JSON.stringify({ path: 'a.txt' }))).toBe('ファイルを読んでいます… a.txt')
+    expect(toolStatusLabel('write_file', JSON.stringify({ path: 'a.txt' }))).toBe('ファイルを保存しています… a.txt')
+    expect(toolStatusLabel('edit_file', JSON.stringify({ path: 'a.txt' }))).toBe('ファイルを編集しています… a.txt')
+    expect(toolStatusLabel('list_files', '{}')).toBe('ファイル一覧を確認しています…')
+    expect(toolStatusLabel('run_command', JSON.stringify({ command: 'ls' }))).toBe('コマンドを実行しています… ls')
+    expect(toolStatusLabel('open_preview', '{}')).toBe('プレビューを開いています… index.html')
+    expect(toolStatusLabel('search_web', JSON.stringify({ query: 'あ' }))).toBe('Webを検索しています… 「あ」')
+    expect(toolStatusLabel('search_docs', JSON.stringify({ query: 'あ' }))).toBe('資料を検索しています… 「あ」')
+    expect(toolStatusLabel('search_in_files', JSON.stringify({ query: 'あ' }))).toBe('内容を検索しています… 「あ」')
+    expect(toolStatusLabel('fetch_url', JSON.stringify({ url: 'https://example.com' }))).toBe('ページを取得しています… https://example.com')
     // W-101（2026-09-27 決定）: 表に無い道具・引数が壊れているときの英語の内部名は出さず、
     // Claude 側と同じ「🔧 作業しています…」に揃える。
-    expect(toolStatusLabel('unknown_tool', '{}')).toBe('🔧 作業しています…')
-    expect(toolStatusLabel('read_file', '{壊れた')).toBe('🔧 作業しています…')
+    expect(toolStatusLabel('unknown_tool', '{}')).toBe('作業しています…')
+    expect(toolStatusLabel('read_file', '{壊れた')).toBe('作業しています…')
   })
 })

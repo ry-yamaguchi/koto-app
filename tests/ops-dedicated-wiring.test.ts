@@ -164,10 +164,10 @@ describe('各節に、進み具合・結果に添える知らせを出す', () =
     expect(count(panel, '<ResumedNotesView notes={resumedNotes.create} />')).toBe(1)
     // 手順6の知らせと結果は 📡 の行と共有する部品（TeardownResultView）が描く。知らせは結果欄の直前。パネルは知らせを節へ渡す。
     expect(count(panel, 'notes={resumedNotes.teardown}')).toBe(1)
-    expect(count(resultView, '<ResumedNotesView notes={notes} shownInResult={warnings.map(warningLine)} />')).toBe(1)
+    expect(count(resultView, '<ResumedNotesView notes={notes} shownInResult={warnings.map(warningLine)} look={look} />')).toBe(1)
     expect(count(panel, '<ResumedNotesView notes={resumedNotes.publish} />')).toBe(1)
     expect(panel.indexOf('<ResumedNotesView notes={resumedNotes.create} />')).toBeLessThan(panel.indexOf('{shouldShowCreateResult(createResult, apprunState) && createResult && ('))
-    expect(resultView.indexOf('<ResumedNotesView notes={notes} shownInResult={warnings.map(warningLine)} />')).toBeLessThan(resultView.indexOf('<div className="space-y-1" data-teardown-result>'))
+    expect(resultView.indexOf('<ResumedNotesView notes={notes} shownInResult={warnings.map(warningLine)} look={look} />')).toBeLessThan(resultView.indexOf('<div className="space-y-1" data-teardown-result>'))
     expect(panel.indexOf('<ResumedNotesView notes={resumedNotes.publish} />')).toBeLessThan(panel.indexOf('{publishResult && ('))
   })
 
@@ -178,7 +178,7 @@ describe('各節に、進み具合・結果に添える知らせを出す', () =
     const head = panel.lastIndexOf('手順5 クラスタを作る */}', at)
     expect(head).toBeGreaterThan(-1)
     const before = panel.slice(head, at)
-    expect(before).toContain('作られたものの記録があります。作り直すには、まず手順6で削除してください。')
+    expect(before).toContain('作成済みです。作り直すには、手順6で削除してください。')
     expect(before).not.toContain('まず手順6で破棄してください') // 0.6.21: 手順6の呼び方は見出し（手順6 作ったものを削除する）に揃えた。直す前の言い方は戻さない
     expect(before).not.toContain('まず⑥で削除してください') // 旧い丸数字の案内（2026-10-07・作者の決定）
     expect(before).toContain('          </>\n        )}\n')
@@ -192,7 +192,7 @@ describe('各節に、進み具合・結果に添える知らせを出す', () =
     // 手順6の経過と一文は、📡 の行と共有する部品（TeardownProgress）が出す。「削除」の動詞は専有型の言葉（words.verb）から作る
     expect(progressView).toContain('{running && runningRecord && (')
     expect(count(progressView, 'opElapsedText(runningRecord.startedAt, nowMs)')).toBe(1)
-    expect(progressView).toContain('この画面を閉じても、{words.verb}は最後まで進みます。{PUBLISH_QUIT_STOPS}')
+    expect(progressView).toContain('画面を閉じても、{words.verb}は進みます。{TEARDOWN_QUIT_STOPS}')
     // 経過（始まってから約N分）は手順5・8がパネルに、手順6が共有の部品に1か所ずつ
     expect(count(panel, 'opElapsedText(runningRecord.startedAt, nowMs)')).toBe(2)
     expect(panel).toContain('import { PUBLISH_QUIT_STOPS } from')
@@ -237,5 +237,15 @@ describe('手順8の節が描かれないときも、手順8の結果の知ら�
     expect(count(panel, '{!shouldShowPublishSection(apprunState) && <ResumedNotesView notes={resumedNotes.publish} withMessage />}')).toBe(1)
     // 節の中の知らせは、これまでどおり（二重にしない: 節が描かれるときは、外のほうは出ない）
     expect(count(panel, '<ResumedNotesView notes={resumedNotes.publish} />')).toBe(1)
+  })
+})
+
+describe('P-159: 保存場所を用意した知らせで、専有型も作成の案内（envReady）を取り直す', () => {
+  // ソースの形で固定（偽 react の土台が専有型には無い）。聞き手が外れる・取り直しを呼ばなくなると落ちる。
+  it('★ sakura:storage-prepared を聞いて refreshAppStatus を呼び、外すときに解除する', () => {
+    const block = between(panel, "const onStoragePrepared = () => {", "}, [refreshApprunState, refreshAppStatus])")
+    expect(block).toContain('refreshAppStatus()')
+    expect(block).toContain("window.addEventListener('sakura:storage-prepared', onStoragePrepared)")
+    expect(block).toContain("window.removeEventListener('sakura:storage-prepared', onStoragePrepared)")
   })
 })

@@ -37,6 +37,8 @@ import {
   type RegistryMeta,
   type RequestResult,
 } from './client'
+import { cloudAuthFailure } from './authFailure'
+import { joinFailureDetail } from '../../shared/failureDetail'
 
 /** この処理が必要とするクライアントの最小の形（実体は SakuraCloudClient。テストでは偽物を渡す）。 */
 export type RegistryProvisionClient = {
@@ -97,17 +99,17 @@ export async function lookupExistingRegistry(
   const listed = await client.listContainerRegistries(region)
   if (listed.dryRun !== false) return { kind: 'stop', message: 'レジストリの一覧を取得できませんでした。新しいレジストリは作っていません。' }
   if (listed.status === 401 || listed.status === 403) {
-    return { kind: 'stop', message: '認証に失敗しました（クラウドのアクセストークン/シークレットを確認してください）' }
+    return { kind: 'stop', message: cloudAuthFailure('認証に失敗しました。APIキーを確認してください。', listed) }
   }
   if (!listed.ok) {
     return {
       kind: 'stop',
-      message: `レジストリの一覧を取得できませんでした（HTTP ${listed.status}）。新しいレジストリは作っていません。しばらくしてから、もう一度お試しください。`,
+      message: joinFailureDetail('レジストリの一覧を確認できませんでした。新しいレジストリは作っていません。しばらくして再度お試しください。', `HTTP ${listed.status}`),
     }
   }
   const rows = readContainerRegistryList(listed.data)
   if (rows === null) {
-    return { kind: 'stop', message: 'レジストリの一覧の応答を読み取れませんでした。新しいレジストリは作っていません。しばらくしてから、もう一度お試しください。' }
+    return { kind: 'stop', message: 'レジストリの一覧を確認できませんでした。新しいレジストリは作っていません。しばらくして再度お試しください。' }
   }
   for (const candidate of names) {
     const existing = rows.find(r => r.subdomainLabel === candidate)
@@ -186,13 +188,13 @@ export async function provisionRegistryWithMeta(
       ok: false,
       message:
         r.dryRun === false
-          ? `レジストリ作成に失敗しました（HTTP ${r.status}）${detail ? ' — ' + detail : ''}`
+          ? joinFailureDetail('レジストリの作成に失敗しました。', `HTTP ${r.status}${detail ? ' — ' + detail : ''}`)
           : '予期しないドライラン応答',
     }
   }
 
   const id = extractRegistryId(r.data)
-  if (!id) return { ok: false, message: 'レジストリのIDを取得できませんでした。さくらのクラウドのコントロールパネルでご確認のうえ、もう一度お試しください。' }
+  if (!id) return { ok: false, message: 'レジストリのIDを取得できませんでした。コントロールパネルで確認し、再度お試しください。' }
 
   if (!metaIncluded) {
     // 分類を付けずに作成した。

@@ -28,8 +28,8 @@ import {
 import { PUBLISH_DIR } from '../../shared/publishRoot'
 import { snapshotCurrentFiles } from '../backup/store'
 import { adoptedFiles, adoptionPreview } from '../cloud/adopt'
-import { failureText } from '../../shared/failureText'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { failureText, withHttpDetail } from '../../shared/failureText'
+import { joinFailureDetail, wrapFailureText } from '../../shared/failureDetail'
 import { commandFailureOf } from './commandFailure'
 
 const run = promisify(execFile)
@@ -76,7 +76,7 @@ function adoptAppRunApp(
   } catch (e: any) {
     return {
       adopted: false,
-      adoptNote: wrapFailureText(failureText(e), t => `引き継ぎの設定を書けませんでした（${t.replace(/。$/, '')}）。`),
+      adoptNote: wrapFailureText(failureText(e), t => `引き継ぎの設定を保存できませんでした。${t}`),
     }
   }
 }
@@ -99,10 +99,10 @@ function makeHistoryOrigin(destDir: string, rels: string[]): { historySnapshotId
   if (!r.ok || !r.snapshotId) {
     return {
       historySnapshotId: null,
-      historyNote: wrapFailureText(
-        failureText(r.message ?? '理由は分かりません'),
-        t => `🕘 履歴の起点は作れませんでした（${t.replace(/。$/, '')}）。`,
-      ),
+      // 理由が無いときは何も続けない（「理由は分かりません」を足すと句点の無い文になる）
+      historyNote: r.message
+        ? wrapFailureText(failureText(r.message), t => `履歴に保存できませんでした。${t}`)
+        : '履歴に保存できませんでした。',
     }
   }
   return { historySnapshotId: r.snapshotId, historyNote: null }
@@ -113,16 +113,17 @@ export function registerPublishImportHandlers(_deps: IpcDeps) {
   ipcMain.handle('import:list', async (_e, args: { target: 'vercel' | 'sakura-apprun'; token?: string; teamId?: string }) => {
     try {
       if (args.target === 'vercel') {
-        if (!args.token) return { ok: false, message: 'Vercel のトークンが未登録です' }
+        if (!args.token) return { ok: false, message: 'Vercel のトークンが未登録です。「認証情報」で登録してください。' }
         const r = await new VercelClient({ token: args.token, teamId: args.teamId }).listDeployments()
-        if (!r.ok) return { ok: false, message: `一覧を取得できませんでした（HTTP ${r.status}）` }
+        if (!r.ok) return { ok: false, message: withHttpDetail('一覧を取得できませんでした。', { status: r.status }) }
         const list: ImportCandidate[] = vercelCandidates((r.data as any)?.deployments ?? [])
         return { ok: true, candidates: list }
       }
       const creds = loadCredentials()
       if (!creds) return { ok: false, message: 'さくらのクラウドの認証情報が未登録です' }
       const r = await new SakuraCloudClient({ credentials: creds, dryRun: false }).listApps()
-      if (r.dryRun !== false || !r.ok) return { ok: false, message: '一覧を取得できませんでした' }
+      if (r.dryRun !== false) return { ok: false, message: '一覧を取得できませんでした。' }
+      if (!r.ok) return { ok: false, message: withHttpDetail('一覧を取得できませんでした。', { status: r.status, body: r.data }) }
       const data = (r.data as any)
       const apps = data?.data ?? data?.applications ?? (Array.isArray(data) ? data : [])
       return { ok: true, candidates: appRunCandidates(apps) as ImportCandidate[] }
@@ -135,17 +136,17 @@ export function registerPublishImportHandlers(_deps: IpcDeps) {
   ipcMain.handle('import:inspect', async (_e, args: { target: 'vercel' | 'sakura-apprun'; id: string; token?: string; teamId?: string }) => {
     try {
       if (args.target === 'vercel') {
-        if (!args.token) return { ok: false, message: 'Vercel のトークンが未登録です' }
+        if (!args.token) return { ok: false, message: 'Vercel のトークンが未登録です。「認証情報」で登録してください。' }
         const c = new VercelClient({ token: args.token, teamId: args.teamId })
         const detail = await c.getDeploymentDetail(args.id)
-        if (!detail.ok) return { ok: false, message: `詳細を取得できませんでした（HTTP ${detail.status}）` }
+        if (!detail.ok) return { ok: false, message: withHttpDetail('詳細を取得できませんでした。', { status: detail.status }) }
         // Git 由来なら、Vercel には組み立て後のものしか無い。**元を取りに行かせる**
         if (isGitBacked(detail.data)) {
           return { ok: false, gitBacked: true, message: gitSourceHint(detail.data) ?? 'Git から公開されています。' }
         }
         const tree = await c.getDeploymentFiles(args.id)
         if (!tree.ok) {
-          return { ok: false, message: `この公開からはファイルを取得できませんでした（HTTP ${tree.status}）。` }
+          return { ok: false, message: withHttpDetail('ファイルを取得できませんでした。', { status: tree.status }) }
         }
         const flat = flattenVercelTree(Array.isArray(tree.data) ? tree.data as any : (tree.data as any)?.files)
         const { files, stripped } = stripSingleRoot(flat)
@@ -155,9 +156,10 @@ export function registerPublishImportHandlers(_deps: IpcDeps) {
       const creds = loadCredentials()
       if (!creds) return { ok: false, message: 'さくらのクラウドの認証情報が未登録です' }
       const d = await new SakuraCloudClient({ credentials: creds, dryRun: false }).getApp(args.id)
-      if (d.dryRun !== false || !d.ok) return { ok: false, message: '詳細を取得できませんでした' }
+      if (d.dryRun !== false) return { ok: false, message: '詳細を取得できませんでした。' }
+      if (!d.ok) return { ok: false, message: withHttpDetail('詳細を取得できませんでした。', { status: d.status, body: d.data }) }
       const ref = appRunImageRef(d.data)
-      if (!ref) return { ok: false, message: 'このアプリのイメージが分かりませんでした（コンテナレジストリ以外で作られた可能性があります）。' }
+      if (!ref) return { ok: false, message: joinFailureDetail('アプリのイメージを確認できませんでした。', 'コンテナレジストリ以外で作られた可能性があります。') }
       const settings = appRunSettings(d.data)
       const appName = typeof (d.data as any)?.name === 'string' && (d.data as any).name
         ? String((d.data as any).name)
@@ -201,14 +203,14 @@ export function registerPublishImportHandlers(_deps: IpcDeps) {
       fs.mkdirSync(publishRoot, { recursive: true })
 
       if (args.target === 'vercel') {
-        if (!args.token) return { ok: false, message: 'Vercel のトークンが未登録です' }
+        if (!args.token) return { ok: false, message: 'Vercel のトークンが未登録です。「認証情報」で登録してください。' }
         const c = new VercelClient({ token: args.token, teamId: args.teamId })
-        notify(e, '公開されているファイルの一覧を調べています…')
+        notify(e, 'ファイルの一覧を調べています…')
         const tree = await c.getDeploymentFiles(args.id)
-        if (!tree.ok) return { ok: false, message: `ファイルを取得できませんでした（HTTP ${tree.status}）` }
+        if (!tree.ok) return { ok: false, message: withHttpDetail('ファイルを取得できませんでした。', { status: tree.status }) }
         const flat = flattenVercelTree(Array.isArray(tree.data) ? tree.data as any : (tree.data as any)?.files)
         const { files, stripped } = stripSingleRoot(flat)
-        if (!files.length) return { ok: false, message: '取り出せるファイルがありませんでした。' }
+        if (!files.length) return { ok: false, message: '取り出せるファイルがありません。' }
 
         const failed: string[] = []
         const written: string[] = []
@@ -225,7 +227,7 @@ export function registerPublishImportHandlers(_deps: IpcDeps) {
           fs.writeFileSync(abs, Buffer.from(b64, 'base64'))
           written.push(rel)
         }
-        notify(e, '🕘 いまの状態を履歴に保存しています…')
+        notify(e, 'いまの状態を履歴に保存しています…')
         const origin = makeHistoryOrigin(args.destDir, written)
         return { ok: true, fileCount: written.length, failed, stripped, ...origin }
       }
@@ -234,16 +236,17 @@ export function registerPublishImportHandlers(_deps: IpcDeps) {
       const creds = loadCredentials()
       if (!creds) return { ok: false, message: 'さくらのクラウドの認証情報が未登録です' }
       const d = await new SakuraCloudClient({ credentials: creds, dryRun: false }).getApp(args.id)
-      if (d.dryRun !== false || !d.ok) return { ok: false, message: '詳細を取得できませんでした' }
+      if (d.dryRun !== false) return { ok: false, message: '詳細を取得できませんでした。' }
+      if (!d.ok) return { ok: false, message: withHttpDetail('詳細を取得できませんでした。', { status: d.status, body: d.data }) }
       const ref = appRunImageRef(d.data)
-      if (!ref) return { ok: false, message: 'このアプリのイメージが分かりませんでした。' }
+      if (!ref) return { ok: false, message: joinFailureDetail('アプリのイメージを確認できませんでした。', 'コンテナレジストリ以外で作られた可能性があります。') }
 
       const reg = loadRegistryCredentials()
       if (!reg?.password) {
-        return { ok: false, message: 'コンテナレジストリの認証情報が見つかりません（認証情報の画面でご確認ください）。' }
+        return { ok: false, message: 'コンテナレジストリの認証情報が見つかりません。認証情報で確認してください。' }
       }
       const crane = cranePath()
-      if (!crane || !fs.existsSync(crane)) return { ok: false, message: '内蔵ビルダー（crane）が見つかりません。' }
+      if (!crane || !fs.existsSync(crane)) return { ok: false, message: joinFailureDetail('内蔵ビルダーが見つかりません。', 'crane') }
 
       notify(e, 'コンテナレジストリへ接続しています…')
       // パスワードは引数に載せず標準入力で渡す（失敗の文や一覧に出さない）
@@ -253,7 +256,7 @@ export function registerPublishImportHandlers(_deps: IpcDeps) {
         await login
       } catch (err) { throw commandFailureOf(err) }
 
-      notify(e, '公開されているイメージを取り出しています…（少々時間がかかります）')
+      notify(e, 'イメージを取り出しています…（時間がかかります）')
       const tarPath = path.join(args.destDir, '.koto-import.tar')
       try {
         await run(crane, ['export', ref.image, tarPath], { maxBuffer: 1024 * 1024 * 64 })
@@ -265,7 +268,7 @@ export function registerPublishImportHandlers(_deps: IpcDeps) {
       const root = pickImageContentRoot(names)
       if (!root) {
         fs.rmSync(tarPath, { force: true })
-        return { ok: false, message: 'イメージの中に、公開用のファイルが入ったフォルダが見つかりませんでした。' }
+        return { ok: false, message: 'イメージの中に公開用のフォルダが見つかりませんでした。' }
       }
 
       notify(e, '取り込んでいます…')
@@ -274,14 +277,14 @@ export function registerPublishImportHandlers(_deps: IpcDeps) {
       fs.rmSync(tarPath, { force: true })
 
       const rels = importedRelPathsFromTar(names, root, PUBLISH_DIR)
-      notify(e, '🕘 いまの状態を履歴に保存しています…')
+      notify(e, 'いまの状態を履歴に保存しています…')
       const origin = makeHistoryOrigin(args.destDir, rels)
 
       // ── 引き継ぐ（選んだときだけ）────────────────────────────────────
       const settings = appRunSettings(d.data)
       let adopt: { adopted: boolean; adoptNote: string | null } = { adopted: false, adoptNote: null }
       if (args.intent === 'update') {
-        notify(e, 'このアプリを、ここから更新できるようにしています…')
+        notify(e, 'このアプリを更新できるようにしています…')
         // 名前は**実物から**取る（画面のフォルダ名ではない）。state のキーと
         // env.json の name は同じ正規化を通すこと（adopt.ts）。
         const appName = typeof (d.data as any)?.name === 'string' && (d.data as any).name

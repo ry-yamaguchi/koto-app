@@ -96,7 +96,7 @@ export function markManagedCandidates(
 
 /** 「もう手元にある」ときの一言（純関数）。 */
 export function managedNote(projectName: string): string {
-  return `このパソコンの「${projectName}」が公開しているものです。`
+  return `この Mac の「${projectName}」が公開しているものです。`
 }
 
 // ── Vercel ────────────────────────────────────────────────────────────
@@ -174,8 +174,7 @@ export function gitSourceHint(detail: unknown): string | null {
   const repo = [gs.org ?? gs.owner, gs.repo].filter(Boolean).join('/')
   const branch = gs.ref ?? gs.branch
   const where = repo ? `${repo}${branch ? `（${branch}）` : ''}` : '連携している Git リポジトリ'
-  return `これは ${where} から公開されています。Vercel にはビルド後のファイルしかないので、`
-    + `**元のファイルはそちらから取ってください**（そのほうが、直せる形のまま手に入ります）。`
+  return `${where} から公開されています。元のファイルはそちらから取ってください。`
 }
 
 /** デプロイの一覧を、引き取りの候補に整える（純関数）。同じプロジェクトは**最新の1件だけ**。 */
@@ -382,6 +381,5 @@ export const HISTORY_ORIGIN_MAX_FILES = 2000
 /** 起点を作らなかった理由（作るなら null）。純関数。 */
 export function historyOriginSkipReason(fileCount: number): string | null {
   if (fileCount <= HISTORY_ORIGIN_MAX_FILES) return null
-  return `ファイルが多いため（${fileCount} 件）、🕘 履歴の起点は作りませんでした`
-    + `（${HISTORY_ORIGIN_MAX_FILES} 件まで）。取り込んだファイルはそのまま入っています。`
+  return `ファイルが ${fileCount} 件と多いため、履歴には保存していません。`
 }

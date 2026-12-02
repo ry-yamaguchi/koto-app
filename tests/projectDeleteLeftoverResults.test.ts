@@ -29,10 +29,10 @@ const hanamiiFailed: ProjectDeleteStep = {
   target: 'hanamii', kind: 'failed', line: 'HANAMII: 受け付けました。保存場所の破棄も始めていません', view: failedView, words: HANAMII_TEARDOWN_WORDS, notStarted: '保存場所の破棄も始めていません',
 }
 
-const PUBLIC_TAIL = 'このままフォルダを削除すると、どこに何を公開したかの記録も消えて、Koto から破棄できなくなります。【公開】の画面から破棄するか、各サービスの管理画面で削除してください。'
-const LEFTOVER_TAIL = 'このままフォルダを削除すると、保存場所などの記録も消えて、Koto から破棄できなくなります。'
-  + 'もう一度「🗑 ゴミ箱に移動」を押してください。保存場所がもう無いことをコントロールパネルで確かめたときだけ、チェックを外して削除できます。'
-const STOPPED_HEAD = '破棄を完了できなかったため、プロジェクトの削除を中止しました。'
+const PUBLIC_TAIL = '削除すると、公開の記録も消え、Koto から破棄できなくなります。【公開】から破棄するか、各サービスの管理画面で削除してください。'
+const LEFTOVER_TAIL = '削除すると、保存場所などの記録も消え、Koto から破棄できなくなります。'
+  + '再度「🗑 ゴミ箱に移動」を押してください。保存場所が無いことをコントロールパネルで確認したときだけ、チェックを外して削除できます。'
+const STOPPED_HEAD = '破棄を完了できなかったため、削除を中止しました。'
 
 describe('A-7 止まった回（stopped）の尻: 公開なしの回だけ、保存場所などの言い方', () => {
   it('★★★ 残りの段だけが済まなかった（失敗・キャンセル）: 尻は保存場所の言い方。公開の尻は出さない。見出し（先頭の文）は同じ', () => {
@@ -74,8 +74,8 @@ describe('A-7 止まった回（stopped）の尻: 公開なしの回だけ、保
 })
 
 describe('R4-c 止まった回の尻の後半は、残りの呼び名（step の label）で言う。名詞が「保存場所」なら、これまでの文と1文字も同じ', () => {
-  const tailOf = (noun: string) => 'このままフォルダを削除すると、保存場所などの記録も消えて、Koto から破棄できなくなります。'
-    + `もう一度「🗑 ゴミ箱に移動」を押してください。${noun}がもう無いことをコントロールパネルで確かめたときだけ、チェックを外して削除できます。`
+  const tailOf = (noun: string) => '削除すると、保存場所などの記録も消え、Koto から破棄できなくなります。'
+    + `再度「🗑 ゴミ箱に移動」を押してください。${noun}が無いことをコントロールパネルで確認したときだけ、チェックを外して削除できます。`
   const withLabel = (step: ProjectDeleteStep, label: string): ProjectDeleteStep => ({ ...step, label } as ProjectDeleteStep)
 
   it('★★★ 名詞が「保存場所」の尻は、書き下した今の文のまま（R4-c で1文字も変えない）', () => {
@@ -113,19 +113,19 @@ describe('A-5 残りの段の見出しは名詞。ふつうの段は公開先の
     const h = html({ phase: 'review', steps: [done] })
     expect(h).toContain('<p class="text-ink font-medium">保存場所</p>')
     expect(h).toContain('保存場所『koto-data-a』は残しました')
-    expect(h).toContain('ほかのプロジェクトも使う保存場所とコンテナレジストリは、消さないでください。')
+    expect(h).toContain('ほかのプロジェクトも使う保存場所・コンテナレジストリを削除すると、そのデータが消え、アプリが止まります。')
     expect(h).not.toContain(LEFTOVER_TAIL)
   })
 
   it('★★★ 消すものが無かった（nothingToDo）残りの段は描かない。ふつうの nothingToDo は今までどおり描く', () => {
-    const ghostLeftover: ProjectDeleteStep = { target: 'sakura-apprun', kind: 'nothingToDo', message: '公開されていないため、破棄するものはありません。', ...LEFTOVER }
+    const ghostLeftover: ProjectDeleteStep = { target: 'sakura-apprun', kind: 'nothingToDo', message: '破棄するものはありません。', ...LEFTOVER }
     const warned: ProjectDeleteStep = { target: 'hanamii', kind: 'done', view: view({ warnings: ['x'] }), words: HANAMII_TEARDOWN_WORDS }
     const h = html({ phase: 'review', steps: [warned, ghostLeftover] })
     expect(h).not.toContain('破棄するものはありません')
     expect(h).not.toContain('保存場所:')
     expect(h).not.toContain('さくらのAppRun')
     expect(h).toContain('🌸 HANAMII')
-    expect(html({ phase: 'review', steps: [warned, { ...ghostLeftover, leftover: undefined, label: undefined }] })).toContain('📦 さくらのAppRun: 公開されていないため、破棄するものはありません。')
+    expect(html({ phase: 'review', steps: [warned, { ...ghostLeftover, leftover: undefined, label: undefined }] })).toContain('📦 さくらのAppRun: 破棄するものはありません。')
   })
 
   it('★★ やめた（cancelled）の1行は、step の line のまま（名詞はすでに line に入っている）', () => {

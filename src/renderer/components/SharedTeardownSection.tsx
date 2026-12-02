@@ -22,7 +22,7 @@
 import { teardownFailureText } from '../teardown/failureNote'
 import { useRef, type ReactElement } from 'react'
 import { useConfirmChoices } from '../useConfirmChoices'
-import { runTeardownFlow, electronFlowDeps } from '../teardown/flow'
+import { runTeardownFlow, electronFlowDeps, notifyTeardownFinished } from '../teardown/flow'
 import { sharedTeardownSpec, SHARED_TEARDOWN_WORDS, SHARED_KEY_MISSING_MESSAGE } from '../teardown/targets/shared'
 import { PUBLISH_TARGET_CONSOLE } from '../publishStatus'
 import type { TeardownView } from '../../shared/teardownResult'
@@ -91,10 +91,16 @@ export function useSharedTeardown(projectDir: string, panel: SharedTeardownPanel
           nothingToDo = outcome.nothingToDo === true
         }
       } catch (e: any) {
-        view = sharedTeardownSpec.toView(sharedTeardownSpec.failure(`破棄処理でエラーが発生しました: ${teardownFailureText(e)}`))
+        view = sharedTeardownSpec.toView(sharedTeardownSpec.failure(teardownFailureText(e)))
       }
       // やめた回は何も起きない（画面は動いていない）。
-      if (view) await panelRef.current.onDone(view, began, nothingToDo, stale())
+      if (view) {
+        // 終わった（成功も失敗も、何も消さなかった回も）ことを、開いている画面（💾 データの保存の枠・📡・ステータスバー）へ知らせる。
+        // 双子（teardown/useTeardownFlow.ts）と同じ口・同じ条件。保存場所ごと消えた回に、💾 の枠が古い保存場所のまま残らないように（P-150）。
+        // 前のプロジェクトへ切り替わっていても送る（知らせは読み直すだけ。記録は main が書き終えている）。
+        notifyTeardownFinished()
+        await panelRef.current.onDone(view, began, nothingToDo, stale())
+      }
     } finally {
       startedRef.current = false
     }

@@ -84,10 +84,10 @@ export type TeardownResumedNote = {
   stoppedByQuit?: true
 }
 
-const RESULT_UNREADABLE = '結果を読み取れませんでした。コントロールパネルで、実際の状態を確かめてください。'
+const RESULT_UNREADABLE = '結果を確認できませんでした。コントロールパネルで確認してください。'
 
 /**
- * 記録1件を、結果欄の上に出す知らせにする。写し元: resumedNoteOf（見出しは `🔔 ${words.verb}の結果（HH:MM に終わりました）`。
+ * 記録1件を、結果欄の上に出す知らせにする。写し元: resumedNoteOf（見出しは `${words.verb}の結果（HH:MM に終わりました）`。
  * 0.6.22 段階3B-3 で、文の削減 T162（「です」と句点をやめる）を反映した。専有型のパネルの resumedNoteOf も、削除の枝はこの関数を呼ぶだけ＝手順6のパネルも同じ見出し）。
  *
  * 結果欄が一覧つきで出すものは、同じ知らせを警告に重ねない:
@@ -111,7 +111,7 @@ export function resumedTeardownNote(words: TeardownWords, rec: ProjectOpRecordSh
     if (inProgressListed && w.startsWith(TEARDOWN_IN_PROGRESS_WARNING_HEAD)) return false
     return true
   }))
-  const when = rec.finishedAt ? `（${clockText(rec.finishedAt)} に終わりました）` : ''
+  const when = rec.finishedAt ? `（${clockText(rec.finishedAt)}終了）` : ''
   // 「Koto の終了で止まりました」の知らせは、終わっていない（時刻は最後に分かった時刻）。「に終わりました」とは言わない。判定は shared の1つ。
   const quitStopped = isStoppedByQuit(r)
   return {
@@ -119,7 +119,7 @@ export function resumedTeardownNote(words: TeardownWords, rec: ProjectOpRecordSh
     finishedAt: rec.finishedAt ?? null,
     ok: r?.ok === true,
     call: resultCallOf(rec.target, r),
-    headline: quitStopped ? `🔔 ${stoppedNoticeHeadline(words.verb, rec.finishedAt)}` : `🔔 ${words.verb}の結果${when}`,
+    headline: quitStopped ? stoppedNoticeHeadline(words.verb, rec.finishedAt) : `${words.verb}の結果${when}`,
     message,
     warnings: warnings.map(warningLine),
     ...(quitStopped ? { stoppedByQuit: true as const } : {}),

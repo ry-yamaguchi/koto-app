@@ -101,13 +101,13 @@ describe('📚 資料（rag）の IPC: 失敗は日本語の文＋詳細', () =>
     }
   })
 
-  it('★ 時間切れ: 読み取りは「時間内に返事がありません」、書き込みは「済んだかは確かめられていません」。どちらも詳細つき（固定の1文だけにしない）', async () => {
+  it('★ 時間切れ: 読み取りは「時間内に返事がありません」、書き込みは「済んだか確認できていません」。どちらも詳細つき（固定の1文だけにしない）', async () => {
     vi.stubGlobal('fetch', async () => { throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }) })
     const read = await call('rag:list')
     expect(splitFailureDetail(read.error ?? '').text).toContain('時間内に返事がありませんでした')
     expect(splitFailureDetail(read.error ?? '').detail).not.toBe('')
     const write = await call('rag:update', 'id1', { name: 'n' })
-    expect(splitFailureDetail(write.error ?? '').text).toContain('済んだかは確かめられていません')
+    expect(splitFailureDetail(write.error ?? '').text).toContain('済んだか確認できていません')
     expect(splitFailureDetail(write.error ?? '').text).toContain('📚 資料の一覧')
     expect(splitFailureDetail(write.error ?? '').detail).not.toBe('')
   })
@@ -116,7 +116,7 @@ describe('📚 資料（rag）の IPC: 失敗は日本語の文＋詳細', () =>
     vi.stubGlobal('fetch', async () => { throw Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }) })
     const up = await call('rag:upload', { content: 'x', filename: 'a.md' })
     const { text, detail } = splitFailureDetail(up.error ?? '')
-    expect(text).toBe('アップロードがタイムアウトしました。ファイルサイズを確認し、しばらくしてから再度お試しください。')
+    expect(text).toBe('アップロードが時間切れになりました。ファイルサイズを確認して、再度お試しください。')
     expect(detail).toContain('timeout')
   })
 
@@ -201,26 +201,26 @@ describe('🕘 履歴: 失敗は日本語の文＋詳細', () => {
   })
 
   it('historyNotice: 前置きに文を埋め込み、詳細は最後の行に移す。理由が無いときは理由を言わない', () => {
-    const msg = 'このフォルダには書き込めません。別の場所を選ぶか、Finder で権限を確かめてください。\n詳細: EACCES: permission denied'
+    const msg = 'フォルダに書き込めません。別の場所を選ぶか、Finder で権限を確認してください。\n詳細: EACCES: permission denied'
     const failed = restoreFailedNotice(msg)
-    expect(failed).toBe('⚠️ 復元できませんでした: このフォルダには書き込めません。別の場所を選ぶか、Finder で権限を確かめてください。\n詳細: EACCES: permission denied')
-    expect(restoreFailedNotice('')).toBe('⚠️ 復元できませんでした')
+    expect(failed).toBe('復元できませんでした: フォルダに書き込めません。別の場所を選ぶか、Finder で権限を確認してください。\n詳細: EACCES: permission denied')
+    expect(restoreFailedNotice('')).toBe('復元できませんでした')
     const partial = restorePartialLine(['a.txt', 'b.txt'], msg)
     expect(splitFailureDetail(partial).text).toContain('a.txt、b.txt')
     expect(splitFailureDetail(partial).detail).toBe('EACCES: permission denied')
-    expect(restorePartialLine(['a.txt'], undefined)).toBe('⚠️ ただし次のファイルは戻せませんでした: a.txt')
+    expect(restorePartialLine(['a.txt'], undefined)).toBe('ただし次のファイルは戻せませんでした: a.txt')
     expect(restorePartialLine(['a.txt'], undefined)).not.toContain('記録が見つかりません')
   })
 })
 
 describe('🧹 フォルダの整理・ファイルの移動: 失敗は日本語の文＋詳細', () => {
   it('migrateFailed: 詳細は最後の行。戻したかの案内の前に挟まない', () => {
-    const reason = 'このフォルダには書き込めません。別の場所を選ぶか、Finder で権限を確かめてください。\n詳細: EACCES: permission denied, mkdir'
+    const reason = 'フォルダに書き込めません。別の場所を選ぶか、Finder で権限を確認してください。\n詳細: EACCES: permission denied, mkdir'
     for (const restored of [true, false]) {
       const shown = migrateFailed(reason, restored)
       const { text, detail } = splitFailureDetail(shown)
       expect(detail).toBe('EACCES: permission denied, mkdir')
-      expect(text).toContain('フォルダの整理に失敗しました（このフォルダには書き込めません。別の場所を選ぶか、Finder で権限を確かめてください）。')
+      expect(text).toContain('フォルダの整理に失敗しました（フォルダに書き込めません。別の場所を選ぶか、Finder で権限を確認してください）。')
       expect(text).toContain(restored ? '元へ戻しました' : '元へ戻せませんでした')
       expect(text).not.toContain('詳細:')
     }

@@ -4,7 +4,7 @@ import path from 'node:path'
 
 // ── 認証情報の窓: 接続テストが通っても、入力した値はまだ保存されていないことがある（2026-11-11 作者の指摘）──────────────
 // 通ったときだけ、テストにかけた値が保存済みと違えば、結果の隣に一言を出す。保存すると消える。自動では保存しない。
-// 一言を出す部品は UnsavedTestNote の1つ。5つのボタン（AI Engine・GitHub・Claude・HANAMII・Vercel）がそれを置く。
+// 一言を出す部品は UnsavedTestNote の1つ。6つのボタン（AI Engine・GitHub・Claude・HANAMII・Vercel・さくらのクラウド）がそれを置く。
 // ここは偽の React の上でボタンを実際に押し、画面に出る文字で固定する（偽の main は electronAPI の5つの口だけ）。
 
 vi.mock('react', async () => (await import('./ops-hanamiiVercel-harness')).reactModule)
@@ -13,11 +13,11 @@ vi.mock('react/jsx-dev-runtime', async () => (await import('./ops-hanamiiVercel-
 
 import { mount, settle, jsxRuntimeModule, type Mounted } from './ops-hanamiiVercel-harness'
 import {
-  KeyTestButton, GithubTestButton, AnthropicTestButton, HanamiiTestButton, VercelTestButton, UNSAVED_TEST_NOTE,
+  KeyTestButton, GithubTestButton, AnthropicTestButton, HanamiiTestButton, VercelTestButton, CloudTestButton, UNSAVED_TEST_NOTE,
 } from '../src/renderer/components/CredentialsTestButtons'
 import { snapshotValues, savedKeyFor, testedKey } from '../src/renderer/credentialsSaved'
 
-const NOTE = 'まだ保存していません。下の「保存」を押すと使えます。'
+const NOTE = '「保存」を押すと使えます。'
 
 type Reply = 'ok' | 'ng'
 let reply: Reply = 'ok'
@@ -31,6 +31,7 @@ beforeEach(() => {
       github: { test: async () => pick({ ok: true, login: 'octo' }, { ok: false, message: '失敗' }) },
       claude: { test: async () => pick({ ok: true, modelCount: 3 }, { ok: false, message: '失敗' }) },
       hanamii: { testConnection: async () => pick({ ok: true }, { ok: false, message: '失敗' }) },
+      cloud: { testConnection: async () => { const c = { ok: true }; const all = { apprun: c, registry: c, billing: c, storage: c }; return pick({ ok: true, checks: all }, { ok: false, checks: { ...all, storage: { ok: false, message: '失敗' } }, message: '失敗' }) } },
       vercel: { testConnection: async () => pick({ ok: true, message: '接続OK' }, { ok: false, message: '失敗' }) },
     },
   }
@@ -43,6 +44,7 @@ const CASES: Array<[string, (p: any) => unknown, Record<string, unknown>]> = [
   ['Claude', AnthropicTestButton, { apiKey: 'fake-key' }],
   ['HANAMII', HanamiiTestButton, { token: 'fake-token' }],
   ['Vercel', VercelTestButton, { token: 'fake-token', teamId: '' }],
+  ['さくらのクラウド', CloudTestButton, { token: 'fake-token', secret: 'fake-secret' }],
 ]
 
 async function press(m: Mounted): Promise<void> {
@@ -54,13 +56,16 @@ async function press(m: Mounted): Promise<void> {
 const savedOf = (base: Record<string, unknown>): string =>
   testedKey(...Object.values(base).map(v => String(v)))
 
+// 成功の結果が出ているか（頭の印は付けない。文は公開先ごとに「接続OK」「すべて確認できました」「接続できました」のどれか）
+const okShown = (m: Mounted): boolean => ['接続OK', 'すべて確認できました', '接続できました'].some(s => m.has(s))
+
 describe.each(CASES)('%s の接続テスト', (_name, Comp, base) => {
   const make = (saved: string | null): Mounted => mount(Comp, { ...base, saved })
   it('★★★ 通って、テストにかけた値が保存済みと違うなら、結果の隣に一言が1回出る', async () => {
     const m = make('fake-old')
     expect(m.has(NOTE), '押す前に出ている').toBe(false)
     await press(m)
-    expect(m.has('✅')).toBe(true)
+    expect(okShown(m)).toBe(true)
     expect(m.count(NOTE)).toBe(1)
     m.unmount()
   })
@@ -75,7 +80,7 @@ describe.each(CASES)('%s の接続テスト', (_name, Comp, base) => {
   it('★★★ 通っても、テストにかけた値が保存済みと同じなら一言は出ない', async () => {
     const m = make(savedOf(base))
     await press(m)
-    expect(m.has('✅')).toBe(true)
+    expect(okShown(m)).toBe(true)
     expect(m.has(NOTE)).toBe(false)
     m.unmount()
   })
@@ -85,7 +90,7 @@ describe.each(CASES)('%s の接続テスト', (_name, Comp, base) => {
     await press(m)
     expect(m.has(NOTE)).toBe(true)
     m.rerender({ ...base, saved: savedOf(base) })
-    expect(m.has('✅'), '結果は残る').toBe(true)
+    expect(okShown(m), '結果は残る').toBe(true)
     expect(m.has(NOTE)).toBe(false)
     m.unmount()
   })
@@ -94,7 +99,8 @@ describe.each(CASES)('%s の接続テスト', (_name, Comp, base) => {
     reply = 'ng'
     const m = make('fake-old')
     await press(m)
-    expect(m.has('❌')).toBe(true)
+    expect(m.has('📋 コピー')).toBe(true) // 失敗の帯（頭の印は付けない。コピーのボタンが付く）
+    expect(m.has('❌')).toBe(false)
     expect(m.has(NOTE)).toBe(false)
     m.unmount()
   })
@@ -124,7 +130,7 @@ describe('カードごとに決める（窓全体の未保存では決めない�
     const edited = { github: { entries: [{ id: 'A', values: { apiKey: 'fake-a-edited' } }, store0.github.entries[1]] } }
     const m = mount(TwoCards, { store: edited, snapshot: snap0 })
     await pressAll(m, 1)
-    expect(m.has('✅')).toBe(true)
+    expect(okShown(m)).toBe(true)
     expect(lineCount(m)).toBe(0)
     m.unmount()
   })
@@ -165,13 +171,20 @@ describe('カードごとに決める（窓全体の未保存では決めない�
 describe('一言の出し方は1つ', () => {
   const root = path.join(__dirname, '..', 'src')
   const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf-8')
-  it('★★ 文は定義の1か所だけ。5つのボタンが UnsavedTestNote を置き、窓は項目ごとの保存済みの値を5つに渡す', () => {
+  it('★★ 文は定義の1か所だけ。6つのボタン（さくらのクラウドを含む）が UnsavedTestNote を置き、窓は項目ごとの保存済みの値を6つに渡す', () => {
     expect(UNSAVED_TEST_NOTE).toBe(NOTE)
+    // 2026-12-01: 6つの複製をやめ、一言の定義と置き場所は共通の部品（ConnectionTestButton.tsx）の1か所になった。
+    // 6つのボタン（CredentialsTestButtons.tsx）は、その部品へ saved を渡す口だけを持つ。
     const buttons = read('renderer/components/CredentialsTestButtons.tsx')
-    expect(buttons.split('まだ保存していません').length - 1).toBe(1)
-    expect(buttons.split("{state === 'ok' && <UnsavedTestNote tested={tested} saved={saved} />}").length - 1).toBe(5)
+    const part = read('renderer/components/ConnectionTestButton.tsx')
+    expect(buttons).not.toContain('「保存」を押すと使えます。')
+    expect(part.split('「保存」を押すと使えます。').length - 1).toBe(1)
+    expect(part.split("{shown?.state === 'ok' && <UnsavedTestNote tested={testedValue} saved={saved} />}").length - 1).toBe(1)
+    // 2026-12-01: Tavily・Brave・コンテナレジストリの3つが加わった（レジストリは保存済みの値だけを使うので、saved は tested と同じ値）
+    expect(buttons.split('<ConnectionTestButton ').length - 1).toBe(9)
+    expect(buttons.split('saved={saved}').length - 1).toBe(8)
     const modal = read('renderer/components/CredentialsModal.tsx')
-    expect(modal.split("saved={savedKeyOf(").length - 1).toBe(5)
+    expect(modal.split("saved={savedKeyOf(").length - 1).toBe(6)
     expect(modal).not.toContain('unsaved={dirty}')
     expect(modal.split('setSavedValues(snapshotValues(').length - 1, '読み込み時と保存の完了時に写しを取り直す').toBe(2)
     expect(modal).not.toContain('まだ保存していません')

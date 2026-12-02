@@ -253,8 +253,8 @@ describe('★★★ 待ち切れなかった回・確かめられなかった回
     try {
       const r = await call()
       expect(r.deletionAccepted).toBe(true)
-      expect(r.executed?.[0]?.startsWith(`${HANAMII_ACCEPTED_MARK_FAILED_LINE}: `), '原因が付いていない').toBe(true)
-      expect(r.executed?.[0]?.length).toBeGreaterThan(HANAMII_ACCEPTED_MARK_FAILED_LINE.length + 2)
+      expect(r.executed?.[0]?.startsWith(`${HANAMII_ACCEPTED_MARK_FAILED_LINE}\n詳細: `), '原因が詳細として付いていない').toBe(true)
+      expect(r.executed?.[0]?.length).toBeGreaterThan(HANAMII_ACCEPTED_MARK_FAILED_LINE.length + 6)
       expect(r.executed?.[0]).not.toContain('印')
     } finally {
       fs.chmodSync(path.join(projectDir, '.sakuraide.json'), 0o644)

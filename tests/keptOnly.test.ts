@@ -107,7 +107,7 @@ describe('teardownCallOf と keptOnly（T-2c）', () => {
   })
 
   it('★★ 開き直しの一言: 何も消していない回は「成功しました」と言わない（言い分けの全分岐は tests/keptOnlyHeadline.test.ts）', () => {
-    expect(teardownCallLine('doneKeptOnly', '')).toEqual({ text: '⚠️ 何も消していません。', tone: 'wait' })
+    expect(teardownCallLine('doneKeptOnly', '')).toEqual({ text: '何も消していません。', tone: 'wait' })
     expect(teardownCallLine('doneKeptOnly', 'm')).not.toEqual(teardownCallLine('done', 'm'))
   })
 })

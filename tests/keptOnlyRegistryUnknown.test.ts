@@ -25,7 +25,7 @@ const sharedTeardown = shownTeardown(h.handlers.get('cloud:teardown')!)
 const EVENT = { sender: { send: () => {} } }
 const S = A
 const GO_DELETE_REGISTRY = { confirmed: true, deleteRegistry: true, registryName: 'myreg' }
-const CANNOT_CONFIRM = 'レジストリ『myreg』を削除できたか確認できませんでした'
+const CANNOT_CONFIRM = 'レジストリ『myreg』の削除を確認できませんでした'
 
 let dir = ''
 beforeEach(() => {
@@ -76,7 +76,7 @@ describe('★★★ 共用型 cloud:teardown: レジストリの削除の結果�
     expect(reply.ok).toBe(true)
     expect(registryCalls()).toEqual(['listContainerRegistries', 'deleteContainerRegistry reg-1'])
     expect(reply.keptOnly).toBe(true)
-    expect((reply.executed as string[]).some(l => l.includes('削除に失敗（HTTP 500）'))).toBe(true)
+    expect((reply.executed as string[]).some(l => l.includes('を削除できませんでした') && l.includes('HTTP 500'))).toBe(true)
     expect(stateMeta(dir)?.registryName).toBe('myreg')
   })
 

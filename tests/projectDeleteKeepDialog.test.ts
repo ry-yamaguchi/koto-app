@@ -26,11 +26,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsxDEV, Fragment: () => null }
 })
 const fake = vi.hoisted(() => ({
@@ -62,8 +62,8 @@ const KEEP = { risk: 'twin', folders: ['copy'] }
 const A = { bucket: 'koto-a', prefix: 'p', shared: false, keep: KEEP }
 const B = { bucket: 'koto-b', prefix: 'p', shared: false }
 const left = (over: Record<string, unknown> = {}) => ({ appNames: [] as string[], registryName: null as string | null, registryOrigin: 'unknown', registryUsers: [] as string[], placements: [] as unknown[], ...over })
-const KEPT_LINE = '保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『copy』も同じデータを使っています。'
-const REMOVE_B = '保存場所『koto-b』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。残るものが無ければ、保存場所そのものも削除して月額を止めます。'
+const KEPT_LINE = '保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『copy』も同じデータを使っています。'
+const REMOVE_B = '保存場所『koto-b』のデータも削除します。ほかのプロジェクトのデータと自分で置いたファイルは残します。残るものが無ければ、保存場所も削除します。'
 const lines = () => paragraphs().filter(p => p.startsWith('💾 '))
 const noteProp = () => els(ManualTeardownNote).map(el => el.props.storageTornDown)
 const uncheck = () => { checkbox().props.onChange({ target: { checked: false } }); rerender() }
@@ -74,7 +74,7 @@ describe('全部 keep（R4 の形）: 段もチェックも無く、赤い箱が
     expect(lines()).toEqual([`💾 ${KEPT_LINE}`])
     expect(paragraphs().some(p => p.includes('データも削除します'))).toBe(false)
     expect(els('input')).toEqual([])
-    expect(paragraphs().some(p => p.includes('一緒に破棄する'))).toBe(false)
+    expect(els('span').map(el => textOf(el.props)).some(s => s.endsWith('削除する'))).toBe(false)
   })
 
   it('★★★ ボタンは押せる。押すと、破棄の関数（teardownPublished）0回・確認0回で、フォルダを移す口が1回（skippedForTwins は空）。結果の欄は描かない', async () => {
@@ -90,7 +90,7 @@ describe('全部 keep（R4 の形）: 段もチェックも無く、赤い箱が
   it('★★ 理由が確かめられなかった（unread）も同じ形で言う', async () => {
     const U = { ...A, keep: { risk: 'unread', folders: [] } }
     withFacts({ targets: [], placements: [U], sharedLeftover: left({ placements: [U] }) } as any); await open()
-    expect(lines()).toEqual(['💾 保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。ほかのフォルダの記録を読めないため、同じデータを使っているか確かめられませんでした。'])
+    expect(lines()).toEqual(['💾 保存場所『koto-a』とデータは残ります（月額が続きます）。ほかのフォルダの記録を読めないため、同じデータを使っているか確認できませんでした。'])
     expect(els('input')).toEqual([])
   })
 
@@ -99,7 +99,7 @@ describe('全部 keep（R4 の形）: 段もチェックも無く、赤い箱が
     withFacts({ targets: [], placements: [plain], sharedLeftover: left({ placements: [plain] }) } as any); await open()
     expect(els('input')).toHaveLength(1)
     expect(lines()).toHaveLength(1)
-    expect(lines()[0]).toContain('にある、このプロジェクトのデータも削除します。')
+    expect(lines()[0]).toContain('のデータも削除します。')
   })
 })
 
@@ -108,7 +108,7 @@ describe('混在: チェックと段が出て、💾 の行は消す保存場所
     withFacts({ targets: [], placements: [A, B], sharedLeftover: left({ placements: [A, B] }) } as any); await open()
     expect(els('input')).toHaveLength(1)
     expect(lines()).toEqual([`💾 ${REMOVE_B}${KEPT_LINE}`])
-    expect(paragraphs().some(p => p.includes('保存場所『koto-a』にある、このプロジェクトのデータも削除します。'))).toBe(false)
+    expect(paragraphs().some(p => p.includes('保存場所『koto-a』のデータも削除します。'))).toBe(false)
     await press()
     expect(fake.teardownCalls.map(c => ({ targets: c.targets, opts: c.opts }))).toEqual([{ targets: ['sakura-apprun'], opts: { leftover: { noun: '保存場所' } } }])
   })
@@ -116,7 +116,7 @@ describe('混在: チェックと段が出て、💾 の行は消す保存場所
   it('★★ チェックを外すと、外したときの 💾（keptNote の経路）が、全部の保存場所が残ることを今の文で言う（keep の理由は言わない）', async () => {
     withFacts({ targets: [], placements: [A, B], sharedLeftover: left({ placements: [A, B] }) } as any); await open()
     uncheck()
-    expect(lines()).toEqual(['💾 保存場所「koto-a・koto-b」とその中のデータは残ります（消すまで1つにつき月額495円・税込が続きます）。'])
+    expect(lines()).toEqual(['💾 保存場所『koto-a』『koto-b』とデータは残ります。消すまで1つにつき月額495円・税込が続きます。'])
   })
 })
 
@@ -130,7 +130,7 @@ describe('HANAMII の行の 💾（rowNotes の経路）と Vercel の案内', (
   it('★★ 同じ回でチェックを外すと、外したときの 💾 が1行だけ（公開先の行は消える）。レジストリが残る回は、保存場所は公開先の行・レジストリは赤い箱の注意が言う', async () => {
     withFacts({ targets: ['hanamii'], placements: [A], sharedLeftover: left({ placements: [A] }) } as any); await open()
     uncheck()
-    expect(lines()).toEqual(['💾 保存場所「koto-a」とその中のデータは残ります（消すまで月額495円・税込が続きます）。'])
+    expect(lines()).toEqual(['💾 保存場所『koto-a』とデータは残ります。消すまで月額495円・税込が続きます。'])
     // 借り手のいるレジストリ（段を足さない）が加わる回: 保存場所は公開先の行、レジストリは赤い箱の注意が言う
     withFacts({ targets: ['hanamii'], placements: [A], sharedLeftover: left({ placements: [A], registryName: 'reg', registryOrigin: 'adopted', registryUsers: ['other'] }) } as any); await open()
     expect(lines()).toEqual([`💾 ${PUBLISH_TARGET_LABEL['hanamii']}: ${KEPT_LINE}`, '💾 コンテナレジストリ『reg』も残ります。'])

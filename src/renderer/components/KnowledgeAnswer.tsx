@@ -32,7 +32,7 @@ export default function KnowledgeAnswer({ answer }: { answer: KnowledgeAnswerDat
       ) : (
         // **見つからなかったことを、はっきり言う**（回答だけ出すと効いたように見える）
         <p className="text-[11px] text-ink-muted">
-          当てはまる資料は見つかりませんでした。言葉を変えて試すか、資料が登録されているか確かめてください。
+          該当する資料はありません。言葉を変えるか、資料が登録されているか確認してください。
         </p>
       )}
     </div>

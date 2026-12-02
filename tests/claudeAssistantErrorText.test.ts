@@ -104,7 +104,8 @@ describe('529（混み合い）などの失敗は、全区分で 日本語の文
     for (const code of CODES) {
       const [ev] = mapSdkMessage(assistant(code, [RAW]))
       const { text, detail } = splitFailureDetail(formatClaudeError((ev as { message: string }).message))
-      expect(text, code).toMatch(/^[^A-Za-z]*[ぁ-んァ-ヶ一-龠]/)
+      // 日本語の文は「エラー: 」を付けずそのまま出る。頭の英字は、製品名の「Claude」「Anthropic」と言葉の一部の「API」（APIキー）だけ許す。
+      expect(text, code).toMatch(/^(?:API|Claude |Anthropic)?[^A-Za-z]*[ぁ-んァ-ヶ一-龠]/)
       expect(text, code).not.toContain('API Error')
       expect(detail, code).toContain(code)
       expect(detail, code).toContain(RAW)

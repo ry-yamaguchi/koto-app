@@ -4,7 +4,7 @@ import { wrapFailureText, joinFailureDetail } from '../../shared/failureDetail'
 import { classifyFailure, failureText, failureDetailOf } from '../../shared/failureText'
 
 /** 「更新に失敗しました: 原因」。原因が空・空白だけなら「更新に失敗しました」で終える。 */
-export function knowledgeFailureNotice(action: '追加' | '更新' | '削除', error: string | null | undefined): string {
+export function knowledgeFailureNotice(action: '追加' | '更新' | '削除' | '取得' | 'アップロード', error: string | null | undefined): string {
   const cause = (error ?? '').trim()
   // 原因の末尾の「詳細: 原文」は、前置きの外（文の最後の行）に残す
   return cause ? wrapFailureText(cause, t => `${action}に失敗しました: ${t}`) : `${action}に失敗しました`

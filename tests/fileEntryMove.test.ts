@@ -173,7 +173,7 @@ describe('moveFileEntry: 先に聞く → 断りなら通知だけ → 確認 �
 describe('moveConfirmBody', () => {
   it('同名の予告があれば「移動先に同じ名前があるため、「…」にします。」を足す。無ければ今までの文のまま', () => {
     const plain = moveConfirmBody('a.html', 'public', false)
-    expect(plain).toBe('「a.html」を「public」へ移動します。よろしいですか？\n\n🕘 元に戻すで戻せます。')
+    expect(plain).toBe('「a.html」を「public」へ移動します。\n\n履歴で戻せます。')
     expect(moveConfirmBody('a.html', 'public', false, 'a-2.html')).toContain('移動先に同じ名前があるため、「a-2.html」にします。')
   })
 })

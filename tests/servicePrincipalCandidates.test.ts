@@ -287,18 +287,17 @@ describe('planServicePrincipalPrefill / needsServicePrincipalCandidates: 記録�
 })
 
 describe('画面に出す文', () => {
-  it('候補が1つのとき: 前のプロジェクト名つきで「入れました。違うときは書き換えてください。」', () => {
+  it('候補が1つのとき: 前のプロジェクト名つきで「入れました。」', () => {
     expect(singlePrefillNote({ id: ID_A, projectNames: ['Landingtest'], updatedAtMs: 1 }))
-      .toBe('前のプロジェクト（Landingtest）で使った ID を入れました。違うときは書き換えてください。')
+      .toBe('前のプロジェクト「Landingtest」で使った ID を入れました。')
     expect(singlePrefillNote({ id: ID_A, projectNames: ['a', 'b'], updatedAtMs: 1 }))
-      .toContain('前のプロジェクト（a・b）')
+      .toContain('前のプロジェクト「a・b」')
   })
 
-  it('別のアカウント、または別のプロジェクトで作った ID は使えない、の一言がある（制約の単位は原本どおり「プロジェクト」）', () => {
-    expect(ACCOUNT_MISMATCH_NOTE).toContain('別のさくらのアカウント、または別のプロジェクトで作った ID は使えません')
-    expect(ACCOUNT_MISMATCH_NOTE).toContain('「プロジェクト」のリソースです')
+  it('別のアカウント・別のプロジェクトで作った ID は使えない、の一言がある（制約の単位は原本どおり「プロジェクト」）', () => {
+    expect(ACCOUNT_MISMATCH_NOTE).toContain('別のアカウント・別のプロジェクトで作った ID は使えません')
     // 直す前の言い方（「アカウント」だけ）へ戻っていない
-    expect(ACCOUNT_MISMATCH_NOTE).not.toContain('別のさくらのアカウントで作った ID は使えません')
+    expect(ACCOUNT_MISMATCH_NOTE).not.toContain('別のアカウントで作った ID は使えません')
   })
 })
 

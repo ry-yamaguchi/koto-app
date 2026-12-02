@@ -101,7 +101,7 @@ describe('F-1 専有型の削除の呼び口は1つずつ', () => {
   })
 
   it('★★★ その1行は projectDir・認証・{ confirmed: opts.confirmed, shownPlacements: opts.shownPlacements } を渡す（確認の答えをそのまま。true の決め打ちにしない。shownPlacements は確認で見せた保存場所の組。0.6.24 F）', () => {
-    expect(code(SPEC)).toContain('window.electronAPI.apprunDedicated.teardown(projectDir, auth, { confirmed: opts.confirmed, shownPlacements: opts.shownPlacements })')
+    expect(code(SPEC)).toContain('window.electronAPI.apprunDedicated.teardown(projectDir, auth, { confirmed: opts.confirmed, shownPlacements: opts.shownPlacements, ...(opts.shownLeftoverMarks ? { shownLeftoverMarks: opts.shownLeftoverMarks } : {}) })')
   })
 
   it('★★★ 進み具合の購読 `apprunDedicated.onTeardownProgress(` を呼ぶのも仕様書の1行だけ', () => {
@@ -126,10 +126,10 @@ describe('F-1 専有型の削除の呼び口は1つずつ', () => {
 
   it('★★ 3点セット（main・preload・global.d.ts）が同じ形: opts は必須の { confirmed: boolean; shownPlacements }、結果に remainingBuckets・skippedBuckets を持つ', () => {
     const d = code(GLOBAL_DTS)
-    expect(d).toContain('teardown(projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; shownPlacements: Array<{ bucket: string; prefix: string; keepData?: true }> }): Promise<{')
+    expect(d).toContain('teardown(projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; shownPlacements: Array<{ bucket: string; prefix: string; keepData?: true }>; shownLeftoverMarks?: string[] }): Promise<{')
     expect(d).toContain('remainingBuckets?: string[]')
     expect(d).toContain('skippedBuckets?: string[]')
-    expect(code(PRELOAD)).toContain('teardown: (projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; shownPlacements: Array<{ bucket: string; prefix: string; keepData?: true }> }) =>')
+    expect(code(PRELOAD)).toContain('teardown: (projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; shownPlacements: Array<{ bucket: string; prefix: string; keepData?: true }>; shownLeftoverMarks?: string[] }) =>')
     expect(code(PRELOAD)).toContain("ipcRenderer.invoke('apprunDedicated:teardown', projectDir, auth, opts)")
     // opts が任意（`?`）の旧い形は、削除の口に残っていない（作成の `opts?: { confirmed?: boolean }` は別の口）
     expect(d).not.toMatch(/teardown\(projectDir: string, auth: \{[^)]*\}, opts\?:/)
@@ -186,8 +186,8 @@ describe('F-3 入口ごとの呼び出しの形（この文字列のとおり）
     expect(end, 'HANAMII の枝が専有型の枝のあとに無い').toBeGreaterThan(at)
     const branch = run.slice(at, end)
     expect(branch).toContain("kind: 'failed'")
-    expect(branch).toContain('専有型は、この画面からは削除できません。')
-    expect(branch).toContain('📡 公開したもの一覧の「🗑 削除」')
+    expect(branch).toContain('削除できません。')
+    expect(branch).toContain('専有型タブの手順6「すべて削除する」で削除し、再度お試しください。')
     for (const w of ['runTeardownFlow', 'electronFlowDeps', '.invoke(', 'apprunDedicated', 'clearPublishRecord']) expect(branch, w).not.toContain(w)
     // 止めるのは projectDeleteBlockOf（planProjectDeleteTeardown が呼ぶ）。ダイアログは plan.block を読む
     expect(code(D3_PLAN)).toContain('export function projectDeleteBlockOf(')
@@ -200,7 +200,7 @@ describe('F-3 入口ごとの呼び出しの形（この文字列のとおり）
     expect(hits(SRC, /\buseDedicatedPanelTeardown\(/)).toEqual([D1])
     // 専有型の言葉（DEDICATED_TEARDOWN_WORDS）を使う側は、仕様書の外では節・見張りの部品・パネルの知らせの作り手だけ
     for (const f of hits(SRC, /\bDEDICATED_TEARDOWN_WORDS\b/)) {
-      expect([SPEC, D1, PANEL, 'src/renderer/apprunDedicatedActions.ts', 'src/renderer/components/DedicatedOpsParts.tsx', 'src/renderer/hooks/useDedicatedOpsWatch.ts'], f).toContain(f)
+      expect([SPEC, D1, PANEL, 'src/renderer/apprunDedicatedActions.ts', 'src/renderer/components/DedicatedOpsParts.tsx', 'src/renderer/hooks/useDedicatedOpsWatch.ts', 'src/renderer/teardown/recordHeadline.ts'], f).toContain(f)
     }
     // runTeardownFlow を呼ぶのは、3つの公開先の入口だけ（専有型の入口は D1 と D2 のフック）
     expect(hits(SRC.filter(f => f !== FLOW), /\brunTeardownFlow\(/)).toEqual([

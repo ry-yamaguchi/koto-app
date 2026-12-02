@@ -37,7 +37,7 @@ let ensureCalls = 0
 const OK_PREFLIGHT = { ok: true, canPublish: true, summary: '確認できました', checks: [] }
 const MISSING_REGISTRY_CHECK = {
   id: 'registry', label: 'コンテナレジストリ', status: 'ng',
-  note: '『myapp』が見つかりません（削除された可能性があります）。下のボタンで作り直せます。',
+  note: '『myapp』が見つかりません。\n詳細: 削除された可能性があります。',
   fix: 'reset-registry',
 }
 
@@ -150,10 +150,10 @@ describe('公開前の確認で「レジストリが見つからない」と出�
   })
 
   it('チェックの行が「見つかった」（ng でない）ときは、費用の文もボタンも出ない', async () => {
-    preflightValue = { ok: true, canPublish: true, summary: '確認できました', checks: [{ id: 'registry', label: 'コンテナレジストリ', status: 'warn', note: '確認できませんでした（公開はできます）。' }] }
+    preflightValue = { ok: true, canPublish: true, summary: '確認できました', checks: [{ id: 'registry', label: 'コンテナレジストリ', status: 'warn', note: '確認できませんでした。' }] }
     const v = await mountPanel()
     await v.click('公開前に確かめる')
-    expect(v.text()).toContain('確認できませんでした（公開はできます）。')
+    expect(v.text()).toContain('確認できませんでした。')
     expect(v.text()).not.toContain(cost.registryNotFoundCostNote())
     expect(v.text()).not.toContain('↻ 設定し直す')
   })
@@ -163,7 +163,7 @@ describe('公開が hint:reset-registry で失敗したときの案内', () => {
   it('★★★ 「↻ レジストリを設定し直す」を押す前に、説明の段落の中へ費用の文が出ている', async () => {
     applyValue = {
       ok: false, hint: 'reset-registry',
-      message: 'このプロジェクトが使うコンテナレジストリ『myapp』が見つかりません（コントロールパネルで削除された可能性があります）。',
+      message: 'コンテナレジストリ『myapp』が見つかりません。「レジストリを設定し直す」を押して、再度公開してください。',
     }
     const v = await mountPanel()
     await v.click('🚀 公開する')
@@ -171,7 +171,7 @@ describe('公開が hint:reset-registry で失敗したときの案内', () => {
     const note = cost.registryNotFoundCostNote()
     const paragraphs = v.nodes('p', note)
     expect(paragraphs).toHaveLength(1)
-    expect(RT.textOf(paragraphs[0])).toContain('このプロジェクトのコンテナレジストリを探し直し')
+    expect(RT.textOf(paragraphs[0])).toBe(note) // 「探し直し…」の言い直しは出さない（ボタンの名前が言っている）
     expect(v.text()).toContain('↻ レジストリを設定し直す')
     expect(ensureCalls, '押していない').toBe(0)
     expect(count(v.text(), note)).toBe(1)
@@ -192,7 +192,7 @@ describe('公開が hint:reset-registry で失敗したときの案内', () => {
     await v.click('🚀 公開する')
     await v.click('↻ レジストリを設定し直す')
     expect(ensureCalls).toBe(1)
-    expect(v.text()).toContain('✅ レジストリが整いました')
+    expect(v.text()).toContain('レジストリが整いました')
     expect(v.text()).not.toContain(cost.registryNotFoundCostNote())
   })
 })

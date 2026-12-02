@@ -13,8 +13,8 @@
 // 読めない・壊れている記録は数えない（何を使っているか分からない）。
 //
 // **親フォルダの一覧そのものを読めなかったときは投げる**。空に倒すと「使っているプロジェクトは無い」と読んで、既定でオンの確認を出してしまう。
-import { failureText } from '../../shared/failureText'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { failureDetailOf } from '../../shared/failureText'
+import { joinFailureDetail } from '../../shared/failureDetail'
 import * as fs from 'fs'
 import * as path from 'path'
 import { CLOUD_STATE_FILE, cloudFilePath } from './specStore'
@@ -46,7 +46,7 @@ export function otherProjectsUsingRegistry(projectDir: string, registryName: str
     entries = fs.readdirSync(workspace, { withFileTypes: true })
   } catch (e) {
     // 原文は詳細の行として最後に残す（括弧の中に英語を埋め込まない）
-    throw new Error(wrapFailureText(failureText(e, { readOnly: true }), t => `ほかのプロジェクトが同じコンテナレジストリを使っていないか、確かめられませんでした（${t.replace(/。$/, '')}）`))
+    throw new Error(joinFailureDetail('ほかのプロジェクトが同じレジストリを使っているか確認できませんでした。', failureDetailOf(e)))
   }
   const users: string[] = []
   for (const e of entries) {

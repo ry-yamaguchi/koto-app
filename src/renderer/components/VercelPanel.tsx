@@ -5,7 +5,7 @@ import { getVercelToken, getVercelTokenById, getVercelTeamId, getVercelTeamIdByI
 import { getTargetProfile } from '../targetProfiles'
 import { beginActivity, PUBLISH_CLOSE_WARNING } from '../activity'
 import CopyButton from './CopyButton'
-import { failureText } from '../../shared/failureText'
+import { failureText, withFailureDetail } from '../../shared/failureText'
 import FailureLines from './FailureLines'
 import { failureCopyNow, maskForCopy } from '../failureCopy'
 import { askAiAboutCheck } from '../../shared/preflight'
@@ -19,6 +19,7 @@ import { useProjectOpsView } from '../hooks/useProjectOpsView'
 import { isVercelOp } from '../projectOpsView'
 import { clockText, opWarningText } from '../../shared/opsText'
 import { otherTargetPriceNote } from '../../shared/cloudCost'
+import StatusIcon from './ui/StatusIcon'
 
 // Vercel（海外のクラウドサービス）への公開パネル。HanamiiPanel と同じ流儀を踏襲する:
 // トークン（＋チームID）は「認証情報」に一元登録し（方式B）、このパネルは使う瞬間に読んで
@@ -192,12 +193,12 @@ export default function VercelPanel({ apiKey, projectDir, onOpenCredentials }: P
 
   const publish = async () => {
     setMsg(''); setMsgDetail('')
-    if (!token) { setMsg('先に「認証情報」で Vercel トークンを登録してください'); return }
+    if (!token) { setMsg('トークンが未登録です。「認証情報」で登録してください。'); return }
     // **壊れると分かっているものを、黙って公開しない。**
     // ただし判断が外れることもあるので、二度目の操作で通す（止めきらない）。
     if (preflight && preflight.canPublish === false && !confirmBroken) {
       setConfirmBroken(true)
-      setMsg('このまま公開すると、正しく動かない可能性が高いです。上の確認をご覧ください。もう一度「公開する」を押すと、そのまま公開します。')
+      setMsg('このまま公開すると、正しく動かない可能性が高いです。公開するには、「それでも公開する」を押してください。')
       return
     }
     const name = safeName(publishName.trim() || projName)
@@ -227,13 +228,13 @@ export default function VercelPanel({ apiKey, projectDir, onOpenCredentials }: P
         await saveVercelMeta({ tokenId, name })
       } catch (e: any) {
         // 設定の保存に失敗しても、公開の結果は記録が伝える。ここで黙ると、設定が消えている理由が分からない。
-        setMsg(`公開は終わりましたが、設定（トークンの選択・公開名）を保存できませんでした: ${failureText(e)}`)
+        setMsg(withFailureDetail('公開は完了しましたが、設定を保存できませんでした。', e))
       }
       await ops.sync()
     } catch (e: any) {
       // main の本体が例外で終わったときも記録は残る（予期しない失敗として）。残っていなければ、ここで伝える。
       await ops.sync()
-      if (!ops.didFinishSince('vercel:publish', askedAt)) setMsg(`公開処理でエラーが発生しました: ${failureText(e, { checkAt: '📡 公開したもの一覧' })}`)
+      if (!ops.didFinishSince('vercel:publish', askedAt)) setMsg(`公開に失敗しました: ${failureText(e, { checkAt: '📡 公開したもの一覧' })}`)
     } finally {
       setPublishing(false)
       endActivity()
@@ -254,7 +255,7 @@ export default function VercelPanel({ apiKey, projectDir, onOpenCredentials }: P
       <div className="rounded-xl border border-line bg-surface p-4 space-y-1">
         <p className="text-sm font-semibold text-ink">▲ Vercel（海外のクラウドサービス）で公開</p>
         <p className="text-xs text-ink-secondary leading-relaxed">
-          ページを見せるだけのサイト向けで、サーバーで動き続けるアプリは扱えません。Koto がプロジェクトのファイルをアップロードし、Vercel 側でビルド・公開します。
+          ページを見せるサイト向けで、動き続けるアプリは扱えません。アプリは国外で動き、保存するデータは国内に置かれます。
         </p>
         <p className="text-xs text-ink-secondary leading-relaxed">{otherTargetPriceNote('vercel')}</p>
         {getTargetProfile('vercel').serviceUrl && (
@@ -273,11 +274,6 @@ export default function VercelPanel({ apiKey, projectDir, onOpenCredentials }: P
         onOpenCredentials={onOpenCredentials}
       >
         {!tokenLoaded && <p className="text-xs text-ink-muted">確認中…</p>}
-        {tokenLoaded && !token && (
-          <p className="text-xs text-ink-secondary leading-relaxed">
-            Vercel のトークンを登録してください。
-          </p>
-        )}
         {tokenLoaded && token && tokens && tokens.length > 1 && (
           <div className="flex items-center gap-2">
             <label className="text-[11px] text-ink-secondary flex-none">使うトークン</label>
@@ -311,21 +307,20 @@ export default function VercelPanel({ apiKey, projectDir, onOpenCredentials }: P
           <div className={`rounded-lg border p-3 space-y-2 ${preflight.canPublish ? 'border-line' : 'border-brand-red/60'}`}>
             <div className="flex items-start justify-between gap-2">
               <p className={`text-xs font-semibold ${preflight.canPublish ? 'text-ink' : 'text-brand-red'}`}>
-                {preflight.canPublish ? '✅' : '⚠️'} {preflight.summary ?? '確認しました'}
+                <StatusIcon kind={preflight.canPublish ? 'ok' : 'warn'} /> {preflight.summary ?? '確認しました'}
               </p>
               <button
                 onClick={runPreflight}
                 disabled={checking}
-                title="もう一度確かめます（何も作りません・何も送りません）"
                 className="flex-none text-xs text-ink-muted hover:underline disabled:opacity-50"
-              >{checking ? '確かめています…' : '↻ 更新'}</button>
+              >{checking ? '確認中…' : '↻ 更新'}</button>
             </div>
             <ul className="space-y-1">
               {(preflight.checks ?? []).map(c => (
                 <li key={c.id} className="text-[11px] leading-relaxed flex gap-2">
-                  <span className="flex-none">{c.status === 'ok' ? '✅' : c.status === 'warn' ? '⚠️' : '❌'}</span>
+                  <span className="flex-none"><StatusIcon kind={c.status === 'ok' ? 'ok' : c.status === 'warn' ? 'warn' : 'ng'} /></span>
                   <span className="text-ink-secondary select-text">
-                    <span className="text-ink font-medium">{c.label}</span>　{c.note}
+                    <span className="text-ink font-medium">{c.label}</span>{c.note && `　${c.note}`}
                     {c.fix === 'ask-ai' && (
                       <button
                         onClick={() => {
@@ -341,9 +336,6 @@ export default function VercelPanel({ apiKey, projectDir, onOpenCredentials }: P
             {preflight.message && (
               <p className="text-[11px] text-brand-red leading-relaxed select-text"><FailureLines text={preflight.message} /></p>
             )}
-            <p className="text-[11px] text-ink-muted leading-relaxed">
-              手元のファイルを読んで確かめているだけです。
-            </p>
           </div>
         )}
 
@@ -360,7 +352,7 @@ export default function VercelPanel({ apiKey, projectDir, onOpenCredentials }: P
               className="mt-1 w-full bg-elevated border border-line rounded-lg px-2.5 py-1.5 text-sm text-ink placeholder-ink-muted outline-none focus:border-sakura disabled:opacity-50"
             />
             <p className="mt-1 text-[11px] text-ink-muted leading-relaxed">
-              同じ名前で公開し直すと、Vercel 側の同じプロジェクトの「本番デプロイ」（本番の公開）が更新されます。
+              同じ名前で公開し直すと、本番が更新されます。
             </p>
           </div>
           <button
@@ -372,8 +364,8 @@ export default function VercelPanel({ apiKey, projectDir, onOpenCredentials }: P
                 : 'sakura-gradient text-white'
             }`}
           >{publishRunning
-            ? '公開中…（アップロード→ビルド。数十秒〜数分かかることがあります）'
-            : confirmBroken ? '⚠️ それでも公開する' : publishButtonLabel(published)}</button>
+            ? '公開中…'
+            : confirmBroken ? 'それでも公開する' : publishButtonLabel(published)}</button>
 
           {opsBlock}
         </section>
@@ -400,12 +392,12 @@ export default function VercelPanel({ apiKey, projectDir, onOpenCredentials }: P
  */
 function VercelOpResult({ rec }: { rec: ProjectOpRecordShape }) {
   const res = rec.result
-  const head = `🚀 公開の結果（${clockText(rec.startedAt)} に始まった操作）`
+  const head = `公開の結果（${clockText(rec.startedAt)}開始）`
   if (!res) {
     return (
       <div className="space-y-2">
         <p className="text-[11px] text-ink-muted">{head}</p>
-        <p className="text-xs text-ink-secondary leading-relaxed">結果を読み取れませんでした。Vercel の管理画面で状態を確かめてください。</p>
+        <p className="text-xs text-ink-secondary leading-relaxed">結果を確認できませんでした。Vercel の管理画面で状態を確認してください。</p>
       </div>
     )
   }
@@ -424,12 +416,12 @@ function VercelOpResult({ rec }: { rec: ProjectOpRecordShape }) {
     <div className="rounded-lg border border-line bg-overlay p-3 space-y-1">
       <p className="text-[11px] text-ink-muted">{head}</p>
       <p className="text-xs text-ink-secondary">
-        状態: {readyState === 'READY' ? '✅ 公開済み' : readyState ?? '—'}
+        状態: {readyState === 'READY' ? <><StatusIcon kind="ok" /> 公開済み</> : readyState ?? '—'}
       </p>
       {res.url && (
         <div className="flex items-center gap-2 flex-wrap">
           <a href={res.url} className="inline-block text-sm text-sakura hover:underline break-all font-semibold">🌐 {res.url}</a>
-          <CopyButton text={res.url} title="公開URLをコピー" />
+          <CopyButton text={res.url} />
         </div>
       )}
       {lines.length > 0 && (
@@ -454,8 +446,8 @@ function PublishNoticeBlock({ notice }: { notice: string }) {
   return (
     <div className="rounded-lg border border-brand-yellow/70 bg-elevated p-2.5 space-y-2">
       <div className="flex items-start gap-2">
-        <p className="flex-1 text-xs text-ink-secondary leading-relaxed whitespace-pre-wrap break-all select-text">ℹ️ <FailureLines text={notice} /></p>
-        <CopyButton text={notice} getText={() => failureCopyNow(notice)} title="お知らせをコピー" />
+        <p className="flex-1 text-xs text-ink-secondary leading-relaxed whitespace-pre-wrap break-all select-text"><FailureLines text={notice} /></p>
+        <CopyButton text={notice} getText={() => failureCopyNow(notice)} />
       </div>
       <button
         onClick={() => {
@@ -481,12 +473,11 @@ function ErrorMessageBlock({ msg, detail }: { msg: string; detail: string }) {
         <button
           onClick={() => { void getCopyText().then(t => navigator.clipboard.writeText(t)).catch(() => {}) }}
           className="flex-none text-[11px] text-sakura hover:underline"
-          title="メッセージをコピー"
         >コピー</button>
       </div>
       {detail && (
         <details>
-          <summary className="text-[11px] text-ink-muted cursor-pointer select-none hover:text-ink">詳細を見る</summary>
+          <summary className="text-[11px] text-ink-muted cursor-pointer select-none hover:text-ink">詳細を表示</summary>
           <pre className="mt-1 text-[11px] text-ink-muted font-mono leading-relaxed whitespace-pre-wrap break-all select-text">{detail}</pre>
         </details>
       )}
@@ -512,21 +503,17 @@ function VercelFirstTimeGuide() {
           <li>
             <a href="https://vercel.com/account/tokens" className="text-sakura hover:underline">
               vercel.com/account/tokens
-            </a> でトークンを発行する。
-            <b>範囲（Scope）</b>は
-            <b>Full Account</b>（個人＋全チーム）／<b>チーム</b>（そのチームの全プロジェクト）／
-            <b>プロジェクト</b>（1つだけ）から選べます。
-            <b>Koto では「Full Account」か「チーム」を選んでください。</b>
-            Koto はプロジェクトごとに Vercel のプロジェクトを1つ作るので、
-            <b>1プロジェクトに絞ると2つ目からは公開を拒否されます</b>。
-            <b>トークンは作成時に一度しか表示されない</b>ので、その場でコピーしてください。
+            </a> でトークンを発行します。
+            <b>範囲（Scope）</b>は<b>「Full Account」か「チーム」</b>にしてください。
+            <b>「プロジェクト」だと2つ目から公開を拒否されます</b>。
+            トークンは作成時にしか表示されません。
           </li>
           <li>
-            <b>範囲を絞ったトークン（チーム／プロジェクト）を使うときは、チームIDを空欄のままにしてください。</b>
-            Vercel がトークンから範囲を判断するため、チームIDを付けると拒否されます。
+            <b>範囲を絞ったトークンは、チームIDを空欄にしてください。</b>
+            付けると拒否されます。
           </li>
           <li>発行したトークンを「認証情報」で登録する</li>
-          <li>チームアカウントで使う場合は、チームIDも合わせて登録する（個人アカウントなら空欄でよい）</li>
+          <li>チームアカウントの場合は、チームIDも登録する（個人は空欄）</li>
         </ol>
         <div className="bg-elevated border border-line rounded-lg px-2.5 py-2 space-y-1">
           {/*
@@ -537,7 +524,7 @@ function VercelFirstTimeGuide() {
             直さないと利用者は正反対の2文を同時に読むことになり、条件を満たしている Vercel を
             この一文だけを理由に諦める。targetProfiles.ts の説明文と揃える。
           */}
-          <p>⚠️ <b className="text-ink-secondary">アプリが動くのは国外（Vercelの海外サーバ）です。</b>データの保存を使う場合、データ自体はさくらのオブジェクトストレージ（日本国内）に置かれます。アプリの実行そのものを国内にしたい場合は HANAMII やさくらのAppRun を選んでください。</p>
+          <p className="text-brand-yellow"><b className="text-ink-secondary">アプリが動くのは国外（Vercelの海外サーバ）です。</b>データの保存を使う場合、データは国内（さくらのオブジェクトストレージ）に置かれます。国内で動かすには HANAMII かさくらのAppRun を選んでください。</p>
         </div>
       </div>
     </details>

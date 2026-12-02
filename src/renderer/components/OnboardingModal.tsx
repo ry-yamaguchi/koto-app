@@ -44,14 +44,14 @@ export default function OnboardingModal({ onSetApiKey, onClose, onCreateProject,
     setResult(null)
     try {
       const models = await window.electronAPI.sakura.models(key.trim())
-      setResult({ ok: true, msg: `✅ 接続できました（利用可能なモデル: ${models.length}個）` })
+      setResult({ ok: true, msg: `接続できました（利用可能なモデル: ${models.length}個）` })
     } catch (e: any) {
       // Electron の ipcRenderer.invoke は失敗を必ず「Error invoking remote method '<channel>':
       // Error: <本文>」の形にくるむ（W-59・2026-09-27）。本文（describeSakuraError が日本語にした
       // もの）だけを取り出して見せる（cleanRemoteError）。「（キーをご確認ください）」も describeSakuraError が
       // 401/403 のときすでに言っているので重ねない。
       const msg = cleanRemoteError(e)
-      setResult({ ok: false, msg: `❌ ${msg}` })
+      setResult({ ok: false, msg })
     } finally {
       setTesting(false)
     }
@@ -106,7 +106,7 @@ export default function OnboardingModal({ onSetApiKey, onClose, onCreateProject,
         <div>
           <h2 id={ONBOARDING_TITLE_ID} className="text-lg font-bold text-ink mb-3">APIキーの取得</h2>
           <p className="text-sm text-ink-secondary mb-4">
-            AIを使うには、さくらのAI EngineのAPIキーを登録します（登録・無料枠内の利用は無料。無料枠を超えると料金がかかることがあります）。Claudeのキーでもあとで設定から使えます。
+            AIを使うには、さくらのAI EngineのAPIキーを登録します。登録と無料枠内の利用は無料で、超えると料金がかかることがあります。
           </p>
           <p className="text-[11px] text-ink-muted mb-4">{AI_ENGINE_SEND_NOTE}</p>
           <ol className="text-sm text-ink-secondary space-y-3 list-decimal list-inside bg-surface border border-line rounded-xl p-4 mb-6">

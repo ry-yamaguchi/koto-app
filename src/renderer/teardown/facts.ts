@@ -8,6 +8,7 @@
 
 import type { PublishTargetKind } from '../../shared/publishMeta'
 import type { PlacementKeep, TwinFactsArgs, TwinFactsResult, TwinFactsTarget, TwinRefusal } from '../../shared/twinFactsTypes'
+import { failureText } from '../../shared/failureText'
 import { PUBLISH_TARGET_LABEL } from '../publishStatus'
 import { PUBLISH_TARGETS_USING_STORAGE, readPublishTargetsWithLegacyOrThrow } from '../publishRecord'
 import type { PlacementsUnreadableCause, TargetSpec, TeardownFacts, TeardownPlacement } from './types'
@@ -39,6 +40,11 @@ export function placementSettingsUnreadable(message: string): Error {
 /** `api.placements` が投げたものから、読めなかった理由を決める。印の付いた失敗だけが `'settings'`、ほかは問い合わせの失敗（`'call'`）。 */
 export function placementsFailureCause(e: unknown): PlacementsUnreadableCause {
   return (e as { placementSettingsUnreadable?: unknown } | null)?.placementSettingsUnreadable === true ? 'settings' : 'call'
+}
+
+/** 読めなかった理由の文（詳細つき）。設定の失敗は main が failureText を通した文のまま、問い合わせの失敗はここで通す。 */
+function placementsFailureTextOf(e: unknown): string {
+  return placementsFailureCause(e) === 'settings' ? String((e as { message?: unknown } | null)?.message ?? '') : failureText(e, { readOnly: true })
 }
 
 /** 本物の口（window.electronAPI）。window は呼ぶ時に初めて触る。 */
@@ -139,8 +145,8 @@ export async function placementsWithKeep(
   return twin?.ok === true ? twin.placements : placements
 }
 
-/** プロジェクトのフォルダ名（確認の先頭に出す）。 */
-function projectNameOf(projectDir: string): string {
+/** プロジェクトのフォルダ名（確認の target・削除の窓の大きな名前。名前の取り出しはここ1つ）。末尾の / があっても空にならない。 */
+export function projectNameOf(projectDir: string): string {
   return projectDir.split('/').filter(Boolean).pop() ?? projectDir
 }
 
@@ -172,8 +178,8 @@ export async function loadTeardownFacts<R>(
   }
   const [placements, otherTargets, estimates] = await Promise.all([
     readPlacements().then(
-      v => ({ v, unreadable: false, cause: null as PlacementsUnreadableCause | null }),
-      (e: unknown) => ({ v: [] as TeardownPlacement[], unreadable: true, cause: placementsFailureCause(e) as PlacementsUnreadableCause | null }),
+      v => ({ v, unreadable: false, cause: null as PlacementsUnreadableCause | null, text: undefined as string | undefined }),
+      (e: unknown) => ({ v: [] as TeardownPlacement[], unreadable: true, cause: placementsFailureCause(e) as PlacementsUnreadableCause | null, text: placementsFailureTextOf(e) }),
     ),
     api.otherTargets(projectDir, spec.target).then(v => ({ v, unreadable: false }), () => ({ v: [] as string[], unreadable: true })),
     api.estimates().catch((): unknown => null),
@@ -187,6 +193,7 @@ export async function loadTeardownFacts<R>(
     placements: twin?.ok === true ? twin.placements : placementList,
     placementsUnreadable: placements.unreadable,
     placementsUnreadableCause: placements.cause,
+    ...(placements.unreadable && placements.text ? { placementsUnreadableText: placements.text } : {}),
     otherTargets: Array.isArray(otherTargets.v) ? otherTargets.v : [],
     otherTargetsUnreadable: otherTargets.unreadable,
     waitNote: spec.waitNote?.(record, estimates) ?? null,

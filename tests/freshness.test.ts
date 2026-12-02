@@ -238,7 +238,7 @@ describe('鮮度が画面に届いている', () => {
     for (const reason of ['no-baseline', 'no-url', 'fetch-failed']) {
       expect(modal).toContain(`'${reason}'`)
     }
-    expect(modal).toContain('出典URLが記録されていない')
+    expect(modal).toContain('出典URLがない')
     expect(modal).toContain('元のページを取得できませんでした')
     expect(modal).not.toContain('元のページに届きませんでした') // 0.6.21: 直す前の言い方は戻さない
     // 控えが無いときは「変わった」と言わず、そう言う

@@ -218,7 +218,7 @@ describe('P42-5: fetch_url の確認（取得する前に URL を見せる）', 
     const r = await sdkInvokeFetch(q, URL_)
     expect(r.behavior).toBe('allow')
     expect(approvals.calls).toHaveLength(1)
-    expect(approvals.calls[0].label).toBe('🌐 ページの読み取り（https://example.com/docs?a=1）')
+    expect(approvals.calls[0].label).toBe('ページの読み取り（https://example.com/docs?a=1）')
     expect(approvals.calls[0].dir).toBe(project)
     expect(web.calls).toEqual([URL_])
   })
@@ -256,11 +256,11 @@ describe('P42-5: fetch_url の確認（取得する前に URL を見せる）', 
 
   it('長い URL も切らずに全部出す（末尾まで入る）・改行は空白にする・URL が無ければ不明と出す', () => {
     const long = 'https://example.com/' + 'a'.repeat(300) + '?token=SECRET_TAIL'
-    expect(fetchUrlApprovalLabel(long)).toBe(`🌐 ページの読み取り（${long}）`)
+    expect(fetchUrlApprovalLabel(long)).toBe(`ページの読み取り（${long}）`)
     expect(fetchUrlApprovalLabel(long)).toContain('SECRET_TAIL')
-    expect(fetchUrlApprovalLabel('https://a.example/\nx')).toBe('🌐 ページの読み取り（https://a.example/ x）')
+    expect(fetchUrlApprovalLabel('https://a.example/\nx')).toBe('ページの読み取り（https://a.example/ x）')
     expect(fetchUrlDenialMessage(long)).toContain('SECRET_TAIL')
-    expect(fetchUrlApprovalLabel('')).toBe('🌐 ページの読み取り（(不明なURL)）')
+    expect(fetchUrlApprovalLabel('')).toBe('ページの読み取り（(不明なURL)）')
     expect(fetchUrlDenialMessage('')).toContain('このURL')
   })
 })

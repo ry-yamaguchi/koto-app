@@ -31,6 +31,9 @@
 // 別の結果にして、**確かめたことと確かめていないことを言い分ける**。
 
 /** 配る中身に混ぜる目印のファイル名。 */
+import { joinFailureDetail } from './failureDetail'
+import { publishButtonLabel } from './publishLabels'
+
 export const MARKER_FILE = '.koto-build'
 
 /** 目印の中身（版の名前だけを書く）。 */
@@ -107,16 +110,18 @@ export function verifyMessage(outcome: VerifyOutcome, status?: number): string {
     case 'ok':
       return '✅ 新しい内容が公開されたことを確認しました'
     case 'stale':
-      return '⚠️ 公開は完了しましたが、まだ古い内容が表示されています。'
-        + '数分待ってから公開先を再読み込みしてください。変わらなければ、もう一度【公開】をお試しください。'
+      return '⚠️ 公開は完了しましたが、古い内容が表示されています。'
+        + '数分待って再読み込みし、変わらなければ再度【公開】してください。'
     case 'no-backend':
-      return '⚠️ 公開先が 503 を返しています。アプリがまだ応答していない可能性があります。'
-        + 'さくらのコントロールパネルでログをご確認ください。'
+      return joinFailureDetail(
+        '⚠️ 公開先が 503 を返しています。コントロールパネルでログを確認してください。',
+        'アプリがまだ応答していない可能性があります。',
+      )
     case 'error-status':
       return `⚠️ 公開先がエラーを返しました${status ? `（HTTP ${status}）` : ''}。`
-        + 'ページが開けるかをご自身でも確かめてください。'
+        + 'ページが開くか確認してください。'
     case 'unreachable':
-      return 'ℹ️ 公開先に接続できなかったため、内容が新しくなったかは確認できませんでした（公開そのものは完了しています）。'
+      return '内容が新しくなったかは確認できません。公開先を開いて確認してください。'
   }
 }
 
@@ -170,24 +175,25 @@ export function dedicatedVerifyMessage(outcome: DedicatedVerifyOutcome): string 
       return '✅ アプリが応答することを確認しました'
     case 'responding':
       // D-19: 応答は確かめた。**中身が新しいかは確かめていない**ので、そこまで言い切らない。
-      return '✅ アプリが応答することを確認しました（中身が新しいかまでは確かめていません）'
+      return '✅ アプリは応答しています。中身が新しいかは確認していません。'
     case 'error-status':
       // D-19b（検分・2026-09-16）: 届いてはいるが、返ってきたのは**エラー**である。
       // 「応答することを確認しました」とは言わない。とはいえ「アプリが壊れている」とも断定できない
       // （API だけのアプリは `/` に 404 を返すのが正常）。**観測（エラーが返った）だけを書き、
       // 次に見る場所を並べる**。番号そのものは画面に渡していないので例として並べる（掟1）。
-      return '⚠️ 公開先はエラーを返しました（404・502・504 など）。'
-        + 'ロードバランサがホスト名をこのアプリへ振り分けられていないか、コンテナが入れ替わっている途中かもしれません。'
-        + '数分待ってから公開先を開いて確かめ、変わらなければコントロールパネルの『アプリケーション → ランタイムログ』を見てください'
-        + '（アプリが「/」にページを持たない作りであれば、404 でも不具合とは限りません）'
+      return joinFailureDetail(
+        '⚠️ 公開先がエラーを返しました。数分待っても変わらなければ、コントロールパネルの『アプリケーション → ランタイムログ』を見てください。',
+        'ロードバランサがホスト名をこのアプリへ振り分けられていないか、コンテナが入れ替わっている途中かもしれません。アプリが「/」にページを持たない作りなら、404 でも不具合とは限りません。',
+      )
     case 'stale':
-      return '⚠️ アプリは応答していますが、古い内容のままです。数分待ってから、もう一度手順8を押してください'
+      return `⚠️ アプリは応答していますが、古い内容のままです。数分待って、再度「${publishButtonLabel(true)}」を押してください。`
     case 'no-backend':
-      return '❌ アプリがまだ応答していません（ロードバランサは 503 を返しています）。'
-        + 'コンテナが起動できていない可能性があります。'
-        + 'コントロールパネルの『アプリケーション → ランタイムログ』を見てください'
+      return joinFailureDetail(
+        '❌ アプリが応答していません。コントロールパネルの『アプリケーション → ランタイムログ』を見てください。',
+        'ロードバランサは 503 を返しています。コンテナが起動できていない可能性があります。',
+      )
     case 'unreachable':
-      return 'ℹ️ 応答を確かめられませんでした（公開の処理自体は完了しています）'
+      return '応答を確認できませんでした。公開は完了しています。公開先を開いて確認してください。'
   }
 }
 
@@ -600,20 +606,19 @@ export type SiteCheck = {
 function dnsLine(dns: DnsCheck): string {
   switch (dns) {
     case 'match':
-      return '✅ ドメインは、このアプリのロードバランサに向いています'
+      return '✅ ドメインはこのアプリに向いています'
     case 'mismatch':
-      return '❌ ドメインが、このアプリとは別の場所に向いています。'
-        + 'ドメインを買った会社の管理画面で、A レコードに、上に表示されている IP アドレスを設定し直してください'
+      return '❌ ドメインが別の場所を向いています。'
+        + 'ドメインの管理画面で、A レコードに上の IP アドレスを設定し直してください。'
     case 'not-found':
       return '❌ ドメインの向き先が見つかりません。'
-        + 'ドメインを買った会社の管理画面で、A レコードに、上に表示されている IP アドレスを設定してください'
-        + '（設定してから世界中に行き渡るまで、数分〜数時間かかることがあります）'
+        + 'ドメインの管理画面で A レコードに上の IP アドレスを設定し、数分〜数時間待ってください。'
     case 'no-record':
       // **原因を断定しない**（検分・2026-09-17）。引けなかったのではなく、比べる相手が無いだけ。
-      return 'ℹ️ 比較する IP がまだ記録されていないため、ドメインの向き先を確認できません。'
-        + '先に「🔄 IP を再取得」を押してください'
+      return 'ドメインの向き先を確認できません。'
+        + '先に「🔄 IP を再取得」を押してください。'
     case 'unknown':
-      return 'ℹ️ ドメインの向き先は、この端末から調べられませんでした'
+      return 'ドメインの向き先を確認できませんでした。'
   }
 }
 
@@ -623,22 +628,24 @@ function certLine(cert: CertCheck): string {
     case 'issued':
       return '✅ https の証明書が発行されています'
     case 'not-issued':
-      return '❌ https の証明書がまだ発行されていません（いまは仮のものが使われています）。'
-        + 'ドメインを向けてから発行されるまで時間がかかることがあります。'
-        + '少し待ってから、もう一度この確認を押してください'
+      return joinFailureDetail(
+        '❌ https の証明書がまだ発行されていません。少し待って、再度確認してください。',
+        'いまは仮の証明書が使われています。発行には時間がかかることがあります。',
+      )
     case 'name-mismatch':
-      return '❌ 証明書はありますが、このドメイン用のものではありません。'
-        + 'ブラウザで開くと警告が出ます。さくらのコントロールパネルの証明書情報をご確認ください'
+      return '❌ 証明書がこのドメイン用ではなく、ブラウザで警告が出ます。'
+        + 'コントロールパネルで証明書を確認してください。'
     case 'expired':
-      return '❌ 証明書の期限が切れています。'
-        + 'ブラウザで開くと警告が出ます。さくらのコントロールパネルの証明書情報をご確認ください'
+      return '❌ 証明書の期限が切れていて、ブラウザで警告が出ます。'
+        + 'コントロールパネルで証明書を確認してください。'
     case 'not-yet-valid':
       // 「期限切れ」と言わない（検分・2026-09-17）。入れ直しではなく、待つ／時計を見るのが次の一手。
-      return '⚠️ 証明書は、まだ有効な期間に入っていません（期限切れではありません）。'
-        + '少し待ってから、もう一度この確認を押してください。'
-        + 'この端末の時計がずれていると、こう見えることもあります'
+      return joinFailureDetail(
+        '⚠️ 証明書がまだ有効期間に入っていません。少し待って、再度確認してください。',
+        '期限切れではありません。この端末の時計がずれていると、こう見えることがあります。',
+      )
     case 'unknown':
-      return 'ℹ️ 証明書の状態は確かめられませんでした'
+      return '証明書の状態を確認できませんでした。'
   }
 }
 
@@ -650,7 +657,7 @@ function httpsOpenLine(httpsOpen: HttpsOpenCheck): string {
     case 'rejected':
       return '❌ ブラウザで開くと「この接続は安全ではありません」という警告が出ます'
     case 'unknown':
-      return 'ℹ️ ブラウザで警告なしに開けるかは、確かめられませんでした'
+      return 'ブラウザで開けるか確認できませんでした。'
   }
 }
 
@@ -673,7 +680,7 @@ export function siteCheckLines(r: SiteCheck): string[] {
     aboutCurrentTarget(certLine(r.cert), confirmedTarget),
     aboutCurrentTarget(httpsOpenLine(r.httpsOpen), confirmedTarget),
     aboutCurrentTarget(
-      r.app === null ? 'ℹ️ アプリが応答しているかは、確かめられませんでした' : dedicatedVerifyMessage(r.app),
+      r.app === null ? 'アプリの応答を確認できませんでした。' : dedicatedVerifyMessage(r.app),
       confirmedTarget,
     ),
   ]
@@ -681,7 +688,7 @@ export function siteCheckLines(r: SiteCheck): string[] {
 
 /** 下の3行に添える但し書き（ドメインの向き先がこのアプリだと確かめられていないとき）。 */
 const NOT_NECESSARILY_THIS_APP =
-  '（ただし、これはいまドメインが向いている先を調べた結果です。このアプリのものとは限りません）'
+  '（調べたのはドメインの向き先で、このアプリとは限りません）'
 
 /**
  * 証明書・ブラウザ・アプリの3行は、いずれも**ホスト名で繋いで**調べている（純関数からは見えないが、
@@ -697,5 +704,5 @@ const NOT_NECESSARILY_THIS_APP =
  */
 function aboutCurrentTarget(line: string, confirmedTarget: boolean): string {
   if (confirmedTarget || !line.startsWith('✅')) return line
-  return line.replace(/^✅/, 'ℹ️') + NOT_NECESSARILY_THIS_APP
+  return line.replace(/^✅ /, '') + NOT_NECESSARILY_THIS_APP
 }

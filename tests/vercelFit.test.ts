@@ -68,18 +68,18 @@ describe('公開する前の確認（Vercel）', () => {
     const storage = checks.find(c => c.id === 'storage')!
     expect(storage.status).not.toBe('ng')
     expect(storage.note).not.toContain('読み書きできません')
-    expect(storage.note).toContain('データは残ります')
+    // 保存場所があり、直書きも無いと確かめたときは、言うことが無い（残ることは「データの保存」の枠が言う。環境変数の登録は Koto がする）
+    expect(storage.note).not.toContain('残りません')
+    expect(storage.note).not.toContain('保存場所を用意する')
   })
 
   it('★ できないことを隠さない — サーバーレス関数の中から呼ぶよう添える', () => {
     const checks = judgeVercelFit({ packageJson: { dependencies: { next: '15' } }, listens: [], usesData: ['app.js'], hasStorage: true, hasFiles: true })
     const storage = checks.find(c => c.id === 'storage')!
     // ブラウザでは動かない（koto-data は Node の部品）。**どこから呼べばよいかまで書く。**
-    // 2026-10-09 画面の文を短くする（T156）: 「ページの中（ブラウザ側）から直接呼んでいると動きません」の言い直しを削り、「ブラウザ側（ページの中）からは使えません」に1つにまとめた。
-    expect(storage.note).toContain('ブラウザ側（ページの中）からは使えません')
+    // 2026-12-01 画面の文を短くする: 「サーバーレス関数の中からだけ使えます。」の1文にまとめた（ブラウザ側からは使えない、を同じことで言う）。
+    expect(storage.note).toContain('サーバーレス関数の中からだけ使えます')
     expect(storage.note).not.toContain('直接呼んでいると動きません')
-    expect(storage.note).toContain('サーバーレス関数')
-    expect(storage.note).toContain('中から呼んでください')
     // 利用者向けの文。画面には素のテキストとして出る（Markdown 記法を使わない）
     expect(storage.note).not.toMatch(/\*\*|`/)
     expect(storage.fix).toBe('ask-ai')
@@ -95,19 +95,14 @@ describe('公開する前の確認（Vercel）', () => {
     expect(note({ scripts: { build: 'vite build' } })).toBe(note(null))
   })
 
-  it('★ データの置き場所を正しく伝える（保存場所はさくら＝国内）', () => {
-    const checks = judgeVercelFit({ packageJson: null, listens: [], usesData: ['app.js'], hasStorage: true, hasFiles: true })
-    expect(checks.find(c => c.id === 'storage')!.note).toContain('日本国内')
-  })
-
-  // 0.6.21（検分）: 公開中の進み具合・完了通知（ipc/vercel.ts）は「環境変数を Vercel に登録」と言う。
-  // 公開前チェックの注記も同じ言い方にする（同じ操作を「Koto が設定を渡す」と別の名前で呼ばない）。
-  it('★ 保存場所の設定を渡す操作は、「環境変数を Vercel に登録」と言う（旧「Koto が設定を渡す」は戻さない）', () => {
+  // 2026-12-01 画面の文を短くする: 公開前チェックの注記は、環境変数の登録（Koto が公開のときにする）や置き場所（国内）を言わない。
+  // 言うのは、データが残るか・次に押すもの・サーバーレス関数の中からだけ使えること。
+  it('★ 注記は、内部の操作（環境変数の登録・設定を渡す）を言わない', () => {
     for (const hasStorage of [true, false]) {
       for (const writesFiles of [undefined, [], ['app.js']]) {
         const note = judgeVercelFit({ packageJson: null, listens: [], usesData: ['app.js'], hasStorage, hasFiles: true, writesFiles })
           .find(c => c.id === 'storage')!.note
-        expect(note).toContain('環境変数を Vercel に登録')
+        expect(note).not.toContain('環境変数')
         expect(note).not.toContain('Koto が設定を渡')
         expect(note).not.toContain('設定を Koto が渡')
       }
@@ -128,7 +123,7 @@ describe('公開する前の確認（Vercel）', () => {
     expect(storage.note).not.toContain('データは残ります')
     expect(storage.note).toContain('残りません')
     // 直し方まで書く（どこを押せばよいか）
-    expect(storage.note).toContain('保存場所を用意する')
+    expect(storage.note).toContain('「保存場所を用意する」を押してください')
   })
 
   it('★ 保存場所が未用意でも公開は止めない（warn どまり）', () => {
@@ -141,7 +136,7 @@ describe('公開する前の確認（Vercel）', () => {
 
   it('★ 用意済みと未用意で、注記が実際に変わる（同じ文を出さない）', () => {
     expect(storageNote(true).note).not.toBe(storageNote(false).note)
-    expect(storageNote(true).note).toContain('データは残ります')
+    expect(storageNote(true).note).not.toContain('残りません')
   })
 
   // ── 2026-09-24 検分の指摘8: 静的サイトの人にも逃げ道を示す ─────────────────
@@ -154,7 +149,7 @@ describe('公開する前の確認（Vercel）', () => {
       expect(note).toContain('ページだけのサイト')
       expect(note).toContain('AppRun')
       expect(note).toContain('HANAMII')
-      expect(note).toContain('書き直さずに')
+      expect(note).toContain('公開先を')
     }
   })
 
@@ -204,28 +199,30 @@ describe('公開する前の確認（Vercel）: ファイル直書きが残っ�
   it('★ 保存場所を用意してあっても、直書きが残っていれば「データは残ります」と言わない', () => {
     const c = storage({ hasStorage: true, usesData: ['app.js'], writesFiles: ['server.js'] })
     expect(c.note).not.toContain('データは残ります')
-    expect(c.note).toContain('ファイルに直接書いている箇所が残っている')
-    // W-30（2026-09-27 決定・案1）: 「公開のたびに消えます」では弱すぎるため、
-    // 「残りません（何もしなくても消えることがあります）」に揃えた。
-    expect(c.note).toContain('データは残りません（何もしなくても消えることがあります）')
+    expect(c.note).toContain('ファイルに直接書いている箇所（server.js）')
+    // W-30（2026-09-27 決定・案1）: 「公開のたびに消えます」では弱すぎるため「残りません」と言う。
+    // 2026-12-01: 「（何もしなくても消えることがあります）」は外した。
+    expect(c.note).toContain('データは残りません')
     expect(c.note).not.toContain('公開のたびに消えます') // 直す前の形
     // 直し方まで書く（どこを押せばよいか）
-    expect(c.note).toContain('AIに書き直してもらう')
+    expect(c.note).toContain('「AIに書き直してもらう」で書き直してください')
     expect(c.status).toBe('warn')          // **止めはしない**（canPublish は true のまま）
     expect(c.fix).toBe('ask-ai')
   })
 
   it('★ 直書きが残っていて保存場所も無いときは、両方を言う', () => {
     const c = storage({ hasStorage: false, usesData: ['app.js'], writesFiles: ['server.js'] })
-    expect(c.note).toContain('ファイルに直接書いている箇所が残っている')
-    expect(c.note).toContain('保存場所を用意する')
+    expect(c.note).toContain('ファイルに直接書いている箇所（server.js）')
+    expect(c.note).toContain('保存場所もないため、どのデータも残りません')
+    expect(c.note).toContain('「保存場所を用意する」を押してください')
     expect(c.note).not.toContain('データは残ります')
   })
 
   it('★ 直書きが無いと確かめたときだけ言い切る（同じ文を出さない）', () => {
     const clean = storage({ hasStorage: true, usesData: ['app.js'], writesFiles: [] })
     const dirty = storage({ hasStorage: true, usesData: ['app.js'], writesFiles: ['server.js'] })
-    expect(clean.note).toContain('データは残ります')
+    expect(clean.note).not.toContain('消えます')
+    expect(clean.note).not.toContain('残りません')
     expect(clean.note).not.toBe(dirty.note)
   })
 
@@ -234,9 +231,7 @@ describe('公開する前の確認（Vercel）: ファイル直書きが残っ�
   it('★ 渡されていない（分からない）ときは「データは残ります」と言い切らない', () => {
     const c = storage({ hasStorage: true, usesData: ['app.js'] })
     expect(c.note).not.toContain('データは残ります')
-    expect(c.note).toContain('koto-data に保存したぶんは残ります')
-    expect(c.note).toContain('ファイルに直接書いている箇所が残っていると')
-    expect(c.note).toContain('日本国内')
+    expect(c.note).toContain('ファイルに直接書いている箇所が残っていると、そこに書いたデータは消えます')
   })
 
   it('★ koto-data を使わず直書きだけのアプリを、丸ごと ✅ にしない', () => {
@@ -253,7 +248,7 @@ describe('公開する前の確認（Vercel）: ファイル直書きが残っ�
   it('★ 直書きも保存も無いアプリには、余計な注記を出さない（従来どおり）', () => {
     const c = storage({ hasStorage: false, usesData: [], writesFiles: [] })
     expect(c.status).toBe('ok')
-    expect(c.note).toBe('このアプリはデータの保存を使っていません。')
+    expect(c.note).toBe('')
   })
 
   it('★ どの分かれ道でも、画面に出る文に Markdown 記法を混ぜない', () => {

@@ -25,7 +25,7 @@ describe('料金の定義', () => {
 describe('registryCheckInPanelNote（破棄の結果の結び）', () => {
   it('既定の金額は REGISTRY_MONTHLY_YEN で、コントロールパネルでの確認と、月額が続くことを言う', () => {
     expect(registryCheckInPanelNote()).toBe(
-      `さくらのクラウドのコントロールパネルで確認し、不要なら削除してください（月額${REGISTRY_MONTHLY_YEN}円がかかり続けます）。`,
+      `コントロールパネルで確認し、不要なら削除してください。残っていると月額${REGISTRY_MONTHLY_YEN}円が続きます。`,
     )
   })
 
@@ -100,9 +100,10 @@ describe('記録が無いときの案内', () => {
 // 2026-08-09 Ryosuke の指定。AppRun の公開URLはアプリIDから作られるため、破棄して
 // 公開し直すと別のURLになる。URLそのものは長くて読み取れないので出さず、事実だけ伝える。
 describe('破棄でURLが変わる案内', () => {
-  it('元に戻せないことと、伝えた相手に届かなくなることを伝える', () => {
+  it('伝えた相手に届かなくなること（別のURLになる）を伝える。「元に戻せません」は確認の最後の段落が言う（同じ画面で2回言わない。tests/teardownConfirmCombos.test.ts が、この文が出る回は最後の段落が言うことを固定する）', () => {
     const n = urlChangesOnTeardownNotice()
-    expect(n).toContain('元に戻せません')
+    expect(n).toBe('破棄したあとに公開すると、別のURLになります。')
+    expect(n).not.toContain('元に戻せません')
     expect(n).toContain('別のURL')
   })
 
@@ -206,19 +207,18 @@ describe('想定される費用の3行（costSummaryLines）', () => {
     const [, withBucket] = costSummaryLines({ hasBucket: true, scaleMin: 0 })
     const [, withoutBucket] = costSummaryLines({ hasBucket: false, scaleMin: 0 })
     expect(withBucket).not.toBe(withoutBucket)
-    expect(withBucket).toContain('使っています')
+    expect(withBucket).toContain('使用中')
   })
 
-  it('アプリ本体行: 「常時起動」だと待機中も料金がかかることを伝え、いまの設定が分かる', () => {
+  it('アプリ本体行: 「常時起動」は待機中も課金されることを伝える（いまの設定は言わない。手順2の最小スケールが言う）', () => {
     const cold = costSummaryLines({ hasBucket: false, scaleMin: 0 })[2]
     const warm = costSummaryLines({ hasBucket: false, scaleMin: 1 })[2]
     expect(cold).toContain('常時起動')
-    expect(cold).toContain('最初のアクセスが遅くてもよい')
-    expect(warm).toContain('常時起動')
+    expect(cold).toContain('待機中も課金されます')
+    expect(cold).not.toContain('いまの設定')
+    expect(warm).toBe(cold)
     // 0.6.21（作者の決定 2026-10-01）: 「すぐ返す」は「常時起動」に揃えた。直す前の言い方は戻さない
     expect(cold).not.toContain('すぐ返す')
-    expect(warm).not.toContain('すぐ返す')
-    expect(cold).not.toBe(warm)
   })
 
   // ★ 変異試験(c): 数字をハードコード（220/495）に戻すと、上書きしても反映されなくなる形で固定する。

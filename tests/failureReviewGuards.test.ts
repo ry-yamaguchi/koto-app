@@ -57,9 +57,9 @@ describe('AppRunPrereqChecklist: 登録の知らせのコピー', () => {
   })
 
   it('成功の知らせは、そのまま写す（版と日時を付けない）', () => {
-    const p = copyOf('作成しました: reg.example（認証情報に保存済み）', false)
+    const p = copyOf('作成しました: reg.example', false)
     expect(p.getText).toBeUndefined()
-    expect(p.text).toBe('作成しました: reg.example（認証情報に保存済み）')
+    expect(p.text).toBe('作成しました: reg.example')
   })
 })
 
@@ -99,8 +99,8 @@ describe('コピーの配線（当て先は一意。直す前の形を禁じる�
 describe('描き口: 詳細の行を出す FailureLines の数（{x} へ戻すと数が減って落ちる）', () => {
   const table: Array<[string, number]> = [
     ['KnowledgeModal', 4], ['KnowledgePacksTab', 1], ['StorageNotice', 4], ['PublishedListModal', 1],
-    ['RollbackSection', 2], ['ServerFilesModal', 1], ['CredentialsTestButtons', 4], ['AppRunPanel', 6],
-    ['VercelPanel', 3], ['HanamiiPanel', 3], ['SettingsModal', 2], ['HistoryModal', 2], ['UnusedFilesSection', 1], ['AppRunPrereqChecklist', 1],
+    ['RollbackSection', 2], ['ServerFilesModal', 1], ['CredentialsTestButtons', 0], ['AppRunPanel', 11],
+    ['VercelPanel', 3], ['HanamiiPanel', 4], ['SettingsModal', 2], ['HistoryModal', 2], ['UnusedFilesSection', 1], ['AppRunPrereqChecklist', 1],
     ['TelemetryNotice', 2], ['StorageSettings', 2],
   ]
   for (const [name, n] of table) {
@@ -116,10 +116,10 @@ describe('描き口: 詳細の行を出す FailureLines の数（{x} へ戻す�
     once(k, '<FailureLines text={listError} />')
     once(read('renderer/components/KnowledgePacksTab.tsx'), '<FailureLines text={r.error} />')
     once(read('renderer/components/StorageNotice.tsx'), '<FailureLines text={leftoverNote} />')
-    once(read('renderer/components/PublishedListModal.tsx'), '<FailureLines text={error} />')
+    once(read('renderer/components/PublishedListModal.tsx'), '<FailureLines text={error} detailClassName={FAILURE_DETAIL_CLASS_LARGE} />')
     once(read('renderer/components/ServerFilesModal.tsx'), '<FailureLines text={notice} />')
     const r = read('renderer/components/RollbackSection.tsx')
-    once(r, '⚠️ <FailureLines text={error} />')
+    once(r, '<FailureLines text={error} />')
     once(r, '<FailureLines text={actionMsg} />')
     once(read('renderer/components/HanamiiPanel.tsx'), '<FailureLines text={msg} />')
     once(read('renderer/components/SettingsModal.tsx'), '<FailureLines text={updateStatusText(update) ||')

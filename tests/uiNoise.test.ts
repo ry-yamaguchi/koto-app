@@ -45,7 +45,7 @@ describe('② 古いイメージの案内は溜まってから', () => {
     const card = panel.slice(panel.indexOf('🧹 古いイメージが残っています'), panel.indexOf('🧹 古いイメージが残っています') + 600)
     expect(card).not.toContain('REGISTRY_MONTHLY_YEN')
     // 2026-10-09 画面の文を短くする（T065）: 目印の文は「コンテナレジストリに残っている、過去の公開のイメージを消します。」から「コンテナレジストリから消します。」に替わった。
-    const dialogAt = panel.indexOf('コンテナレジストリから消します。元に戻せません。')
+    const dialogAt = panel.indexOf('元に戻せません。\n            {/* 料金の内訳は')
     expect(dialogAt).toBeGreaterThan(0)
     const dialog = panel.slice(dialogAt, dialogAt + 600)
     expect(dialog).toContain('REGISTRY_MONTHLY_YEN')

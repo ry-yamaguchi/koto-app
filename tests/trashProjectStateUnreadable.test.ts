@@ -49,8 +49,8 @@ function put(rel: string, content = 'x'): string {
   return full
 }
 const rootIsMe = typeof process.getuid === 'function' && process.getuid() === 0
-const MESSAGE = '公開の記録（.sakura-cloud/state.json）を読めないため、移していません。記録を直してから、もう一度削除してください。'
-const META_MESSAGE = '公開の記録（.sakuraide.json）を読めないため、移していません。記録を直してから、もう一度削除してください。'
+const MESSAGE = '公開の記録（.sakura-cloud/state.json）を読めないため、削除できません。記録を修正し、再度削除してください。'
+const META_MESSAGE = '公開の記録（.sakuraide.json）を読めないため、削除できません。記録を修正し、再度削除してください。'
 const GO = { confirmed: true, skippedForTwins: [] }
 const STATE = 'SAKURAIDE/p/.sakura-cloud/state.json'
 

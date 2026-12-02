@@ -17,6 +17,8 @@ import {
   askAiRewriteText, askAiRewritePlan, rewriteCheckLine, rewriteCheckDone, storageNoticeHeadline,
 } from '../src/shared/storageNoticeText'
 import { judgeVercelFit } from '../src/shared/vercelFit'
+// 書き直せた回の文（印は付けない。0.6.41）。rewriteCheckDone と同じ答えになることを固定する
+const isOkLine = (l: string): boolean => l === '書き直せています。' || l.startsWith('ファイルへの書き込みはありませんでした。')
 
 // ── なぜこのテストが要るか（2026-10-01 rc.5 の実機）──────────────────────────
 // 「名前を入れると一覧に出る簡単なアプリを作って」と頼んで HANAMII へ公開したところ、
@@ -649,8 +651,9 @@ describe('保存場所の要否: メモリだけに持つ形', () => {
       // 推定であることを言う（「ようです」）。断定しない
       expect(need.kind === 'will-lose-data' && need.note).toContain('メモリ')
       expect(need.kind === 'will-lose-data' && need.note).toContain('ようです')
-      expect(need.kind === 'will-lose-data' && need.note).toContain('再起動や公開し直しのたびに消えます')
-      expect(need.kind === 'will-lose-data' && need.note).toContain('「データの保存」を使う形へ書き直してもらってください')
+      expect(need.kind === 'will-lose-data' && need.note).toContain('再起動や公開し直しで消えます')
+      // 書き直しの依頼は文では言わず、下の「AIに書き直してもらう」ボタンが言う
+      expect(need.kind === 'will-lose-data' && need.note).not.toContain('書き直してもらってください')
     }
   })
 
@@ -686,22 +689,23 @@ describe('保存場所の要否: メモリだけに持つ形', () => {
       const need = storageNeedFor({ usesDataLayer: false, writesFiles: true, keepsInMemory: true, target: t })
       expect(need.kind).toBe('will-lose-data')
       const note = need.kind === 'will-lose-data' ? need.note : ''
-      expect(note).toContain('ファイルにデータを書いている')
+      expect(note).toContain('ファイルへの書き込み')
       expect(note).toContain('メモリ')
       expect(note).toContain('ようです')
+      expect(note).toContain('どちらも公開先では消えます')
     }
   })
 
-  it('ファイル書き込みだけのときの文は、これまでと変わらない（メモリの話を混ぜない）', () => {
+  it('ファイル書き込みだけのときの文に、メモリの話を混ぜない', () => {
     const need = storageNeedFor({ usesDataLayer: false, writesFiles: true, keepsInMemory: false, target: 'hanamii' })
-    expect(need.kind === 'will-lose-data' && need.note).toContain('このアプリはファイルにデータを書いています。')
+    expect(need.kind === 'will-lose-data' && need.note).toContain('ファイルに書いたデータは、この公開先では残りません。')
     expect(need.kind === 'will-lose-data' && need.note).not.toContain('メモリ')
   })
 
   it('koto-data を使っていてファイル書き込みが残るときは、メモリがあっても文はファイルの話だけ', () => {
     const need = storageNeedFor({ usesDataLayer: true, writesFiles: true, keepsInMemory: true, target: 'hanamii' })
     expect(need.kind).toBe('will-lose-data')
-    expect(need.kind === 'will-lose-data' && need.note).toContain('ファイルに直接書いている箇所が残っています')
+    expect(need.kind === 'will-lose-data' && need.note).toContain('ファイルに書いたデータは公開先では残りません。')
     expect(need.kind === 'will-lose-data' && need.note).not.toContain('メモリ')
   })
 
@@ -801,22 +805,24 @@ describe('書き直せたかを確かめた結果: メモリだけに持つ形�
   // ★ 「AI は完了と言うが何も変わっていない」を、場所つきで突き返せる
   it('★ まだ残っていれば ❌ で場所を名指しする（✅ にも ℹ️ にも倒さない）', () => {
     const line = rewriteCheckLine({ usesDataLayer: false, writesFiles: [], keepsInMemory: mem })
-    expect(line).toContain('❌')
+    expect(line).not.toMatch(/^[❌✅ℹ]/) // 文の頭に印を付けない（0.6.41）
     expect(line).toContain('まだ書き直されていません')
-    expect(line).toContain('server.js の 22行目')
-    expect(line).toContain('メモリ')
+    expect(line).toContain('AI に再度依頼してください')
     expect(line).not.toContain('✅')
   })
 
-  it('ファイル書き込みとメモリの両方が残っていれば、両方を名指しする', () => {
+  // 場所は文に入れない。枠の上の一覧（「メモリだけのデータ: …」）が、調べ直した結果で更新されて出す
+  it('ファイル書き込みとメモリの両方が残っていても、同じ文（場所は枠の上の一覧が出す）', () => {
     const line = rewriteCheckLine({ usesDataLayer: false, writesFiles: [{ file: 'a.js', lines: [3] }], keepsInMemory: mem })
-    expect(line).toContain('a.js の 3行目')
-    expect(line).toContain('server.js の 22行目')
+    expect(line).toBe(rewriteCheckLine({ usesDataLayer: false, writesFiles: [], keepsInMemory: mem }))
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components/StorageNotice.tsx'), 'utf-8')
+    expect(src).toContain('メモリだけのデータ: {memoryFiles')
+    expect(src).toContain('setMemoryFiles(memory)')
   })
 
   it('メモリの場所が空なら、これまでの文のまま（koto-data を使った書き直し後は ✅）', () => {
-    expect(rewriteCheckLine({ usesDataLayer: true, writesFiles: [], keepsInMemory: [] })).toContain('✅')
-    expect(rewriteCheckLine({ usesDataLayer: true, writesFiles: [] })).toContain('✅')
+    expect(rewriteCheckLine({ usesDataLayer: true, writesFiles: [], keepsInMemory: [] })).toBe('書き直せています。')
+    expect(rewriteCheckLine({ usesDataLayer: true, writesFiles: [] })).toBe('書き直せています。')
   })
 
   it('✅ の条件（rewriteCheckDone）は変わらない: koto-data を使い、書き込みが無く、打ち切りでない', () => {
@@ -853,18 +859,17 @@ describe('Vercel の確認: メモリだけに持つ形を「データは残ら�
     expect(c.note).not.toContain('メモリ')
   })
 
-  it('ファイル直書きだけのときの文は、これまでと一字も変わらない', () => {
+  it('ファイル直書きだけのときの文は、メモリの話を混ぜない', () => {
     const c = storage({ writesFiles: ['server.js'] })
     expect(c.note).toBe(
-      'このアプリはデータの保存（koto-data）を使っていませんが、ファイルに直接書いて保存している箇所があります（server.js）。'
-      + 'そこに書かれたデータは残りません（何もしなくても消えることがあります）。'
-      + '上の「AIに書き直してもらう」から koto-data へ書き直すと、データが残るようになります。',
+      'ファイルに直接書いている箇所（server.js）のデータは残りません。'
+      + '「AIに書き直してもらう」で書き直してください。',
     )
   })
 
   it('両方あれば、両方を言う', () => {
     const c = storage({ writesFiles: ['a.js'], keepsInMemory: ['b.js'] })
-    expect(c.note).toContain('ファイルに直接書いて保存している箇所があります（a.js）')
+    expect(c.note).toContain('ファイルに直接書いている箇所（a.js）')
     expect(c.note).toContain('メモリ')
     expect(c.note).toContain('b.js')
   })
@@ -961,11 +966,11 @@ describe('見出し・見える形: 推定だけが理由のときは断定し�
   })
 
   it('★ 推定だけのときの見出しは「消えるかもしれません」。ファイル書き込みがあれば、これまでどおり断定する', () => {
-    expect(storageNoticeHeadline({ hasPlacement: false, warn: true, guess: true })).toBe('⚠️ データが消えるかもしれません')
-    expect(storageNoticeHeadline({ hasPlacement: false, warn: true, guess: false })).toBe('⚠️ データが消えてしまいます')
-    expect(storageNoticeHeadline({ hasPlacement: false, warn: true })).toBe('⚠️ データが消えてしまいます')
+    expect(storageNoticeHeadline({ hasPlacement: false, warn: true, guess: true })).toBe('データが消えるかもしれません')
+    expect(storageNoticeHeadline({ hasPlacement: false, warn: true, guess: false })).toBe('データが消えてしまいます')
+    expect(storageNoticeHeadline({ hasPlacement: false, warn: true })).toBe('データが消えてしまいます')
     expect(storageNoticeHeadline({ hasPlacement: true, warn: true, guess: true })).toContain('かもしれません')
-    expect(storageNoticeHeadline({ hasPlacement: true, warn: true })).toBe('⚠️ 保存場所は用意済み・コードの書き直しが残っています')
+    expect(storageNoticeHeadline({ hasPlacement: true, warn: true })).toBe('保存場所は用意済み。書き直しが残っています')
     // 警告でなければ、推定かどうかは関係ない
     expect(storageNoticeHeadline({ hasPlacement: true, warn: false, guess: true })).toBe('💾 データの保存（用意済み）')
     // 2026-10-09 画面の文を短くする（T187）: 「について」は外した。
@@ -988,10 +993,10 @@ describe('書き直せたかの確かめ: koto-data を使っていても、メ�
   it('★ ✅ の文は、メモリが残っている場所を名指しする（✅ の判断そのものは変えない）', () => {
     const scan = { usesDataLayer: true, writesFiles: [], memoryNotWarned: left }
     const line = rewriteCheckLine(scan)
-    expect(line.startsWith('✅')).toBe(true)
-    expect(line).toContain('server.js の 13行目')
-    expect(line).toContain('メモリ')
-    expect(line).toContain('キャッシュ')
+    expect(line.startsWith('ファイルへの書き込みはありませんでした。')).toBe(true)
+    // 場所は文に入れない（「AIに依頼」ボタンの依頼文に入る）
+    expect(line).toContain('メモリに保持しているデータがあります')
+    expect(line).toContain('AI に依頼してください')
     // 「書き直せています」と言い切らない
     expect(line).not.toContain('書き直せています')
     expect(rewriteCheckDone(scan)).toBe(true)
@@ -999,8 +1004,8 @@ describe('書き直せたかの確かめ: koto-data を使っていても、メ�
     expect(line).not.toMatch(/\*\*|`/)
   })
 
-  it('メモリが残っていなければ、✅ の文はこれまでと一字も変わらない', () => {
-    const same = '✅ 書き直せています。ファイルへの書き込みは見つかりませんでした。'
+  it('メモリが残っていなければ、✅ の文は「書き直せています。」だけ', () => {
+    const same = '書き直せています。'
     expect(rewriteCheckLine({ usesDataLayer: true, writesFiles: [] })).toBe(same)
     expect(rewriteCheckLine({ usesDataLayer: true, writesFiles: [], memoryNotWarned: [] })).toBe(same)
   })
@@ -1016,12 +1021,12 @@ describe('書き直せたかの確かめ: koto-data を使っていても、メ�
       { usesDataLayer: true, writesFiles: [], memoryNotWarned: left, truncated: true },
       { usesDataLayer: true, writesFiles: [{ file: 'a.js', lines: [3] }], keepsInMemory: left },
     ]
-    for (const c of cases) expect(rewriteCheckDone(c), JSON.stringify(c)).toBe(rewriteCheckLine(c).startsWith('✅'))
+    for (const c of cases) expect(rewriteCheckDone(c), JSON.stringify(c)).toBe(isOkLine(rewriteCheckLine(c)))
   })
 
   it('★ 同じ入力で、文は ❌ なのに判断は ✅ になる食い違いが無い（警告側のメモリが残っている）', () => {
     const scan = { usesDataLayer: true, writesFiles: [], keepsInMemory: left }
-    expect(rewriteCheckLine(scan)).toContain('❌')
+    expect(rewriteCheckLine(scan)).toContain('まだ書き直されていません')
     expect(rewriteCheckDone(scan)).toBe(false)
   })
 
@@ -1042,8 +1047,10 @@ describe('書き直せたかの確かめ: koto-data を使っていても、メ�
       memoryNotWarned: memorySitesNotWarned(facts, 'hanamii'),
     }
     const line = rewriteCheckLine(result)
-    expect(line.startsWith('✅')).toBe(true)
-    expect(line).toContain('server.js の 23行目')
+    expect(line.startsWith('ファイルへの書き込みはありませんでした。')).toBe(true)
+    expect(line).toContain('メモリに保持しているデータがあります')
+    // 場所は「AIに依頼」ボタンの依頼文に入れる（名指しする材料は残っている）
+    expect(memorySitesNotWarned(facts, 'hanamii')).toEqual([{ file: 'server.js', lines: [23] }])
   })
 
   it('別のファイルで koto-data を使っていても、メモリだけのファイルが残っているのを名指しする', () => {
@@ -1054,7 +1061,9 @@ describe('書き直せたかの確かめ: koto-data を使っていても、メ�
     const facts = { usesDataLayer: scan.usedBy.length > 0, writesFiles: scan.writesFiles, keepsInMemory: scan.keepsInMemory }
     const left2 = memorySitesNotWarned(facts, 'hanamii')
     expect(left2).toEqual([{ file: path.join('routes', 'board.js'), lines: [2] }])
-    expect(rewriteCheckLine({ ...facts, keepsInMemory: [], memoryNotWarned: left2 })).toContain(`${path.join('routes', 'board.js')} の 2行目`)
+    expect(rewriteCheckLine({ ...facts, keepsInMemory: [], memoryNotWarned: left2 })).toContain('メモリに保持しているデータがあります')
+    // 場所は、押すと依頼文に入る
+    expect(askAiRewriteText([], 'cjs', left2)).toContain(`${path.join('routes', 'board.js')} の 2行目`)
   })
 })
 

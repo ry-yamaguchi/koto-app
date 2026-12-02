@@ -41,8 +41,8 @@ export type SwitchOutcome =
 export function buildSwitchConfirmMessage(req: SwitchRequest): string {
   const splitNote = req.isSplit ? 'いま複数のバージョンに分けて見せている状態は失われます。' : ''
   return req.versionName === null
-    ? `最新のバージョンに自動で追従する状態へ戻します。${splitNote}訪問者に見えるものが変わることがあります。よろしいですか？`
-    : `訪問者に見えるものが『${req.label}』に切り替わります。${splitNote}よろしいですか？`
+    ? `最新のバージョンに戻します。${splitNote}訪問者に見えるものが変わることがあります。`
+    : `訪問者に見えるものが『${req.label}』に切り替わります。${splitNote}`
 }
 
 /**

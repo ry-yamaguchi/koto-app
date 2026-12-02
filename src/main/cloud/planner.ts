@@ -103,8 +103,8 @@ function createDescription(kind: ResourceKind, name: string, recordedRegistry?: 
       // インポートの引き継ぎでは、その直前に「**月額は増えません**」と言い切っている。
       // そこで「作成」と出ると、**220円増えるように読める**。
       return recordedRegistry
-        ? `コンテナレジストリ『${recordedRegistry}』を使用（新しくは作りません）`
-        : `コンテナレジストリ『${name}』を用意（同じ名前のものがあれば、そのまま使います）`
+        ? `コンテナレジストリ『${recordedRegistry}』を使用（新規作成なし）`
+        : `コンテナレジストリ『${name}』を用意（同名があれば再利用）`
     case 'image':
       return `コンテナイメージ『${name}』をビルド・登録`
     case 'apprun-app':
@@ -121,7 +121,7 @@ function updateDescription(kind: ResourceKind, name: string): string {
     case 'image':
       return `コンテナイメージ『${name}』を再ビルド・更新`
     case 'apprun-app':
-      return `AppRunアプリ『${name}』を更新（最新の内容を反映・公開URLは維持）`
+      return `AppRunアプリ『${name}』を更新（公開URLは変わりません）`
     case 'bucket':
       return `保存場所『${name}』を再構成（データは保持）`
   }
@@ -134,7 +134,7 @@ function updateDescription(kind: ResourceKind, name: string): string {
  */
 export function deleteDescription(kind: ResourceKind, name: string, stateful: boolean): string {
   if (stateful) {
-    return `保存場所『${name}』にある、このプロジェクトのデータを削除（データが消えます）`
+    return `保存場所『${name}』のデータを削除（元に戻せません）`
   }
   switch (kind) {
     case 'registry':
@@ -144,7 +144,7 @@ export function deleteDescription(kind: ResourceKind, name: string, stateful: bo
     case 'apprun-app':
       return `AppRunアプリ『${name}』を削除`
     case 'bucket':
-      return `保存場所『${name}』にある、このプロジェクトのデータを削除（データが消えます）`
+      return `保存場所『${name}』のデータを削除（元に戻せません）`
   }
 }
 

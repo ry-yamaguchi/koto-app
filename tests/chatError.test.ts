@@ -38,10 +38,10 @@ describe('formatChatError - コンテキスト超過', () => {
 })
 
 describe('formatClaudeError - 請求・クレジット不足（402相当）', () => {
-  it('Claude Console の請求設定と、さくらへの切替を案内する', () => {
+  it('Claude Console の請求設定を案内する（さくらへの切替は、ボタン「さくらのAI Engine に切り替えて続ける」が言う）', () => {
     const out = formatClaudeError('Your credit balance is too low to access the API')
     expect(out).toContain('Claude Console')
-    expect(out).toContain('さくらのAI Engine')
+    expect(out).toContain('クレジット残高・請求設定')
   })
 })
 

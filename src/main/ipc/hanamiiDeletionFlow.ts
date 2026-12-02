@@ -12,7 +12,7 @@ import type { TeardownShellCtx } from '../cloud/teardownShell'
 import type { HanamiiTeardownResult } from './hanamiiTeardown'
 import type { HanamiiDeletionAcceptedMark } from '../../shared/publishMeta'
 import { HANAMII_DELETION_ACCEPTED_WARNING, HANAMII_DELETION_REVIEW_WARNING, HANAMII_ACCEPTED_MARK_FAILED_LINE } from '../../shared/teardownResult'
-import { joinFailureDetail } from '../../shared/failureDetail'
+import { joinFailureDetail, moveFailureToDetail } from '../../shared/failureDetail'
 
 /** 削除がまだ済んでいない回の結果。確認が要る印（requiresReview）の回は、その文。`detail` は確かめられなかった回の原文。 */
 export function pendingDeletionResult(
@@ -26,7 +26,7 @@ export function pendingDeletionResult(
     ...(mark.requiresReview ? { deletionReview: true } : {}),
     message: joinFailureDetail(base, detail),
     // 印を書けなかった回だけ、続きの自動の確かめが効かないことを言う（原因は最後）。
-    ...(extra.markFailure ? { executed: [`${HANAMII_ACCEPTED_MARK_FAILED_LINE}: ${extra.markFailure}`] } : {}),
+    ...(extra.markFailure ? { executed: [moveFailureToDetail(extra.markFailure, HANAMII_ACCEPTED_MARK_FAILED_LINE)] } : {}),
   }
 }
 

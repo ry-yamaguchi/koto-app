@@ -45,7 +45,12 @@ export type AppRunInventoryClient = {
 export async function collectAppRunApps(client: AppRunInventoryClient): Promise<CollectResult> {
   const list = await client.listApps()
   if (!(list.dryRun === false && list.ok)) return { actual: [], failed: true }
-  const rows = Array.isArray((list.data as any)?.data) ? ((list.data as any).data as any[]) : []
+  // 200 なのに本文の形が読めない（文字列・null・data が配列でない）ときは「0件」ではなく
+  // 「確認できなかった」にする。data キーが無いだけのときは 0 件（原本で空の形を確かめられていない）。
+  const body = list.data as any
+  if (body === null || typeof body !== 'object') return { actual: [], failed: true }
+  if (body.data !== undefined && body.data !== null && !Array.isArray(body.data)) return { actual: [], failed: true }
+  const rows = Array.isArray(body.data) ? (body.data as any[]) : []
 
   const actual = await Promise.all(rows.map(async (a): Promise<ActualResource | null> => {
     const id = String(a?.id ?? '')

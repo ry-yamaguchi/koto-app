@@ -199,7 +199,7 @@ export const CHAT_NO_KEY_MESSAGE = 'APIキーが登録されていません。'
 /** 上の案内に続けて示すボタン誘導文。「さくらのAI Engine」「Claude」どちらのキーでも利用開始できる旨を伝える。
  *  W-1: この画面には「右上の 🔑」は無い（無い場所を指さない）。直下に「🔑 APIキーを登録する」ボタンが
  *  実在するので、文ではボタン名を言い直さない。 */
-export const CHAT_NO_KEY_HINT = '「さくらのAI Engine」または「Claude」のキーを登録してください。'
+export const CHAT_NO_KEY_HINT = 'さくらのAI Engine か Claude のキーを使えます。'
 
 /**
  * isChatUsable — チャット画面を表示してよいか（さくらのAI EngineキーまたはClaudeキーのいずれかがあれば利用可）。
@@ -218,7 +218,7 @@ export function isChatUsable(hasApiKey: boolean, claudeReady: boolean): boolean 
  */
 export function claudeNoProjectGuidance(hasProjectDir: boolean, hasApiKey: boolean, claudeReady: boolean): string | null {
   if (hasProjectDir || hasApiKey || !claudeReady) return null
-  return 'Claudeモードは、プロジェクトを開いた画面（IDEモード）でご利用ください。'
+  return 'Claude は IDEモードで使えます。'
 }
 
 /**
@@ -261,10 +261,10 @@ export function recordClaudeConsent(): void {
 /** Claude を使うときの同意の確認の本文。確認し直しのとき（旧い旗だけの人）は、変わった点を1文添える。 */
 export function claudeConsentBody(reconfirm: boolean, hasApiKey: boolean): string {
   const lead = reconfirm ? 'Claude が Koto のツールを使えるようになり、送られるものが増えました。' : ''
-  const scope = hasApiKey
-    ? 'この確認は、すべてのプロジェクトに効きます。使わないプロジェクトは、チャット欄の上の「🧠 Claude ⇄」で さくらのAI Engine に切り替えられます。'
-    : 'この確認は、すべてのプロジェクトに効きます。'
-  return lead + 'Claudeモードでは、プロジェクトのコードと指示に加えて、Claude が読んだページの内容と、Claude が探した資料の抜粋（「📚 資料を使う」にしたプロジェクトだけ）が Anthropic（米国）に送信され、Claudeの利用料金が別途発生します（Anthropicへ直接課金／さくらのAI Engineの月間上限とは別枠）。' + scope + 'よろしいですか？（この確認は、初回と、送られるものが増えたときだけ出ます）'
+  // 切り替え方（チャット欄の上の「🧠 Claude ⇄」）は、同意の窓に要らないので言わない（2026-12-01）。hasApiKey は呼び手の形を変えないために残す。
+  void hasApiKey
+  const scope = 'この確認はすべてのプロジェクトに有効です。'
+  return lead + 'プロジェクトのコードと指示のほか、Claude が読んだページの内容と、探した資料の抜粋（「📚 資料を使う」にしたプロジェクトだけ）が Anthropic（米国）に送られます。料金は別途 Anthropic から直接請求され、さくらのAI Engine の月間上限には入りません。' + scope
 }
 
 /** 指定日時（既定=現在）の月キー（'YYYY-MM'）。src/renderer/usage.ts の thisMonth() と同じ規則。 */
@@ -353,7 +353,8 @@ export function recordClaudeCost(costUsd: number): void {
 
 /**
  * ターン末尾の小さなフッタ文言。ブランディング制約: 「Claude Code」表記は使用禁止（「Claude」のみ可）。
- * C2c: 使用したモデルの短いラベルを付記する（例: `🤖 Powered by Claude (Opus 5)・今回の利用額 約19円（$0.1234）`）。
+ * C2c: 使用したモデルの短いラベルを付記する（例: `Powered by Claude (Opus 5)・今回の利用額 約19円（$0.1234）`）。
+ * 渡す costUsd は「その回の分」（SDK の会話の合計ではない。claudeTurnCost.ts で差を取る）。
  * 後方互換は不要（C2b までの「モデル名なし」形式は置き換える）。
  *
  * W-102（2026-09-27 作者決定）:
@@ -372,11 +373,11 @@ export function claudeCostFooter(costUsd: number, modelId: string, isError: bool
   const hasCost = Number.isFinite(costUsd) && costUsd > 0
   if (!hasCost) {
     if (isError) return ''
-    return `🤖 Powered by Claude (${label})・利用額を取得できませんでした`
+    return `Powered by Claude (${label})・利用額を取得できませんでした`
   }
   const jpy = approxJpyFromUsd(costUsd)
   const jpyText = jpy < 1 ? '1円未満' : `約${Math.round(jpy).toLocaleString()}円`
-  return `🤖 Powered by Claude (${label})・今回の利用額 ${jpyText}（$${costUsd.toFixed(4)}）`
+  return `Powered by Claude (${label})・今回の利用額 ${jpyText}（$${costUsd.toFixed(4)}）`
 }
 
 /**
@@ -397,23 +398,23 @@ export function claudeBareToolName(name: string): string {
 export function claudeToolLabel(name: string, detail: string): string {
   const bare = claudeBareToolName(name)
   const suffix = detail ? `… ${detail}` : '…'
-  if (bare === 'Read') return `📄 ファイルを読んでいます${suffix}`
-  if (bare === 'Edit') return `✏️ ファイルを編集しています${suffix}`
-  if (bare === 'Write') return `✏️ ファイルを保存しています${suffix}`
-  if (bare === 'Bash') return `⚡ コマンドを実行しています${suffix}`
-  if (bare === 'Glob') return `🔍 ファイルを検索しています${suffix}`
-  if (bare === 'Grep') return `🔍 内容を検索しています${suffix}`
+  if (bare === 'Read') return `ファイルを読んでいます${suffix}`
+  if (bare === 'Edit') return `ファイルを編集しています${suffix}`
+  if (bare === 'Write') return `ファイルを保存しています${suffix}`
+  if (bare === 'Bash') return `コマンドを実行しています${suffix}`
+  if (bare === 'Glob') return `ファイルを検索しています${suffix}`
+  if (bare === 'Grep') return `内容を検索しています${suffix}`
   // C2b: IDE固有MCPツール（絵文字・文言は aiTools.ts の toolStatusLabel と同じ）
-  if (bare === 'fetch_url') return `🌐 ページを取得しています${suffix}`
-  if (bare === 'search_docs') return `📚 資料を検索しています${detail ? `… 「${detail}」` : '…'}`
-  if (bare === 'open_preview') return `🌐 プレビューを開いています${suffix}`
+  if (bare === 'fetch_url') return `ページを取得しています${suffix}`
+  if (bare === 'search_docs') return `資料を検索しています${detail ? `… 「${detail}」` : '…'}`
+  if (bare === 'open_preview') return `プレビューを開いています${suffix}`
   // 所見20: 頻出SDKツール（マッピング外だと英語名が生表示されていた）を日本語化する。
-  if (bare === 'Task') return `🧩 作業を分担しています${suffix}`
-  if (bare === 'WebSearch') return `🌐 Web検索をしています${suffix}`
-  if (bare === 'WebFetch') return `🌐 ページを取得しています${suffix}`
-  if (bare === 'TodoWrite' || bare === 'TodoRead') return `📝 作業メモを整理しています${suffix}`
+  if (bare === 'Task') return `作業を分担しています${suffix}`
+  if (bare === 'WebSearch') return `Web検索をしています${suffix}`
+  if (bare === 'WebFetch') return `ページを取得しています${suffix}`
+  if (bare === 'TodoWrite' || bare === 'TodoRead') return `作業メモを整理しています${suffix}`
   // C3: AI Engine への実装委譲ツール（所見18: 「委譲」は硬いので「任せる」に）。
-  if (bare === 'delegate_implementation') return `🤝 さくらのAI Engineに作業を任せています${suffix}`
+  if (bare === 'delegate_implementation') return `さくらのAI Engineに作業を任せています${suffix}`
   // 所見20: 未知ツールは英語名を出さず、非エンジニアにも分かる汎用文言に丸める。
-  return '🔧 作業しています…'
+  return '作業しています…'
 }

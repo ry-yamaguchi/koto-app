@@ -148,13 +148,13 @@ describe('コンテナレジストリの見出し', () => {
     computePlan(defaultSpec({ name: 'landingtest', hasDockerfile: true }), state)
       .actions.find(a => a.kind === 'registry')
 
-  it('記録があるときは「使用（新しくは作りません）」', () => {
+  it('記録があるときは「使用（新規作成なし）」', () => {
     const a = planFor({
       name: 'landingtest', backend: 'apprun', resources: [],
       meta: { registryName: 'landingtest', registryAdopted: true },
     })
-    expect(a?.description).toBe('コンテナレジストリ『landingtest』を使用（新しくは作りません）')
-    expect(a?.description).not.toContain('作成')
+    expect(a?.description).toBe('コンテナレジストリ『landingtest』を使用（新規作成なし）')
+    expect(a?.description).not.toMatch(/を作成|作成します/)
   })
 
   // 記録した名前が公開名と違っていても、**使うのは記録したほう**。
@@ -170,7 +170,7 @@ describe('コンテナレジストリの見出し', () => {
   // 記録が無いときも「作成」と言い切らない（同じ名前のものがあれば再利用される）。
   it('記録が無いときは「用意（あればそのまま使う）」', () => {
     const a = planFor(emptyState('landingtest', 'apprun'))
-    expect(a?.description).toBe('コンテナレジストリ『landingtest』を用意（同じ名前のものがあれば、そのまま使います）')
+    expect(a?.description).toBe('コンテナレジストリ『landingtest』を用意（同名があれば再利用）')
   })
 
   // 置き場だけの話。ほかの見出しは変えていない。

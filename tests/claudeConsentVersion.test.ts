@@ -69,19 +69,24 @@ describe('Claude の同意の版', () => {
     expect(again).toContain('送られるものが増えました')
   })
 
-  it('確認の本文: すべてのプロジェクトに効くことを言い、⇄ を指すのはさくらのキーもあるときだけ', () => {
+  it('確認の本文: すべてのプロジェクトに有効なことだけを言い、切り替え方（⇄）は言わない（さくらのキーの有無によらず同じ）', () => {
     const withKey = claudeConsentBody(false, true)
     const noKey = claudeConsentBody(false, false)
-    for (const t of [withKey, noKey]) expect(t).toContain('この確認は、すべてのプロジェクトに効きます。')
-    expect(withKey).toContain('チャット欄の上の「🧠 Claude ⇄」で さくらのAI Engine に切り替えられます。')
-    expect(noKey).not.toContain('⇄')
-    expect(noKey).not.toContain('切り替えられます')
-    expect(withKey).not.toContain('設定 でさくらのAI Engineに切り替えられます')
+    for (const t of [withKey, noKey]) {
+      expect(t).toContain('この確認はすべてのプロジェクトに有効です。')
+      expect(t.endsWith('この確認はすべてのプロジェクトに有効です。')).toBe(true)
+      expect(t).not.toContain('⇄')
+      expect(t).not.toContain('切り替えられます')
+    }
+    expect(withKey).toBe(noKey)
+    // お金（別請求）と外へ送るもの（Anthropic・米国）は残る
+    expect(withKey).toContain('料金は別途 Anthropic から直接請求され')
+    expect(withKey).toContain('Anthropic（米国）に送られます')
   })
 
-  it('確認の結びは、初回・確認し直しのどちらも「初回と、送られるものが増えたときだけ」（初回のみ、とは言わない）', () => {
+  it('確認の結びは、初回・確認し直しのどちらも問いで終わらない（ボタンが答える）。初回のみ、とも言わない', () => {
     for (const t of [claudeConsentBody(false, true), claudeConsentBody(true, true)]) {
-      expect(t.endsWith('（この確認は、初回と、送られるものが増えたときだけ出ます）')).toBe(true)
+      expect(t.endsWith('よろしいですか？')).toBe(false)
       expect(t).not.toContain('初回のみ')
     }
   })

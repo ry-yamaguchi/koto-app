@@ -91,10 +91,10 @@ function twin(target: PublishTargetKind, raw: unknown) {
 }
 const STORAGE = (b: string): TeardownLeftover => ({ label: `保存場所『${b}』（月額が続きます）`, billing: true, kind: 'storage' })
 // 保存場所が入っているときは、削除する前の確かめを添える（保存場所はほかのプロジェクトも使っていることがある。Koto は中身を確かめていない）
-const STORAGE_CHECK = '保存場所は、ほかのプロジェクトも使っていないか確かめてから削除してください。消すと、そのプロジェクトのデータも消えます。'
+const STORAGE_CHECK = '保存場所は、ほかのプロジェクトも使っていないか確認してから削除してください。使っていると、そのデータも消えます。'
 const REMAINING_SENTENCE = (names: string) =>
-  `削除できずに残っているものがあります。残っている間は課金が続きます。コントロールパネルから直接削除することもできます: ${names}${names.includes('保存場所『') ? `。${STORAGE_CHECK}` : ''}`
-const KEY_WARN = '⚠️ 保存場所のアクセスキーを無効にできませんでした。コントロールパネルから確認してください'
+  `削除できずに残っているものがあります。消すまで課金が続きます: ${names}${names.includes('保存場所『') ? `。${STORAGE_CHECK}` : ''}`
+const KEY_WARN = '⚠️ アクセスキーを無効にできませんでした。コントロールパネルから確認してください'
 const PROJECT_LINE = "HANAMII のプロジェクト『myapp』を削除しました"
 
 useFastHanamiiDeletionWait() // 202 のあとの待ちは偽の時計で回す（本物の sleep で待たない）
@@ -221,13 +221,13 @@ describe('★★★ HANAMII の受付済み（deletionAccepted）: 「待ち切�
 
   it('受付済みの文は、HANAMII の main が返す message と同じ1つの定数（文が2か所で書き分けられていない）', () => {
     // 文の一字一句（Koto が約5分待っても済まなかった回。次に開いたときの自動の続きを言う）。
-    expect(HANAMII_DELETION_ACCEPTED_WARNING).toBe('HANAMII の削除が、まだ済んでいません。次に Koto を起動したときか、この画面を開き直したときに、続きを自動で確かめて、削除を終えます。保存場所と記録は、削除が確認できるまで残してあります。')
+    expect(HANAMII_DELETION_ACCEPTED_WARNING).toBe('HANAMII の削除が済んでいません。保存場所と記録は残り、Koto を開き直すと自動で続きます。')
     // 以前の「押し直してください」を、もう言わない（押し直しは要らない）。
     expect(HANAMII_DELETION_ACCEPTED_WARNING).not.toContain('もう一度破棄を押してください')
   })
 
   it('★★★ 確認が要る回の文（REVIEW）の一字一句。押し直しを求めない（作者の決定: 確認が要る回も、済めば次に開いたとき自動で続ける）', () => {
-    expect(HANAMII_DELETION_REVIEW_WARNING).toBe('HANAMII から、この削除には確認が要るという応答がありました。HANAMII の管理画面で状態を確かめてください。削除が済めば、次に Koto を開いたときに、続きを自動で進めます。保存場所と記録は残してあります。')
+    expect(HANAMII_DELETION_REVIEW_WARNING).toBe('HANAMII が削除の確認を求めているため、保存場所と記録は残っています。管理画面で確認し、Koto を開き直すと続きます。')
     expect(HANAMII_DELETION_REVIEW_WARNING).not.toContain('もう一度破棄を押してください')
   })
 })
@@ -304,8 +304,10 @@ describe('★★★ 本物の main（hanamii:teardown）の返り値と、main �
     expect(live).toMatchObject({ state: 'failed', appDeleted: true })
     expect(live.remaining).toEqual([STORAGE(BUCKET)])
     expect(record()?.warnings).toEqual([REMAINING_SENTENCE(`保存場所『${BUCKET}』（月額が続きます）`)])
-    // 一覧できなかった保存場所は、中身を確かめていない（共有のものかもしれない）。保存場所ごと削除するよう、無条件に勧めない
-    expect(raw.message).toContain('やり直しても消えないときは、さくらのクラウドのコントロールパネル（オブジェクトストレージ）で、ほかのプロジェクトも使っていないか確かめてから削除してください。消すと、そのプロジェクトのデータも消えます。')
+    // 一覧できなかった保存場所は、中身を確かめていない（共有のものかもしれない）。保存場所ごと削除するよう、無条件に勧めない。
+    // 確かめの一言は、結果欄が一覧の下に出す（message では言い直さない。2026-12-01）
+    expect(raw.message).not.toContain('消えないときは')
+    expect(raw.message).not.toContain('コントロールパネルから直接')
     expect(raw.message).not.toContain('オブジェクトストレージ）から削除してください')
     expect(holdsWarning({ result: record() }), '月額が続く回の記録が「警告つき」でないと、自動で「見た」にされる').toBe(true)
   })

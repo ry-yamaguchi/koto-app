@@ -278,7 +278,7 @@ describe('★★★ IPC: 検証で断られた回（canDeploy:false）の HANAMI
     ] } }) })
     const r = await publish(newProject())
     expect(r.ok).toBe(false)
-    expect(r.message.startsWith('HANAMII が公開を受け付けませんでした:\n')).toBe(true)
+    expect(r.message.startsWith('公開を受け付けられませんでした:\n')).toBe(true)
     expect(r.message).not.toContain(TOK)
     const lines = r.message.split('\n').slice(1)
     expect(lines).toHaveLength(2)
@@ -297,7 +297,7 @@ describe('★★★ IPC: 初回の作成で projectId が取り出せないと�
     const dir = newProject()
     const r = await publish(dir)
     expect(r.ok).toBe(false)
-    expect(r.message).toBe('HANAMII のプロジェクト『myapp』が作られたか確かめられませんでした。HANAMII の管理画面で『myapp』があるか確かめてください。')
+    expect(r.message).toBe('プロジェクト『myapp』が作られたか確認できませんでした。HANAMII の管理画面で確認してください。')
     expect(r.message).not.toContain('📡')
     const hn = metaOf(dir).publish?.hanamii
     expect(hn?.projectId ?? null).toBeNull()
@@ -333,7 +333,7 @@ describe('★★★ IPC: 再起動の結果の読み方', () => {
       const r = await run(body)
       expect(r.unconfirmed, JSON.stringify(body)).toBe(true)
       expect(r.noop).toBe(false)
-      expect(r.message).toContain('⚠️ 再起動の結果を確かめられませんでした。')
+      expect(r.message).toContain('再起動の結果を確認できませんでした。')
       expect(r.message).not.toContain('✅')
     }
   })

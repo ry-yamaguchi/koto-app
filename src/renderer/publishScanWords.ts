@@ -5,19 +5,19 @@ import { PUBLISH_SCAN_LIST_LIMIT } from '../shared/publishScanLimits'
 import type { PublishScanDone, PublishScanReply } from '../shared/publishScanTypes'
 
 export const PUBLISH_SCAN_TITLE = 'Koto の点検'
-export const PUBLISH_SCAN_PROGRESS = '公開されるファイルを点検しています…'
+export const PUBLISH_SCAN_PROGRESS = '点検しています…'
 export const PUBLISH_SCAN_BUTTON_NO_AI = 'ファイルを点検する'
 export const PUBLISH_SCAN_BUSY = '点検中…'
 export const GITHUB_SCAN_TITLE = '🛡 保存するファイルの点検'
-export const GITHUB_SCAN_NOTE = 'キーやパスワードの直書きと、秘密が入っていそうな名前のファイルがないかを、Koto が点検します。AI は使いません。'
-export const PUBLISH_SCAN_NO_AI_NOTE = 'AI による確認は行っていません（さくらのAI Engine のキーがありません）。'
+export const GITHUB_SCAN_NOTE = 'キーやパスワードの直書きと、秘密ファイルがないか点検します。AI は使いません。'
+export const PUBLISH_SCAN_NO_AI_NOTE = 'AI による確認はしていません。さくらのAI Engine のキーがありません。'
 
 export type ScanVerdict = 'ok' | 'warn' | 'skip'
 export interface ScanViewLine { kind: 'head' | 'group' | 'finding' | 'text' | 'failure' | 'note'; text: string }
 export interface ScanView { verdict: ScanVerdict; lines: ScanViewLine[] }
 
 // 'github' では、同じ枠の説明（GITHUB_SCAN_NOTE）が言っているので、末尾の注記は出さない
-const SCOPE_NOTE = '見ているのは、キーやパスワードの直書きと、訪問者の入力をそのまま使う書き方（JavaScript・TypeScript・HTML）です。'
+const SCOPE_NOTE = '見ているのは、キーやパスワードの直書きと、訪問者の入力をそのまま使う書き方です（JavaScript・TypeScript・HTML）。'
 
 function namesNote(label: string, names: string[], count: number): string {
   const rest = count > names.length ? ` ほか${count - names.length}件` : ''
@@ -63,14 +63,14 @@ function findingLines(r: PublishScanDone): ScanViewLine[] {
 }
 
 export function publishScanViewOf(r: PublishScanReply): ScanView {
-  if (r.state === 'bad-dir') return { verdict: 'skip', lines: [{ kind: 'head', text: '⏭ プロジェクトのフォルダを読めないため、点検できません。' }] }
-  if (r.state === 'failed') return { verdict: 'skip', lines: [{ kind: 'failure', text: `⏭ ${r.message}` }] }
+  if (r.state === 'bad-dir') return { verdict: 'skip', lines: [{ kind: 'head', text: 'フォルダを読めないため、点検できません。' }] }
+  if (r.state === 'failed') return { verdict: 'skip', lines: [{ kind: 'failure', text: `${r.message}` }] }
 
   if (r.findingsTotal > 0) {
     return {
       verdict: 'warn',
       lines: [
-        { kind: 'head', text: `⚠️ ${r.scope === 'github' ? '保存される' : '公開される'}ファイルに、気をつけたい点が${r.findingsTotal}件あります。` },
+        { kind: 'head', text: `気をつけたい点が${r.findingsTotal}件あります。` },
         ...findingLines(r),
         ...notesOf(r),
       ],
@@ -81,7 +81,7 @@ export function publishScanViewOf(r: PublishScanReply): ScanView {
     return {
       verdict: 'warn',
       lines: [
-        { kind: 'head', text: '⚠️ 点検できなかったファイルがあります。' },
+        { kind: 'head', text: '点検できなかったファイルがあります。' },
         { kind: 'text', text: r.scope === 'github'
           ? `点検した${r.scanned}個のファイルには、キーやパスワードの直書きは見つかりませんでした。`
           : `点検した${r.scanned}個のファイルには、キーやパスワードの直書きなどは見つかりませんでした。` },
@@ -90,21 +90,21 @@ export function publishScanViewOf(r: PublishScanReply): ScanView {
     }
   }
   if (missed) {
-    return { verdict: 'skip', lines: [{ kind: 'head', text: '⏭ 点検できるファイルを読めませんでした。' }, ...notesOf(r)] }
+    return { verdict: 'skip', lines: [{ kind: 'head', text: '点検できるファイルを読めませんでした。' }, ...notesOf(r)] }
   }
   if (r.scanned > 0) {
     return {
       verdict: 'ok',
       lines: [
         { kind: 'head', text: r.scope === 'github'
-          ? `✅ 点検した${r.scanned}個のファイルに、キーやパスワードの直書きは見つかりませんでした。`
-          : `✅ 点検した${r.scanned}個のファイルに、キーやパスワードの直書きなどは見つかりませんでした。` },
+          ? `点検した${r.scanned}個のファイルに、キーやパスワードの直書きは見つかりませんでした。`
+          : `点検した${r.scanned}個のファイルに、キーやパスワードの直書きなどは見つかりませんでした。` },
         { kind: 'text', text: '見つからないことは、安全の保証ではありません。' },
         ...notesOf(r),
       ],
     }
   }
-  return { verdict: 'ok', lines: [{ kind: 'head', text: 'ℹ️ 点検するファイルがありません。' }, ...notesOf(r)] }
+  return { verdict: 'ok', lines: [{ kind: 'head', text: '点検するファイルがありません。' }, ...notesOf(r)] }
 }
 
 /** コピー用（行を改行でつなぐ）。 */

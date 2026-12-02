@@ -7,10 +7,10 @@ import { restartOutcomeOf, restartMetaPatchOf, healthCheckChangedBy, endSentence
 // 確かめられない回に ✅ を出さないこと・設定の保存が済んだ回は写しを更新することを、返り値で固定する。
 
 describe('★★★ restartOutcomeOf: 結果を画面の状態にする', () => {
-  it('確かめられない回（unconfirmed）は ✅ も「再起動して設定を反映しました」も出さず、⚠️ の文と detail。写しは更新する', () => {
-    const o = restartOutcomeOf({ ok: true, noop: false, unconfirmed: true, message: '⚠️ 再起動の結果を確かめられませんでした。HANAMII の管理画面で状態を確かめてください。', detail: '{"project":{}}' })
+  it('確かめられない回（unconfirmed）は ✅ も「設定を反映しました」も出さず、⚠️ の文と detail。写しは更新する', () => {
+    const o = restartOutcomeOf({ ok: true, noop: false, unconfirmed: true, message: '再起動の結果を確認できませんでした。HANAMII の管理画面で状態を確認してください。', detail: '{"project":{}}' })
     expect(o.ok).toBe(false)
-    expect(o.message).toBe('⚠️ 再起動の結果を確かめられませんでした。HANAMII の管理画面で状態を確かめてください。')
+    expect(o.message).toBe('再起動の結果を確認できませんでした。HANAMII の管理画面で状態を確認してください。')
     expect(o.message).not.toContain('✅')
     expect(o.message).not.toContain('再起動して設定を反映しました')
     expect(o.detail).toBe('{"project":{}}')
@@ -20,13 +20,13 @@ describe('★★★ restartOutcomeOf: 結果を画面の状態にする', () => 
   it('unconfirmed で message が無くても ⚠️ の文（✅ にしない）', () => {
     const o = restartOutcomeOf({ ok: true, unconfirmed: true })
     expect(o.ok).toBe(false)
-    expect(o.message).toBe('⚠️ 再起動の結果を確かめられませんでした。')
+    expect(o.message).toBe('再起動の結果を確認できませんでした。HANAMII の管理画面で状態を確認してください。')
   })
-  it('noop は「設定に変更がなかったため、再起動は不要でした。」（成功の表示・写しは更新）', () => {
-    expect(restartOutcomeOf({ ok: true, noop: true })).toEqual({ ok: true, message: '設定に変更がなかったため、再起動は不要でした。', detail: '', saveEnvs: true, saveHealthCheck: true })
+  it('noop は「変更がないため、再起動は不要でした。」（成功の表示・写しは更新）', () => {
+    expect(restartOutcomeOf({ ok: true, noop: true })).toEqual({ ok: true, message: '変更がないため、再起動は不要でした。', detail: '', saveEnvs: true, saveHealthCheck: true })
   })
-  it('成功は「✅ 再起動して設定を反映しました。」', () => {
-    expect(restartOutcomeOf({ ok: true, noop: false })).toEqual({ ok: true, message: '✅ 再起動して設定を反映しました。', detail: '', saveEnvs: true, saveHealthCheck: true })
+  it('成功は「設定を反映しました。」', () => {
+    expect(restartOutcomeOf({ ok: true, noop: false })).toEqual({ ok: true, message: '設定を反映しました。', detail: '', saveEnvs: true, saveHealthCheck: true })
   })
   it('失敗は main の文と detail のまま。保存が済んだ側（envsSaved・healthCheckSaved）だけ写しを更新する', () => {
     const base = { ok: false, message: '再起動に失敗しました（health_check_failed）: x', detail: 'raw' }
@@ -72,7 +72,7 @@ describe('★★★ 再起動の失敗 × ヘルスチェックを変えた回: 
     // 実機で出た主の文そのもの。直す前は「…必要ですヘルスチェックの設定を変えたときは、…」と続けて出た。
     const real = '再起動に失敗しました（HTTP 400）: 現在の設定に対応するイメージを生成するため、通常の再デプロイが必要です'
     const o = restartOutcomeOf({ ok: false, message: real, detail: 'raw', healthCheckSaved: true }, { healthCheckChanged: true })
-    expect(o.message).toBe('再起動に失敗しました（HTTP 400）: 現在の設定に対応するイメージを生成するため、通常の再デプロイが必要です。ヘルスチェックの設定を変えたときは、「🚀 公開する（更新）」で反映できることがあります。')
+    expect(o.message).toBe('再起動に失敗しました（HTTP 400）: 現在の設定に対応するイメージを生成するため、通常の再デプロイが必要です。ヘルスチェックを変えたときは、「🚀 公開する（更新）」で反映できることがあります。')
     expect(o.message).not.toContain('必要ですヘルスチェック')
     // 文が無いとき（main が文を返さなかった回）の既定の文にも句点が入る
     expect(restartOutcomeOf({ ok: false }, { healthCheckChanged: true }).message).toBe('再起動に失敗しました。' + HANAMII_RESTART_HEALTH_HINT)

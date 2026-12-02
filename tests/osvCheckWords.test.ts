@@ -4,7 +4,6 @@ import {
   osvConfirmBody, osvViewOfPreview, osvViewOfReply, osvViewText, type OsvView,
 } from '../src/renderer/osvCheckWords'
 import { splitFailureDetail } from '../src/shared/failureDetail'
-import { OSV_SEND_NOTE } from '../src/shared/dataDestinationNotes'
 import type { OsvCheckReply, OsvDone, OsvFinding, OsvPreview } from '../src/shared/osvTypes'
 
 const NO_SKIP = { dev: 0, notPublic: 0, badShape: 0 }
@@ -31,7 +30,7 @@ describe('通信が届かなかった回と、途中で止まった回の弱点'
     expect(t).not.toContain('✅')
     expect(v.verdict).toBe('warn')
     // 見出しは「0件だけ調べられました」と言わない。弱点の一覧を出した回なので、出典を添える
-    expect(texts(v)[0]).toBe('⚠️ 5件を、最後まで調べられませんでした。')
+    expect(texts(v)[0]).toBe('5件を、最後まで調べられませんでした。')
     expect(t).not.toContain('0件')
     expect(texts(v)[texts(v).length - 1]).toBe('出典: OSV.dev')
   })
@@ -42,8 +41,8 @@ describe('固定の文', () => {
     expect(OSV_SECTION_TITLE).toBe('ライブラリの脆弱性')
     expect(OSV_BUTTON_LABEL).toBe('ライブラリの脆弱性を調べる')
     expect(OSV_BUTTON_BUSY_LABEL).toBe('調べています…')
-    expect(OSV_DESCRIPTION).toBe('使っているライブラリに、既知の脆弱性が無いかを調べます。ライブラリの名前とバージョンが、脆弱性データベース OSV.dev に送られます。AI は使いません。')
-    expect(OSV_DESCRIPTION).toContain(OSV_SEND_NOTE)
+    expect(OSV_DESCRIPTION).toBe('既知の脆弱性がないか、ライブラリの名前とバージョンを OSV.dev に送って調べます。AI は使いません。')
+    expect(OSV_DESCRIPTION).toContain('ライブラリの名前とバージョンを OSV.dev に送って調べます')
     expect(OSV_CONFIRM_TITLE).toBe('ライブラリの脆弱性を調べますか')
     expect(OSV_CONFIRM_OK).toBe('送って調べる')
     expect(OSV_CONFIRM_CANCEL).toBe('やめる')
@@ -51,28 +50,28 @@ describe('固定の文', () => {
 })
 
 describe('確認の本文', () => {
-  const tailText = '\n\nソースコード・ファイルの中身・プロジェクト名は送りません。送信元の IP アドレスは OSV.dev に伝わります。\n\nこの確認は初回だけです。設定から取り消せます。'
+  const tailText = '\n\nソースコード・ファイルの中身・プロジェクト名は送りません。送信元の IP アドレスは OSV.dev に伝わります。\n\n確認は初回だけで、設定から取り消せます。'
   it('例が2件以上なら先頭の2件', () => {
     expect(osvConfirmBody(12, ['lodash 4.17.21', 'react 18.2.0', 'vue 3.0.0'])).toBe(
-      '本番で使うライブラリ12件の名前とバージョンを、脆弱性データベース OSV.dev に送ります。\n例: lodash 4.17.21、react 18.2.0' + tailText)
+      '本番で使うライブラリ12件の名前とバージョンを OSV.dev に送ります。\n例: lodash 4.17.21、react 18.2.0' + tailText)
   })
   it('例が1件', () => {
     expect(osvConfirmBody(1, ['lodash 4.17.21'])).toBe(
-      '本番で使うライブラリ1件の名前とバージョンを、脆弱性データベース OSV.dev に送ります。\n例: lodash 4.17.21' + tailText)
+      '本番で使うライブラリ1件の名前とバージョンを OSV.dev に送ります。\n例: lodash 4.17.21' + tailText)
   })
   it('例が0件なら例の行ごと出さない', () => {
     const b = osvConfirmBody(5, [])
-    expect(b).toBe('本番で使うライブラリ5件の名前とバージョンを、脆弱性データベース OSV.dev に送ります。' + tailText)
+    expect(b).toBe('本番で使うライブラリ5件の名前とバージョンを OSV.dev に送ります。' + tailText)
     expect(b).not.toContain('例:')
   })
 })
 
-describe('✅ になる回', () => {
+describe('になる回', () => {
   it('全部そろった回だけ ✅', () => {
     const v = osvViewOfReply(reply())
     expect(v.verdict).toBe('ok')
     expect(v.lines).toEqual([
-      { kind: 'head', text: '✅ 調べた3件に、OSV.dev に登録された既知の脆弱性は見つかりませんでした。' },
+      { kind: 'head', text: '調べた3件に、OSV.dev に登録された既知の脆弱性は見つかりませんでした。' },
       { kind: 'text', text: '見つからないことは、安全の保証ではありません。' },
       { kind: 'note', text: '3件の名前とバージョンを OSV.dev に送りました。' },
     ])
@@ -85,12 +84,12 @@ describe('✅ になる回', () => {
     expect(texts(m)).toEqual([
       '調べた3件に、OSV.dev に登録された既知の脆弱性は見つかりませんでした。',
       '見つからないことは、安全の保証ではありません。',
-      '⚠️ package-lock.json が package.json と合っていません。公開するときに入るライブラリのバージョンが、調べたものと違うかもしれません。',
+      'package-lock.json が package.json と合っていません。公開されるバージョンが、調べたものと違うかもしれません。',
       '3件の名前とバージョンを OSV.dev に送りました。',
     ])
     const u = osvViewOfReply(reply({}, { manifest: 'unreadable' }))
     expect(u.verdict).toBe('warn')
-    expect(texts(u)[2]).toBe('⚠️ package-lock.json が package.json と合っているか、確かめられませんでした。')
+    expect(texts(u)[2]).toBe('package-lock.json が package.json と合っているか確認できませんでした。')
   })
 
   const breakers: Array<[string, OsvCheckReply]> = [
@@ -128,14 +127,14 @@ describe('弱点あり', () => {
     }))
     expect(v.verdict).toBe('warn')
     expect(v.lines).toEqual([
-      { kind: 'head', text: '⚠️ 2件のライブラリに、既知の脆弱性が見つかりました。' },
+      { kind: 'head', text: '2件のライブラリに、既知の脆弱性が見つかりました。' },
       { kind: 'lib', text: 'lodash 4.17.0 に、既知の脆弱性が1件あります（直ったバージョン: 4.17.21）。' },
       { kind: 'vuln', text: '・GHSA-aaaa（直ったバージョン: 4.17.21）', link: 'https://osv.dev/vulnerability/GHSA-aaaa', linkText: 'GHSA-aaaa' },
       { kind: 'lib', text: 'minimist 1.0.0 に、既知の脆弱性が4件あります。' },
       { kind: 'vuln', text: '・GHSA-bbbb（直ったバージョンの記載なし・重さの記載: HIGH）' },
       { kind: 'vuln', text: '・GHSA-cccc（直ったバージョン: 1.2.6・重さの記載: CRITICAL）', link: 'https://osv.dev/vulnerability/GHSA-cccc', linkText: 'GHSA-cccc' },
       { kind: 'vuln', text: '・GHSA-dddd（詳細は取得していません）', link: 'https://osv.dev/vulnerability/GHSA-dddd', linkText: 'GHSA-dddd' },
-      { kind: 'vuln', text: '・GHSA-eeee（詳細を読み取れませんでした）' },
+      { kind: 'vuln', text: '・GHSA-eeee（詳細を確認できませんでした）' },
       { kind: 'note', text: '3件の名前とバージョンを OSV.dev に送りました。' },
       { kind: 'note', text: '出典: OSV.dev' },
     ])
@@ -154,10 +153,10 @@ describe('一部だけ', () => {
     const v = osvViewOfReply(reply({ checked: 2, stop: { reason: 'timeout', detail: 'AbortError' } }))
     expect(v.verdict).toBe('warn')
     expect(texts(v)).toEqual([
-      '⚠️ 3件のうち2件だけ調べられました。残りは確認できていません。',
+      '3件のうち2件だけ調べられました。',
       '調べられた2件には、既知の脆弱性は見つかりませんでした。',
       '見つからないことは、安全の保証ではありません。',
-      '⏭ OSV.dev から応答がありませんでした。しばらくしてからもう一度お試しください。\n詳細: AbortError',
+      'OSV.dev から応答がありませんでした。しばらくして再度お試しください。\n詳細: AbortError',
       '3件の名前とバージョンを OSV.dev に送りました。',
     ])
     expect(v.lines[3].kind).toBe('failure')
@@ -165,15 +164,15 @@ describe('一部だけ', () => {
   it('stop なしで続きが残っただけ', () => {
     const v = osvViewOfReply(reply({ checked: 1 }))
     expect(texts(v).slice(0, 2)).toEqual([
-      '⚠️ 3件のうち1件だけ調べられました。残りは確認できていません。',
+      '3件のうち1件だけ調べられました。',
       '調べられた1件には、既知の脆弱性は見つかりませんでした。',
     ])
     expect(v.lines.some(l => l.kind === 'failure')).toBe(false)
   })
   it('弱点ありの一部だけ', () => {
     const v = osvViewOfReply(reply({ checked: 2, findings: [finding()], stop: { reason: 'http', detail: '503' } }))
-    expect(texts(v)[0]).toBe('⚠️ 3件のうち2件だけ調べられました。残りは確認できていません。')
-    expect(texts(v)[1]).toBe('⚠️ 1件のライブラリに、既知の脆弱性が見つかりました。')
+    expect(texts(v)[0]).toBe('3件のうち2件だけ調べられました。')
+    expect(texts(v)[1]).toBe('1件のライブラリに、既知の脆弱性が見つかりました。')
     expect(osvViewText(v)).not.toContain('調べられた2件には')
   })
 })
@@ -181,7 +180,7 @@ describe('一部だけ', () => {
 describe('一部だけ（件数の取り違え・調べた件数が0）', () => {
   it('見出しの件数は total（sent ではない）', () => {
     const v = osvViewOfReply(reply({ total: 5, sent: 3, checked: 2 }))
-    expect(texts(v)[0]).toBe('⚠️ 5件のうち2件だけ調べられました。残りは確認できていません。')
+    expect(texts(v)[0]).toBe('5件のうち2件だけ調べられました。')
     expect(texts(v)[1]).toBe('調べられた2件には、既知の脆弱性は見つかりませんでした。')
     expect(texts(v)).toContain('3件の名前とバージョンを OSV.dev に送りました。')
   })
@@ -189,7 +188,7 @@ describe('一部だけ（件数の取り違え・調べた件数が0）', () => 
     const v = osvViewOfReply(reply({ checked: 0 }, { manifest: 'mismatch' }))
     expect(v.verdict).toBe('warn')
     expect(texts(v)).toEqual([
-      '⚠️ 3件を、最後まで調べられませんでした。',
+      '3件を、最後まで調べられませんでした。',
       '3件の名前とバージョンを OSV.dev に送りました。',
     ])
     expect(osvViewText(v)).not.toContain('0件')
@@ -199,17 +198,17 @@ describe('一部だけ（件数の取り違え・調べた件数が0）', () => 
   it('total 0・checked 0・stop なしは ℹ️', () => {
     const v = osvViewOfReply(reply({ total: 0, sent: 0, checked: 0 }, { skipped: { dev: 2, notPublic: 0, badShape: 0 } }))
     expect(v.verdict).toBe('info')
-    expect(texts(v)).toEqual(['ℹ️ 調べられるライブラリがありません。', '開発用のライブラリは調べていません（2件）。'])
+    expect(texts(v)).toEqual(['調べられるライブラリがありません。', '開発用のライブラリは調べていません（2件）。'])
   })
 })
 
 describe('1件も調べられない', () => {
   const cases: Array<[OsvDone['stop'] & object, string]> = [
-    [{ reason: 'offline', detail: 'ENOTFOUND' }, '⏭ 調べられませんでした。インターネットに接続できているか確認して、もう一度お試しください。'],
-    [{ reason: 'timeout', detail: 'ETIMEDOUT' }, '⏭ OSV.dev から応答がありませんでした。しばらくしてからもう一度お試しください。'],
-    [{ reason: 'http', detail: 'HTTP 500' }, '⏭ OSV.dev が照会を受け付けませんでした。'],
-    [{ reason: 'shape', detail: 'bad json' }, '⏭ OSV.dev の返事を読み取れませんでした。'],
-    [{ reason: 'too-large', detail: '9999999' }, '⏭ OSV.dev の返事を読み取れませんでした。'],
+    [{ reason: 'offline', detail: 'ENOTFOUND' }, '調べられませんでした。接続を確認し、再度お試しください。'],
+    [{ reason: 'timeout', detail: 'ETIMEDOUT' }, 'OSV.dev から応答がありませんでした。しばらくして再度お試しください。'],
+    [{ reason: 'http', detail: 'HTTP 500' }, 'OSV.dev が照会を受け付けませんでした。'],
+    [{ reason: 'shape', detail: 'bad json' }, 'OSV.dev の返事を確認できませんでした。'],
+    [{ reason: 'too-large', detail: '9999999' }, 'OSV.dev の返事を確認できませんでした。'],
   ]
   for (const [stop, sentence] of cases) {
     it(`${stop.reason}`, () => {
@@ -227,13 +226,13 @@ describe('1件も調べられない', () => {
 
 describe('調べられない（通信していない）', () => {
   const cases: Array<[Parameters<typeof osvViewOfReply>[0], string, string]> = [
-    [{ state: 'no-manifest' }, 'ℹ️ 調べるライブラリがありません（「公開されるもの」に package.json がありません）。', 'info'],
-    [{ state: 'no-deps' }, 'ℹ️ 使っているライブラリはありません。', 'info'],
-    [{ state: 'no-lockfile' }, 'ℹ️ package-lock.json が無いため、バージョンが分からず調べられません。', 'info'],
-    [{ state: 'unsupported' }, 'ℹ️ この形式の package-lock.json には対応していないため、調べられません。', 'info'],
-    [{ state: 'unreadable' }, '⏭ package-lock.json を読み取れないため、調べられません。', 'skip'],
-    [{ state: 'bad-dir' }, '⏭ プロジェクトのフォルダを読めないため、調べられません。', 'skip'],
-    [{ state: 'not-consented' }, '⏭ 送信に同意していないため、調べていません。', 'skip'],
+    [{ state: 'no-manifest' }, '「公開されるもの」に package.json がありません。', 'info'],
+    [{ state: 'no-deps' }, '使っているライブラリはありません。', 'info'],
+    [{ state: 'no-lockfile' }, 'package-lock.json がないため調べられません。', 'info'],
+    [{ state: 'unsupported' }, 'この形式の package-lock.json には対応していません。', 'info'],
+    [{ state: 'unreadable' }, 'package-lock.json を確認できません。', 'skip'],
+    [{ state: 'bad-dir' }, 'プロジェクトのフォルダを読めません。', 'skip'],
+    [{ state: 'not-consented' }, '送信に同意していないため、調べていません。', 'skip'],
   ]
   for (const [r, sentence, verdict] of cases) {
     it(r.state, () => {
@@ -243,7 +242,7 @@ describe('調べられない（通信していない）', () => {
 
   it('failed: message をそのまま failure の行に（頭に ⏭）', () => {
     const v = osvViewOfReply({ state: 'failed', message: '読み取れませんでした。\n詳細: EACCES' })
-    expect(v).toEqual({ verdict: 'skip', lines: [{ kind: 'failure', text: '⏭ 読み取れませんでした。\n詳細: EACCES' }] })
+    expect(v).toEqual({ verdict: 'skip', lines: [{ kind: 'failure', text: '読み取れませんでした。\n詳細: EACCES' }] })
   })
 
   it('nothing-to-send と、preview が ok で sendCount 0: 添える行つき', () => {
@@ -251,10 +250,10 @@ describe('調べられない（通信していない）', () => {
     const expected = {
       verdict: 'info',
       lines: [
-        { kind: 'text', text: 'ℹ️ 調べられるライブラリがありません。' },
+        { kind: 'text', text: '調べられるライブラリがありません。' },
         { kind: 'note', text: '開発用のライブラリは調べていません（4件）。' },
-        { kind: 'note', text: '公開されているライブラリと確かめられないため、調べていません（2件）。' },
-        { kind: 'note', text: '名前かバージョンを読み取れないため、調べていません（1件）。' },
+        { kind: 'note', text: '公開されているか確認できないライブラリ 2件は、調べていません。' },
+        { kind: 'note', text: '名前かバージョンを確認できない 1件は、調べていません。' },
       ],
     }
     expect(osvViewOfReply({ state: 'nothing-to-send', skipped, manifest: 'match' })).toEqual(expected)
@@ -268,7 +267,7 @@ describe('osvViewOfPreview', () => {
     expect(osvViewOfPreview(p)).toBeNull()
   })
   it('調べられない回はその場の画面', () => {
-    expect(osvViewOfPreview({ state: 'no-lockfile' })).toEqual({ verdict: 'info', lines: [{ kind: 'text', text: 'ℹ️ package-lock.json が無いため、バージョンが分からず調べられません。' }] })
+    expect(osvViewOfPreview({ state: 'no-lockfile' })).toEqual({ verdict: 'info', lines: [{ kind: 'text', text: 'package-lock.json がないため調べられません。' }] })
   })
 })
 
@@ -282,14 +281,14 @@ describe('件数の取り違えが無い', () => {
     const v = osvViewOfReply(reply({ withdrawn: 5 }, { skipped: { dev: 11, notPublic: 22, badShape: 33 } }))
     expect(texts(v)).toEqual(expect.arrayContaining([
       '開発用のライブラリは調べていません（11件）。',
-      '公開されているライブラリと確かめられないため、調べていません（22件）。',
-      '名前かバージョンを読み取れないため、調べていません（33件）。',
+      '公開されているか確認できないライブラリ 22件は、調べていません。',
+      '名前かバージョンを確認できない 33件は、調べていません。',
       '取り下げられた記録は数えていません（5件）。',
     ]))
   })
   it('数に桁区切りを入れない', () => {
     const v = osvViewOfReply(reply({ total: 1234, sent: 1234, checked: 1234 }))
-    expect(texts(v)[0]).toBe('✅ 調べた1234件に、OSV.dev に登録された既知の脆弱性は見つかりませんでした。')
+    expect(texts(v)[0]).toBe('調べた1234件に、OSV.dev に登録された既知の脆弱性は見つかりませんでした。')
   })
 })
 

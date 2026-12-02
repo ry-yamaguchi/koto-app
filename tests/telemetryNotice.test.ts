@@ -90,7 +90,7 @@ describe('TelemetryNotice は同意なしに費用の発生する初期化を呼
   })
 
   it('保存場所が既にある（route）ときは、追加費用が無い旨を示してから enable(false) を呼ぶ', () => {
-    expect(routeBlock).toContain('追加費用はありません')
+    expect(routeBlock).toContain('追加費用なしで接続できます')
     expect(routeBlock).toContain('enable(false)')
   })
 
@@ -189,6 +189,6 @@ describe('TelemetryNotice: enable() の needsConsent 分岐は refetchStatusForC
   })
 
   it('取り直しに失敗したときのエラー文言を出す', () => {
-    expect(enableBody).toContain('保存場所の状態を確認できませんでした。もう一度お試しください')
+    expect(enableBody).toContain('の保存場所を確認できませんでした。再度「${KIND_LABEL[kind]}を残せるようにする…」を押してください。')
   })
 })

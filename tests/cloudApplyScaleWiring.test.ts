@@ -111,6 +111,6 @@ describe('preflight（cloud:preflight）に「最小スケール」の項目が�
     expect(block).not.toContain("'ng'")
     expect(block).toContain("'ok'")
     expect(block).toContain("'warn'")
-    expect(block).toContain('公開を押すと、どちらにするかを聞きます。')
+    expect(block).toContain('公開時に選びます。')
   })
 })

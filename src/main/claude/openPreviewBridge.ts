@@ -18,7 +18,7 @@ export type OpenPreviewNotice = {
 /** renderer が返さないときに待つ上限。 */
 export const OPEN_PREVIEW_TIMEOUT_MS = 15000
 
-export const OPEN_PREVIEW_UNCONFIRMED = 'エラー: 開けたか確かめられませんでした'
+export const OPEN_PREVIEW_UNCONFIRMED = 'エラー: 開けたか確認できませんでした'
 
 const pending = new Map<string, (result: string) => void>()
 let seq = 0

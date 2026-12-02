@@ -34,8 +34,8 @@ describe('破棄できる公開先', () => {
 describe('破棄できない公開先の案内', () => {
   // 「できません」だけで終わらせると、課金が続くものを放置させることになる
   it('どこで消せばよいかを必ず書く', () => {
-    expect(manualTeardownGuide('vercel')).toContain('vercel.com')
-    expect(manualTeardownGuide('sakura-rental')).toContain('レンタルサーバ')
+    expect(manualTeardownGuide('vercel')).toContain('Vercel のダッシュボード')
+    expect(manualTeardownGuide('sakura-rental')).toContain('ファイルマネージャ')
     expect(manualTeardownGuide('sakura-rental')).toContain('削除')
   })
 
@@ -50,10 +50,10 @@ describe('破棄できない公開先の案内', () => {
     expect(g).toContain('コントロールパネル')  // どこで消すか（無い導線を案内しない）
   })
 
-  // 0.6.24 A-9。プロジェクトの削除で、保存場所も一緒に破棄する回は、最後の文「保存場所（バケット）自体は…残ります。」を言わない（事実と食い違うため）。
+  // 0.6.24 A-9。プロジェクトの削除で、保存場所を削除する回は、最後の文「保存場所自体は…残ります。」を言わない（事実と食い違うため）。
   // 真かどうかを決めるのは画面側（projectDeleteWords.ts の vercelStorageTornDown）。ここは `=== true` のときだけ外す（渡し忘れ・形違いは今の文）。
   it('★★★ storageTornDown が真のときだけ、Vercel の最後の文を外す。鍵の片づけ方（1・2）は残す。偽・無し・形違いは今の文', () => {
-    const KEEP = '保存場所（バケット）自体は、ほかの公開先と共有していることがあるため残ります。'
+    const KEEP = '保存場所は残ります。'
     const full = manualTeardownGuide('vercel')
     expect(full.endsWith(KEEP)).toBe(true)
     expect(manualTeardownGuide('vercel', {})).toBe(full)
@@ -63,7 +63,7 @@ describe('破棄できない公開先の案内', () => {
     expect(short).toBe(full.slice(0, full.length - KEEP.length))
     expect(short).not.toContain('残ります')
     expect(short).toContain('_vercel')
-    expect(short.endsWith('（アプリ用のアクセスキーも一緒に無効になります）。')).toBe(true)
+    expect(short.endsWith('（アクセスキーも無効になります）。')).toBe(true)
     // ほかの公開先の案内は変わらない
     expect(manualTeardownGuide('sakura-rental', { storageTornDown: true })).toBe(manualTeardownGuide('sakura-rental'))
     expect(manualTeardownGuide('hanamii', { storageTornDown: true })).toBe('')
@@ -118,9 +118,10 @@ describe('保存場所のデータについての案内', () => {
     }
   })
 
-  it('月額が止まる条件を添える（消し忘れを防ぐ）', () => {
-    expect(teardownDataNote({ bucket: 'b', shared: true })).toContain('月額')
-    expect(teardownDataNote({ bucket: 'b', shared: false })).toContain('月額')
+  // 月額が止まることは確認の最後の行と手順6の赤い見出しが言う（2026-12-01）。ここは、保存場所も削除する条件だけを言う
+  it('保存場所も削除する条件を添える', () => {
+    expect(teardownDataNote({ bucket: 'b', shared: true })).toContain('ほかに使うプロジェクトが無ければ、保存場所も削除します')
+    expect(teardownDataNote({ bucket: 'b', shared: false })).toContain('残るものが無ければ、保存場所も削除します')
   })
 
   it('画面には素のテキストで出るので、Markdown 記法を混ぜない', () => {
@@ -134,7 +135,7 @@ describe('保存場所のデータについての案内', () => {
 // 2026-10-08 より前、📡 の「🗑 破棄」は、専有型では**アプリだけ**を消し、
 // 保存場所へは1件も要求を出さなかった。いまは手順6と同じ「すべて削除」（保存場所まで片づける。
 // tests/apprunDedicatedStorageTeardown.test.ts・tests/dedicatedTeardownEntries.test.ts が固定）。
-// それなのに「保存場所〇〇にある、このプロジェクトのデータも削除します…保存場所そのものも
+// それなのに「保存場所〇〇のデータも削除します…保存場所そのものも
 // 削除して月額を止めます」と出していた。利用者は「データも保存場所も消えて月額も止まった」と
 // 受け取るが、実際は**どちらも残る**＝いちばん気づけない形の課金残り。
 //
@@ -235,7 +236,7 @@ describe('破棄が保存場所まで片づけるか（指摘7・2026-09-25 に 
 
   // 保存場所は、ほかのプロジェクトも使っていることがある。残るものを「削除してください」とだけ言うと、保存場所ごと消し、ほかのプロジェクトのデータも消える（2026-10-19 検分）
   it('★★★ 片づけない破棄が「コントロールパネルから削除」と案内するときは、削除する前に、ほかのプロジェクトも使っていないか確かめてもらう（1件でも複数でも）', () => {
-    const SAY = 'さくらのクラウドのコントロールパネル（オブジェクトストレージ）で、ほかのプロジェクトも使っていないか確かめてから削除してください。消すと、そのプロジェクトのデータも消えます。'
+    const SAY = 'コントロールパネル（オブジェクトストレージ）で、ほかのプロジェクトも使っていないか確認してから削除してください。使っていると、そのデータも消えます。'
     expect(teardownDataNoteFor({ target: 'vercel', placement: PLACEMENT })).toContain(SAY)
     expect(teardownDataNoteForAll({ target: 'vercel', placements: [{ bucket: 'a' }, { bucket: 'b' }] })).toContain(SAY)
     for (const t of ['vercel', 'sakura-rental'] as const) {
@@ -332,7 +333,7 @@ describe('確認画面の 💾 は、消す保存場所を全部名指しする�
     const note = teardownDataNoteForAll({ target: 'hanamii', placements: [A, B] })
     expect(note).toContain('koto-data-x')
     expect(note, '2件目の保存場所の名前が出ていない（名指ししないまま消える）').toContain('koto-data-y')
-    expect(note).toContain('月額を止めます')
+    expect(note).toContain('ほかに使うプロジェクトが無ければ、保存場所も削除します')
   })
 
   it('★★ 2件あれば、2件とも名前が出る（片づけないほう＝残るものを全部言う）', () => {
@@ -406,7 +407,7 @@ describe('HANAMII の破棄の確認の文と、プロジェクト削除の 💾
   // ── プロジェクト削除の 💾 は、公開先を決め打ちしない（3巡目の指摘3）────────────────
   //
   // ここ（もとは Sidebar。段階3A の 3A-5a で ProjectDeleteDialog へ移した）は `pendingPublish.includes('hanamii')` の決め打ちだったので、**共用型 AppRun だけで
-  // 公開しているプロジェクトを「公開も一緒に破棄する」ON で消すと、データが消えることを
+  // 公開しているプロジェクトを「公開を停止し削除する」ON で消すと、データが消えることを
   // 一言も言わないまま元に戻せない削除が走った**（`cloud:teardown` は state.resources を全部
   // delete にし、bucket があれば storage アダプタを渡して中身ごと消す）。
   // 指摘2で閉じたはずの穴が、**同じダイアログの隣に、直した本人の手でそのまま残っていた。**
@@ -424,7 +425,7 @@ describe('HANAMII の破棄の確認の文と、プロジェクト削除の 💾
     expect(src, 'ダイアログが 💾 の行を rowStorageNotesOf（箱に出している段・チェックがオンのとき）から作っていない')
       .toContain('const rowNotes = facts && plan ? rowStorageNotesOf(plan, facts, shownTeardown) : []')
     expect(src).toMatch(/teardownOnDelete && rowNotes\.map\(x => \(/)
-    expect(words, '💾 を出す公開先を、一元定義（teardownRemovesStorage）で選んでいない')
+    expect(words, 'を出す公開先を、一元定義（teardownRemovesStorage）で選んでいない')
       .toMatch(/return shownTeardown\s*\.filter\(t => teardownRemovesStorage\(t\) && !\(t === 'sakura-apprun' && plan\.leftover\)\)/)
     // shownTeardown は plan.teardown から済んだ公開先を除いたもの（別の出どころから選ばない）
     expect(src).toContain('const shownTeardown = plan ? withoutDoneTargets(plan.teardown, doneSteps) : []')
@@ -432,11 +433,11 @@ describe('HANAMII の破棄の確認の文と、プロジェクト削除の 💾
     expect(words, '公開先ごとに teardownDataNoteForAll（全件）を通していない')
       .toContain("teardownDataNoteForAll({ target: t, placements: facts.placements })")
     // (3)実際に 💾 の行として出している
-    expect(src, '💾 の行を実際に出していない').toContain('💾 {PUBLISH_TARGET_LABEL[x.target]}: {x.note}')
+    expect(src, 'の行を実際に出していない').toContain('{PUBLISH_TARGET_LABEL[x.target]}: {emphasizeNames(x.note)}')
     // (4)直す前の形（HANAMII 決め打ち）が戻っていないか
     expect(src, "公開先の決め打ち（includes('hanamii')）が残っている").not.toMatch(/includes\(\s*'hanamii'\s*\)/)
-    expect(src, '💾 の行が HANAMII 決め打ちのまま残っている')
-      .not.toContain("💾 {teardownDataNoteForAll({ target: 'hanamii'")
+    expect(src, 'の行が HANAMII 決め打ちのまま残っている')
+      .not.toContain("{teardownDataNoteForAll({ target: 'hanamii'")
     // ダイアログは文の作り手（teardownDataNoteForAll）を直接は呼ばない（作り手は words の1か所）
     expect(src).not.toContain('teardownDataNoteForAll(')
     // (5)Sidebar には 💾 の行が無い（ダイアログへ移した）
@@ -447,7 +448,7 @@ describe('HANAMII の破棄の確認の文と、プロジェクト削除の 💾
   it('★★ 共用型 AppRun は 💾 を出す側に入る（ダイアログのフィルタが拾う公開先）', () => {
     const all = ['sakura-apprun', 'sakura-apprun-dedicated', 'hanamii', 'vercel', 'sakura-rental'] as PublishTargetKind[]
     const shown = all.filter(t => teardownSupport(t) === 'supported' && teardownRemovesStorage(t))
-    // 専有型も入る（2026-10-08 から、📡 の 🗑 も保存場所まで片づける）。ただしこの 💾 の行はプロジェクト削除の「公開も一緒に破棄する」の
+    // 専有型も入る（2026-10-08 から、📡 の 🗑 も保存場所まで片づける）。ただしこの 💾 の行はプロジェクト削除の「公開を停止し削除する」の
     // 枝にあり、専有型が残っていれば削除そのものを止める（projectDeleteBlockOf）ので、専有型の行は実際には出ない。
     expect(shown, '共用型 AppRun がデータの注意書きから漏れている').toEqual(['sakura-apprun', 'sakura-apprun-dedicated', 'hanamii'])
     // ダイアログが回すのは先に破棄する公開先（plan.teardown）。専有型は入らず、共用型・HANAMII が入る（並びは HANAMII が先）
@@ -508,7 +509,7 @@ describe('画面に出る文に Markdown 記法を混ぜない（指摘26）', (
 // （モックの返事を固定するテストは、実装の文字を読まないので気づけない）。
 describe('保存場所の削除の進み具合・完了の1行は、専有型と HANAMII で同じ関数から出る', () => {
   it('文の形（「保存場所を削除」とは言わない。note が「保存場所は残します」と続く回と矛盾するため）', () => {
-    expect(STORAGE_TEARDOWN_PROGRESS).toBe('🗄️ 保存場所のデータを削除しています…')
+    expect(STORAGE_TEARDOWN_PROGRESS).toBe('保存場所のデータを削除しています…')
     expect(storageTeardownDoneLine('koto-x', '保存場所は残します')).toBe('保存場所『koto-x』のデータを削除しました — 保存場所は残します')
   })
 
@@ -547,12 +548,11 @@ describe('bucketNamesText: 保存場所の名前を『A』『B』で並べる', 
   })
 
   it.each([
-    '../src/main/ipc/apprunDedicatedTeardown.ts', '../src/main/ipc/hanamiiTeardown.ts',
+    '../src/main/ipc/hanamiiTeardown.ts',
     '../src/main/ipc/cloudTeardownStorage.ts', // 共用型の保存場所の段と、その失敗の文（0.6.24 R1-a で cloudTeardown.ts から切り出した）
-  ])('★★ %s は、残っている保存場所の名前を bucketNamesText で並べる（3つの公開先の main が同じ関数を通る）', (rel) => {
+  ])('★★ %s は、保存場所の名前を bucketNamesText で並べる（残っている保存場所の名前は、結果の一覧が言う。2026-12-01 から message では言い直さない）', (rel) => {
     const src = readFileSync(join(__dirname, rel), 'utf8')
     expect(src).toMatch(/\bbucketNamesText\(/)
-    expect(src).toMatch(/が残っています（消すまで月額が続きます）/)
   })
 })
 

@@ -62,7 +62,7 @@ export function quitGuardDecision(running: readonly (Pick<RunningOpInfo, 'projec
   return {
     block: true,
     message: QUIT_GUARD_MESSAGE,
-    detail: `${items}が進行中です。いま Koto を終了すると、処理は途中で止まります。`,
+    detail: `${items}が進行中です。終了すると途中で止まります。`,
     buttons,
     defaultId: 0,
     cancelId: buttons.length,

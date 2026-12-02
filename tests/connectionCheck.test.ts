@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkBilling, type BillingClient } from '../src/main/cloud/connectionCheck'
+import { checkBilling, checkRegistry, type BillingClient } from '../src/main/cloud/connectionCheck'
 import type { RequestResult } from '../src/main/cloud/client'
 import { splitFailureDetail } from '../src/shared/failureDetail'
 
@@ -100,13 +100,14 @@ describe('checkBilling（純ロジック・偽クライアント）', () => {
     const timeout = signal.reason
     const reset = new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } })
     const tls = new TypeError('fetch failed', { cause: { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' } })
-    const T_OFFLINE = 'インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。'
-    const T_TIMEOUT = '時間内に返事がありませんでした。混み合っているかもしれません。少し待ってから、もう一度お試しください。'
-    const T_TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確かめてください。'
+    const T_OFFLINE = 'インターネットに接続できませんでした。接続を確認し、再度お試しください。'
+    const T_TIMEOUT = '時間内に返事がありませんでした。少し待って、再度お試しください。'
+    const T_CUT = '通信が途中で切れました。少し待って、再度お試しください。'
+    const T_TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確認してください。'
     // 文は詳細の行を除いて完全一致で比べ、詳細（原文）は別に固める
     const sentenceOnly = (r: { ok: boolean; message?: string }) => ({ ...r, message: splitFailureDetail(r.message ?? '').text })
     const details: string[] = []
-    for (const [thrown, expected] of [[offline, T_OFFLINE], [timeout, T_TIMEOUT], [reset, T_TIMEOUT], [tls, T_TLS]] as const) {
+    for (const [thrown, expected] of [[offline, T_OFFLINE], [timeout, T_TIMEOUT], [reset, T_CUT], [tls, T_TLS]] as const) {
       const atAuth: BillingClient = {
         getAuthStatus: async () => { throw thrown },
         getBillByContract: async () => ok({}),
@@ -131,23 +132,31 @@ describe('checkBilling（純ロジック・偽クライアント）', () => {
 })
 
 describe('共用型・専有型とも checkBilling を呼んでいる（掟10: 判断・表示を複製しない）', () => {
-  const cloudIpc = readFileSync(join(__dirname, '..', 'src/main/ipc/cloud.ts'), 'utf-8')
+  // 共用型の接続テストの本体は src/main/cloud/cloudConnectionTest.ts へ切り出した（cloud.ts は入口の1行だけ）
+  const cloudIpc = readFileSync(join(__dirname, '..', 'src/main/cloud/cloudConnectionTest.ts'), 'utf-8')
   const dedicatedIpc = readFileSync(join(__dirname, '..', 'src/main/ipc/apprunDedicated.ts'), 'utf-8')
 
   it('cloud:testConnection（共用型）は checkBilling を import して呼ぶ。請求ロジックを自前で書き直していない', () => {
-    expect(cloudIpc).toContain("import { checkBilling } from '../cloud/connectionCheck'")
-    expect(cloudIpc).toContain('const billing: Check = await checkBilling(client, zone)')
+    expect(cloudIpc).toContain("import { checkRegistry, checkBilling, checkStorage, type ConnCheck } from './connectionCheck'")
+    expect(cloudIpc).toContain('const billing: ConnCheck = await checkBilling(client, ZONE)')
     // 旧・複製された auth-status→accountId→bill の手書きロジックが cloud:testConnection の
     // 中に残っていないこと（getAuthStatus の直呼びが cost ハンドラ以外に増えていない）。
-    const testConnAt = cloudIpc.indexOf("ipcMain.handle('cloud:testConnection'")
-    const testConnEnd = cloudIpc.indexOf('\n  })', testConnAt)
-    const testConnBlock = cloudIpc.slice(testConnAt, testConnEnd)
-    expect(testConnBlock).not.toContain('client.getAuthStatus(')
+    expect(cloudIpc).not.toContain('client.getAuthStatus(')
   })
 
   it('apprunDedicated:testConnection（専有型）も checkBilling を import して呼ぶ。同じ関数を複製していない', () => {
-    expect(dedicatedIpc).toContain("import { checkBilling, type ConnCheck } from '../cloud/connectionCheck'")
+    expect(dedicatedIpc).toContain("import { checkRegistry, checkBilling, checkStorage, type ConnCheck } from '../cloud/connectionCheck'")
     expect(dedicatedIpc).toContain('await checkBilling(client, BILLING_ZONE)')
+  })
+
+  it('★★ レジストリ一覧の判定（401・403 の文・HTTP の文・ドライラン扱い）も1か所（checkRegistry）。両方とも手書きの写しを持たない', () => {
+    expect(cloudIpc).toContain('await checkRegistry(client, ZONE)')
+    expect(dedicatedIpc).toContain('await checkRegistry(client, BILLING_ZONE)')
+    for (const src of [cloudIpc, dedicatedIpc]) {
+      expect(src).not.toContain('r.status === 401')
+      expect(src).not.toContain('listContainerRegistries(')
+      expect(src).not.toContain('権限不足または認証失敗')
+    }
   })
 
   it('apprunDedicated:testConnection は SakuraCloudClient を dryRun:true で作る（GETのみ・何も作らない・掟4）', () => {
@@ -159,17 +168,17 @@ describe('共用型・専有型とも checkBilling を呼んでいる（掟10: �
     // 専有型API参照の失敗の文は、接続テストの口だけが日本語にする（作る・消す流れの中の getLimits は原文のまま）
     expect(block).toContain('const limits = await getLimits(auth, undefined, { connectionTest: true })')
     expect(block).not.toContain('getLimits(auth)')
-    expect(block).toContain('ok: api.ok && registry.ok && billing.ok')
+    expect(block).toContain('ok: api.ok && registry.ok && billing.ok && storage.ok')
   })
 
   // W-38（2026-09-27 決定・案2）: 専有型①「公開に対応したときに確認」の注記は古く、
   // 接続テストでレジストリの権限不足に、日額のかかるクラスタを作ったあとの⑧で初めて気づいていた。
   // 共用型 cloud:testConnection と同じレジストリ確認を足し、3項目（api・registry・billing）を返す。
-  it('専有型の接続テストは3項目（api・registry・billing）を返す形になっている（roadmap #35・W-38: 共用型と同じチェックリストに揃える）', () => {
+  it('専有型の接続テストは4項目（api・registry・billing・storage）を返す形になっている（roadmap #35・W-38: 共用型と同じチェックリストに揃える）', () => {
     const at = dedicatedIpc.indexOf("ipcMain.handle('apprunDedicated:testConnection'")
     const end = dedicatedIpc.indexOf('\n  })', at)
     const block = dedicatedIpc.slice(at, end)
-    expect(block).toContain('checks: { api, registry, billing }')
+    expect(block).toContain('checks: { api, registry, billing, storage }')
   })
 })
 
@@ -194,5 +203,39 @@ describe('IPC 3点セット（掟6）: apprunDedicated:testConnection', () => {
     expect(block).toContain('testConnection(auth: { token: string; secret: string })')
     expect(block).toContain('api: { ok: boolean')
     expect(block).toContain('billing: { ok: boolean')
+  })
+})
+
+describe('checkRegistry（純ロジック・偽クライアント）', () => {
+  const reg = (r: RequestResult | Error) => ({ listContainerRegistries: async () => { if (r instanceof Error) throw r; return r } })
+
+  it('200 なら ok:true（status つき）', async () => {
+    expect(await checkRegistry(reg(ok({})), 'is1a')).toEqual({ ok: true, status: 200 })
+  })
+  it('★★ 401 と 403 は「権限不足または認証失敗」。500 は HTTP の文で応答本文も添える', async () => {
+    for (const st of [401, 403]) {
+      const r401 = await checkRegistry(reg(fail(st, { error_msg: '権限がありません' })), 'is1a')
+      expect(r401).toMatchObject({ ok: false, status: st })
+      // 文は変えず、その下に番号と相手の本文の理由を詳細として残す（P-160）
+      expect(splitFailureDetail(r401.message!)).toEqual({ text: '権限不足または認証失敗', detail: `HTTP ${st} 権限がありません` })
+    }
+    const r = await checkRegistry(reg(fail(500, { error_msg: 'サーバエラーです' })), 'is1a')
+    expect(r.ok).toBe(false)
+    expect(r.message).toContain('HTTP 500')
+    expect(r.message).toContain('サーバエラーです')
+  })
+  it('ドライラン扱いの応答は ng（想定外の文）', async () => {
+    const r = await checkRegistry(reg({ dryRun: true } as any), 'is1a')
+    expect(r).toEqual({ ok: false, message: 'GETがドライラン扱いになりました（想定外）' })
+  })
+  it('通信が投げたら ng（原文を捨てない）', async () => {
+    const r = await checkRegistry(reg(new Error('boom')), 'is1a')
+    expect(r.ok).toBe(false)
+    expect(r.message).toContain('boom')
+  })
+  it('渡したゾーンで一覧を引く', async () => {
+    let zone = ''
+    await checkRegistry({ listContainerRegistries: async z => { zone = z; return ok({}) } }, 'is1b')
+    expect(zone).toBe('is1b')
   })
 })

@@ -33,9 +33,9 @@ const WORDS: TeardownWords = {
   activityLabel: 'テストの破棄',
   rowButton: '🗑 破棄',
   running: '破棄しています…',
-  doneHeadline: '✅ 破棄しました',
-  inProgressHeadline: '⏳ 破棄の途中です',
-  failedHeadline: '⚠️ 破棄できませんでした',
+  doneHeadline: '破棄しました',
+  inProgressHeadline: '破棄の途中です',
+  failedHeadline: '破棄できませんでした',
   factsUnreadable: '破棄するものの記録を読めませんでした',
   nothingToDo: '破棄するものはありません（テスト）。',
   askAiTarget: 'テスト',
@@ -266,23 +266,23 @@ describe('B 確認の文: 仕様書が足す段落（notes）', () => {
     buildTeardownConfirm(makeSpec(specOver), makeFacts(factsOver)).body
 
   it('★★★ notes が無い・空の仕様書: 文は今のまま（1文字も変わらない）', () => {
-    const plain = body({}, { placements: [P], otherTargets: ['Vercel'], waitNote: '⏳ 時間がかかります。' })
-    expect(body({ notes: () => [] }, { placements: [P], otherTargets: ['Vercel'], waitNote: '⏳ 時間がかかります。' })).toBe(plain)
-    expect(body({ notes: () => ['', ''] }, { placements: [P], otherTargets: ['Vercel'], waitNote: '⏳ 時間がかかります。' })).toBe(plain)
+    const plain = body({}, { placements: [P], otherTargets: ['Vercel'], waitNote: '時間がかかります。' })
+    expect(body({ notes: () => [] }, { placements: [P], otherTargets: ['Vercel'], waitNote: '時間がかかります。' })).toBe(plain)
+    expect(body({ notes: () => ['', ''] }, { placements: [P], otherTargets: ['Vercel'], waitNote: '時間がかかります。' })).toBe(plain)
   })
 
   it('★★★ 置き場所: 💾・ほかの公開先の段落のあと、時間の予告と最後の問いの前。足した順に並ぶ', () => {
-    const text = body({ notes: () => ['🔗 NOTE-ONE', '⚠️ NOTE-TWO'] }, { placements: [P], otherTargets: ['Vercel'], waitNote: '⏳ WAIT' })
+    const text = body({ notes: () => ['🔗 NOTE-ONE', 'NOTE-TWO'] }, { placements: [P], otherTargets: ['Vercel'], waitNote: 'WAIT' })
     const at = (s: string) => text.indexOf(s)
     expect(at('次を破棄します')).toBeGreaterThanOrEqual(0)
-    expect(at('💾 ')).toBeGreaterThan(at('次を破棄します'))
-    expect(at('Vercel でも使っているため')).toBeGreaterThan(at('💾 '))
+    expect(at('ほかのプロジェクトのデータと自分で置いたファイルは残します。')).toBeGreaterThan(at('次を破棄します'))
+    expect(at('Vercel でも使っているため')).toBeGreaterThan(at('ほかのプロジェクトのデータと自分で置いたファイルは残します。'))
     expect(at('🔗 NOTE-ONE')).toBeGreaterThan(at('Vercel でも使っているため'))
-    expect(at('⚠️ NOTE-TWO')).toBeGreaterThan(at('🔗 NOTE-ONE'))
-    expect(at('⏳ WAIT')).toBeGreaterThan(at('⚠️ NOTE-TWO'))
-    expect(at('この操作は元に戻せません')).toBeGreaterThan(at('⏳ WAIT'))
+    expect(at('NOTE-TWO')).toBeGreaterThan(at('🔗 NOTE-ONE'))
+    expect(at('WAIT')).toBeGreaterThan(at('NOTE-TWO'))
+    expect(at('元に戻せません')).toBeGreaterThan(at('WAIT'))
     // 段落（空行で区切られる）として入る
-    expect(text).toContain('\n\n🔗 NOTE-ONE\n\n⚠️ NOTE-TWO\n\n')
+    expect(text).toContain('\n\n🔗 NOTE-ONE\n\nNOTE-TWO\n\n')
   })
 
   it('notes は記録（facts.record）から作る', () => {

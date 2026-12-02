@@ -72,7 +72,7 @@ export const MIN_SUMMARY_CHARS = 20
 export const SUMMARY_HEADING = '## まとめ'
 
 /** 会話に出す印。**利用者にはこれだけが見える**（本文は折りたたむ）。 */
-export const COMPACT_NOTE = '🗂 ここまでの内容をまとめました'
+export const COMPACT_NOTE = 'ここまでの内容をまとめました'
 
 /** まとめメッセージに付ける印。upTo = 覆っている本文の件数。 */
 export type CompactMark = {

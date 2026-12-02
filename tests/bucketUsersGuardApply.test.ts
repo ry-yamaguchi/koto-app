@@ -89,7 +89,7 @@ describe('★★★ 公開の apply の保存場所の削除（applyPlan）: 兄
     expect(r.state.resources.some(x => x.kind === 'bucket')).toBe(false) // emptyState に bucket は無い（記録の変更はここでは見ない）
   })
 
-  it('★★★ 兄弟の記録を読めない → わからないので残す。「使っているプロジェクトが無いか確かめてください」と言い、「ほかのプロジェクトも使っています」とは言わない', async () => {
+  it('★★★ 兄弟の記録を読めない → わからないので残す。「使っているプロジェクトが無いか確認してください」と言い、「ほかのプロジェクトも使っています」とは言わない', async () => {
     const dir = isolatedProjectDir('koto-apply-guard-')
     sibling(dir, 'broken', '{ not json')
     const { client, calls } = fakeStorage([...MINE])
@@ -98,9 +98,9 @@ describe('★★★ 公開の apply の保存場所の削除（applyPlan）: 兄
     expect(r.ok).toBe(true)
     expect(calls.deletedBuckets).toEqual([])
     expect(calls.deletedKeys, '0.6.24 R1-b: 読めない兄弟は複製かもしれない。データ（キー）にも手を付けない').toEqual([])
-    expect(r.executed[0]).toBe(`保存場所『${BUCKET}』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確かめられませんでした。`)
+    expect(r.executed[0]).toBe(`保存場所『${BUCKET}』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確認できませんでした。`)
     const text = r.executed.join('\n')
-    expect(text).toContain('使っているプロジェクトが無いか確かめてください')
+    expect(text).toContain('使っているプロジェクトが無いか確認してください')
     expect(text).not.toContain('ほかのプロジェクトも使っています')
   })
 
@@ -111,7 +111,7 @@ describe('★★★ 公開の apply の保存場所の削除（applyPlan）: 兄
 
     expect(r.ok).toBe(true)
     expect(calls.deletedBuckets).toEqual([BUCKET])
-    expect(r.executed).toEqual([`保存場所『${BUCKET}』を削除 — 保存場所ごと削除しました。月額の課金も止まります。`])
+    expect(r.executed).toEqual([`保存場所『${BUCKET}』を削除 — 保存場所も削除しました。月額の課金も止まります。`])
   })
 
   it('★★ 兄弟が BUCKET を同意済みでも、公開の記録が無い（破棄が済んだ・一度も公開していない）なら数えない → バケットごと消す', async () => {
@@ -122,7 +122,7 @@ describe('★★★ 公開の apply の保存場所の削除（applyPlan）: 兄
 
     expect(r.ok).toBe(true)
     expect(calls.deletedBuckets).toEqual([BUCKET])
-    expect(r.executed).toEqual([`保存場所『${BUCKET}』を削除 — 保存場所ごと削除しました。月額の課金も止まります。`])
+    expect(r.executed).toEqual([`保存場所『${BUCKET}』を削除 — 保存場所も削除しました。月額の課金も止まります。`])
   })
 
   it('★★★ projectDir を渡し忘れた・絶対パスでない → わからない扱い＝バケットは消さない（渡し忘れが「いない」に倒れない）', async () => {
@@ -135,7 +135,7 @@ describe('★★★ 公開の apply の保存場所の削除（applyPlan）: 兄
       expect(r.ok, String(projectDir)).toBe(true)
       expect(calls.deletedBuckets, String(projectDir)).toEqual([])
       expect(calls.deletedKeys, String(projectDir)).toEqual([]) // 確かめ自体ができなかった（0.6.24 R1-b）: データ（キー）にも手を付けない
-      expect(r.executed[0], String(projectDir)).toBe(`保存場所『${BUCKET}』のデータは残しました — ほかのフォルダの記録を読めないため、同じデータを使っているか確かめられませんでした。`)
+      expect(r.executed[0], String(projectDir)).toBe(`保存場所『${BUCKET}』のデータは残しました — ほかのフォルダの記録を読めないため、同じデータを使っているか確認できませんでした。`)
     }
   })
 })

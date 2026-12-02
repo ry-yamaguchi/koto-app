@@ -14,21 +14,21 @@ describe('cloud.ts: runtimeSkipNoteFor（確認をとばした理由・B）', ()
     const note = runtimeSkipNoteFor({ runtimeKind: 'static', publicUrl: null })
     expect(note).not.toBeNull()
     expect(note).not.toBe('')
-    expect(note).toContain('URLを取得できなかった')
+    expect(note).toContain('URLを取得できませんでした')
     // 内部用語（実機・検分・変異試験など）を使わない、利用者向けの日本語であること
     expect(note).not.toMatch(/実機|検分|変異試験/)
   })
 
   it('公開URLが空文字のときも同じ（取れなかった扱い）', () => {
     const note = runtimeSkipNoteFor({ runtimeKind: 'static', publicUrl: '' })
-    expect(note).toContain('URLを取得できなかった')
+    expect(note).toContain('URLを取得できませんでした')
   })
 
   it('★★ 静的配信でないときの文はこれまでのまま', () => {
     const note = runtimeSkipNoteFor({ runtimeKind: 'node', publicUrl: 'https://example.com' })
     // 2026-10-09 画面の文を短くする（T095）: 内部の目印の名前（.koto-build）は画面に出さない。確認をとばしたことと、次にすること（公開先を開いて確かめる）は変えない。
-    expect(note).toContain('このビルド方式では、内容が新しくなったかの確認は行いませんでした')
-    expect(note).toContain('公開先を開いて、表示されるかご自身で確かめてください。')
+    expect(note).toContain('内容が新しくなったかは確認できません')
+    expect(note).toContain('公開先を開いて確認してください。')
     expect(note).not.toContain('.koto-build')
     // 0.6.21（作者の決定 2026-10-01）: 「版の目印」は実物の名前（バージョン情報のファイル）に揃えた。直す前の言い方は戻さない
     expect(note).not.toContain('版の目印')
@@ -44,7 +44,7 @@ describe('cloud.ts: runtimeSkipNoteFor（確認をとばした理由・B）', ()
     // 理由が2つ重なっても、利用者が次にできること（公開先を自分で開く）は同じなので
     // どちらの文でも実害は無いが、より根本的な理由（URLが無い）を優先して伝える。
     const note = runtimeSkipNoteFor({ runtimeKind: 'node', publicUrl: null })
-    expect(note).toContain('URLを取得できなかった')
+    expect(note).toContain('URLを取得できませんでした')
   })
 
   it('canVerify(runtimeKind, publicUrl) と矛盾しない（true の入力では必ず null）', () => {

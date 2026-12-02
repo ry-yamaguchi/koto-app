@@ -42,7 +42,7 @@ export function canTrash(home: string, target: string, sep = '/'): TrashCheck {
   }
   const depth = t.slice(h.length + 1).split(sep).filter(Boolean).length
   if (depth < 2) {
-    return { ok: false, reason: 'ホームフォルダの直下は、まとめてゴミ箱へ送れません（中のファイルやプロジェクトを選んでください）' }
+    return { ok: false, reason: 'ホームフォルダの直下は、まとめてゴミ箱へ送れません。中のファイルやプロジェクトを選んでください。' }
   }
   return { ok: true }
 }

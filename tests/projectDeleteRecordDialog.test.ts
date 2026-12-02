@@ -25,11 +25,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsxDEV, Fragment: () => null }
 })
 const fake = vi.hoisted(() => ({
@@ -137,8 +137,8 @@ describe('結果の欄の blocked の枝: 止める理由すべての文を描�
   })
 
   it('★★★ 記録を読めない回の赤い段落は、ダイアログと結果欄（blocked）で同じ1つの文: 止める文のすぐ後ろに直し方が続く（文は書き下して固定）', async () => {
-    const SAID = '公開の記録（.sakuraide.json・.sakura-cloud/）を読めないため、削除できません。記録を直してから、もう一度削除してください。'
-      + 'Koto でこのプロジェクトを開き、ファイル一覧の 👁 で隠しファイルを表示すると、そのファイルを開いて直せます。直したら、この画面を開き直してください。'
+    const SAID = '公開の記録（.sakuraide.json・.sakura-cloud/）を読めないため、削除できません。'
+      + 'プロジェクトを開き、ファイル一覧の 👁 で隠しファイルを表示して修正し、再度削除してください。'
     expect(RECORD_UNREADABLE).toBe(SAID)
     withFacts({ unreadable: true }); await open()
     expect(warnings(), 'ダイアログの赤い ⚠️ の段落は1つだけ').toEqual([`⚠️ ${SAID}`])

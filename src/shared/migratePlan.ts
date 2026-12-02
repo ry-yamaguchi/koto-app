@@ -138,30 +138,29 @@ export function shouldOfferMigration(plan: MigratePlan): boolean {
 export function migrateNotice(plan: MigratePlan): string {
   const n = plan.move.length
   return [
-    `**「${PUBLISH_DIR_LABEL}」フォルダを作り、${n}件をその中へ移します。**`,
-    `どれが公開されるのかが、ひと目で分かるようになります。`,
+    `「${PUBLISH_DIR_LABEL}」フォルダを作り、${n}件をその中へ移します。`,
     ``,
-    n > 0 ? `移すもの: ${plan.move.join(' / ')}` : `移すものはありません（フォルダだけ作ります）。`,
+    `移すもの: ${plan.move.join(' / ')}`,
     plan.keep.length > 0 ? `そのまま残すもの: ${plan.keep.join(' / ')}` : '',
     ``,
-    `移す前の状態は **🕘 履歴** に残るので、あとから元に戻せます。`,
+    `移す前の状態は **🕘 履歴** に残り、戻せます。`,
   ].filter(l => l !== '').join('\n')
 }
 
 /** 終わったあとに伝える文面。**黙って終わらせない**。 */
 export function migrateDone(plan: MigratePlan): string {
-  if (plan.move.length === 0) return `「${PUBLISH_DIR_LABEL}」フォルダを作りました。ここに入れたものが、そのまま公開されます。`
+  if (plan.move.length === 0) return `「${PUBLISH_DIR_LABEL}」フォルダを作りました。ここに入れたものが公開されます。`
   return `「${PUBLISH_DIR_LABEL}」へ${plan.move.length}件を移しました（${plan.move.join(' / ')}）。`
-    + `\nここに入れたものが、そのまま公開されます。元に戻すときは 🕘 履歴から。`
+    + `\nここに入れたものが公開されます。戻すときは 🕘 履歴から。`
 }
 
 /** 失敗したときに伝える文面。**途中で止めて戻したことを必ず言う**。 */
 export function migrateFailed(reason: string, restored: boolean): string {
   // reason は日本語の文＋詳細（原文）のことがある。詳細は文の途中に挟まず、全体の最後の行に残す
   return wrapFailureText(reason, t => {
-    const head = `⚠️ フォルダの整理に失敗しました（${t.replace(/。$/, '')}）。`
+    const head = `フォルダの整理に失敗しました（${t.replace(/。$/, '')}）。`
     return restored
-      ? head + '\n途中まで移したものは元へ戻しました。プロジェクトはそのまま使えます。'
+      ? head + '\n移したものは元へ戻しました。そのまま使えます。'
       : head + '\n**元へ戻せませんでした。** 🕘 履歴から、この直前の状態に戻してください。'
   })
 }

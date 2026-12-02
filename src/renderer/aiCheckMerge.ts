@@ -118,9 +118,9 @@ export function mergeCheckResults(results: readonly BatchResult[], info: MergeIn
   const verdict: 'ok' | 'warn' | 'skip' = forceWarn ? 'warn' : aiVerdict
 
   const unreadableNote = unreadable.length
-    ? [`※ 読み込めなかったため、次のファイルは確認していません: ${capNames(unreadable, UNCHECKED_NOTE_LIMIT).join(', ')}`]
+    ? [`※ 読み込めなかったため確認していません: ${capNames(unreadable, UNCHECKED_NOTE_LIMIT).join(', ')}`]
     : []
-  const nothingReadNote = nothingRead ? ['※ 中身を読めたファイルが1つも無く、AIはファイルの名前だけを見ています'] : []
+  const nothingReadNote = nothingRead ? ['※ 読めたファイルが無く、AIは名前だけを見ています'] : []
 
   if (verdict === 'skip') {
     // 実施できなかった理由は Koto が書いた文（失敗の理由には外部の応答の文が入りうる）。解釈しない
@@ -133,36 +133,34 @@ export function mergeCheckResults(results: readonly BatchResult[], info: MergeIn
   const head = verdict === 'warn' ? '判定: 要確認' : '判定: 問題なし'
   const note = aiVerdict === 'skip' || failed.length > 0 || info.files <= 0
     ? null // AIは未実施（または一部の回を読めなかった・中身を1つも読んでいない）なので「N個のファイルを確認しました」とは書かない（嘘になる）
-    : info.batches > 1
-      ? `（${info.files}個のファイルを${info.batches}回に分けて確認しました）`
-      : `（${info.files}個のファイルを確認しました）`
+    : `${info.files}個のファイルを確認しました。`
   const skipNote = skipped.length
-    ? [`※ 量が多いため、次のファイルは確認していません: ${capNames(skipped, UNCHECKED_NOTE_LIMIT).join(', ')}`]
+    ? [`※ 量が多く、確認していません: ${capNames(skipped, UNCHECKED_NOTE_LIMIT).join(', ')}`]
     : []
   const partialNote = partial.length
-    ? [`※ 量が多いため、次のファイルは途中までしか確認していません: ${capNames(partial, UNCHECKED_NOTE_LIMIT).join(', ')}`]
+    ? [`※ 量が多く、途中までしか確認していません: ${capNames(partial, UNCHECKED_NOTE_LIMIT).join(', ')}`]
     : []
   const failedFiles = [...new Set(failed.flatMap(r => r.files))]
   const failedNote = failed.length
     ? [
-        `※ AIが確認できなかった回があります（${results.length}回中${failed.length}回）。もう一度お試しください`,
-        ...(failedFiles.length ? [`※ 次のファイルは、確認できていない部分があります: ${capNames(failedFiles, UNCHECKED_NOTE_LIMIT).join(', ')}`] : []),
+        `※ ${results.length}回中${failed.length}回、AIが確認できませんでした。再度実行してください。`,
+        ...(failedFiles.length ? [`※ 確認できていない部分があります: ${capNames(failedFiles, UNCHECKED_NOTE_LIMIT).join(', ')}`] : []),
       ]
     : []
   const secretNote = secrets.length
-    ? [`${capNames(secrets, SECRET_NOTE_LIMIT).join('、')}: 名前からして、秘密が入っていそうなファイルです（中身は確認していません）。公開が不要なら公開されるフォルダから移動してください`]
+    ? [`${capNames(secrets, SECRET_NOTE_LIMIT).join('、')}: 秘密が入っていそうな名前で、中身は確認していません。公開しないなら「公開しないものへ移動」してください。`]
     : []
   const dataLikeNote = dataLike.length
-    ? [`${capNames(dataLike, DATA_LIKE_NOTE_LIMIT).join('、')}: 公開するとデータの中身を誰でも見られるようになる種類のファイルです（中身は確認していません）。公開が不要なら公開されるフォルダから移動してください`]
+    ? [`${capNames(dataLike, DATA_LIKE_NOTE_LIMIT).join('、')}: 中身は確認していませんが、公開するとデータを誰でも見られます。公開しないなら「公開しないものへ移動」してください。`]
     : []
   const truncatedNote = truncated
-    ? ['※ ファイルが多いため、チェックは一部のファイルにとどまります']
+    ? ['※ ファイルが多いため、一部しか確認していません']
     : []
   const assetsNote = assets.length
-    ? [`※ 画像・フォント・音声など ${assets.length} 件は、中身の確認の対象外です`]
+    ? [`※ 画像・フォント・音声など ${assets.length} 件は対象外です`]
     : []
   const uncheckedNote = others.length
-    ? [`※ 中身を確認できない種類のファイルです（名前だけで判定しました）: ${capNames(others, UNCHECKED_NOTE_LIMIT).join(', ')}`]
+    ? [`※ 名前だけで判定しました: ${capNames(others, UNCHECKED_NOTE_LIMIT).join(', ')}`]
     : []
 
   // 指摘の行（重さごと）。AI の文は note だけで、そのまま文字として入れる
@@ -175,9 +173,9 @@ export function mergeCheckResults(results: readonly BatchResult[], info: MergeIn
   if (shouldItems.length) findingLines.push('直したほうがよい', ...shouldItems.map(itemText))
 
   const brokenNote: string[] = []
-  if (hidden > 0) brokenNote.push(`※ 指摘が多いため、重いものから${AI_FINDINGS_SHOWN}件を出しています（ほか${hidden}件）`)
-  if (malformed >= 1) brokenNote.push(`※ AI の指摘のうち、読み取れなかったものが${malformed}件あります`)
-  if (cut >= 1) brokenNote.push(`※ AI の指摘が多いため、1回につき${AI_FINDINGS_PER_BATCH}件までを出しています`)
+  if (hidden > 0) brokenNote.push(`※ 重いものから${AI_FINDINGS_SHOWN}件を表示しています（ほか${hidden}件）。`)
+  if (malformed >= 1) brokenNote.push(`※ 読み取れなかった指摘が${malformed}件あります`)
+  if (cut >= 1) brokenNote.push(`※ 指摘が多いため、1回${AI_FINDINGS_PER_BATCH}件までの表示です`)
 
   const clearNote = verdict === 'ok'
     ? ['確認した範囲では、問題は見つかりませんでした。']
@@ -186,8 +184,8 @@ export function mergeCheckResults(results: readonly BatchResult[], info: MergeIn
   const foldLabel = `${NOTE_HEADING}（${noteItems.length}件）`
 
   const joined = (lines: string[]): ReportPart => ({ text: lines.join('\n'), ai: false })
+  // 先頭の「判定: …」は、結果の枠の見出し（要確認・問題なし）が言っているので画面の本文には出さない。コピーする report には残す
   const head1: string[] = [
-    head,
     ...(info.warning ? [info.warning] : []),
     ...(note ? [note] : []),
     ...skipNote, ...partialNote, ...unreadableNote, ...nothingReadNote, ...failedNote, ...secretNote, ...dataLikeNote,
@@ -201,7 +199,7 @@ export function mergeCheckResults(results: readonly BatchResult[], info: MergeIn
     joined([...truncatedNote, ...assetsNote, ...uncheckedNote]),
   ].filter(p => p.text)
 
-  const reportLines: string[] = []
+  const reportLines: string[] = [head]
   let headingPut = false
   for (const p of parts) {
     if (p.fold && !headingPut) { reportLines.push(NOTE_HEADING); headingPut = true }

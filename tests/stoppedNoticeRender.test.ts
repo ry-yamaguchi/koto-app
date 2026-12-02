@@ -71,9 +71,9 @@ describe('N1: 結果欄 — 知らせは途中の見出し。失敗ではない�
     expect(t).toContain(w.inProgressHeadline)
     expect(h).toContain(`<p class="text-xs font-semibold text-brand-yellow">${w.inProgressHeadline}</p>`)
     expect(t).toContain(stoppedNextStep(target))
-    // 次の操作の案内は、その行のボタンの名前で言う（専有型「削除」・共用型と HANAMII「破棄」）
-    const verb = w.rowButton.replace('🗑 ', '')
-    expect(stoppedNextStep(target)).toContain(`もう一度${verb}を押`)
+    // 次の操作の案内は、公開先の言葉で言う（専有型「削除」・共用型と HANAMII「破棄」）。ボタンの名前は入口ごとに違うので言わない
+    expect(stoppedNextStep(target)).toContain(target === 'sakura-apprun-dedicated' ? `再度${w.verb}すると` : `再度${w.verb}してください`)
+    expect(stoppedNextStep(target)).not.toContain('🗑')
     expect(t).not.toContain(w.failedHeadline)
     expect(t).not.toContain(w.doneHeadline)
     expect(t, '失敗ではないので相談の入口を出さない').not.toContain('AIに相談する')
@@ -95,7 +95,7 @@ describe('N2・N4: 知らせの見出し（結果欄の上）— 「に終わり
     const rec = stoppedNotice(DIR, target, FINISHED)
     const note = resumedTeardownNote(WORDS_OF[target], rec)
     const t = text(renderResult(target, [note]))
-    expect(t).toContain(`🔔 ${WORDS_OF[target].verb}は、Koto の終了で止まりました（${clockText(FINISHED)} ごろ）`)
+    expect(t).toContain(`${WORDS_OF[target].verb}は、Koto の終了で止まりました（${clockText(FINISHED)} ごろ）`)
     expect(t).not.toContain('に終わりました')
     expect(t).not.toContain('失敗しました')
     expect(count(t, 'Koto の終了で止まりました'), '見出しの言い回しが2回出ている').toBe(1)
@@ -113,7 +113,7 @@ describe('N2・N4: 知らせの見出し（結果欄の上）— 「に終わり
     const t = text(renderResult('sakura-apprun-dedicated', [stopped, later], { view: resumedTeardownView('sakura-apprun-dedicated', { ok: true, message: '', lines: [], warnings: [], extra: {} }) }))
     expect(t).toContain('Koto の終了で止まりました')
     expect(t).toContain(stoppedNextStep('sakura-apprun-dedicated'))
-    expect(t, '止まった知らせを失敗と言っている').not.toContain('⚠️ 失敗しました')
+    expect(t, '止まった知らせを失敗と言っている').not.toContain('失敗しました')
     expect(count(t, stoppedNextStep('sakura-apprun-dedicated'))).toBe(1)
   })
 
@@ -121,7 +121,7 @@ describe('N2・N4: 知らせの見出し（結果欄の上）— 「に終わり
     const rec = stoppedNotice(DIR, 'hanamii', FINISHED)
     const failedNote = resumedTeardownNote(HANAMII_TEARDOWN_WORDS, { ...rec, result: { ok: false, message: '断られた', lines: [], warnings: [], extra: {} } } as never)
     const t = text(renderResult('hanamii', [failedNote, { ...failedNote, startedAt: failedNote.startedAt + 1 }]))
-    expect(t).toContain('⚠️ 失敗しました。 断られた')
+    expect(t).toContain('失敗しました。断られた')
   })
 })
 
@@ -131,7 +131,7 @@ describe('N3: 公開ダイアログの上部の枠 — 見出しは「止まり�
     const rec = stoppedNotice(DIR, target, FINISHED)
     const h = html(createElement(OpFinishedCard, { rec }))
     const t = text(h)
-    expect(t).toContain(`⏳ ${label}の${WORDS_OF[target].verb}は、Koto の終了で止まりました`)
+    expect(t).toContain(`${label}の${WORDS_OF[target].verb}は、Koto の終了で止まりました`)
     expect(t).not.toContain('に終わりました')
     expect(t).not.toContain('に失敗しました')
     expect(t).not.toContain('が終わりました')
@@ -141,34 +141,35 @@ describe('N3: 公開ダイアログの上部の枠 — 見出しは「止まり�
     expect(count(t, 'Koto の終了で止まりました'), '見出しの言い回しが2回出ている').toBe(1)
   })
 
-  it('★ 知らせでない記録の枠は今までどおり（失敗は「に失敗しました」と、時刻の行「に終わりました」）', () => {
+  it('★ 知らせでない記録の枠は今までどおり（失敗は「に失敗しました」と、時刻だけの行）', () => {
     const rec = stoppedNotice(DIR, 'hanamii', FINISHED)
     const failed = { ...rec, result: { ok: false, message: '断られた', lines: [], warnings: [], extra: {} } } as never
     const t = text(html(createElement(OpFinishedCard, { rec: failed })))
-    expect(t).toContain(`⚠️ ${PUBLISH_TARGET_LABEL.hanamii}の${HANAMII_TEARDOWN_WORDS.verb}に失敗しました`)
-    expect(t).toContain('に終わりました')
+    expect(t).toContain(`${PUBLISH_TARGET_LABEL.hanamii}：${HANAMII_TEARDOWN_WORDS.failedHeadline}`)
+    expect(t).toContain('14:09')
+    expect(t).not.toContain('に終わりました')
     expect(t).not.toContain('Koto の終了で止まりました')
   })
 })
 
 describe('N6: HANAMII の結果欄 — 見出しは「破棄の結果（HH:MM ごろ、Koto の終了で止まりました）」', () => {
-  it('★★ 知らせの記録: 「に始まった操作」と言わず、最後に分かった時刻で言う。結果欄は途中の見出しで、「AIに相談する」は出ない', () => {
+  it('★★ 知らせの記録: 「開始」と言わず、最後に分かった時刻で言う。結果欄は途中の見出しで、「AIに相談する」は出ない', () => {
     const rec = stoppedNotice(DIR, 'hanamii', FINISHED)
     const h = html(createElement(HanamiiTeardownResult, { rec }))
     const t = text(h)
-    expect(t).toContain(`🗑 破棄の結果（${clockText(FINISHED)} ごろ、Koto の終了で止まりました）`)
-    expect(t).not.toContain('に始まった操作')
+    expect(t).toContain(`破棄の結果（${clockText(FINISHED)} ごろ、Koto の終了で止まりました）`)
+    expect(t).not.toContain(' 開始）')
     expect(t).not.toContain('に終わりました')
     expect(t).toContain(HANAMII_TEARDOWN_WORDS.inProgressHeadline)
     expect(t).not.toContain('AIに相談する')
     expect(count(t, 'Koto の終了で止まりました')).toBe(1)
   })
 
-  it('★ 知らせでない記録の見出しは今までのまま（「HH:MM に始まった操作」）', () => {
+  it('★ 知らせでない記録の見出しは今までのまま（「HH:MM 開始」）', () => {
     const rec = stoppedNotice(DIR, 'hanamii', FINISHED)
     const plain = { ...rec, startedAt: FINISHED - 60_000, result: { ok: true, message: '', lines: [], warnings: [], extra: {} } } as never
     const t = text(html(createElement(HanamiiTeardownResult, { rec: plain })))
-    expect(t).toContain(`🗑 破棄の結果（${clockText(FINISHED - 60_000)} に始まった操作）`)
+    expect(t).toContain(`破棄の結果（${clockText(FINISHED - 60_000)}開始）`)
     expect(t).not.toContain('Koto の終了で止まりました')
   })
 })

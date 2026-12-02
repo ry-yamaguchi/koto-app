@@ -44,7 +44,7 @@ export function canApplyNow(opts: {
     return {
       ok: false,
       reason: 'not-downloaded',
-      message: '更新の準備がまだ終わっていません。ダウンロードが終わってからもう一度お試しください。',
+      message: '更新の準備ができていません。ダウンロードが終わるまでお待ちください。',
     }
   }
   // 実行中を先に見る。中断の実害が大きいため（AI応答・公開処理・VPS操作）
@@ -83,17 +83,17 @@ export function shouldCheckOnStartup(opts: { isPackaged: boolean; enabled: boole
 export function updateStatusText(state: UpdateState): string {
   switch (state.kind) {
     case 'idle': return ''
-    case 'checking': return '新しいバージョンがあるか確認しています…'
-    case 'available': return `新しいバージョン ${state.version} が見つかりました。ダウンロードしています…`
+    case 'checking': return '更新を確認しています…'
+    case 'available': return `新しいバージョン ${state.version} をダウンロードしています…`
     case 'downloading': return `新しいバージョン ${state.version} をダウンロードしています…（${Math.round(state.percent)}%）`
-    case 'downloaded': return `新しいバージョン ${state.version} の準備ができました。次に Koto を起動したときに切り替わります。`
+    case 'downloaded': return `新しいバージョン ${state.version} の準備ができました。次に起動したときに切り替わります。`
     case 'none': return 'お使いのバージョンは最新です。'
     case 'error': return state.message
   }
 }
 
-const UPDATE_OFFLINE = '更新を確認できませんでした。インターネットに接続してから、もう一度お試しください。'
-const UPDATE_OTHER = '更新を確認できませんでした。しばらくしてから、もう一度お試しください。'
+const UPDATE_OFFLINE = '更新を確認できませんでした。接続を確認し、再度お試しください。'
+const UPDATE_OTHER = '更新を確認できませんでした。しばらくして再度お試しください。'
 
 // electron-updater（ERR_UPDATER_*）と builder-util-runtime の HttpError（HTTP_ERROR_404 など）が err.code に付ける印。
 // 配信元が答えた失敗（公開された版が無い・チャンネルのファイルが無い・混み合い・権限）か、下の「包み」のどちらか。

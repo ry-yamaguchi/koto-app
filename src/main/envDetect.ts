@@ -2,6 +2,7 @@
 
 import * as fs from 'fs'
 import * as path from 'path'
+import { STORAGE_ENV, DATA_LAYER_FILES } from '../shared/objectStorage'
 
 // プロジェクト内のソースから環境変数の参照キーを検出する（HANAMII 環境変数の候補表示用）。
 // 依存の無い純粋な走査。node_modules 等は除外し、テキスト系ファイルのみを対象に既知のパターンで拾う。
@@ -9,7 +10,12 @@ import * as path from 'path'
 export function detectEnvKeysInProject(projectDir: string): string[] {
   const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', '.next', 'out', '.sakuraide-backup', '.sakuraide', '.sakura-cloud', '.vscode', 'vendor', '__pycache__'])
   const EXTS = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs', '.py', '.php', '.go', '.rb', '.java'])
-  const AUTO_MANAGED = new Set(['PORT'])
+  // PORT は基盤が管理する。KOTO_STORAGE_* は保存場所つきの公開で Koto が自分で渡す（名前の正は STORAGE_ENV）。
+  // 利用者が足すと上書きや混乱のもとになるので、利用者のコードが読んでいても候補に出さない。
+  const AUTO_MANAGED = new Set<string>(['PORT', ...Object.values(STORAGE_ENV)])
+  // Koto が置くデータ層のファイル（名前の正は DATA_LAYER_FILES）は、中を読まない。
+  // 名前だけで決めるので、利用者や AI が書き換えたものも同じに外す（そこへ足した環境変数は候補に出ない）。
+  const KOTO_FILES = new Set<string>(DATA_LAYER_FILES)
   const MAX_FILES = 2000
   const MAX_BYTES = 512 * 1024
   const patterns: RegExp[] = [
@@ -35,6 +41,7 @@ export function detectEnvKeysInProject(projectDir: string): string[] {
         if (SKIP_DIRS.has(ent.name)) continue
         walk(full, depth + 1)
       } else if (ent.isFile()) {
+        if (KOTO_FILES.has(ent.name)) continue
         if (ent.name === '.hanamii-static.js') continue // 自動同梱の静的サーバは対象外
         const isDotenv = ent.name === '.env' || ent.name.startsWith('.env.')
         const ext = path.extname(ent.name).toLowerCase()

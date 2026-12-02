@@ -271,7 +271,7 @@ describe('確認の文: 旧い記録の公開先が名前で出る（D9=2）', (
     const facts = await loadTeardownFacts('/proj', { ...sharedTeardownSpec, readRecord: async () => SHARED_REC }, electronTeardownFactsApi())
     const body = buildTeardownConfirm(sharedTeardownSpec, facts).body
     expect(body).toContain(`${PUBLISH_TARGET_LABEL.hanamii} でも使っているため`)
-    expect(body).toContain('そちらで公開中のアプリのデータも消えます')
+    expect(body).toContain('そのアプリのデータも消えます')
   })
 
   it('★★★ HANAMII の確認: state.json だけの旧い共用型が名前で出る。targets にレンタルサーバがあっても挙げない', async () => {

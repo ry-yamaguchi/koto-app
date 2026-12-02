@@ -14,7 +14,10 @@ import { stageTimingView } from '../../shared/stageTiming'
 
 const HEADING_CLASS = 'pt-1 font-semibold text-ink-secondary'
 
-export default function StageTimingDetails({ timings }: { timings?: StageTimings | null }) {
+/** 文字の大きさと色の既定。📡 の一覧は className で大きいものを渡す。 */
+export const STAGE_TIMING_DEFAULT_CLASS = 'text-[11px] text-ink-muted'
+
+export default function StageTimingDetails({ timings, className = STAGE_TIMING_DEFAULT_CLASS }: { timings?: StageTimings | null; className?: string }) {
   if (!timings || !Array.isArray(timings.stages) || timings.stages.length === 0) return null
   const v = stageTimingView(timings)
   const grouped = !!v.earlier
@@ -25,7 +28,7 @@ export default function StageTimingDetails({ timings }: { timings?: StageTimings
     </li>
   )
   return (
-    <details className="text-[11px] text-ink-muted" data-stage-timing-details>
+    <details className={className} data-stage-timing-details>
       <summary className="cursor-pointer select-none hover:text-ink">{v.summary}</summary>
       <ul className="mt-1 space-y-0.5 select-text">
         {v.earlier?.map((run, i) => (

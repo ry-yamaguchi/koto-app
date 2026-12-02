@@ -3,7 +3,7 @@ import SakuraLogo from './SakuraLogo'
 import { CHAT_NO_KEY_MESSAGE, CHAT_NO_KEY_HINT } from '../claudeMode'
 
 /** さくらを使う設定のプロジェクトで、さくらのAI Engine のキーが無く、Claude のキーはあるときの案内の文。 */
-export const ENGINE_KEY_MISSING_TEXT = 'このプロジェクトで使う AI は さくらのAI Engine ですが、キーが登録されていません。'
+export const ENGINE_KEY_MISSING_TEXT = 'さくらのAI Engine のキーが登録されていません。'
 /** 押したときだけ、このプロジェクトの使う AI を Claude にするボタンの文。 */
 export const USE_CLAUDE_HERE_LABEL = 'このプロジェクトでは Claude を使う'
 
@@ -44,7 +44,7 @@ export default function ChatKeyMissing({ onOpenCredentials, onUseClaudeHere }: {
         🔑 APIキーを登録する
       </button>
       <p className="text-[11px] text-ink-muted mt-1">
-        <a href="https://ai.sakura.ad.jp/" className="text-sakura-soft hover:underline">さくらのAI Engine</a> で取得 ・ ⇧⌘, でも開けます
+        <a href="https://ai.sakura.ad.jp/" className="text-sakura-soft hover:underline">さくらのAI Engine</a> で取得
       </p>
     </div>
   )

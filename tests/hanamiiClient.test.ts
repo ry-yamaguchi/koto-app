@@ -222,7 +222,7 @@ describe('hanamiiErrorMessage', () => {
 })
 
 describe('describeErrorCode × ヘルスチェック', () => {
-  const BASE = 'アプリの起動を確かめられなかったようです。起動のコマンド（package.json の scripts.start など）と、環境変数 PORT（未設定なら 8080）で待ち受けているかを確かめてください。'
+  const BASE = 'アプリの起動を確認できなかったようです。起動コマンド（scripts.start）と、環境変数 PORT で待ち受けているかを確認してください。'
   it('★★★ deploy_error: ヘルスチェックを有効にしているときだけ、一文を足す', () => {
     expect(describeErrorCode('deploy_error', { healthCheckEnabled: true })).toBe(BASE + HEALTH_CHECK_ALSO_SENTENCE)
     expect(HEALTH_CHECK_ALSO_SENTENCE).toContain('200')
@@ -236,17 +236,17 @@ describe('describeErrorCode × ヘルスチェック', () => {
     expect(describeErrorCode(null, { healthCheckEnabled: true })).toBe('')
   })
   it('★ 一文は断定しない（HANAMII が常にそうすると言わない）', () => {
-    expect(HEALTH_CHECK_ALSO_SENTENCE).toContain('場合は')
+    expect(HEALTH_CHECK_ALSO_SENTENCE).toContain('かも')
     expect(HEALTH_CHECK_ALSO_SENTENCE).not.toMatch(/常に|必ず|いつも/)
   })
 })
 
 describe('describeErrorCode', () => {
   it('translates the four HANAMII errorCode values（全文一致。言い切らない推定の文）', () => {
-    expect(describeErrorCode('check_error')).toBe('アップロードした内容の検証で問題が見つかったようです。必要なファイル（Node.js は package.json と scripts.start、Python は requirements.txt か pyproject.toml、PHP は composer.json と Dockerfile）がそろっているか確かめてください。')
-    expect(describeErrorCode('build_error')).toBe('ビルドに失敗しました。直前に追加したライブラリ名の誤りや、package.json の記述ミスが典型的な原因です。')
-    expect(describeErrorCode('deploy_error')).toBe('アプリの起動を確かめられなかったようです。起動のコマンド（package.json の scripts.start など）と、環境変数 PORT（未設定なら 8080）で待ち受けているかを確かめてください。')
-    expect(describeErrorCode('health_error')).toBe('ヘルスチェックに応えなかったようです。ヘルスチェックのパスで、アプリが 200 を返すかを確かめてください。')
+    expect(describeErrorCode('check_error')).toBe('検証で問題が見つかったようです。必要なファイル（package.json・requirements.txt など）があるか確認してください。')
+    expect(describeErrorCode('build_error')).toBe('ビルドに失敗しました。ライブラリ名や package.json の記述を確認してください。')
+    expect(describeErrorCode('deploy_error')).toBe('アプリの起動を確認できなかったようです。起動コマンド（scripts.start）と、環境変数 PORT で待ち受けているかを確認してください。')
+    expect(describeErrorCode('health_error')).toBe('ヘルスチェックに応答がなかったようです。パスでアプリが 200 を返すか確認してください。')
   })
 
   it('BUILD_FAILED does not exist in HANAMII: shown as a raw code', () => {

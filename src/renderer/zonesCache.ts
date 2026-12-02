@@ -22,6 +22,7 @@
 // 変わった後に紛れ込んでキャッシュを上書きすることはない。
 
 import { failureText } from '../shared/failureText'
+import { joinFailureDetail } from '../shared/failureDetail'
 import { readZones, isZonesShape, type ZoneRow } from '../shared/apprunDedicatedShapes'
 
 export type LoadZonesResult = { ok: boolean; rows: ZoneRow[]; message?: string }
@@ -29,7 +30,7 @@ export type LoadZonesResult = { ok: boolean; rows: ZoneRow[]; message?: string }
 const NO_KEY_MESSAGE = 'さくらのクラウドAPIキーが未登録です。'
 // O（2026-09-10 レビューの修理・バッチ3）: 200でも形が想定と違えば「成功・0件」にしない。
 // 直す前は readZones が空配列を返すだけで、キャッシュされたうえ画面は無言で自由入力に戻っていた。
-const SHAPE_MISMATCH_MESSAGE = 'ゾーン一覧のデータ形式が想定と異なるため、取得できませんでした（手入力できます）'
+const SHAPE_MISMATCH_MESSAGE = joinFailureDetail('ゾーン一覧を取得できませんでした。手入力できます。', 'データ形式が想定と異なります')
 
 let cached: LoadZonesResult | null = null
 let inflight: Promise<LoadZonesResult> | null = null

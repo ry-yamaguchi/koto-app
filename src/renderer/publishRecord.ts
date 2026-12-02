@@ -66,7 +66,7 @@ export async function readPublishTargets(projectDir: string): Promise<PublishTar
 export async function readPublishTargetsOrThrow(projectDir: string): Promise<PublishTargetKind[]> {
   const meta = JSON.parse(await window.electronAPI.fs.readFile(metaPath(projectDir)))
   const targets = parsePublishTargets(meta)
-  if (targets === null) throw new Error('公開の記録の形を読めませんでした')
+  if (targets === null) throw new Error('公開の記録を読めませんでした')
   return targets
 }
 
@@ -128,7 +128,7 @@ async function readPublishRecordParts(projectDir: string): Promise<PublishRecord
     try { metaExists = await window.electronAPI.fs.exists(metaPath(projectDir)) } catch { /* 存在を確かめられなかった。あるとみなして読みにいく */ }
     meta = metaExists === false ? {} : JSON.parse(await window.electronAPI.fs.readFile(metaPath(projectDir)))
     // 形が違えば、旧い共用型の記録（state.json）へ進まない（`readPublishTargetsOrThrow` と同じ判断）。
-    if (parsePublishTargets(meta) === null) return { ok: false, error: new Error('公開の記録の形を読めませんでした') }
+    if (parsePublishTargets(meta) === null) return { ok: false, error: new Error('公開の記録を読めませんでした') }
   } catch (error) {
     return { ok: false, error }
   }
@@ -157,7 +157,7 @@ export async function readPublishTargetsWithLegacyOrThrow(projectDir: string): P
   if (!parts.ok) throw asError(parts.error)
   if (parts.stateUnreadable) throw asError(parts.stateError)
   const targets = publishTargetsWithLegacy(parts.meta, parts.state)
-  if (targets === null) throw new Error('公開の記録の形を読めませんでした')
+  if (targets === null) throw new Error('公開の記録を読めませんでした')
   return targets
 }
 

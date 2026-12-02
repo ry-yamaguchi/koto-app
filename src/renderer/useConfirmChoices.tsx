@@ -91,6 +91,7 @@ export function useConfirmChoices() {
       confirmLabel={pending?.opts.confirmLabel}
       cancelLabel={pending?.opts.cancelLabel}
       danger={pending?.opts.danger}
+      target={pending?.opts.target}
       initialFocus={pending?.opts.initialFocus}
       choices={pending?.choices}
       choiceValues={pending ? Object.fromEntries(pending.choices.map(c => [c.id, choiceValueOf(c, pending.values)])) : undefined}

@@ -81,10 +81,12 @@ describe('古い言い方が残っていない（コメント・文書）', () =
     expect(t).not.toContain('初めて送るときは、これまでどおり Claude の利用の確認が出ます')
     expect(t).toContain('Claude の利用の確認がまだのときは、送る前に出ます。確認はすべてのプロジェクトで共通です')
   })
-  it('README: モデルの記憶は新規作成で選んだものも含む', () => {
+  it('README: モデルの保存は新規作成で選んだものも含む', () => {
     const t = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf-8')
     expect(t).not.toMatch(/(^|[^や])チャット欄の上で選んだモデルは、そのプロジェクトで覚えます/)
-    expect(t).toContain('新規作成やチャット欄の上で選んだモデルは、そのプロジェクトで覚えます。どちらでも選んでいないプロジェクトは')
+    const line = t.split('\n').find(l => l.startsWith('- **モデルの保存** — ')) ?? ''
+    expect(line).toMatch(/新規作成やチャット欄の上で選んだモデルは、プロジェクトごとに保存/)
+    expect(line).toMatch(/選んでいないプロジェクトは、設定（⌘ ,）の既定/)
   })
 })
 

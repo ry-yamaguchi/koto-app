@@ -21,7 +21,7 @@ const LATER = '後で消す場合は'
 const REG = 'scheduleapp'
 /** このプロジェクトだけのレジストリ（Koto が作り、ほかが使っていない）を残した回の事実。 */
 const OWN = { keptRegistryName: 'myreg', keptRegistryOrigin: 'owned', keptRegistryUsers: [] } as const
-const PANEL = 'さくらのクラウドのコントロールパネル'
+const PANEL = 'コントロールパネル'
 const FIVE = ['Tsukaisute', 'landingTEST', 'landingtest-2', 'reminder', 'tsukaisute2'] // 作者の手元の実例（scheduleapp を使うプロジェクト）の形
 
 describe('残したレジストリ: 「月額」と「後で消す場合は」を言うのは、このプロジェクトだけのレジストリだけ', () => {
@@ -44,19 +44,19 @@ describe('残したレジストリ: 「月額」と「後で消す場合は」�
   // 「…ため、残しました」とも言わない（残した理由を Koto が決めたとは限らない: 利用者がチェックを外した回・確認のあとで記録が変わって見送った回もこの文が出る）。
   // 月額（4つ目）は、このプロジェクトのものかもしれない回（作ったか分からない・作ったが借り手を調べられなかった）にだけ言う。
   const MONEY = `（月額${REGISTRY_MONTHLY_YEN}円・税込は続きます）`
-  const UNKNOWN_SENTENCE = `⚠️ コンテナレジストリ『${REG}』は残しました${MONEY}。このプロジェクトのために作ったか分かりません。ほかのアプリも使っていることがあります。`
+  const UNKNOWN_SENTENCE = `⚠️ コンテナレジストリ『${REG}』は残しました${MONEY}。このプロジェクト用に作ったか分かりません。ほかのアプリも使っていることがあります。`
   const SHARED_ROWS: Array<[string, Parameters<typeof teardownRemainingWarnings>[0], string, boolean]> = [
     ['借りた（adopted）・借り手は調べて0件', { keptRegistryName: REG, keptRegistryOrigin: 'adopted', keptRegistryUsers: [] },
-      `⚠️ コンテナレジストリ『${REG}』は残しました。このプロジェクトのために作ったものではありません。`, false],
+      `⚠️ コンテナレジストリ『${REG}』は残しました。このプロジェクト用に作ったものではありません。`, false],
     ['借りた（adopted）・借り手を調べられなかった', { keptRegistryName: REG, keptRegistryOrigin: 'adopted' },
-      `⚠️ コンテナレジストリ『${REG}』は残しました。このプロジェクトのために作ったものではありません。`, false],
+      `⚠️ コンテナレジストリ『${REG}』は残しました。このプロジェクト用に作ったものではありません。`, false],
     ['作ったか分からない（unknown）・借り手は0件', { keptRegistryName: REG, keptRegistryOrigin: 'unknown', keptRegistryUsers: [] }, UNKNOWN_SENTENCE, true],
     ['由来が返り値に無い（旧い返り値）', { keptRegistryName: REG, keptRegistryUsers: [] }, UNKNOWN_SENTENCE, true],
     ['由来が3つのどれでもない値', { keptRegistryName: REG, keptRegistryOrigin: 'mine' as never, keptRegistryUsers: [] }, UNKNOWN_SENTENCE, true],
     ['作った（owned）が、借り手を調べられなかった', { keptRegistryName: 'myreg', keptRegistryOrigin: 'owned' },
-      `⚠️ コンテナレジストリ『myreg』は残しました${MONEY}。ほかのプロジェクトが使っていないか確かめられませんでした。`, true],
+      `⚠️ コンテナレジストリ『myreg』は残しました${MONEY}。ほかのプロジェクトが使っていないか確認できませんでした。`, true],
     ['作った（owned）が、借り手が配列でない値', { keptRegistryName: 'myreg', keptRegistryOrigin: 'owned', keptRegistryUsers: 'reminder' as never },
-      `⚠️ コンテナレジストリ『myreg』は残しました${MONEY}。ほかのプロジェクトが使っていないか確かめられませんでした。`, true],
+      `⚠️ コンテナレジストリ『myreg』は残しました${MONEY}。ほかのプロジェクトが使っていないか確認できませんでした。`, true],
     ['作った（owned）が、1件の借り手がいる', { keptRegistryName: 'myreg', keptRegistryOrigin: 'owned', keptRegistryUsers: ['reminder'] },
       '⚠️ コンテナレジストリ『myreg』は残しました。ほかのプロジェクト（reminder）も使っています。', false],
     ['作った（owned）が、借り手が2件', { keptRegistryName: 'myreg', keptRegistryOrigin: 'owned', keptRegistryUsers: ['reminder', 'landingTEST'] },
@@ -119,8 +119,8 @@ describe('残した保存場所: 月額は言うが、「後で消す場合は�
   // 事実だけを言い、「…ため残しました」とは言わない（上の文が「残るため」と言うので「残」が重なる）。
   // ほかのプロジェクトも使う保存場所に言うのは「消すと、そのプロジェクトのデータも消えます」。確かめたのはほかのプロジェクトのデータがあることだけで、アプリがあるか・動いているかは見ていない。
   const OTHERS = 'ほかのプロジェクトも使っています。消すと、そのプロジェクトのデータも消えます。'
-  const OWN_FILES = `Koto が作ったのではないファイルがあります。消す前に、${PANEL}で中身を確かめてください。`
-  const UNKNOWN = `消す前に、${PANEL}で、使っているプロジェクトが無いか確かめてください。`
+  const OWN_FILES = `Koto が作ったのではないファイルがあります。消す前に、${PANEL}で中身を確認してください。`
+  const UNKNOWN = `消す前に、${PANEL}で、使っているプロジェクトが無いか確認してください。`
 
   it('★★★ ほかのプロジェクトも使っている → 「使っています。消すと、そのプロジェクトのデータも消えます」。「後で消す場合は」「アプリが止まります」を言わない', () => {
     const w = teardownRemainingWarnings({ keptBucketName: 'koto-data-x', keptBucketsUsedByOthers: ['koto-data-x'] })
@@ -129,13 +129,13 @@ describe('残した保存場所: 月額は言うが、「後で消す場合は�
     expect(w[0]).not.toContain('アプリが止まります') // 確かめていない（そのプロジェクトがアプリを公開しているか・動いているかは見ていない）
   })
 
-  it('★★★ 利用者のファイルがある → 「Koto が作ったのではないファイルがあります。消す前に、中身を確かめてください」', () => {
+  it('★★★ 利用者のファイルがある → 「Koto が作ったのではないファイルがあります。消す前に、中身を確認してください」', () => {
     const w = teardownRemainingWarnings({ keptBucketName: 'koto-data-x', keptBucketsWithOwnFiles: ['koto-data-x'] })
     expect(w).toEqual([`⚠️ データの保存場所『koto-data-x』は残るため、${MONTHLY(1)}${OWN_FILES}`])
     expect(w[0]).not.toContain(LATER)
   })
 
-  it('★★★ 理由が返り値で分からない（旧い返り値・理由の印なし）→ 分からない側。「消す前に、使っているプロジェクトが無いか確かめてください」', () => {
+  it('★★★ 理由が返り値で分からない（旧い返り値・理由の印なし）→ 分からない側。「消す前に、使っているプロジェクトが無いか確認してください」', () => {
     const w = teardownRemainingWarnings({ keptBucketName: 'koto-data-x' })
     expect(w).toEqual([`⚠️ データの保存場所『koto-data-x』は残るため、${MONTHLY(1)}${UNKNOWN}`])
     expect(w[0]).not.toContain(LATER)
@@ -160,8 +160,8 @@ describe('残した保存場所: 月額は言うが、「後で消す場合は�
     expect(w).toEqual([
       `⚠️ データの保存場所『b-unknown』『b-files』『b-others』は残るため、${MONTHLY(3)}`
       + 'データの保存場所『b-others』は、ほかのプロジェクトも使っています。消すと、そのプロジェクトのデータも消えます。'
-      + `データの保存場所『b-files』には、Koto が作ったのではないファイルがあります。消す前に、${PANEL}で中身を確かめてください。`
-      + `データの保存場所『b-unknown』は、消す前に、${PANEL}で、使っているプロジェクトが無いか確かめてください。`,
+      + `データの保存場所『b-files』には、Koto が作ったのではないファイルがあります。消す前に、${PANEL}で中身を確認してください。`
+      + `データの保存場所『b-unknown』は、消す前に、${PANEL}で、使っているプロジェクトが無いか確認してください。`,
     ])
   })
 
@@ -213,12 +213,12 @@ describe('3つの公開先・その場・開き直しが、同じ判断を通る
     const w = toTeardownView('sakura-apprun', bare).warnings
     expect(w.join('')).not.toContain(LATER)
     expect(w[0]).toContain(`月額${BUCKET_MONTHLY_YEN}円`)
-    expect(w[1]).toContain('このプロジェクトのために作ったか分かりません')
+    expect(w[1]).toContain('このプロジェクト用に作ったか分かりません')
     // 形の違う値（文字列でない配列・オブジェクト）も、安全側
     const bad = { ok: true, keptRegistryName: REG, keptRegistryOrigin: 7, keptRegistryUsers: [1, 2], keptBucketName: 'b', keptBucketsUsedByOthers: 'b', keptBucketsWithOwnFiles: {} }
     const wb = toTeardownView('hanamii', bad).warnings
     expect(wb.join('')).not.toContain(LATER)
-    expect(wb[1]).toContain('このプロジェクトのために作ったか分かりません')
+    expect(wb[1]).toContain('このプロジェクト用に作ったか分かりません')
   })
 
   it('★★ このプロジェクトだけのレジストリの回は、3つの公開先とも今の文のまま（月額・後で消す場合は）', () => {
@@ -230,7 +230,7 @@ describe('3つの公開先・その場・開き直しが、同じ判断を通る
 
 describe('確認の「外したとき」の説明も、同じ判断（registryDeleteHelp）', () => {
   it('★★★ このプロジェクトだけのレジストリにだけ、月額と「後で消す場合は」を言う。それ以外は言わない（空の文字列。「レジストリは残ります。」はチェックの名前の言い直しなので言わない）', () => {
-    expect(registryDeleteHelp(false, true)).toBe(`レジストリは残ります。月額${REGISTRY_MONTHLY_YEN}円（税込）の課金は続きます。後で消す場合は、${PANEL}から削除してください。`)
+    expect(registryDeleteHelp(false, true)).toBe(`月額${REGISTRY_MONTHLY_YEN}円（税込）が続きます。後で消す場合は、${PANEL}から削除してください。`)
     expect(registryDeleteHelp(false, false)).toBe('')
     // 入れたときの説明は、どちらも同じ
     expect(registryDeleteHelp(true, false)).toBe(registryDeleteHelp(true, true))
@@ -253,12 +253,11 @@ describe('README・使い方ガイドが言う、残したものの結果の言�
     expect(bucket).toContain('消すと、そのプロジェクトのデータも消えます')
   })
 
-  it('★★ 文書が、その3つの言い方と「このプロジェクトだけのコンテナレジストリだけ」を言っている', () => {
+  // 3つの言い方の細かい引用は、README・使い方ガイドから外した（2026-12-02。結果の黄色の枠がその場で言う）。実物の文は上の it が固定する
+  it('★★ README と使い方ガイドは、月額が続くものを結果に表示することを言う', () => {
     for (const [name, doc] of DOCS) {
-      expect(doc, name).toContain('「後で消す場合は、…削除してください」と出るのは、このプロジェクトのために Koto が作り、ほかのプロジェクトが使っていないコンテナレジストリだけです')
-      expect(doc, name).toContain('「…は残しました。」と事実だけが出ます（月額の合計には入れません。作ったか分からないものと、借り手を調べられなかったものには、月額220円（税込）が続くことも出ます）')
-      expect(doc, name).toContain('「消すと、そのプロジェクトのデータも消えます」と出ます')
-      expect(doc, name).toContain('削除する前に、ほかのプロジェクトも使っていないか確かめるよう添えます')
+      expect(doc, name).toMatch(/月額が続くものは、結果に表示/)
+      expect(doc, name).toContain('月額220円（税込）')
     }
   })
 })

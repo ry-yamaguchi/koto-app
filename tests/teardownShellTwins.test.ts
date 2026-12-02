@@ -120,7 +120,7 @@ describe('★★★ T-I4 骨: 複製があれば、run を呼ばず・記録も�
   it('★★★ 確かめられない（twinsOf が投げた）→ 断る（安全側）。run 0回。確かめられなかったと言う', async () => {
     const h = harness(() => { throw new Error('テスト用の失敗') })
     const r = await shell(h)
-    expect(r).toEqual({ ok: false, message: '同じ公開の記録を持つフォルダがあるか確かめられなかったため、何も破棄していません。' })
+    expect(r).toEqual({ ok: false, message: '同じ公開の記録を持つフォルダがあるか確認できなかったため、何も破棄していません。' })
     expect(r.message).toBe(TWINS_UNKNOWN_MESSAGE)
     expect(h.log).toEqual(['parseAuth', 'twinsOf'])
   })

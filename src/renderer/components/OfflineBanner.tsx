@@ -4,7 +4,7 @@
 import React from 'react'
 import { useOnlineStatus } from '../hooks/useOnlineStatus'
 
-export const OFFLINE_BANNER_TEXT = 'インターネットに接続されていません。AI や公開は、接続してからお使いください。'
+export const OFFLINE_BANNER_TEXT = 'インターネットに接続されていません。AI と公開は接続後に使えます。'
 
 export default function OfflineBanner() {
   const online = useOnlineStatus()

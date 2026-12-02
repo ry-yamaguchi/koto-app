@@ -58,7 +58,7 @@ describe('保存場所のアクセスキーの用意（HANAMII・Vercel・専有
     const r = await issueStorageEnvFor({ projectDir: dir, target: 'vercel' })
     expect(r.ok).toBe(false)
     const message = (r as { message: string }).message
-    expect(message.startsWith('保存場所のアクセスキーを用意できませんでした: ')).toBe(true)
+    expect(message.startsWith('保存場所のアクセスキーを用意できませんでした。')).toBe(true)
     expectSentenceAndDetail(message, 'secure.sakura.ad.jp')
   })
 
@@ -70,7 +70,7 @@ describe('保存場所のアクセスキーの用意（HANAMII・Vercel・専有
     expect(r.ok).toBe(true)
     const note = (r as { markerNote?: string }).markerNote ?? ''
     expect(note).toContain('.koto-keep')
-    expect(note).toContain('公開は続けました')
+    expect(note).toContain('再度公開すると置き直します')
     expectSentenceAndDetail(note, 'ECONNRESET')
   })
 })
@@ -89,9 +89,9 @@ describe('保存場所の破棄（teardownStorage）', () => {
     const r = await teardownStorage({ storage: storage({ list: net.down() }) as any, placement: { bucket: A, prefix: PREFIX, shared: true }, projectDir: dir })
     expect(r.ok).toBe(false)
     const message = (r as { message: string }).message
-    expect(message).toContain(`保存場所『${A}』の中身を確認できないため、削除を中止しました`)
+    expect(message).toContain(`保存場所『${A}』の中身を確認できないため、削除していません。`)
     expectSentenceAndDetail(message, 'secure.sakura.ad.jp')
-    expect(splitFailureDetail(message).text).toContain('インターネットに接続できませんでした')
+    expect(splitFailureDetail(message).detail).toContain('インターネットに接続できませんでした')
   })
 
   it('削除の途中で切れた: 済んだかは確かめられていないと言い、「もう一度」とは言わない', async () => {
@@ -100,8 +100,8 @@ describe('保存場所の破棄（teardownStorage）', () => {
     const r = await teardownStorage({ storage: storage({ del: net.reset() }) as any, placement: { bucket: A, prefix: PREFIX, shared: true }, projectDir: dir })
     expect(r.ok).toBe(false)
     const message = (r as { message: string }).message
-    expect(message).toContain(`保存場所『${A}』の削除に失敗しました`)
-    expect(splitFailureDetail(message).text).toContain('操作が済んだかは確かめられていません')
+    expect(message).toContain(`保存場所『${A}』を削除できませんでした。`)
+    expect(splitFailureDetail(message).detail).toContain('操作が済んだか確認できていません')
     expectSentenceAndDetail(message, 'ECONNRESET')
   })
 })
@@ -124,10 +124,9 @@ describe('レジストリの削除の確認（teardownRegistry）', () => {
     expect(r.deleteUnknown).toBe(true)
     const { text, detail } = splitFailureDetail(r.note!)
     expect(text.endsWith(registryCheckInPanelNote())).toBe(true)
-    expect(text).toContain('削除できたか確認できませんでした')
+    expect(text).toContain('の削除を確認できませんでした')
     // 通信の失敗の文を括弧に入れない（同じことを2回言わない）。原文は詳細として最後の行に残る
-    expect(text).toContain('一覧の取得または削除でエラーが発生')
-    expect(text).not.toContain('操作が済んだかは確かめられていません')
+    expect(text).not.toContain('操作が済んだか確認できていません')
     expect(detail).toContain('ECONNRESET')
   })
 
@@ -135,7 +134,7 @@ describe('レジストリの削除の確認（teardownRegistry）', () => {
     const client = { listContainerRegistries: async () => { throw net.down() }, deleteContainerRegistry: async () => { throw new Error('呼ばれない') } }
     const r = await teardownRegistry(client as any, 'is1a', 'myreg')
     expect(r.deleteUnknown).toBeUndefined()
-    expect(splitFailureDetail(r.note!).text).toContain('削除できたか確認できませんでした')
+    expect(splitFailureDetail(r.note!).text).toContain('の削除を確認できませんでした')
     expect(splitFailureDetail(r.note!).detail).toContain('secure.sakura.ad.jp')
   })
 })
@@ -151,7 +150,7 @@ describe('ほかのプロジェクトが同じレジストリを使っている�
       try { otherProjectsUsingRegistry(dir, 'reg-1') } catch (e) { thrown = e as Error }
       expect(thrown).toBeDefined()
       const { text, detail } = splitFailureDetail(thrown!.message)
-      expect(text).toContain('同じコンテナレジストリを使っていないか、確かめられませんでした')
+      expect(text).toContain('同じレジストリを使っているか確認できませんでした')
       expect(text).not.toContain('EACCES')
       expect(detail).toContain('EACCES')
       expect(path.basename(ws).length).toBeGreaterThan(0)

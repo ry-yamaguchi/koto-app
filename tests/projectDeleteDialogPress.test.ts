@@ -25,11 +25,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsxDEV, Fragment: () => null }
 })
 const fake = vi.hoisted(() => ({
@@ -254,9 +254,9 @@ describe('押す: フォルダを移せなかった回（trashFailed）は、移
   it('★★★ 移せなかった（trash が投げる）→ 結果の欄に理由。後始末は呼ばない。もう一度押すと、破棄は走らせず、移すだけをやり直す', async () => {
     withTargets(['hanamii'])
     fake.teardownResult = async () => [done('hanamii')]
-    api.trash = new Error('権限がありません')
+    api.trash = new Error('権限がありません。')
     await open(); await press()
-    expect(results()!.run).toMatchObject({ phase: 'trashFailed', message: 'プロジェクトを削除できませんでした: 権限がありません' })
+    expect(results()!.run).toMatchObject({ phase: 'trashFailed', message: '権限がありません。' })
     expect(t.calls).toEqual(['runningOp', 'exists', 'trash'])
     expect(t.deleted).toEqual([])
     clearCalls()
@@ -269,26 +269,26 @@ describe('押す: フォルダを移せなかった回（trashFailed）は、移
 
   it('★★★ main が移さなかった（ok:false・文つき）→ 移せなかった扱い。後始末も閉じるも呼ばない', async () => {
     withTargets([]); api.trash = new Error('このプロジェクトで処理が進んでいます。終わってから、もう一度削除してください。'); await open(); await press()
-    expect(results()!.run).toMatchObject({ phase: 'trashFailed', message: 'プロジェクトを削除できませんでした: このプロジェクトで処理が進んでいます。終わってから、もう一度削除してください。' })
+    expect(results()!.run).toMatchObject({ phase: 'trashFailed', message: 'このプロジェクトで処理が進んでいます。終わってから、もう一度削除してください。' })
     expect(t.calls).toEqual(['runningOp', 'exists', 'trash'])
     expect(t.deleted).toEqual([])
   })
 
   it('★★★ main の呼び出しが投げた（IPC の失敗）・形の違う答え（undefined・null・{}・ok が true でない）は、どれも移せなかった扱い（移せた扱いにしない）', async () => {
-    withTargets([]); api.trashThrows = new Error('IPC 失敗'); await open(); await press()
-    expect(results()!.run).toMatchObject({ phase: 'trashFailed', message: 'プロジェクトを削除できませんでした: IPC 失敗' })
+    withTargets([]); api.trashThrows = new Error('IPC 失敗。'); await open(); await press()
+    expect(results()!.run).toMatchObject({ phase: 'trashFailed', message: 'IPC 失敗。' })
     expect(t.deleted).toEqual([])
     for (const odd of [null, {}, { ok: 'yes' }, { ok: 1 }, 'ok']) {
       reset(); withTargets([]); api.trashAnswer = odd; await open(); await press()
-      expect(results()!.run, JSON.stringify(odd)).toMatchObject({ phase: 'trashFailed', message: 'プロジェクトを削除できませんでした: 原因不明' })
+      expect(results()!.run, JSON.stringify(odd)).toMatchObject({ phase: 'trashFailed', message: '削除できませんでした。' })
       expect(t.deleted, JSON.stringify(odd)).toEqual([])
       expect(t.calls, JSON.stringify(odd)).not.toContain('close')
     }
   })
 
   it('★★ 存在の確認が投げた回も、移せなかった扱い（理由は元の文）', async () => {
-    withTargets([]); api.exists = new Error('IPC 失敗'); await open(); await press()
-    expect(results()!.run).toMatchObject({ phase: 'trashFailed', message: 'プロジェクトを削除できませんでした: IPC 失敗' })
+    withTargets([]); api.exists = new Error('IPC 失敗。'); await open(); await press()
+    expect(results()!.run).toMatchObject({ phase: 'trashFailed', message: 'IPC 失敗。' })
     expect(t.deleted).toEqual([])
   })
 })
@@ -321,7 +321,7 @@ describe('押す: 公開・破棄・作成が進んでいる間は、移さな�
     withFacts({ running: { op: '公開', target: 'hanamii' } })
     await press()
     expect(fake.readCalls).toEqual([DIR, DIR])
-    expect(paragraphs().filter(p => p.includes('が進んでいます'))).toEqual(['⚠️ いまこのプロジェクトの公開が進んでいます。終わってから、もう一度このプロジェクトを削除してください。'])
+    expect(paragraphs().filter(p => p.includes('が進んでいます'))).toEqual(['⚠️ 公開が進んでいます。終わってから再度削除してください。'])
     expect(mainButton().props.disabled).toBe(true)
     expect(results()!.run.phase).toBe('blocked')
     expect(results()!.showBlockNote).toBe(false)
@@ -336,10 +336,10 @@ describe('押す: 押している間（busy）と、思いがけない失敗', (
     await open()
     const pressing = mainButton().props.onClick()
     await settle(); rerender()
-    expect(textOf(mainButton().props)).toBe('公開を破棄しています…')
-    expect(mainButton().props.disabled).toBe(true)
-    expect(cancelButton().props.disabled).toBe(true)
-    expect(checkbox().props.disabled).toBe(true)
+    expect(textOf(mainButton().props), '確認の答えを待つ間は「停止しています・削除しています」と言わない（P-155）').toBe('確認しています…')
+    fake.teardownCalls[0].ctx.onStart(); rerender() // 確認で「破棄する」が選ばれた
+    expect(textOf(mainButton().props)).toBe('公開を停止しています…')
+    expect(mainButton().props.disabled && cancelButton().props.disabled && checkbox().props.disabled).toBe(true)
     requestClose('backdrop')
     requestClose('escape')
     expect(t.calls, '破棄の実行中は、背景を押しても Esc を押しても閉じない（確認の答えを返せなくなる）').toEqual([])
@@ -375,10 +375,10 @@ describe('押す: 押している間（busy）と、思いがけない失敗', (
     await open(); await press()
     expect(t.calls).toEqual([])
     // 失敗の文は FailureLines が描く（文と、そのすぐ下の小さな詳細の行）。段落には ⚠️ だけが残る
-    expect(els(FailureLines).map(el => el.props.text)).toContain('プロジェクトの削除の途中でエラーが発生しました: 想定外')
+    expect(els(FailureLines).map(el => el.props.text)).toContain('削除の途中でエラーになりました: 想定外')
     expect(mainButton().props.disabled).toBe(false)
     expect(textOf(mainButton().props)).toBe('🗑 ゴミ箱に移動')
-    const warn = els('p').find(el => textOf(el.props) === '⚠️ ')!
+    const warn = els('p').find(el => (el.props as any)['data-note'] === 'warn')!
     expect(String(warn.props.className)).toContain('select-text')
     fake.teardownResult = async () => [done('hanamii')]
     await press()

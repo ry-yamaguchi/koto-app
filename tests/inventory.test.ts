@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  INVENTORY_KINDS,
   parseLocalRecords, buildInventory, sumMonthly, unknownCount, totalNotice, monthlyYenFor, kindLabel, costNote,
 } from '../src/shared/inventory'
 
@@ -65,7 +66,7 @@ describe('さくら側の実物と突き合わせる', () => {
     const orphan = rows.find(r => r.id === 'zzzz-9999')
     expect(orphan).toBeDefined()
     expect(orphan!.project).toBeNull()
-    expect(orphan!.note).toContain('このパソコンの Koto の記録にありません')
+    expect(orphan!.note).toContain('この Mac の Koto に記録されていません')
     // 0.6.21（作者の決定 2026-10-01）: Koto が主語の「心当たりがありません」は「記録にありません」に揃えた。直す前の言い方は戻さない
     expect(orphan!.note).not.toContain('心当たりがありません')
   })
@@ -101,15 +102,15 @@ describe('費用', () => {
   })
 
   it('★ 実額はコントロールパネルで確かめてもらう（按分できないため）', () => {
-    const t = totalNotice(rows)
-    expect(t).toContain('935')
-    expect(t).toContain('Koto の記録にありません')
+    const t = totalNotice(rows, [])
+    expect(t).not.toContain('935') // 合計は画面の見出し（月額 N円）が言う
+    expect(t).toContain('Koto に記録されていないものが 1件あります')
     expect(t).not.toContain('心当たりがありません') // 0.6.21: 直す前の言い方は戻さない
     expect(t).toContain('コントロールパネル')
   })
 
   it('何も無ければ、そう言う', () => {
-    expect(totalNotice([])).toContain('見つかりませんでした')
+    expect(totalNotice([], [])).toContain('月額が続くものはありません')
   })
 
   it('画面に出す名前は日本語', () => {
@@ -189,20 +190,20 @@ describe('buildInventory: apprun-app の行に scaleMin が乗る', () => {
   it('★★ min≥1 のアプリしか無いとき、totalNotice は「かかり続けるものは見つかりませんでした」と言わない', () => {
     const rows = buildInventory({ actual: actualWarm, records: [] })
     expect(sumMonthly(rows)).toBe(0) // 従量なので固定額の合計は0のまま（正しい）
-    const notice = totalNotice(rows)
-    expect(notice).not.toContain('月額でかかり続けるものは見つかりませんでした')
+    const notice = totalNotice(rows, [])
+    expect(notice).not.toContain('月額が続くものはありません')
     expect(notice).toContain('可能性があります')
   })
 
   it('★ min が不明のアプリしか無いときも、totalNotice は「見つかりませんでした」と言わない', () => {
     const rows = buildInventory({ actual: actualUnknown, records: [] })
-    const notice = totalNotice(rows)
-    expect(notice).not.toContain('月額でかかり続けるものは見つかりませんでした')
+    const notice = totalNotice(rows, [])
+    expect(notice).not.toContain('月額が続くものはありません')
   })
 
-  it('min=0（従来どおりの意味での従量）しか無ければ、これまでどおり「見つかりませんでした」', () => {
+  it('min=0（従来どおりの意味での従量）しか無ければ、これまでどおり「ありません」', () => {
     const rows = buildInventory({ actual: [{ kind: 'apprun-app' as const, id: 'a', name: 'a', scaleMin: 0 }], records: [] })
-    expect(totalNotice(rows)).toContain('月額でかかり続けるものは見つかりませんでした')
+    expect(totalNotice(rows, [])).toContain('月額が続くものはありません')
   })
 })
 
@@ -214,16 +215,20 @@ describe('棚卸しが画面まで届いている', () => {
   // 途中で切れて偽陰性になる／次のハンドラへ食い込んで偽陽性になる。実際の閉じ `  })`
   // まで＝呼び出し側の実態に合わせて境界を取る。tests/appLog.test.ts の handlerBody と同じ作法）。
   function inventoryHandlerBody(): string {
-    const src = read('src/main/ipc/cloud.ts')
-    const at = src.indexOf("ipcMain.handle('cloud:inventory'")
+    // 0.6.41: 本体は cloudInventory.ts（collectInventory）へ切り出した。登録だけが ipcMain を持つ
+    const src = read('src/main/ipc/cloudInventory.ts')
+    const at = src.indexOf('export async function collectInventory(')
     expect(at).toBeGreaterThan(-1)
-    const closeAt = src.indexOf('\n  })', at)
+    const closeAt = src.indexOf('\n}\n', at)
     expect(closeAt).toBeGreaterThan(at)
     return src.slice(at, closeAt)
   }
 
   it('main / preload / 型 の3点が揃っている（掟6）', () => {
-    expect(read('src/main/ipc/cloud.ts')).toContain("ipcMain.handle('cloud:inventory'")
+    expect(read('src/main/ipc/cloudInventory.ts')).toContain("ipcMain.handle('cloud:inventory'")
+    // cloud.ts には登録が残っていない（1つだけ・登録の呼び出しだけ）
+    expect(read('src/main/ipc/cloud.ts')).not.toContain("ipcMain.handle('cloud:inventory'")
+    expect(read('src/main/ipc/cloud.ts')).toContain('registerInventoryHandler()')
     expect(read('src/main/preload.ts')).toContain("ipcRenderer.invoke('cloud:inventory'")
     expect(read('src/renderer/global.d.ts')).toContain('inventory(projects: unknown)')
   })
@@ -245,12 +250,14 @@ describe('棚卸しが画面まで届いている', () => {
     expect(body).toContain('partial')
     // 4種類（アプリ・コンテナレジストリ・データの保存場所・専有型のクラスタ）それぞれの
     // 失敗が、それぞれ名指しで failed に積まれること（1つに丸めない）。
-    expect(body).toContain("failed.push('公開したアプリ')")
-    expect(body).toContain("failed.push('コンテナレジストリ')")
+    expect(body).toContain('failed.push(INVENTORY_KIND_NAME.app)')
+    expect(body).toContain('failed.push(INVENTORY_KIND_NAME.registry)')
     expect(body).not.toContain("failed.push('イメージの置き場") // 0.6.21: 直す前の言い方は戻さない
-    expect(body).toContain("failed.push('データの保存場所')")
-    expect(body).toContain("failed.push('専有型のクラスタ')")
-    expect(read('src/renderer/components/PublishedInventoryCard.tsx')).toContain('この一覧に出ていない')
+    expect(body).toContain('failed.push(INVENTORY_KIND_NAME.storage)')
+    expect(body).toContain('failed.push(INVENTORY_KIND_NAME.cluster)')
+    // 4種の名前は shared/inventory.ts の1か所（1字も変えない）
+    expect(INVENTORY_KINDS).toEqual(['公開したアプリ', 'コンテナレジストリ', 'データの保存場所', '専有型のクラスタ'])
+    expect(read('src/renderer/components/InventoryResultView.tsx')).toContain('一覧に無い')
   })
 
   it('★ 勝手に通信しない（押したときだけ調べる）', () => {
@@ -262,37 +269,44 @@ describe('棚卸しが画面まで届いている', () => {
 
   // 0.6.22 の3B-5: カードを PublishedListModal.tsx から切り出した。切り出したカードを一覧が描いていなければ、棚卸しが画面から消える
   // （型は通る・カードの文字列のテストは緑のまま）。一覧が描く形を固定し、一覧の側に棚卸しの状態・問い合わせが戻っていないことも見る。
-  it('★★ 一覧は棚卸しのカードを描く（workspace を渡す）。カードの状態・問い合わせは一覧に戻っていない', () => {
+  it('★★ 棚卸しのカードは「💰 費用と上限」の窓（CostModal）が描く（workspace を渡す）。📡 の一覧には無く、カードの状態・問い合わせも一覧に戻っていない', () => {
     const list = read('src/renderer/components/PublishedListModal.tsx')
-    expect(list).toContain("import PublishedInventoryCard from './PublishedInventoryCard'")
-    expect(list).toContain('<PublishedInventoryCard workspace={workspace} />')
+    const cost = read('src/renderer/components/CostModal.tsx')
+    expect(cost).toContain("import PublishedInventoryCard from './PublishedInventoryCard'")
+    expect(cost).toContain('<PublishedInventoryCard workspace={workspace} />')
+    expect(list).not.toContain('PublishedInventoryCard')
     expect(list).not.toContain('runInventory')
     expect(list).not.toContain('cloud.inventory(')
-    expect(list).not.toContain('さくら側にあるものと、かかっている費用</h3>')
+    expect(list).not.toContain('さくら側にあるものと費用</h3>')
     expect(read('src/renderer/components/PublishedInventoryCard.tsx')).toContain('window.electronAPI.cloud.inventory(')
   })
 
   // 専有型の行のボタンが「🗑 削除」になった（V1）ので、カードは行のボタンの名前を言わず「🗑」と言う。直す前の「🗑 破棄」へは戻さない。
-  it('★ カードの案内は、上の一覧の 🗑 を指す（「🗑 破棄」と呼ばない・専有型の行は「🗑 削除」）', () => {
+  it('★ カードの案内は、📡 公開したもの一覧の 🗑 を指す（「上の一覧」と呼ばない・「🗑 破棄」と呼ばない・専有型の行は「🗑 削除」）', () => {
+    const view = read('src/renderer/components/InventoryResultView.tsx')
     const card = read('src/renderer/components/PublishedInventoryCard.tsx')
-    expect(card).toContain('Koto から消せるものは上の一覧の 🗑 から、そうでないものは')
-    expect(card).not.toContain('🗑 破棄')
+    expect(view).toContain('記録にあるものは 📡 公開したもの一覧の 🗑 から、無いものは')
+    expect(card).toContain('<b className="text-ink">Koto の記録に無いもの（別のパソコンや手動で作ったもの）は、📡 公開したもの一覧に出ません。</b>')
+    for (const t of [view, card]) {
+      expect(t).not.toContain('上の一覧')
+      expect(t).not.toContain('🗑 破棄')
+    }
   })
 
   it('★ 合計を、文章の中に埋めない（いちばん見たい数字）', () => {
-    const card = read('src/renderer/components/PublishedInventoryCard.tsx')
+    const card = read('src/renderer/components/InventoryResultView.tsx')
     expect(card).toMatch(/月額 \{\(inventory\.totalYen \?\? 0\)\.toLocaleString\(\)\}円/)
+    expect(card).toContain('月額 確認できませんでした')
   })
 
   it('★ どのキーで調べたかを出す（別のアカウントを見ていないか分かるように）', () => {
-    const card = read('src/renderer/components/PublishedInventoryCard.tsx')
-    expect(card).toContain('調べたキー')
-    expect(card).toContain('getActiveCloudKeyId')
+    expect(read('src/renderer/components/InventoryResultView.tsx')).toContain('調べたキー')
+    expect(read('src/renderer/components/PublishedInventoryCard.tsx')).toContain('getActiveCloudKeyId')
   })
 
   it('心当たりの無いものは、行き先まで示す', () => {
-    const card = read('src/renderer/components/PublishedInventoryCard.tsx')
-    expect(card).toContain('このパソコンの Koto の記録にありません')
+    const card = read('src/renderer/components/InventoryResultView.tsx')
+    expect(card).toContain('この Mac の Koto に記録されていません')
     expect(card).not.toContain('心当たりがありません') // 0.6.21: 直す前の言い方は戻さない（利用者に向けた「心当たりが無ければ」は残す）
     expect(card).toContain('コントロールパネル')
   })
@@ -310,7 +324,8 @@ describe('棚卸しが画面まで届いている', () => {
   // ── 専有型のクラスタの突き合わせ（手元の .sakuraide.json の clusterID）─────────
   it('専有型のクラスタは readApprunDedicatedFs で読んだ clusterID を使って突き合わせる', () => {
     const body = inventoryHandlerBody()
-    expect(body).toContain('readApprunDedicatedFs(')
+    expect(read('src/main/ipc/cloudInventory.ts')).toContain('readApprunDedicatedFs(dir)')
+    expect(body).toContain('deps.readClusterId(r.dir)')
     expect(body).toContain('clusterIds')
   })
 
@@ -318,8 +333,8 @@ describe('棚卸しが画面まで届いている', () => {
   // 見て自前で文言を組み立てていると、inventory.ts 側をいくら直しても画面には届かない
   // （2026-09-09 検分時点の実際の形がこれだった）。**呼び出し側**を固定する。
   it('★ 一覧の費用表示は costNote(r) を使う（r.monthlyYen 直読みの複製をしていない）', () => {
-    const card = read('src/renderer/components/PublishedInventoryCard.tsx')
-    expect(card).toContain("import { kindLabel, costNote } from '../../shared/inventory'")
+    const card = read('src/renderer/components/InventoryResultView.tsx')
+    expect(card).toContain("import { kindLabel, costNote, inventoryCoverage, inventoryEmptyText } from '../../shared/inventory'")
     expect(card).toContain('{costNote(r)}')
     // 直す前の形（金額の有無だけで「従量（待機中はほぼゼロ）」を出す複製）が残っていないこと
     expect(card).not.toMatch(/r\.monthlyYen > 0 \? `月額\$\{r\.monthlyYen\}円` : '従量/)
@@ -356,8 +371,8 @@ describe('専有型のクラスタ（dedicated-cluster）が棚卸しに出る',
   it('★★ 専有型のクラスタしか無いとき、totalNotice は「見つかりませんでした」と言わない', () => {
     const rows = buildInventory({ actual: [{ kind: 'dedicated-cluster', id: 'c1', name: 'c1' }], records: [] })
     expect(sumMonthly(rows)).toBe(0) // 金額は不明のまま（0円と決めつけているわけではない）
-    const notice = totalNotice(rows)
-    expect(notice).not.toContain('月額でかかり続けるものは見つかりませんでした')
+    const notice = totalNotice(rows, [])
+    expect(notice).not.toContain('月額が続くものはありません')
   })
 
   it('手元の記録（clusterIds）と一致すれば、そのプロジェクトのものと分かる', () => {
@@ -381,7 +396,7 @@ describe('専有型のクラスタ（dedicated-cluster）が棚卸しに出る',
       records,
     })
     expect(rows[0].project).toBeNull()
-    expect(rows[0].note).toContain('Koto の記録にありません')
+    expect(rows[0].note).toContain('Koto に記録されていません')
     expect(rows[0].note).not.toContain('心当たりがありません') // 0.6.21: 直す前の言い方は戻さない
   })
 

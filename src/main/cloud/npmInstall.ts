@@ -255,13 +255,13 @@ export async function installDependencies(
     const hint = loginPathHintForMissingTool()
     return {
       ok: false, nativeBlocked: [], log: '',
-      message: 'このアプリはライブラリを使っていますが、インストールに使うツール（npm）が見つかりませんでした。'
-        + 'Node.js をインストールしてから、もう一度お試しください。'
+      message: 'npm が見つかりません。'
+        + 'Node.js をインストールして、再度お試しください。'
         + (hint ? `\n${hint}` : ''),
     }
   }
 
-  onProgress?.('📚 ライブラリを用意しています…（時間がかかることがあります）')
+  onProgress?.('ライブラリを用意しています…')
   const r = await new Promise<{ ok: boolean; out: string }>(resolve => {
     execFile(
       'npm',
@@ -297,8 +297,7 @@ export async function installDependencies(
       ok: false, nativeBlocked: [], log,
       // 固定の文で原文（npm の出力）を捨てない。先頭が警告の行でも原因が残るよう、npm の失敗の行を優先する
       message: withFailureDetail(
-        'ライブラリを用意できませんでした。package.json に書かれた名前が正しいか、'
-          + 'インターネットに接続できているかを確かめてください。',
+        'ライブラリを用意できませんでした。package.json の名前と接続を確認してください。',
         failure,
       ),
     }

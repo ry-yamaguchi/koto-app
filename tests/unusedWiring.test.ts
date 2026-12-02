@@ -330,13 +330,13 @@ describe('UnusedFilesSection: 掟5（UIの文法）', () => {
     // 対象外のときの理由文（旧: 「静的サイトではないため」は roadmap #22 で Node/PHP にも
     // 対応したため無くなった。いまは projectDir が不正なときだけ）
     expect(s).not.toContain('静的サイトではないため')
-    expect(s).toContain('いまは確認できません（プロジェクトが選ばれていない可能性があります）')
-    expect(s).toContain('⚠️')
+    expect(s).toContain('確認できません。')
+    expect(s).not.toContain('⚠️')
     // 0件のときの表示: 手順3 事前チェック（AppRunPanel.tsx）・手順4 セキュリティチェックと同じ
     // 「全部✅→1行に畳む」表記に揃えた（判断6・2026-09-11、foldUnused）。
-    expect(s).toContain('✅ 問題なし（内訳を見る）')
+    expect(s).toContain('問題なし（内訳を見る）')
     // W-112（2026-09-27 決定・案1）: 「全部使われています」の断言ではなく、控えめな言い方にする
-    expect(s).toContain('使われていないように見えるファイルは見つかりませんでした（ファイル名がどこかに書かれているかで判断しています）。')
+    expect(s).toContain('使われていないファイルは見つかりませんでした。')
     expect(s).not.toContain('すべてのファイルが、どこかのページ・コードから使われています。') // 直す前の形
     expect(s).toContain('🧹 使われていないファイルの確認')
     // 対象外のときは移動ボタンを出さない（対象が無いので押せる必要が無い）。
@@ -351,10 +351,10 @@ describe('UnusedFilesSection: 掟5（UIの文法）', () => {
   it('runtime:dynamic のときは一覧の上に但し書きを出す（0件のときは出さない）', () => {
     const s = src()
     expect(s).toContain("runtime === 'dynamic' && (")
-    expect(s).toContain('プログラムが動くタイプです')
+    expect(s).toContain('実行時にファイル名を組み立てていると')
     // 0件（✅の節）の描画ブロックには但し書きの文言が無い
-    const okAt = s.indexOf('✅ 問題なし（内訳を見る）')
-    const dynamicAt = s.indexOf('プログラムが動くタイプです')
+    const okAt = s.indexOf('問題なし（内訳を見る）')
+    const dynamicAt = s.indexOf('実行時にファイル名を組み立てていると')
     expect(okAt).toBeGreaterThan(-1)
     expect(dynamicAt).toBeGreaterThan(okAt) // 但し書きは0件の分岐より後（unused.length>0の分岐）にある
   })
@@ -395,7 +395,7 @@ describe('UnusedFilesSection: 掟5（UIの文法）', () => {
     const s = src()
     const at = s.indexOf('{note && <p')
     expect(at).toBeGreaterThan(-1)
-    expect(s.slice(at, at + 80)).toContain('select-text')
+    expect(s.slice(at, at + 160)).toContain('select-text')
   })
 
   it('snapshotOk を読んで表示する（MigrateNotice の「snapshotOk を読まない」抜けを引き継がない）', () => {

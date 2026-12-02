@@ -649,7 +649,7 @@ export function startClaudeChat(params: StartClaudeChatParams, sdkOverride?: Cla
                 try { notice = await writeWatch.finish() } catch { notice = null }
                 if (notice) route({ kind: 'writeCheck', text: notice.text, marks: notice.marks, projectDir })
               }
-              route(failed ? { ...event, isError: true } : event)
+              route({ ...event, resumedFrom: resumeThisRun ?? null, ...(failed ? { isError: true } : {}) })
               if (failed) { failedResultSeen = true; releaseFailure() }
               continue
             }
@@ -664,7 +664,7 @@ export function startClaudeChat(params: StartClaudeChatParams, sdkOverride?: Cla
         }
         flushPending()
         if (!sawTerminal && !abortController.signal.aborted) {
-          deliver({ kind: 'error', message: '応答が予期せず終了しました。もう一度お試しください。' })
+          deliver({ kind: 'error', message: '応答が途中で終了しました。再度送信してください。' })
         }
         return { ok: true, emittedAny }
       } catch (e: any) {

@@ -24,6 +24,7 @@ import { installDependencies } from './npmInstall'
 import { awaitLoginPath } from '../loginPath'
 import { commandFailureOf } from '../ipc/commandFailure'
 import { classifyFailure, failureText } from '../../shared/failureText'
+import { joinFailureDetail } from '../../shared/failureDetail'
 
 // ── 出力上限・タイムアウト（crane の build/push は時間がかかり得る） ──
 const OUTPUT_MAX = 16000
@@ -444,7 +445,7 @@ export async function stageAndTar(
       // 名前を全部並べると、当てはまらない説明を付けてしまう（検分の指摘・2026-09-17）。
       throw new Error(nativeDepsMessageForBlocked(r.nativeBlocked))
     }
-    opts?.onProgress?.(`📚 ライブラリ ${deps.names.length}件を用意しました`)
+    opts?.onProgress?.(`ライブラリ ${deps.names.length}件を用意しました`)
   }
 
   // ── 書庫にする直前に、ステージング全体の mode をそろえる（検分の指摘・2026-09-16）──
@@ -465,7 +466,7 @@ export async function stageAndTar(
     if (classifyFailure(local).kind.startsWith('fs-')) {
       throw Object.assign(new Error(failureText(local)), { diagnosed: true })
     }
-    throw new Error(`イメージのレイヤー（公開するファイル）の作成に失敗しました: ${summarizeStderr(r.stderr)}`)
+    throw new Error(joinFailureDetail('公開するファイルを組み立てられませんでした。', summarizeStderr(r.stderr)))
   }
   return layer
 }

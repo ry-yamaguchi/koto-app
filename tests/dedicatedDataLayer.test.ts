@@ -209,7 +209,7 @@ describe('AppRun 専有型の⑧公開: 古い koto-data を差し替えたら�
     // **画面に出る形で知らせる**（warnings は⑧の結果の枠に出る）
     const note = (r.warnings ?? []).join('\n')
     expect(note).toContain('koto-data.cjs')
-    expect(note).toContain('差し替えました')
+    expect(note).toContain('更新しました')
   })
 
   it('★ 差し替えていない回は、余計な知らせを出さない', async () => {
@@ -217,7 +217,7 @@ describe('AppRun 専有型の⑧公開: 古い koto-data を差し替えたら�
     fs.writeFileSync(path.join(projectDir, 'koto-data.cjs'), TEMPLATE_CJS, 'utf-8')   // 既に新しい版
     const r = await run()
     expect(r.ok).toBe(true)
-    expect((r.warnings ?? []).join('\n')).not.toContain('差し替えました')
+    expect((r.warnings ?? []).join('\n')).not.toContain('更新しました')
   })
 
   // ★ ここを踏み外すと、データベース版に差し替えた利用者の仕事を消す
@@ -242,6 +242,6 @@ describe('AppRun 専有型の⑧公開: 古い koto-data を差し替えたら�
     expect(r.ok).toBe(false)
     expect(h.flowCalls).toBe(0)                       // 公開そのものは進んでいない
     expect(String(r.message)).toContain('koto-data.cjs')
-    expect(String(r.message)).toContain('差し替えました')
+    expect(String(r.message)).toContain('更新しました')
   })
 })

@@ -179,7 +179,7 @@ async function runReal(c: Case, buckets: string[]) {
 
 const SCENES: Array<{ title: string; buckets: string[]; sibling: () => void; reason: RegExp }> = [
   { title: '複製（twin）1件', buckets: [A], sibling: () => putTwin([A]), reason: /フォルダ『myapp copy』も同じデータを使っています。/ },
-  { title: '確かめられない兄弟（unread）', buckets: [A], sibling: () => putUnreadSibling(), reason: /フォルダ『broken-env』の記録を読めないため、同じデータを使っているか確かめられませんでした。/ },
+  { title: '確かめられない兄弟（unread）', buckets: [A], sibling: () => putUnreadSibling(), reason: /フォルダ『broken-env』の記録を読めないため、同じデータを使っているか確認できませんでした。/ },
   { title: '複製（twin）2件', buckets: [A, B], sibling: () => putTwin([A, B]), reason: /フォルダ『myapp copy』も同じデータを使っています。/ },
 ]
 
@@ -230,7 +230,7 @@ describe('★★★ 双子: 画面が組んだ結果と、本物の main が同�
     }
   }
 
-  it('見出しは公開先の言葉で言い分ける（共用型・HANAMII は「⚠️ 破棄していません」・専有型は「⚠️ 削除していません」）。HANAMII の main の結果は今までどおり「✅ 破棄しました」', async () => {
+  it('見出しは公開先の言葉で言い分ける（共用型・HANAMII は「破棄していません」・専有型は「削除していません」）。HANAMII の main の結果は今までどおり「破棄しました」', async () => {
     const heads: string[] = []
     for (const c of CASES) {
       resetHarness(); fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(copyDir(), { recursive: true, force: true }); dir = newProjectDir()
@@ -239,10 +239,10 @@ describe('★★★ 双子: 画面が組んだ結果と、本物の main が同�
       heads.push(teardownHeadlineOf(c.spec.toView((r.out as any).result), c.spec.words).text)
       if (c.target === 'hanamii') {
         const main = c.mainView(await c.mainCall(shownPlacementsOf(r.facts)))
-        expect(teardownHeadlineOf(main, c.spec.words).text).toBe('✅ 破棄しました')
+        expect(teardownHeadlineOf(main, c.spec.words).text).toBe('破棄しました')
       }
     }
-    expect(heads).toEqual(['⚠️ 破棄していません', '⚠️ 破棄していません', '⚠️ 削除していません'])
+    expect(heads).toEqual(['破棄していません', '破棄していません', '削除していません'])
   })
 
   it('対照: 複製がいなければ、3つとも今までどおり確認が出て invoke に進む（この試験が門を見ていることの確認）', async () => {
@@ -265,7 +265,7 @@ describe('★★★ 双子: 画面が組んだ結果と、本物の main が同�
       expect(r.facts.placements.map(p => !!p.keep), c.name).toEqual([true, false])
       expect(r.asked, c.name).toHaveLength(1)
       expect(r.invokes, c.name).toBe(1)
-      expect(String(r.asked[0].body), c.name).toContain(`保存場所『${B}』にある、このプロジェクトのデータ`)
+      expect(String(r.asked[0].body), c.name).toContain(`保存場所『${B}』のデータ`)
     }
   })
 })
@@ -326,10 +326,10 @@ describe('★★★ プロジェクトの削除（PD-1）: 共用型の行の段
     return { deps, trashed }
   }
   const resultsHtml = (run: Parameters<typeof ProjectDeleteResults>[0]['run']) => text(renderToStaticMarkup(createElement(ProjectDeleteResults, { run, showBlockNote: true })))
-  const REVIEW_HEAD = '破棄は済みましたが、残ったものがあります。'
+  const REVIEW_HEAD = '破棄しましたが、残っているものがあります。'
   const writeSharedRowMeta = () => fs.writeFileSync(path.join(dir, '.sakuraide.json'), JSON.stringify({ name: 'myapp', publish: { targets: { 'sakura-apprun': ROW } } }), 'utf-8')
 
-  it('★★★ 共用型の行はあるが state にアプリが無く、保存場所が全部 keep（行のある幽霊の行）: 確認 0・cloud:teardown 0・要求 0 件。phase は review・見出し「⚠️ 破棄していません」・月額の警告・フォルダはまだ移さない。2回目の押しで移る', async () => {
+  it('★★★ 共用型の行はあるが state にアプリが無く、保存場所が全部 keep（行のある幽霊の行）: 確認 0・cloud:teardown 0・要求 0 件。phase は review・見出し「破棄していません」・月額の警告・フォルダはまだ移さない。2回目の押しで移る', async () => {
     setup(dir, { env: [A], resources: [bucketRef(A)] })
     writeSharedRowMeta()
     putTwin([A])
@@ -353,8 +353,8 @@ describe('★★★ プロジェクトの削除（PD-1）: 共用型の行の段
     expect(step.view.warnings.length, '月額の警告は残る').toBeGreaterThan(0)
     expect(trashed, '見せてから移す。1回目の押しでは移さない').toEqual([])
     const t = resultsHtml(r)
-    expect(t).toContain('⚠️ 破棄していません')
-    expect(t).not.toContain('✅ 破棄しました')
+    expect(t).toContain('破棄していません')
+    expect(t).not.toContain('破棄しました')
     expect(t).not.toContain(REVIEW_HEAD)
     expect(t).toContain('月額495円（税込）')
     expect(t).toContain('「🗑 ゴミ箱に移動」を押すと、フォルダをゴミ箱へ移します。')
@@ -390,7 +390,7 @@ describe('★★★ プロジェクトの削除（PD-1）: 共用型の行の段
     if (step.kind !== 'done') throw new Error('done のはず')
     expect(step).toMatchObject({ target: 'sakura-apprun', kind: 'done', leftover: true, label: '保存場所' })
     expect(step.view).toMatchObject({ ok: true, keptOnly: true })
-    expect(resultsHtml(r)).toContain('⚠️ 破棄していません')
+    expect(resultsHtml(r)).toContain('破棄していません')
     expect(trashed).toEqual([])
     const second = await pressProjectDelete(dir, { plan, run: r, seen: facts }, true, deps)
     expect(second.run.phase).toBe('trashed')
@@ -444,6 +444,6 @@ describe('★★★ プロジェクトの削除（PD-1）: 共用型の行の段
     expect(r.steps.map(s => s.kind)).toEqual(['done', 'nothingToDo'])
     const t = resultsHtml(r)
     expect(t.match(/月額495円/g) ?? [], '月額の警告が2回出た').toHaveLength(1)
-    expect(t).toContain('⚠️ 破棄していません')
+    expect(t).toContain('破棄していません')
   })
 })

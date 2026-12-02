@@ -98,8 +98,8 @@ export function assetSavedNote(relPath: string, purpose: AssetPurpose): string {
   //   わざわざ書くと「まずいことをしたのか」と誤解させる。
   //   断りが要るのは逆の場合（素材＝公開されない）だけ。
   return purpose === 'material'
-    ? `📁 画像を「${relPath}」に置きました（公開されません）。`
-    : `📁 画像を「${relPath}」に入れました。`
+    ? `画像を「${relPath}」に置きました（公開されません）。`
+    : `画像を「${relPath}」に入れました。`
 }
 
 /**
@@ -112,7 +112,7 @@ export function assetSavedNote(relPath: string, purpose: AssetPurpose): string {
  */
 export function useImageHint(count: number): string {
   const what = count > 1 ? 'これらの画像' : 'この画像'
-  return `💡 ${what}をアプリで使うなら、画像の下の【📁 ${ASSET_USE_LABEL}】を押してください。押すと、続きは自動で進みます。`
+  return `${what}をアプリで使うなら、【📁 ${ASSET_USE_LABEL}】を押してください。`
 }
 
 /**

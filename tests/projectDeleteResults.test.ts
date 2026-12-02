@@ -27,10 +27,10 @@ const done = (target: ProjectDeleteStep['target'], over: Partial<TeardownView> =
   ({ target, kind: 'done', view: view(over), words: target === 'hanamii' ? HANAMII_TEARDOWN_WORDS : SHARED_TEARDOWN_WORDS })
 const html = (run: ProjectDeletePhase, showBlockNote = true) => renderToStaticMarkup(createElement(ProjectDeleteResults, { run, showBlockNote }))
 
-const STOPPED_HEAD = '破棄を完了できなかったため、プロジェクトの削除を中止しました。'
-const STOPPED_TAIL = 'このままフォルダを削除すると、どこに何を公開したかの記録も消えて、Koto から破棄できなくなります。【公開】の画面から破棄するか、各サービスの管理画面で削除してください。'
-const REVIEW_HEAD = '破棄は済みましたが、残ったものがあります。'
-const REVIEW_TAIL = '「🗑 ゴミ箱に移動」を押すと、フォルダをゴミ箱へ移します。残ったものは、各サービスの管理画面から削除できます。ほかのプロジェクトも使う保存場所とコンテナレジストリは、消さないでください。消すと、保存場所はそのプロジェクトのデータが消え、コンテナレジストリはそのアプリが止まります。'
+const STOPPED_HEAD = '破棄を完了できなかったため、削除を中止しました。'
+const STOPPED_TAIL = '削除すると、公開の記録も消え、Koto から破棄できなくなります。【公開】から破棄するか、各サービスの管理画面で削除してください。'
+const REVIEW_HEAD = '破棄しましたが、残っているものがあります。'
+const REVIEW_TAIL = '「🗑 ゴミ箱に移動」を押すと、フォルダをゴミ箱へ移します。残ったものは各サービスの管理画面で削除できます。ほかのプロジェクトも使う保存場所・コンテナレジストリを削除すると、そのデータが消え、アプリが止まります。'
 
 describe('phase ごとの見出しと末尾', () => {
   it('★★★ trashed は何も描かない（ダイアログはもう閉じている）', () => {
@@ -60,7 +60,7 @@ describe('phase ごとの見出しと末尾', () => {
 })
 
 describe('twinsGone（0.6.24 R2-e）: main の断りの文を、選択・コピーできる形でそのまま出す。移していない', () => {
-  const MESSAGE = '同じ公開の記録を持つフォルダが見つからなくなったため、移していません。もう一度「ゴミ箱に移動」を押すと、破棄から始めます。'
+  const MESSAGE = '同じ公開の記録を持つフォルダが見つからなくなったため、削除していません。再度「🗑 ゴミ箱に移動」を押すと、破棄から始めます。'
   it('★★★ 見出し・末尾は出さず、済んだ公開先の結果 → main の文（コピーつき）の順。stopped・review の文は出さない', () => {
     const h = html({ phase: 'twinsGone', steps: [done('sakura-apprun')], message: MESSAGE })
     expect(h).toContain(`data-project-delete-result="twinsGone"`)
@@ -77,16 +77,16 @@ describe('step: 結果の部品で出すもの・1 行で出すもの', () => {
     expect(h.match(/data-teardown-result/g)).toHaveLength(2)
     expect(h).toContain('🌸 HANAMII')
     expect(h).toContain('📦 さくらのAppRun')
-    expect(h).toContain('✅ 破棄しました')
-    expect(h).toContain('✅ アプリを削除しました')
-    expect(h).toContain('⚠️ 鍵を無効にできませんでした')
+    expect(h).toContain('破棄しました')
+    expect(h).toContain('アプリを削除しました')
+    expect(h).toContain('鍵を無効にできませんでした')
     expect(h).toContain('data-teardown-warnings')
   })
 
   it('★★ 失敗の結果（view あり）は、部品が出す失敗の見出しと理由（選択・コピーできる）で出る。管理画面への案内は公開先ごとの行き先', () => {
     const failedView = view({ ok: false, state: 'failed', appDeleted: false, executed: [], message: 'HANAMII へ頼めませんでした', remaining: [{ kind: 'service', label: 'HANAMII のプロジェクト' } as any] })
     const h = html({ phase: 'stopped', steps: [{ target: 'hanamii', kind: 'failed', line: 'HANAMII: HANAMII へ頼めませんでした', view: failedView, words: HANAMII_TEARDOWN_WORDS }] })
-    expect(h).toContain('⚠️ 破棄できませんでした')
+    expect(h).toContain('破棄できませんでした')
     expect(h).toContain('HANAMII へ頼めませんでした')
     expect(h).toContain('select-text')
     expect(h).toContain('https://hanamii.jp/')
@@ -94,7 +94,7 @@ describe('step: 結果の部品で出すもの・1 行で出すもの', () => {
 
   it('★★ 途中で止まった結果の「しばらくして…もう一度押してください」は、この画面のボタン名（「🗑 ゴミ箱に移動」）を言う', () => {
     const h = html({ phase: 'stopped', steps: [done('hanamii', { ok: false, state: 'inProgress', executed: [], inProgress: [{ kind: 'service', label: 'HANAMII のプロジェクト' } as any] })] })
-    expect(h).toContain('破棄中です。しばらくして「🗑 ゴミ箱に移動」をもう一度押してください。')
+    expect(h).toContain('しばらくして再度「🗑 ゴミ箱に移動」を押してください。')
   })
 
   it('★★ 結果の部品を持たない失敗（専有型の砦・例外）は、文を選択できる 1 行で出す', () => {
@@ -109,8 +109,8 @@ describe('step: 結果の部品で出すもの・1 行で出すもの', () => {
   })
 
   it('★★ 消すものが無い（nothingToDo）は、失敗の赤ではなく中立の 1 行「公開先: 文」', () => {
-    const h = html({ phase: 'review', steps: [{ target: 'sakura-apprun', kind: 'nothingToDo', message: '公開されていないため、破棄するものはありません。' }, done('hanamii', { warnings: ['x'] })] })
-    expect(h).toMatch(/<p class="[^"]*text-ink-secondary[^"]*select-text[^"]*">📦 さくらのAppRun: 公開されていないため、破棄するものはありません。<\/p>/)
+    const h = html({ phase: 'review', steps: [{ target: 'sakura-apprun', kind: 'nothingToDo', message: '破棄するものはありません。' }, done('hanamii', { warnings: ['x'] })] })
+    expect(h).toMatch(/<p class="[^"]*text-ink-secondary[^"]*select-text[^"]*">📦 さくらのAppRun: 破棄するものはありません。<\/p>/)
     expect(h).not.toMatch(/text-brand-red[^>]*>📦 さくらのAppRun: 公開されていない/)
   })
 
@@ -129,10 +129,10 @@ describe('step: 結果の部品で出すもの・1 行で出すもの', () => {
 describe('blocked・trashFailed', () => {
   it('★★★ blocked（走っている操作）: showBlockNote が true なら止める文を ⚠️ つきで出す。false なら重ねない（赤い箱がもう同じ文を出している）', () => {
     const run: ProjectDeletePhase = { phase: 'blocked', block: { reason: 'running', op: '公開', target: 'hanamii' }, steps: [] }
-    const note = '⚠️ いまこのプロジェクトの公開が進んでいます。終わってから、もう一度このプロジェクトを削除してください。'
+    const note = '公開が進んでいます。終わってから再度削除してください。'
     expect(html(run, true)).toContain(note)
     expect(html(run, false)).not.toContain('が進んでいます')
-    expect(html(run, false)).not.toContain('⚠️')
+    expect(html(run, false)).not.toContain(note)
   })
 
   // 記録の op は共用型・HANAMII の破棄も専有型の削除も '削除'。結果の欄の止める文は、画面の言葉（破棄／削除）で言う（0.6.22 の決定 D3）
@@ -140,7 +140,7 @@ describe('blocked・trashFailed', () => {
     ['削除', 'sakura-apprun', '破棄'], ['削除', 'hanamii', '破棄'], ['削除', 'sakura-apprun-dedicated', '削除'], ['削除', 'unknown', '削除'], ['公開', 'hanamii', '公開'],
   ] as const)('★★★ blocked（%s・%s）: 「いまこのプロジェクトの%sが進んでいます。…」と言う', (op, target, word) => {
     const h = html({ phase: 'blocked', block: { reason: 'running', op, target }, steps: [] }, true)
-    expect(h).toContain(`⚠️ いまこのプロジェクトの${word}が進んでいます。終わってから、もう一度このプロジェクトを削除してください。`)
+    expect(h).toContain(`${word}が進んでいます。終わってから再度削除してください。`)
   })
 
   it('★★ blocked でも、済んだ公開先の結果（steps）は出す', () => {
@@ -155,8 +155,8 @@ describe('blocked・trashFailed', () => {
   })
 
   it('★★★ trashFailed: 理由を選択・コピーできる形で出す（コピーのボタンつき）。見出し・末尾の文は出さない', () => {
-    const h = html({ phase: 'trashFailed', steps: [done('hanamii')], message: 'プロジェクトを削除できませんでした: 権限がありません' })
-    expect(h).toMatch(/<p class="[^"]*select-text[^"]*">プロジェクトを削除できませんでした: 権限がありません<\/p>/)
+    const h = html({ phase: 'trashFailed', steps: [done('hanamii')], message: '削除できませんでした: 権限がありません' })
+    expect(h).toMatch(/<p class="[^"]*select-text[^"]*">削除できませんでした: 権限がありません<\/p>/)
     expect(h).toContain('>コピー</button>')
     expect(h).toContain('data-teardown-result')
     for (const w of [STOPPED_HEAD, STOPPED_TAIL, REVIEW_HEAD, REVIEW_TAIL]) expect(h).not.toContain(w)

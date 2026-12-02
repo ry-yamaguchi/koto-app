@@ -289,7 +289,7 @@ describe('★★ 鍵はプロジェクト単位: 公開先をまたいでも、�
       for (const caller of CASES) {
         const r = await caller.invoke(dir)
         expect(r.ok, `${hold.name} の最中の ${caller.name}`).toBe(false)
-        expect(r.message, `${hold.name} の最中の ${caller.name}`).toBe('いま別の操作（破棄）を実行中です。終わってからもう一度お試しください。')
+        expect(r.message, `${hold.name} の最中の ${caller.name}`).toBe('いま別の操作（破棄）を実行中です。終わってから再度お試しください。')
       }
       expect(h.calls, hold.name).toEqual(before)
       await held.finish()

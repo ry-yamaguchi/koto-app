@@ -56,7 +56,7 @@ describe('sshFailureOf / sshNetworkFailureText', () => {
     const read = sshNetworkFailureText('', { timedOut: true, readOnly: true })!
     const write = sshNetworkFailureText('', { timedOut: true, checkAt: 'サーバのファイル一覧' })!
     expect(read).toContain('時間内に返事がありませんでした')
-    expect(write).toContain('確かめられていません')
+    expect(write).toContain('確認できていません')
     expect(write).toContain('サーバのファイル一覧')
   })
 
@@ -75,7 +75,8 @@ describe('記録の「予期しない失敗」（projectOps）', () => {
     ops.finishOp(dir, { error: Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('getaddrinfo ENOTFOUND api.vercel.com'), { code: 'ENOTFOUND' }) }) })
     const message = ops.getOps(dir).last!.result!.message!
     const { text, detail } = splitFailureDetail(message)
-    expect(text).toMatch(/^予期しない失敗で止まりました: インターネットに接続できませんでした/)
+    expect(text).toBe('失敗しました。')
+    expect(detail).toMatch(/^インターネットに接続できませんでした/)
     expect(detail).toContain('api.vercel.com')
   })
 
@@ -83,6 +84,6 @@ describe('記録の「予期しない失敗」（projectOps）', () => {
     const dir = '/tmp/koto-failed-result2'
     ops.beginOp(dir, '公開', { target: 'vercel', handler: 'vercel:publish' })
     ops.finishOp(dir, { error: new Error('boom') })
-    expect(ops.getOps(dir).last!.result!.message).toBe('予期しない失敗で止まりました: boom')
+    expect(ops.getOps(dir).last!.result!.message).toBe('失敗しました。\n詳細: boom')
   })
 })

@@ -112,7 +112,7 @@ describe('main: publishApp の歯止め（掟10）', () => {
   })
 
   it('env.json が無ければ stage:invalid で案内する（仕様書 D-4 1-3 の文言）', () => {
-    expect(block).toContain("if (!spec) return { ok: false, stage: 'invalid', message: '公開の設定がありません。手順8の「公開の設定を作る」を押してから、もう一度お試しください' }")
+    expect(block).toContain("if (!spec) return { ok: false, stage: 'invalid', message: '公開の設定がありません。「公開の設定を作る」を押してください。' }")
     expect(block, '旧い丸数字の案内が戻っている').not.toContain('⑧の「公開の設定を作る」')
   })
 
@@ -162,7 +162,7 @@ describe('main: 破棄の入口は apprunDedicated:teardown の1つ（手順6も
     expect(spec).not.toContain('zoneOf: recordedZone')
     expect(spec).toContain('teardownFlow(auth, projectDir, { confirmed: true, progress, onStage })')
     // 破棄は保存場所の片づけまで通る（アプリだけで止まると、クラスタが消えずに課金が続く）
-    expect(spec).toContain('teardownProjectStorage(auth, projectDir, res, progress, onStage, ctx.opts.shownPlacements, hadCompute)')
+    expect(spec).toContain('teardownProjectStorage(auth, projectDir, res, progress, onStage, ctx.opts.shownPlacements, ctx.opts.shownLeftoverMarks, \'shownLeftoverMarks\' in rawOpts, hadCompute)')
     // 公開記録（📡 一覧の行）を片づけるのは main の骨のここだけ（画面は消さない）
     expect(spec).toContain('shouldForgetRecord: s => shouldForgetPublishRecord(s),')
     expect(spec).toContain("forgetRecord: ctx => forgetPublishTargetFs(ctx.projectDir, 'sakura-apprun-dedicated'),")
@@ -269,7 +269,7 @@ describe('IPC 3点セット（掟6）: apprunDedicated:lbAddresses（手順8「�
     const block = handlerBlock('apprunDedicated:lbAddresses')
     expect(block).toContain("ipcMain.handle('apprunDedicated:lbAddresses', async (_, projectDir: unknown, auth: unknown) => {")
     expect(block).toContain("if (typeof projectDir !== 'string' || !projectDir) return { ok: false, message: 'プロジェクトフォルダが不正です' }")
-    expect(block).toContain("if (!isCreds(auth)) return { ok: false, message: 'クラウドのAPIキーが未登録です' }")
+    expect(block).toContain("if (!isCreds(auth)) return { ok: false, message: 'APIキーが未登録です。手順1で登録してください。' }")
     expect(block).toContain('return refreshLbAddresses(auth, projectDir)')
     // 何も作らない・公開の段取りには入らない・独自に一覧を読まない（判断を複製しない）
     for (const w of ['publishAppFlow', 'prepareAppImage', 'createApplication', 'markPendingFs', 'writePublishRecordFs', 'listLoadBalancerNodes', 'readLoadBalancerNodeAddresses']) {

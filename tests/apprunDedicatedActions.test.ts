@@ -123,7 +123,7 @@ describe('runCreate: confirm を通らなければ create は一切呼ばれな�
 //
 // 破棄（手順6）が成功して記録（apprunState）が空になったのに、手順5の節に古い「✅ 作成できました」
 // （前回の createResult）がそのまま出続けていた。かつ、手順6の結果表示自体も「記録がある間だけ」
-// 描く節の中にあったため、破棄が完了した瞬間に自分の「✅ すべて削除しました」も一緒に消えていた。
+// 描く節の中にあったため、破棄が完了した瞬間に自分の「すべて削除しました」も一緒に消えていた。
 // shouldShowCreateResult / shouldShowTeardownResult は、この2つの表示判断を React/DOM から
 // 切り離した純関数として固定する（掟10）。
 
@@ -362,7 +362,7 @@ describe('画面の配線: 手順5・6・7・8 の操作はすべて panelBusy �
 // ── 手順6の確認ダイアログの文面（2026-09-24 Ryosuke 決定「(1)は案2・一貫性が重要」）────────────
 //
 // 案2 では手順6の破棄で**利用者のデータが実際に消える**。それを名指ししない確認は嘘になる。
-// 以前の文面は「次を削除します: アプリ…・クラスタ…／この操作は元に戻せません。
+// 以前の文面は「次を削除します: アプリ…・クラスタ…／元に戻せません。
 // 消さない限り課金が続きます。」で、**保存場所が一覧に入っていなかった。**
 
 describe('手順6の確認ダイアログ: 保存場所を名指しする（案2）', () => {
@@ -370,7 +370,7 @@ describe('手順6の確認ダイアログ: 保存場所を名指しする（案2
   const PLACEMENT = { bucket: 'koto-data-x', prefix: 'projects/myapp/', shared: true }
 
   // W-14（2026-09-27 決定）: 「（中のデータも消えます）」は保存場所そのものが丸ごと消えると
-  // 読めてしまうため「にある、このプロジェクトのデータ」に直した（wording-review.md W-14 の注意）。
+  // 読めてしまうため「のデータ」に直した（wording-review.md W-14 の注意）。
   it('★★ 保存場所があるとき、一覧に名前が入り「このプロジェクトのデータ」と言う', () => {
     const msg = confirmBody({
       targets: TARGETS,
@@ -378,7 +378,7 @@ describe('手順6の確認ダイアログ: 保存場所を名指しする（案2
       dataNote: teardownDataNote(PLACEMENT),
     })
     expect(msg).toContain('保存場所『koto-data-x』')
-    expect(msg).toContain('にある、このプロジェクトのデータ')
+    expect(msg).toContain('のデータ')
     expect(msg).not.toContain('中のデータも消えます')
     // 削除するものの一覧の中に入っている（別の段落に添えるだけではない）
     expect(msg.split('\n\n')[0]).toContain('保存場所『koto-data-x』')
@@ -392,8 +392,8 @@ describe('手順6の確認ダイアログ: 保存場所を名指しする（案2
       dataNote: teardownDataNote(PLACEMENT),
     })
     expect(msg).toContain('ほかのプロジェクトのデータ')
-    expect(msg).toContain('あなたが自分で置いたファイルは残します')
-    expect(msg).toContain('ほかに無ければ')
+    expect(msg).toContain('自分で置いたファイルは残します')
+    expect(msg).toContain('ほかに使うプロジェクトが無ければ')
   })
 
   it('★★ 保存場所が無いときは、一覧にも本文にも保存場所が出ない', () => {
@@ -410,8 +410,8 @@ describe('手順6の確認ダイアログ: 保存場所を名指しする（案2
     for (const placement of [PLACEMENT, null]) {
       const msg = confirmBody({ targets: TARGETS, placements: placement ? [placement] : [], dataNote: teardownDataNote(placement) })
       expect(msg).not.toContain('消さない限り課金が続きます')
-      expect(msg).toContain('の課金は止まります')
-      expect(msg).toContain('この操作は元に戻せません')
+      expect(msg).toContain('の課金は止まり')
+      expect(msg).toContain('元に戻せません')
     }
   })
 
@@ -439,8 +439,8 @@ describe('手順6の確認ダイアログ: 保存場所が2件あるとき、両
     const first = msg.split('\n\n')[0]
     expect(first, '『A』が一覧に無い').toContain('『koto-data-a』')
     expect(first, '『B』が一覧に無い＝名指ししないまま消す').toContain('『koto-data-b』')
-    // W-14（2026-09-27 決定）: 「（中のデータも消えます）」→「にある、このプロジェクトのデータ」
-    expect(first).toContain('にある、このプロジェクトのデータ')
+    // W-14（2026-09-27 決定）: 「（中のデータも消えます）」→「のデータ」
+    expect(first).toContain('のデータ')
   })
 
   it('★★ 「ほか1件」のように省かない（省いた名前は、利用者にとって存在しないのと同じ）', () => {
@@ -449,12 +449,15 @@ describe('手順6の確認ダイアログ: 保存場所が2件あるとき、両
     expect(msg).not.toContain('…')
   })
 
-  it('★★ 💾 の行（何が残るかの約束）も全件の名前を出す', () => {
+  it('★★ 消える保存場所の名前は全件、先頭の段落が1回ずつ出す。💾 の行（何が残るかの約束）は、同じ名前の「…のデータも削除します。」を繰り返さない', () => {
     const msg = confirmBody({ targets: TARGETS, placements: [A, B], dataNote: noteAll })
-    const dataLine = msg.split('\n\n').find(x => x.startsWith('💾 '))
+    const paragraphs = msg.split('\n\n')
+    expect(paragraphs[0]).toContain('『koto-data-a』『koto-data-b』')
+    expect(msg.split('『koto-data-a』').length - 1).toBe(1)
+    expect(msg.split('『koto-data-b』').length - 1).toBe(1)
+    expect(msg).not.toContain('のデータも削除します。')
+    const dataLine = paragraphs.find(x => x.startsWith('ほかのプロジェクトのデータと自分で置いたファイルは残します。'))
     expect(dataLine, '💾 の行が無い').toBeTruthy()
-    expect(dataLine!).toContain('『koto-data-a』')
-    expect(dataLine!).toContain('『koto-data-b』')
   })
 
   it('★★ ほかの公開先の巻き添えも、2件のときは「これらの保存場所」と言う', () => {
@@ -462,8 +465,8 @@ describe('手順6の確認ダイアログ: 保存場所が2件あるとき、両
       targets: TARGETS, placements: [A, B], dataNote: noteAll, otherTargets: ['HANAMII'],
     })
     // T161（作者の決定・0.6.22 段階3B-3）: 公開先の名前を2回並べず「そちらで」にまとめた。部分一致は「でも使っているため」と「データも消えます」に分けて見る
-    expect(msg).toContain('これらの保存場所は HANAMII でも使っているため、')
-    expect(msg).toContain('そちらで公開中のアプリのデータも消えます（アプリ自体は消えません）。')
+    expect(msg).toContain('保存場所は HANAMII でも使っているため、')
+    expect(msg).toContain('そのアプリのデータも消えます。アプリは消えません。')
   })
 
   // W-14（2026-09-27 決定）でこの全文の固定文言を組み立て式に直したため、期待値も新しい文面に更新
@@ -472,17 +475,18 @@ describe('手順6の確認ダイアログ: 保存場所が2件あるとき、両
     const noteOne = teardownDataNoteForAll({ target: 'sakura-apprun-dedicated', placements: [A] })
     const msg = confirmBody({ targets: TARGETS, placements: [A], dataNote: noteOne })
     expect(msg).toBe(
-      '次を削除します: クラスタ『cluster-x』・保存場所『koto-data-a』にある、このプロジェクトのデータ'
-      + '\n\n💾 ' + noteOne
+      '次を削除します:\n・クラスタ『cluster-x』\n・保存場所『koto-data-a』のデータ'
+      // 先頭の段落が名前を挙げているので、💾 の行は先頭の1文（「保存場所『…』のデータも削除します。」）を外す
+      + '\n\n' + noteOne.replace('保存場所『koto-data-a』のデータも削除します。', '')
       // 2026-09-29（作者の決定）: 課金の文は種類だけ（ID は1つ上の一覧で一度出している）。
-      + '\n\nこの操作は元に戻せません。削除すると、クラスタの課金は止まります。保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。よろしいですか？',
+      + '\n\n元に戻せません。クラスタの課金は止まり、保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。',
     )
     // 1件のときは「この保存場所」（従来どおり）
     const withOther = confirmBody({
       targets: TARGETS, placements: [A], dataNote: noteOne, otherTargets: ['HANAMII'],
     })
-    expect(withOther).toContain('この保存場所は HANAMII でも使っているため、')
-    expect(withOther).toContain('そちらで公開中のアプリのデータも消えます')
+    expect(withOther).toContain('保存場所は HANAMII でも使っているため、')
+    expect(withOther).toContain('そのアプリのデータも消えます')
     expect(withOther).not.toContain('これらの保存場所')
   })
 
@@ -530,7 +534,7 @@ describe('専有型の確認ダイアログ: 画面は文を組み立てず、�
     expect(confirm).not.toContain('teardownDataNoteFor({ target')
     expect(confirm).not.toContain('placements[0]')
     // 直す前の文面が残っていない
-    expect(confirm).not.toContain('この操作は元に戻せません。消さない限り課金が続きます。よろしいですか？')
+    expect(confirm).not.toContain('元に戻せません。消さない限り課金が続きます。よろしいですか？')
   })
 
   it('★ ほかの公開先の名前は、読めなかったら投げる読み口（旧い記録の分も数える）で読む。空に倒す readPublishTargets に戻さない', () => {
@@ -588,7 +592,7 @@ describe('手順6の確認ダイアログ: 保存場所を共有しているほ�
     expect(msg).toContain('でも使っているため')
     expect(msg).toContain('データも消えます')
     // アプリそのものは消えない（消しすぎの誤解を生まない）
-    expect(msg).toContain('アプリ自体は消えません')
+    expect(msg).toContain('アプリは消えません')
   })
 
   it('★★ ほかの公開先が無ければ、その段落自体を出さない', () => {
@@ -630,23 +634,23 @@ describe('手順6「すべて削除する」を押し直せるか（指摘1）',
     expect(shouldShowTeardownButton({ record: { applicationID: 'app1' } })).toBe(true)
   })
 
-  it('★★ 残っているバケット名と「もう一度押すと片づく」ことを言う', () => {
+  it('★★ 残っているバケット名と、月額が続くこと・再度押すことを言う', () => {
     const note = storageLeftoverNote(['koto-data-x'])
     expect(note).toContain('koto-data-x')
     expect(note).toContain('月額')
-    expect(note).toContain('もう一度押す')
+    expect(note).toContain('再度「すべて削除する」を押')
     // 1件のときの文は、全件を言う形にしても1文字も変えない（B=2・段階3B-2）
-    expect(note).toBe('保存場所『koto-data-x』だけが残っています（消すまで月額が続きます）。もう一度押すと削除します。')
+    expect(note).toBe('保存場所『koto-data-x』が残っています。月額が続くため、再度「すべて削除する」を押してください。')
     expect(storageLeftoverNote(null)).toBe('')
     expect(storageLeftoverNote([])).toBe('')
   })
 
   it('★★★ 残りが2件なら両方の名前を言う（先頭の1件だけだと、もう1件の月額が黙って続く）。名前は記録から全件を読む', () => {
-    expect(storageLeftoverNote(['koto-a', 'koto-b'])).toBe('保存場所『koto-a』『koto-b』だけが残っています（消すまで月額が続きます）。もう一度押すと削除します。')
+    expect(storageLeftoverNote(['koto-a', 'koto-b'])).toBe('保存場所『koto-a』『koto-b』が残っています。月額が続くため、再度「すべて削除する」を押してください。')
     expect(storageLeftoverNote(dedicatedStorageLeftoverNames({ storageLeftoverBucket: 'koto-a', storageLeftoverBuckets: ['koto-a', 'koto-b'] })))
       .toContain('『koto-a』『koto-b』')
     // 旧い記録（storageLeftoverBuckets が無い）は1件
-    expect(storageLeftoverNote(dedicatedStorageLeftoverNames({ storageLeftoverBucket: 'koto-a' }))).toContain('『koto-a』だけが')
+    expect(storageLeftoverNote(dedicatedStorageLeftoverNames({ storageLeftoverBucket: 'koto-a' }))).toContain('『koto-a』が')
     expect(storageLeftoverNote(dedicatedStorageLeftoverNames({ storageLeftoverBucket: null, storageLeftoverBuckets: null }))).toBe('')
   })
 })

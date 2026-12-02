@@ -313,25 +313,20 @@ export function nativeDepsMessage(
 }
 
 /** 次の一手（どの理由でも同じ。**最後に1回だけ**添える）。 */
-const NEXT_STEP = 'AIに「このライブラリを使わない作りに直して」と頼むか、'
-  + '公開先を「エキスパート（自分の Dockerfile）」に切り替えてください。'
+const NEXT_STEP = 'AIに確認するか、ビルド方式を「エキスパート」に切り替えてください。'
 
 /** 理由1つぶんの文（名前の並び＋その理由の説明）。 */
 function blockSentence(names: readonly string[], reason: NativeBlockReason): string {
   const uniq = Array.from(new Set(names ?? [])).sort()
   const head = uniq.slice(0, 3).join('、') + (uniq.length > 3 ? ` ほか${uniq.length - 3}件` : '')
-  const lead = `このアプリが使っているライブラリ（${head}）`
+  const lead = `ライブラリ（${head}）`
   return reason === 'macho-only'
-    ? `${lead}には、お使いのパソコン（macOS）用のネイティブモジュールしか入っていません。`
-      + '公開先（Linux）で動くネイティブモジュールが無いため、このまま公開しても起動しません。'
+    ? `${lead}は macOS 用で、公開先（Linux）では起動しません。`
     : reason === 'other-linux'
-      ? `${lead}に入っているのは、公開先とは別の種類の Linux 用のネイティブモジュールです。`
-        + '公開先ではこのネイティブモジュールを読み込めないため、このまま公開しても起動しません。'
+      ? `${lead}は別の種類の Linux 用で、公開先では起動しません。`
       : reason === 'unknown'
-        ? `${lead}に入っているネイティブモジュールは、種類を確かめられませんでした。`
-          + '公開先で動くかどうか分からないため、このまま公開しません。'
-        : `${lead}は、OS ごとにビルドが必要なネイティブモジュールを含んでいます。`
-          + '公開先（Linux）で動く形にできないため、このまま公開しても起動しません。'
+        ? `${lead}は種類を確認できないため、公開しません。`
+        : `${lead}は OS ごとのビルドが必要で、公開先（Linux）では起動しません。`
 }
 
 /**
@@ -366,6 +361,6 @@ export function nativeDepsMessageForBlocked(blocked: readonly BlockedPackage[]):
 /** 用意にかかる時間の目安（純関数・件数から）。 */
 export function installTimeNote(count: number): string {
   if (count <= 0) return ''
-  if (count <= 5) return '少し時間がかかります（1分ほど）'
-  return `時間がかかります（${Math.min(10, Math.ceil(count / 5))}分ほど）`
+  if (count <= 5) return '1分ほど'
+  return `${Math.min(10, Math.ceil(count / 5))}分ほど`
 }

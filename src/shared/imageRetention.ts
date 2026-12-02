@@ -191,6 +191,6 @@ export function shouldNoticeStale(removable: number): boolean {
 
 export function retentionNotice(opts: { removable: number; keep: number }): string {
   if (!shouldNoticeStale(opts.removable)) return ''
-  return `過去の公開でできたイメージが ${opts.removable} 件たまっています`
-    + `（直近 ${opts.keep} 件を残して削除できます）。`
+  return `${opts.removable} 件たまっています。`
+    + `直近 ${opts.keep} 件を残して削除できます。`
 }

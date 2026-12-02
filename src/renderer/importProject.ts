@@ -36,9 +36,9 @@ export type ImportIntent =
 
 /** 選択肢の見出しと説明（画面と AI への説明で同じものを使う）。 */
 export const IMPORT_INTENTS: { id: ImportIntent; label: string; hint: string }[] = [
-  { id: 'update', label: 'いまの公開を更新していく', hint: '引っ越し・引き継ぎ。公開すると、いま公開されているものが置き換わります' },
-  { id: 'fork', label: '別物として公開する', hint: '元はそのまま。作り替え・複製に使います' },
-  { id: 'undecided', label: 'まだ決めていない', hint: '中身を見てから、公開のときに決めます' },
+  { id: 'update', label: 'いまの公開を更新していく', hint: '引っ越し・引き継ぎ' },
+  { id: 'fork', label: '別物として公開する', hint: '作り替え・複製' },
+  { id: 'undecided', label: 'まだ決めていない', hint: '中身を見てから決めます' },
 ]
 
 /** インポート元（記録にも画面にも同じものを使う）。 */
@@ -180,36 +180,36 @@ export function importPlanNotes(opts: {
   if (opts.target === 'vercel') {
     notes.push(
       typeof opts.fileCount === 'number'
-        ? `公開されている ${opts.fileCount} 個のファイルを取り出して、新しいプロジェクトの「${opts.publishDirLabel}」へ置きます。`
-        : `公開されているファイルを取り出して、新しいプロジェクトの「${opts.publishDirLabel}」へ置きます。`,
+        ? `${opts.fileCount} 個のファイルを「${opts.publishDirLabel}」へ置きます。`
+        : `ファイルを「${opts.publishDirLabel}」へ置きます。`,
     )
     if (opts.stripped) {
-      notes.push(`Vercel 側で付いた「${opts.stripped}/」の階層は外して置きます（元と同じ形に戻します）。`)
+      notes.push(`Vercel 側で付いた「${opts.stripped}/」の階層は外して置きます。`)
     }
     // ⚠️ **公開したときに何が起きるかは、選んだ目的で変わる**（2026-08-24 Ryosuke 指摘）。
     // 決めつけると、元の公開を壊す罠になる。
     if (opts.intent === 'fork') {
-      notes.push(`Koto から公開すると、${opts.projectName ? `「${opts.projectName}」という` : ''}`
-        + `**別の新しい Vercel プロジェクト**になります。`
-        + `${opts.publishName ? `いまの「${opts.publishName}」は、そのまま公開され続けます。` : '元の公開はそのまま残ります。'}`)
+      notes.push(`公開すると、${opts.projectName ? `「${opts.projectName}」が` : ''}`
+        + `新しい Vercel プロジェクトになります。`
+        + `${opts.publishName ? `「${opts.publishName}」はそのまま公開され続けます。` : '元の公開はそのまま残ります。'}`)
     } else if (opts.intent === 'update') {
       notes.push(opts.publishName
-        ? `Koto から公開すると、Vercel のプロジェクト「${opts.publishName}」が**置き換わります**。`
-        : 'Koto から公開すると、いま公開されているページが置き換わります。')
+        ? `公開すると、「${opts.publishName}」が**置き換わります**。`
+        : '公開すると、いまのページが置き換わります。')
     } else if (opts.intent === 'undecided') {
-      notes.push('公開先は、【公開】の画面で決めます。そのままだと**別の新しいプロジェクト**として公開されるので、'
-        + `${opts.publishName ? `いまの「${opts.publishName}」` : '元の公開'}はそのまま残ります。`)
+      notes.push('公開先は【公開】で決めます。そのままだと新しいプロジェクトになり、'
+        + `${opts.publishName ? `「${opts.publishName}」` : '元の公開'}は残ります。`)
     }
   } else {
     notes.push(
       opts.image
-        ? `いま公開されているイメージ（公開のために固めたアプリの中身。${opts.image}）を取り出して、中の公開物だけを「${opts.publishDirLabel}」へ置きます。`
-        : `いま公開されているイメージ（公開のために固めたアプリの中身）を取り出して、中の公開物だけを「${opts.publishDirLabel}」へ置きます。`,
+        ? `イメージ（${opts.image}）の公開物だけを「${opts.publishDirLabel}」へ置きます。`
+        : `イメージの公開物だけを「${opts.publishDirLabel}」へ置きます。`,
     )
     notes.push('ビルド前のファイル（ソース）は戻りません。')
     const keys = opts.secretKeys ?? []
     if (keys.length) {
-      notes.push(`⚠️ シークレット環境変数（${keys.length}件: ${keys.join(', ')}）の値は取り戻せません。公開する前に入れ直してください。`)
+      notes.push(`シークレット環境変数（${keys.join(', ')}）の値は取り戻せません。公開前に入れ直してください。`)
     }
 
     // ── ここから先は、選んだ目的で変わる（**選ぶまでは何も言わない**）──────
@@ -217,36 +217,34 @@ export function importPlanNotes(opts: {
     const adopt = opts.adopt ?? null
     if (opts.intent === 'update' && adopt?.blocker) {
       // **選んでも引き継げないことがある。黙って別物にしない。**
-      notes.push(`⚠️ ${adopt.blocker}`)
+      notes.push(`${adopt.blocker}`)
     }
     const adopting = opts.intent === 'update' && !adopt?.blocker
     if (adopting) {
       // ── 引き継ぐ（dev-plan ④ 第4段階）────────────────────────────────
       // **いま動いているアプリそのもの**を、このプロジェクトから更新できるようにする。
-      notes.push('公開されていたときの設定（ポート・環境変数・CPU・メモリ・ヘルスチェックのパス）を'
-        + '**そのまま引き継ぎます**。')
+      notes.push('ポート・環境変数・CPU・メモリ・ヘルスチェックの設定を**そのまま引き継ぎます**。')
       // ⚠️ 「アプリが**置き換わります**」とは書かない（2026-08-25 Ryosuke 実機指摘）。
       // アプリそのものが作り直されるように読める。入れ替わるのは**中身**で、
       // 公開の確認画面の「再デプロイ（最新の内容を反映）」とも言葉が合わない。
       notes.push(opts.publishName
-        ? `Koto から公開すると、いま動いているアプリ「${opts.publishName}」が、`
-          + '**このプロジェクトの内容で更新されます**。**公開のアドレス（URL）は変わりません。**'
-        : 'Koto から公開すると、いま動いているアプリが**このプロジェクトの内容で更新されます**。'
-          + '**公開のアドレス（URL）は変わりません。**')
+        ? `公開すると、アプリ「${opts.publishName}」が**このプロジェクトの内容で更新されます**。`
+          + '**アドレス（URL）は変わりません。**'
+        : '公開すると、いまのアプリが**このプロジェクトの内容で更新されます**。'
+          + '**アドレス（URL）は変わりません。**')
       notes.push(adopt?.reusesRegistry === false
-        ? `コンテナレジストリが1つ増えるため、月額${REGISTRY_MONTHLY_YEN}円（税込）が上乗せされます。`
-        : '**月額は増えません**（いまのコンテナレジストリを、そのまま使います）。')
+        ? `コンテナレジストリが1つ増え、月額${REGISTRY_MONTHLY_YEN}円（税込）が上乗せされます。`
+        : '**月額は増えません。**')
       if (adopt && adopt.specName !== adopt.appName) {
-        notes.push(`Koto の中での公開名は「${adopt.specName}」になります`
-          + `（さくら側のアプリ名「${adopt.appName}」は変わりません）。`)
+        notes.push(`Koto での公開名は「${adopt.specName}」です。`
+          + `さくら側のアプリ名「${adopt.appName}」は変わりません。`)
       }
       for (const w of adopt?.warnings ?? []) notes.push(w)
     } else {
       // 引き継がない（まだ選んでいない・fork・undecided・引き継げなかった、のいずれも）。
       // 「控えます」は「やめておく」とも読めてしまうので、読み取ってメモに残すことだけを言う
       // （引き継ぐ側は上の「そのまま引き継ぎます」だけにし、こことは並べない）。
-      notes.push('公開されていたときの設定（ポートなど）も'
-        + '読み取って、メモとして残します。')
+      notes.push('ポートなどの設定は、メモとして残します。')
       if (opts.intent) {
         // `fork` / `undecided`、および「引き継ぎたかったが引き継げなかった」とき。
         //
@@ -254,15 +252,12 @@ export function importPlanNotes(opts: {
         // 「別の新しいアプリとして作られます」はシステム側の言い分で、
         // 利用者は「自分のサイトを更新している」と受け取る。それでよい。
         // 言わなければならないのは、**アドレスが変わること**と**費用が増えること**。
-        notes.push('インポートしたあとも、手を入れて公開していけます。ただし公開すると'
-          + '**アドレス（URL）が変わります**。いま公開されているアドレスは、古い内容のまま残ります。')
-        notes.push(`いまのアプリも残るので、月額${REGISTRY_MONTHLY_YEN}円（税込）が上乗せされます`
-          + '（コンテナレジストリが1つ増えるため）。要らなくなったら、'
-          + 'さくらのクラウドのコントロールパネルで古いほうを消してください。')
+        notes.push('公開すると**アドレス（URL）が変わります**。いまのアドレスは古い内容のまま残ります。')
+        notes.push(`いまのアプリも残るため、月額${REGISTRY_MONTHLY_YEN}円（税込）が上乗せされます。`
+          + '不要なら、さくらのクラウドのコントロールパネルで古いほうを削除してください。')
       }
     }
   }
-  notes.push('公開先には何も作らず、何も消しません。')
   return notes
 }
 
@@ -277,7 +272,7 @@ export function importDoneNotes(opts: {
   /** 引き継げなかった理由（**黙って省かない**）。 */
   adoptNote?: string | null
 }): string[] {
-  const notes: string[] = [`${opts.fileCount} 個のファイルをインポートしました。`]
+  const notes: string[] = [`${opts.fileCount} 個のファイル`]
   const failed = opts.failed ?? []
   if (failed.length) {
     notes.push(`取り出せなかったファイルが ${failed.length} 件あります: ${failed.slice(0, 5).join(', ')}`
@@ -285,14 +280,12 @@ export function importDoneNotes(opts: {
   }
   // **「引き継ぐ」を選んだのに引き継げていない**ことを、黙って通さない。
   if (opts.adopted) {
-    notes.push('このアプリを引き継ぎました。ここから公開すると、いま動いているアプリが'
-      + '更新されます（公開のアドレスは変わりません）。')
+    notes.push('アプリを引き継ぎました。公開すると、いまのアプリが同じアドレスで更新されます。')
   } else if (opts.adoptNote) {
     notes.push(opts.adoptNote)
   }
   if (opts.historySnapshotId) {
-    notes.push('🕘 履歴に「公開されていたものをインポートした時点」を作りました。'
-      + 'ここへ戻せます（履歴は直近50件までなので、作業が進むと古いものから消えます）。')
+    notes.push('履歴に「インポートした時点」を保存しました。直近50件を超えると古いものから消えます。')
   } else if (opts.historyNote) {
     notes.push(opts.historyNote)
   }
@@ -415,7 +408,7 @@ export function importedContext(importedFrom: unknown): string {
   }
 
   lines.push('- 元の作り方（設計の意図・経緯）は残っていません。分からないことは推測で埋めず、利用者に聞いてください。')
-  lines.push('- 🕘 履歴に「公開されていたものをインポートした時点」があるので、'
+  lines.push('- 履歴に「公開されていたものをインポートした時点」があるので、'
     + '大きく変えても元へ戻せます。思い切った変更を提案してよい場面では、そのことも伝えてください。')
   return lines.join('\n')
 }
@@ -430,16 +423,13 @@ export function importedContext(importedFrom: unknown): string {
  * 何も言わないと「公開したものが消えた」と誤解させる。
  */
 export function noCandidatesHint(target: ImportTarget, keyCount: number): string {
-  const head = target === 'vercel'
-    ? 'インポートできるものが見つかりませんでした。'
-    : 'インポートできるものが見つかりませんでした。'
+  const head = 'インポートできるものがありません。'
   if (keyCount > 1) {
-    return head + `いま使っているキー以外にも ${keyCount - 1} 個あります。`
-      + '別のキーに切り替えると見つかるかもしれません。'
+    return head + 'ほかのキーに切り替えると見つかる場合があります。'
   }
   return head + (target === 'vercel'
     ? '範囲を絞ったトークンでは、公開したものが見えないことがあります。'
-    : 'このアカウントに AppRun のアプリがありません。')
+    : '')
 }
 
 

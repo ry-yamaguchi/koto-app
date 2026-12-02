@@ -272,12 +272,12 @@ describe('opProgressText / opElapsedText: 定義は projectOpsView.ts の1つ（
   })
 
   it('★ 経過時間は「約N分」。1分未満・時計が戻った回は「1分未満」', () => {
-    expect(opElapsedText(0, 0)).toBe('始まってから1分未満')
-    expect(opElapsedText(1000, 60999)).toBe('始まってから1分未満')
-    expect(opElapsedText(0, 60000)).toBe('始まってから約1分')
-    expect(opElapsedText(0, 125000)).toBe('始まってから約2分')
-    expect(opElapsedText(5000, 1000)).toBe('始まってから1分未満')
-    expect(opElapsedText(0, 540000)).toBe('始まってから約9分')
+    expect(opElapsedText(0, 0)).toBe('開始から1分未満')
+    expect(opElapsedText(1000, 60999)).toBe('開始から1分未満')
+    expect(opElapsedText(0, 60000)).toBe('開始から約1分')
+    expect(opElapsedText(0, 125000)).toBe('開始から約2分')
+    expect(opElapsedText(5000, 1000)).toBe('開始から1分未満')
+    expect(opElapsedText(0, 540000)).toBe('開始から約9分')
   })
 })
 

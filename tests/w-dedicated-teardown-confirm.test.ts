@@ -26,14 +26,14 @@ const confirmBody = (o: {
 // （opts.targets）から組み立てる」。ここは文字列一致ではなく、**targets を変えたら文面が
 // 追従して変わること**（＝固定文言に戻す変異を捕まえる）を確かめる（掟10）。
 
-describe('W-14: ⑥の確認ダイアログ「保存場所（中のデータも消えます）」→「にある、このプロジェクトのデータ」', () => {
+describe('W-14: ⑥の確認ダイアログ「保存場所（中のデータも消えます）」→「のデータ」', () => {
   const TARGETS = ['アプリ『myapp』', 'ロードバランサ『lb-z』', 'クラスタ『cluster-x』']
   const PLACEMENT = { bucket: 'koto-data-x', prefix: 'projects/myapp/', shared: true }
 
   it('一覧の項目は「保存場所ごと消える」と読める言い方をしない', () => {
     const msg = confirmBody({ targets: TARGETS, placements: [PLACEMENT], dataNote: 'ダミーのdataNote' })
     const list = msg.split('\n\n')[0]
-    expect(list).toContain('保存場所『koto-data-x』にある、このプロジェクトのデータ')
+    expect(list).toContain('保存場所『koto-data-x』のデータ')
     // 直す前の文言（保存場所そのものが消えると読める）が残っていないこと
     expect(msg).not.toContain('（中のデータも消えます）')
   })
@@ -80,8 +80,8 @@ describe('W-14: ⑥の確認ダイアログ「ここに挙げたものの月額�
       placements: [PLACEMENT],
       dataNote: 'ダミー',
     })
-    expect(msg).toContain('クラスタの課金は止まります。')
-    expect(msg).toContain('保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。')
+    expect(msg).toContain('クラスタの課金は止まり、')
+    expect(msg).toContain('保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。')
     // 「ここに挙げたものの月額の課金は止まります」のような、保存場所も一律で止まる言い切りはしない
     expect(msg).not.toMatch(/ここに挙げたもの.*止まります/)
   })
@@ -94,13 +94,14 @@ describe('W-14: ⑥の確認ダイアログ「ここに挙げたものの月額�
     expect(msg).not.toContain('ロードバランサ')
     expect(msg).not.toContain('オートスケーリンググループ')
     expect(msg).not.toContain('クラスタ')
-    expect(msg).toContain('保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。')
+    expect(msg).toContain('保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。')
   })
 
   it('計算資源も保存場所も無いとき（想定外の呼び出し）は、無い課金の話を作らない', () => {
     const msg = confirmBody({ targets: [], placements: [], dataNote: '' })
     expect(msg).not.toContain('課金')
-    expect(msg).toContain('この操作は元に戻せません。よろしいですか？')
+    expect(msg).toContain('元に戻せません。')
+    expect(msg).not.toContain('よろしいですか')
   })
 
   it('画面には素のテキストとして出る（Markdown 記法を使わない・掟5）', () => {
@@ -120,12 +121,12 @@ describe('⑥の確認ダイアログ: 課金の文は種類だけ（ID は一�
     'オートスケーリンググループ『02b1c2d3e4f5』',
     'クラスタ『03c1d2e3f4a5』',
   ]
-  const costParagraph = (msg: string) => msg.split('\n\n').find(p => p.includes('この操作は元に戻せません')) ?? ''
+  const costParagraph = (msg: string) => msg.split('\n\n').find(p => p.includes('元に戻せません')) ?? ''
 
   it('★★ 全部あるとき、作者が示した文そのもの（種類だけ）になる', () => {
     const msg = confirmBody({ targets: FULL, placements: [], dataNote: '' })
     expect(costParagraph(msg)).toBe(
-      'この操作は元に戻せません。削除すると、アプリ・ロードバランサ・オートスケーリンググループ・クラスタの課金は止まります。よろしいですか？',
+      '元に戻せません。アプリ・ロードバランサ・オートスケーリンググループ・クラスタの課金は止まります。',
     )
   })
 
@@ -162,6 +163,6 @@ describe('⑥の確認ダイアログ: 課金の文は種類だけ（ID は一�
 
   it('★ 保存場所だけが残っていて一覧が空でも、無い費用の話はしない（保存場所の文は残る）', () => {
     const msg = confirmBody({ targets: [], placements: [{ bucket: 'koto-data-x' }], dataNote: 'ダミー' })
-    expect(costParagraph(msg)).toBe('この操作は元に戻せません。削除すると、保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。よろしいですか？')
+    expect(costParagraph(msg)).toBe('元に戻せません。保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。')
   })
 })

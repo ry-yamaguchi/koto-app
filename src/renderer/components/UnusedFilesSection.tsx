@@ -6,6 +6,7 @@ import { useConfirm } from '../useConfirm'
 import { failureText } from '../../shared/failureText'
 import { wrapFailureText } from '../../shared/failureDetail'
 import FailureLines from './FailureLines'
+import StatusIcon from './ui/StatusIcon'
 
 // 🧹 未使用ファイルの節（roadmap #18）。公開フローの4パネル（PublishModal / AppRunPanel /
 // HanamiiPanel / VercelPanel）に、SecurityCheckSection と同じ位置へ並べて埋め込む。
@@ -25,6 +26,7 @@ export default function UnusedFilesSection({ projectDir, stepNo }: { projectDir:
   const [runtime, setRuntime] = useState<UnusedRuntime>('static')
   const [moving, setMoving] = useState(false)
   const [note, setNote] = useState<string | null>(null)
+  const [noteOk, setNoteOk] = useState(false)
   // 移動前の確認（判断9・2026-09-11）: window.confirm → ConfirmModal（Koto 様式）。
   const { confirm, element: confirmElement } = useConfirm()
 
@@ -60,8 +62,8 @@ export default function UnusedFilesSection({ projectDir, stepNo }: { projectDir:
     const more = unused.length > 8 ? `\n・ほか ${unused.length - 8} 件` : ''
     const ok = await confirm({
       title: '未使用ファイルを移動します',
-      body: `使われていないかもしれないファイル ${unused.length} 件を「${MATERIALS_DIR}」へ移動します。\n\n${head}${more}\n\n`
-        + '🕘 履歴から元に戻せます。よろしいですか？',
+      body: `${unused.length} 件を「${MATERIALS_DIR}」へ移動します。\n\n${head}${more}\n\n`
+        + '履歴から戻せます。',
       confirmLabel: '移動する',
       danger: false,
     })
@@ -74,21 +76,24 @@ export default function UnusedFilesSection({ projectDir, stepNo }: { projectDir:
         // 素材置き場に同名が既にあった等で改名した分は、利用者に何が起きたか伝える
         // （2026-09-04 実機の修理: 黙って別名になると「移動したはずなのに見当たらない」になる）。
         const renamed = r.renamed ?? []
-        const renamedLines = renamed.slice(0, 3).map(x => `\n（同じ名前があったため改名: ${x.from} → ${x.to}）`).join('')
+        const renamedLines = renamed.slice(0, 3).map(x => `\n（同名があるため改名: ${x.from} → ${x.to}）`).join('')
         const renamedMore = renamed.length > 3 ? `\n（ほか ${renamed.length - 3} 件を改名）` : ''
+        setNoteOk(true)
         setNote(
-          `✅ ${r.moved.length}件を『${MATERIALS_DIR}』へ移動しました`
+          `${r.moved.length}件を『${MATERIALS_DIR}』へ移動しました`
           + renamedLines + renamedMore
-          + (r.snapshotOk ? '' : '\n⚠️ 🕘 履歴への退避ができませんでした（移動そのものは完了しています）')
+          + (r.snapshotOk ? '' : '\n履歴に保存できませんでした。移動は完了しています。')
         )
         await check(projectDir) // 動かした結果をその場で見せる
       } else {
         // 理由は日本語の文＋詳細。詳細は前置きの外（最後の行）に残す
-        setNote(wrapFailureText(r.message ?? '原因不明', t => `⚠️ 移動できませんでした: ${t}`))
+        setNoteOk(false)
+        setNote(wrapFailureText(r.message ?? '原因不明', t => `移動できませんでした: ${t}`))
       }
     } catch (e: unknown) {
       // IPC ごと失敗した回（頭つきの英語・印）も、日本語の文＋詳細にする
-      setNote(wrapFailureText(failureText(e, { checkAt: 'ファイル一覧' }), t => `⚠️ 移動できませんでした: ${t}`))
+      setNoteOk(false)
+      setNote(wrapFailureText(failureText(e, { checkAt: 'ファイル一覧' }), t => `移動できませんでした: ${t}`))
     } finally {
       setMoving(false)
     }
@@ -100,17 +105,17 @@ export default function UnusedFilesSection({ projectDir, stepNo }: { projectDir:
       {!supported ? (
         // 対象外（projectDir が不正）。理由まで書く（何も出さないと「壊れている」と区別が付かない）。
         <p className="text-xs text-ink-secondary leading-relaxed">
-          ⚠️ いまは確認できません（プロジェクトが選ばれていない可能性があります）。
+          プロジェクトのフォルダを確認できません。
         </p>
       ) : foldUnused({ supported, unused }) ? (
         // 手順3 事前チェック（AppRunPanel.tsx）・手順4 セキュリティチェックと同じ「全部✅→1行に畳む」
         // 型を横展開する（判断6・2026-09-11。判断は foldUnused に一元化・掟10）。
         <details className="text-xs">
           <summary className="cursor-pointer select-none text-ink-secondary hover:text-ink">
-            ✅ 問題なし（内訳を見る）
+            <StatusIcon kind="ok" /> 問題なし（内訳を見る）
           </summary>
           <p className="mt-1 text-[11px] text-ink-secondary leading-relaxed">
-            使われていないように見えるファイルは見つかりませんでした（ファイル名がどこかに書かれているかで判断しています）。
+            使われていないファイルは見つかりませんでした。
           </p>
         </details>
       ) : (
@@ -120,18 +125,18 @@ export default function UnusedFilesSection({ projectDir, stepNo }: { projectDir:
             // Node/PHP 等はプログラムが実行時にファイル名を組み立てることがあり、
             // 文字列の出現だけでは追い切れない（roadmap #22・2026-09-06）。
             <p className="text-[11px] text-ink-muted leading-relaxed">
-              ⚠️ このプロジェクトはプログラムが動くタイプです。実行時にファイル名を組み立てている場合、使っているファイルが「使われていない」と出ることがあります。移動する前に一覧をご確認ください。
+              実行時にファイル名を組み立てていると、使っているファイルも一覧に出ることがあります。移動前に一覧を確認してください。
             </p>
           )}
           <p className="text-[11px] text-ink-muted leading-relaxed">
-            どのページ・コードからも名前が参照されていないファイルです。「素材（公開しません）」フォルダへ移動できます。
+            移動先の素材フォルダは公開されません。
           </p>
           <ul className="text-xs text-ink-secondary space-y-0.5 max-h-40 overflow-y-auto select-text">
             {unused.map(f => <li key={f}>・{f}</li>)}
           </ul>
         </>
       )}
-      {note && <p className="text-xs text-ink whitespace-pre-wrap select-text"><FailureLines text={note} /></p>}
+      {note && <p className={`text-xs ${noteOk ? 'text-brand-green' : 'text-brand-red'} whitespace-pre-wrap select-text`}><FailureLines text={note} /></p>}
       {supported && unused.length > 0 && (
         <button
           onClick={() => { void move() }}

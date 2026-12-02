@@ -73,20 +73,19 @@ export default function CompactNote({ text, projectDir }: {
                 （アプリ全体は user-select: none なので、明示的に許可する必要がある）。 */}
             <AiText content={text} className="mt-2 text-[12px] text-ink select-text" />
             <p className="mt-2 text-[11px] text-ink-secondary">
-              AIには、これより前のやり取りはこのまとめで、これより後はそのまま渡します。
-              会話そのものは消えていません。
+              AIにはこれ以前をこのまとめで渡します。会話は消えていません。
             </p>
             {projectDir && (
               <div className="mt-2 flex items-center gap-2 flex-wrap">
                 <button
                   onClick={() => void saveToProject()}
                   className="text-[11px] text-ink-secondary hover:text-sakura border border-line rounded-md px-1.5 py-0.5 whitespace-nowrap"
-                  title="まとめをプロジェクトの「素材（公開しません）」に文書として残します（アプリには使われません）"
+                  title="「素材（公開しません）」に文書として残します"
                 >📄 素材に残す</button>
                 {/* 色で伝えない（brand-green はライトモードで 1.67:1 しか出ず、白地では読めない。
                     掟5「ライトモードでも読めるか必ず確認する」）。印と太字で伝える。 */}
-                {savedTo && <span className="text-[11px] text-ink font-semibold select-text">✓ {savedTo} に残しました</span>}
-                {saveErr && <span className="text-[11px] text-ink font-semibold select-text">⚠️ <FailureLines text={saveErr} /></span>}
+                {savedTo && <span className="text-[11px] text-ink font-semibold select-text text-brand-green">{savedTo} に残しました</span>}
+                {saveErr && <span className="text-[11px] font-semibold select-text text-brand-red"><FailureLines text={saveErr} /></span>}
               </div>
             )}
           </>

@@ -164,7 +164,7 @@ type ClaudeUiEvent =
   | { kind: 'session'; sessionId: string; turn: string }
   | { kind: 'text'; text: string; turn: string }
   | { kind: 'tool'; name: string; detail: string; turn: string }
-  | { kind: 'result'; costUsd: number; durationMs: number; isError: boolean; turn: string }
+  | { kind: 'result'; totalCostUsd: number; sessionId: string | null; resumedFrom: string | null; durationMs: number; isError: boolean; turn: string }
   | { kind: 'error'; message: string; turn: string }
   // C2b: open_preview ツールの副作用通知（renderer が従来の open_preview ツールと同じ処理で開く）
   | { kind: 'openPreview'; id: string; path: string; projectDir: string; writeRoot: string; turn: string }
@@ -351,6 +351,9 @@ interface Window {
       // opts.maxChars省略時は既定12000（AIの文脈に渡す用の上限）。資料化用途は大きい値を明示指定する。
       fetchPage(url: string, opts?: { maxChars?: number }): Promise<{ url: string; title: string; content: string }>
       search(provider: 'tavily' | 'brave', key: string, query: string): Promise<{ title: string; url: string; description: string }[]>
+      // 認証情報の窓の接続テスト。ok のとき message は「接続OK…」、ng のとき message は失敗の文（詳細つき）
+      testTavily(key: string): Promise<{ ok: boolean; message?: string }>
+      testBrave(key: string): Promise<{ ok: boolean; message?: string }>
     }
     shell: {
       openPath(p: string): Promise<string>
@@ -372,6 +375,8 @@ interface Window {
       onOpenCredentials(cb: () => void): () => void
       /** 「表示 → 公開したもの一覧…」メニューの購読（解除関数を返す）。 */
       onOpenPublished(cb: () => void): () => void
+      /** 「表示 → 費用と上限…」メニューの購読（解除関数を返す）。 */
+      onOpenCost(cb: () => void): () => void
       /** 「Koto → 設定…」（⌘,）メニューの購読（解除関数を返す）。 */
       onOpenSettings(cb: () => void): () => void
       /** 「更新を確認…」メニュー（アプリのメニューとヘルプ）の購読（解除関数を返す）。 */
@@ -505,7 +510,7 @@ interface Window {
       hasKey(): Promise<boolean>
       // 保存済みのトークン/シークレットを読み戻す（未保存なら null）
       loadKey(): Promise<{ token: string; secret: string } | null>
-      testConnection(): Promise<{ ok: boolean; checks: { apprun: { ok: boolean; status?: number; message?: string }; registry: { ok: boolean; status?: number; message?: string }; billing: { ok: boolean; status?: number; message?: string } }; message?: string }>
+      testConnection(creds?: { token: string; secret: string }): Promise<{ ok: boolean; checks: { apprun: { ok: boolean; status?: number; message?: string }; registry: { ok: boolean; status?: number; message?: string }; billing: { ok: boolean; status?: number; message?: string }; storage: { ok: boolean; status?: number; message?: string } }; message?: string }>
       loadEnv(projectDir: string): Promise<{ ok: true; spec: CloudEnvSpec | null } | { ok: false; errors: string[] }>
       saveEnv(projectDir: string, spec: CloudEnvSpec): Promise<{ ok: true; spec: CloudEnvSpec } | { ok: false; errors: string[] }>
       scaffoldEnv(projectDir: string, name: string): Promise<{ ok: true; spec: CloudEnvSpec } | { ok: false; errors: string[] }>
@@ -673,7 +678,8 @@ interface Window {
           scaleMin: number | null
           note: string
         }>
-        totalYen?: number
+        /** 4種とも確かめられなかったときは null（0円と言わない）。 */
+        totalYen?: number | null
         notice?: string
         partial?: string[]
         message?: string
@@ -920,6 +926,8 @@ interface Window {
     registry: {
       saveKey(name: string, user: string, password: string): Promise<{ ok: boolean; message?: string }>
       clearKey(): Promise<{ ok: boolean; message?: string }>
+      // 接続テスト（GET だけ・何も作らない）。warn のときは ok:true で、message は ⚠️ なしの文
+      testLogin(name: string, user: string, password: string): Promise<{ ok: boolean; warn?: boolean; message: string }>
       hasKey(): Promise<boolean>
       // 保存済みの name/user/password を読み戻す（未保存なら null）
       loadKey(): Promise<{ name: string; user: string; password: string } | null>
@@ -954,6 +962,7 @@ interface Window {
           api: { ok: boolean; status?: number; message?: string }
           registry: { ok: boolean; status?: number; message?: string }
           billing: { ok: boolean; status?: number; message?: string }
+          storage: { ok: boolean; status?: number; message?: string }
         }
       }>
       limits(auth: { token: string; secret: string }): Promise<{ ok: true; data: unknown } | { ok: false; message: string; detail?: string }>
@@ -999,7 +1008,8 @@ interface Window {
       // skippedBuckets は、見せていない・形が違うために消さなかった保存場所（残れば月額が続く）。
       // #39: 各段は一覧から消えるまで待つ。待ち切れず(timeout)止まったときだけ inProgress が立つ
       // （「まだ残っています」＝失敗、とは区別する。画面は黄色い注意＋再開導線を出す）。
-      teardown(projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; shownPlacements: Array<{ bucket: string; prefix: string; keepData?: true }> }): Promise<{
+      // opts.shownLeftoverMarks は、「記録を外す」確認（資源の ID が無く、設定に名前のある保存場所が無い回）で名前を挙げた印。その確認を出した回だけ付く。main は、記録の印とこの名前が全部一致するときだけ印を外す（保存場所は削除しない）。
+      teardown(projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; shownPlacements: Array<{ bucket: string; prefix: string; keepData?: true }>; shownLeftoverMarks?: string[] }): Promise<{
         ok: boolean
         executed: string[]
         message: string
@@ -1023,6 +1033,8 @@ interface Window {
         keptBucketsWithOwnFiles?: string[]
         // 成功した回のうち、計算資源を消さず、保存場所をデータごと全部残した回だけ true。結果の見出しが「削除していません」と言い分ける。
         keptOnly?: true
+        // この回に計算資源を消し終え、コンテナレジストリが残る（月額が続く）回だけ true。結果の見出しが「すべて削除しました」と言わない。
+        keptRegistry?: true
         // 段ごとの所要時間と合計（2026-10-07・create と同じ）。
         stageTimings?: import('../shared/stageTiming').StageTimings
       }>
@@ -1032,6 +1044,8 @@ interface Window {
       // いま何が作られているか（.sakuraide.json の publish.apprunDedicated）を返す。API は呼ばない。
       // 形は上部の ApprunDedicatedRecordShape（D-4 でアプリの記録 applicationID 等が増えた）。
       state(projectDir: string): Promise<ApprunDedicatedRecordShape>
+      // 削除の確認が言う「残るコンテナレジストリ」の事実（state.json を読むだけ。結果と同じ読み口。投げない）。
+      registryFacts(projectDir: string): Promise<{ name: string | null; origin: 'owned' | 'adopted' | 'unknown'; users: string[] | null; sharedApps: boolean }>
       /**
        * #38「手順7 ログ・メトリクス」: 専有型はクラスタ単位ではなく**プロジェクト単位**
        * （resource_id を送らない・5-12実測）。6 variant（logs 3・metrics 3）それぞれの

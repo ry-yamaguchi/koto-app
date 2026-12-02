@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { projectNameOf } from '../teardown/facts'
 import { failureText } from '../../shared/failureText'
 import { wrapFailureText } from '../../shared/failureDetail'
 import FailureLines from './FailureLines'
@@ -94,7 +95,7 @@ export default function RollbackSection({ projectDir, refreshSignal, stepNo }: {
         window.electronAPI.cloud.listVersions(projectDir),
       ])
       if (t.ok) { setRows(t.rows ?? []); setState(t.state ?? null) }
-      else { setRows([]); setState(null); errMsg = t.message ?? 'いまどのバージョンが見えているかを確かめられませんでした' }
+      else { setRows([]); setState(null); errMsg = t.message ?? '見えているバージョンを確認できませんでした。' }
       if (v.ok) setVersions(v.versions ?? [])
       else { setVersions([]); if (!errMsg) errMsg = v.message ?? 'バージョン一覧を取得できませんでした' }
     } catch (e: any) {
@@ -114,8 +115,9 @@ export default function RollbackSection({ projectDir, refreshSignal, stepNo }: {
       // （掟5）。キャンセルなら rollback には一切触れない（main 側にも同じガードがある）。
       const req: SwitchRequest = { versionName, label, isSplit: state?.kind === 'split' }
       const confirmed = await confirm({
-        title: '⏪ 公開したものを前のバージョンに戻します',
+        title: '公開したものを前のバージョンに戻します',
         body: buildSwitchConfirmMessage(req),
+        target: { label: 'プロジェクト', name: projectNameOf(projectDir) },
         confirmLabel: '切り替える',
         initialFocus: 'cancel',
       })
@@ -125,10 +127,10 @@ export default function RollbackSection({ projectDir, refreshSignal, stepNo }: {
       )
       if (!outcome.proceeded) return
       const { result } = outcome
-      setActionMsg(result.ok ? `✅ 『${label}』に切り替えました。` : `⚠️ ${result.message ?? '切り替えに失敗しました'}`)
+      setActionMsg(result.ok ? `『${label}』に切り替えました。` : `${result.message ?? '切り替えに失敗しました'}`)
       if (result.ok) await refresh()
     } catch (e: any) {
-      setActionMsg(wrapFailureText(failureText(e), t => `⚠️ ${t}`))
+      setActionMsg(wrapFailureText(failureText(e), t => t))
     } finally {
       setSwitchingLatest(false); setSwitching(null)
     }
@@ -143,11 +145,11 @@ export default function RollbackSection({ projectDir, refreshSignal, stepNo }: {
   const serving = servingVersionNames(rows)
 
   const stateSummary =
-    state?.kind === 'latest' ? '最新のバージョン（公開すると自動で切り替わります）。'
-    : state?.kind === 'pinned' ? `『${state.versionName}』に固定されています。`
+    state?.kind === 'latest' ? '最新のバージョン。'
+    : state?.kind === 'pinned' ? '' // 固定のときは、上の黄色い箱が言う
     // 4【低】: split は「A/Bテスト中」の断定ではなく、応答が読めなかった場合も含む
     // （trafficState は判断できない形をすべて split に倒す）。断定せず、その通り伝える。
-    : state?.kind === 'split' ? 'いまどのバージョンが見えているか判断できませんでした（複数のバージョンに分かれている可能性があります）。'
+    : state?.kind === 'split' ? '判断できませんでした。複数のバージョンに分かれている可能性があります。'
     : ''
 
   return (
@@ -162,9 +164,7 @@ export default function RollbackSection({ projectDir, refreshSignal, stepNo }: {
       {/* roadmap #37: 「ロールバックと🕘履歴はどう棲み分けるのか」という質問が実際に出た
           （同じところで他の人も迷う）。ここでしか戻らないもの・戻らないものを短く書く。 */}
       <p className="text-[11px] text-ink-muted leading-relaxed">
-        ※ ここは<b className="text-ink">公開したもの</b>（訪問者に見えているもの）を戻します。
-        手元のファイルは変わりません（手元を戻すのは「🕘 履歴（前の状態に戻す）」です）。
-        壊れたときは、まずここで戻して被害を止めてから、直して公開し直すと安全です。
+        手元のファイルは変わりません。手元を戻すには「🕘 履歴」を使います。
       </p>
 
       {/* 固定されている間は、常に警告を出し続ける（訪問者には固定した版が見えていることを伝える）。 */}
@@ -179,14 +179,16 @@ export default function RollbackSection({ projectDir, refreshSignal, stepNo }: {
         </div>
       )}
 
-      {error && <p className="text-[11px] text-brand-red leading-relaxed select-text">⚠️ <FailureLines text={error} /></p>}
+      {error && <p className="text-[11px] text-brand-red leading-relaxed select-text"><FailureLines text={error} /></p>}
 
       {!loading && !error && (
         <>
-          <p className="text-xs text-ink-secondary leading-relaxed">いま見えているもの: {stateSummary || '確認できませんでした。'}</p>
+          {state?.kind !== 'pinned' && (
+            <p className="text-xs text-ink-secondary leading-relaxed">いま見えているもの: {stateSummary || '確認できませんでした。'}</p>
+          )}
 
           {versions.length === 0 ? (
-            <p className="text-xs text-ink-muted">まだバージョンがありません。</p>
+            <p className="text-xs text-ink-muted">バージョンはありません。</p>
           ) : (
             <ul className="rounded-lg border border-line bg-overlay divide-y divide-line max-h-64 overflow-y-auto">
               {versions.map(v => {
@@ -198,7 +200,7 @@ export default function RollbackSection({ projectDir, refreshSignal, stepNo }: {
                     <div className="min-w-0">
                       <p className="text-xs font-mono text-ink break-all">
                         {v.name ?? '（名前不明）'}
-                        {isServing && <span className="ml-2 text-[10px] font-semibold text-sakura">🟢 配信中</span>}
+                        {isServing && <span className="ml-2 text-[10px] font-semibold text-sakura">配信中</span>}
                       </p>
                       <p className="text-[11px] text-ink-muted">
                         {formatDate(v.createdAt)}{v.status ? `・${v.status}` : ''}
@@ -218,7 +220,7 @@ export default function RollbackSection({ projectDir, refreshSignal, stepNo }: {
           {actionMsg && <p className="text-xs text-ink-secondary leading-relaxed select-text"><FailureLines text={actionMsg} /></p>}
 
           <p className="text-[11px] text-ink-muted leading-relaxed">
-            公開URLは変わりません。戻すと、訪問者に見えるものがすぐに切り替わります。
+            公開URLは変わりません。
           </p>
         </>
       )}

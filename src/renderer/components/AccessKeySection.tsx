@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import ConnectionChecklist, { type ConnectionCheckItem } from './ConnectionChecklist'
 import ErrorBand from './ErrorBand'
+import { okSummary, ngSummary } from '../connectionSummary'
 
 // AccessKeySection.tsx — 公開先パネル4つ（AppRun 共用型・専有型・HANAMII・Vercel）の
 // 手順1「キー」節を1つの見た目に揃える（委譲仕様 UX-E・判断8）。
@@ -77,20 +78,17 @@ export function accessKeyView(props: Pick<AccessKeySectionProps, 'registered' | 
 }
 
 export default function AccessKeySection({
-  stepNo, serviceTitle, keyLabel, registered, summary, onOpenCredentials, test, children,
+  stepNo, keyLabel, registered, summary, onOpenCredentials, test, children,
 }: AccessKeySectionProps) {
   const view = accessKeyView({ registered, test })
   return (
     <section className="rounded-xl border border-line bg-surface p-4 space-y-3">
       <p className="text-sm font-semibold text-ink">{stepNo} {keyLabel}</p>
-      <p className="text-[11px] text-ink-muted leading-relaxed">
-        Koto が {serviceTitle} にアクセスするために必要な情報です。
-      </p>
 
       {view.credentialsButton === 'open' ? (
         <div className="space-y-1">
           <div className="flex items-center justify-between">
-            <span className="text-xs text-brand-green font-semibold">✓ 認証情報に {serviceTitle} {keyLabel}が登録済み</span>
+            <span className="text-xs text-brand-green font-semibold">登録済み</span>
             <button onClick={onOpenCredentials} className="text-xs text-ink-muted hover:text-ink">認証情報を開く</button>
           </div>
           {summary && <p className="text-[11px] text-ink-secondary">{summary}</p>}
@@ -109,13 +107,12 @@ export default function AccessKeySection({
           <button
             onClick={() => void test.run()}
             disabled={test.state === 'testing' || !registered}
-            title={registered ? '' : '先に認証情報を登録してください'}
             className="bg-overlay text-ink border border-line rounded-lg px-3 py-2 text-sm font-medium hover:border-sakura disabled:opacity-40"
           >🔌 接続テスト</button>
           <span className="flex-1 text-xs text-right">
             {test.state === 'ok' && (
               <span className="text-brand-green font-semibold">
-                {test.checks && test.checks.length > 0 ? '✅ すべて確認できました' : '✅ 接続できました'}
+                {okSummary(test.checks)}
               </span>
             )}
             {test.state === 'ng' && (
@@ -135,15 +132,4 @@ export default function AccessKeySection({
       )}
     </section>
   )
-}
-
-/**
- * 接続テストNG時の要約文言。全項目が失敗していれば「すべての項目で」、
- * 一部だけなら「一部の権限が」、内訳が無ければ「通じませんでした」（roadmap #35 で揃えた区別）。
- * 確認していないことを確認できたと言わない（言い過ぎない）ための純粋な文言判定。
- */
-function ngSummary(checks?: ConnectionCheckItem[]): string {
-  if (!checks || checks.length === 0) return '⚠️ 接続できませんでした'
-  const allFailed = checks.every(c => !c.ok)
-  return allFailed ? '⚠️ すべての項目で確認できませんでした' : '⚠️ 一部の権限が確認できませんでした'
 }

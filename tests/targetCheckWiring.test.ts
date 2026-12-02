@@ -267,7 +267,7 @@ beforeEach(() => {
           const turn = rest[rest.length - 1]
           chatStartCalls.push({ projectDir, text })
           events.push('chatStart')
-          setTimeout(() => { streamListener?.({ kind: 'result', costUsd: 0, durationMs: 1, isError: false, turn }) }, 0)
+          setTimeout(() => { streamListener?.({ kind: 'result', totalCostUsd: 0, sessionId: null, resumedFrom: null, durationMs: 1, isError: false, turn }) }, 0)
           return { ok: true }
         },
       },

@@ -93,44 +93,48 @@ describe('opWordFor: 全分岐', () => {
 describe('【公開】の結果カード（OpFinishedCard）の見出し: 同じ流れの確認・結果と同じ言葉', () => {
   const KEPT = { ok: true, keptBucketName: 'koto-data-bucket', executed: ['アプリを削除しました'] }
 
-  it('★★★ 共用型の破棄（警告つき）: 「⚠️ 📦 さくらのAppRunの破棄は終わりましたが、確認が必要なことがあります」（📦 は公開先の絵文字）。「削除」とは言わない', () => {
+  it('★★★ 共用型の破棄（警告つき）: 「📦 さくらのAppRun：破棄しました」（結果欄と同じ見出しに、公開先の名前を頭に付ける。警告は見出しでなく警告の行が言う）。「削除」とは言わない', () => {
     const t = text(html(createElement(OpFinishedCard, { rec: finished('削除', 'sakura-apprun', 'cloud:teardown', KEPT) })))
-    expect(t).toContain('⚠️ 📦 さくらのAppRunの破棄は終わりましたが、確認が必要なことがあります')
+    expect(t).toContain('📦 さくらのAppRun：破棄しました')
+    expect(t, '直す前の見出し').not.toContain('確認が必要なことがあります')
+    expect(t).toContain('koto-data-bucket') // 月額が続く警告の行は残る
     expect(t).not.toContain('さくらのAppRunの削除')
   })
 
   it('★★ 共用型の破棄: 警告なしの成功は「✅ …の破棄が終わりました」、失敗は「⚠️ …の破棄に失敗しました」', () => {
     const ok = text(html(createElement(OpFinishedCard, { rec: finished('削除', 'sakura-apprun', 'cloud:teardown', { ok: true }) })))
-    expect(ok).toContain('✅ 📦 さくらのAppRunの破棄が終わりました')
+    expect(ok).toContain('📦 さくらのAppRun：破棄しました')
     const bad = text(html(createElement(OpFinishedCard, { rec: finished('削除', 'sakura-apprun', 'cloud:teardown', { ok: false, message: '失敗' }) })))
-    expect(bad).toContain('⚠️ 📦 さくらのAppRunの破棄に失敗しました')
+    expect(bad).toContain('📦 さくらのAppRun：破棄できませんでした')
+    expect(bad, '直す前の見出し').not.toContain('に失敗しました')
   })
 
   it('★★ HANAMII の破棄は「破棄」', () => {
     const t = text(html(createElement(OpFinishedCard, { rec: finished('削除', 'hanamii', 'hanamii:teardown', KEPT) })))
-    expect(t).toContain(`⚠️ ${PUBLISH_TARGET_LABEL.hanamii}の破棄は終わりましたが、確認が必要なことがあります`)
+    expect(t).toContain(`${PUBLISH_TARGET_LABEL.hanamii}：破棄しました`)
     expect(t).not.toContain(`${PUBLISH_TARGET_LABEL.hanamii}の削除`)
   })
 
   it('★★ 専有型の削除は「削除」のまま', () => {
     const t = text(html(createElement(OpFinishedCard, { rec: finished('削除', 'sakura-apprun-dedicated', 'apprunDedicated:teardown', { ok: true }) })))
-    expect(t).toContain(`✅ ${PUBLISH_TARGET_LABEL['sakura-apprun-dedicated']}の削除が終わりました`)
+    expect(t).toContain(`${PUBLISH_TARGET_LABEL['sakura-apprun-dedicated']}：すべて削除しました`)
     expect(t).not.toContain('破棄')
   })
 
-  it('★★ 公開・作成はそのまま。公開先が分からない記録は「このプロジェクトの」と言い、削除は「削除」', () => {
+  it('★★ 公開・作成はそのまま。公開先が分からない記録は主語を付けず、削除は「削除」', () => {
     const pub = text(html(createElement(OpFinishedCard, { rec: finished('公開', 'hanamii', 'hanamii:publish', { ok: true }) })))
-    expect(pub).toContain(`✅ ${PUBLISH_TARGET_LABEL.hanamii}の公開が終わりました`)
+    expect(pub).toContain(`${PUBLISH_TARGET_LABEL.hanamii}の公開が完了しました`)
     const made = text(html(createElement(OpFinishedCard, { rec: finished('作成', 'sakura-apprun-dedicated', 'apprunDedicated:create', { ok: true }) })))
-    expect(made).toContain(`✅ ${PUBLISH_TARGET_LABEL['sakura-apprun-dedicated']}の作成が終わりました`)
+    expect(made).toContain(`${PUBLISH_TARGET_LABEL['sakura-apprun-dedicated']}の作成が完了しました`)
     const unknown = text(html(createElement(OpFinishedCard, { rec: finished('削除', 'unknown', 'test:hold', { ok: true }) })))
-    expect(unknown).toContain('✅ このプロジェクトの削除が終わりました')
+    expect(unknown).toContain('削除が完了しました')
+    expect(unknown).not.toContain('このプロジェクトの')
   })
 
   it.each(['sakura-apprun', 'hanamii', 'sakura-apprun-dedicated'] as NoticeTarget[])('★★ %s: 「Koto の終了で止まりました」の見出しも、破棄の流れの verb と同じ', target => {
     const words = { 'sakura-apprun': SHARED_TEARDOWN_WORDS, hanamii: HANAMII_TEARDOWN_WORDS, 'sakura-apprun-dedicated': DEDICATED_TEARDOWN_WORDS }[target]
     const t = text(html(createElement(OpFinishedCard, { rec: stoppedNotice(DIR, target, Date.now()) })))
-    expect(t).toContain(`⏳ ${PUBLISH_TARGET_LABEL[target]}の${words.verb}は、Koto の終了で止まりました`)
+    expect(t).toContain(`${PUBLISH_TARGET_LABEL[target]}の${words.verb}は、Koto の終了で止まりました`)
   })
 })
 
@@ -143,11 +147,11 @@ describe('走っている枠（OpRunningCard）・見出しの主語（opHeadlin
 
   it('★★★ 共用型の破棄が走っている: 「⏳ 📦 さくらのAppRunの破棄が進んでいます」。HANAMII も「破棄」、専有型は「削除」', () => {
     const shared = text(html(createElement(OpRunningCard, { rec: running('削除', 'sakura-apprun', 'cloud:teardown') })))
-    expect(shared).toContain('⏳ 📦 さくらのAppRunの破棄が進んでいます')
+    expect(shared).toContain('📦 さくらのAppRunの破棄が進んでいます')
     const hanamii = text(html(createElement(OpRunningCard, { rec: running('削除', 'hanamii', 'hanamii:teardown') })))
-    expect(hanamii).toContain(`⏳ ${PUBLISH_TARGET_LABEL.hanamii}の破棄が進んでいます`)
+    expect(hanamii).toContain(`${PUBLISH_TARGET_LABEL.hanamii}の破棄が進んでいます`)
     const dedicated = text(html(createElement(OpRunningCard, { rec: running('削除', 'sakura-apprun-dedicated', 'apprunDedicated:teardown') })))
-    expect(dedicated).toContain(`⏳ ${PUBLISH_TARGET_LABEL['sakura-apprun-dedicated']}の削除が進んでいます`)
+    expect(dedicated).toContain(`${PUBLISH_TARGET_LABEL['sakura-apprun-dedicated']}の削除が進んでいます`)
   })
 
   it('★★ 始まりの1行（記録が最初に置く進み具合）も同じ言葉。「削除を始めています…」と言わない', () => {

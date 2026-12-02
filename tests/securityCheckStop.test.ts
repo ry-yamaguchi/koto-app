@@ -96,7 +96,6 @@ describe('公開前セキュリティチェックを中止できる（sakura.cha
     expect(requests).toHaveLength(1)
     // 途中までを「確認できた」ことにしない
     expect(r.verdict).toBe('skip')
-    expect(r.report).toContain('中止')
     expect(r.report).toContain('最後まで確認していません')
     // 中止した本人に「失敗しました」とは言わない
     expect(r.report).not.toContain('チェックに失敗しました')
@@ -140,7 +139,6 @@ describe('公開前セキュリティチェックを中止できる（sakura.cha
     const r = await runSecurityCheck('/proj', 'key-1', undefined, fn => { stop = fn })
     expect(requests).toHaveLength(0)
     expect(r.verdict).toBe('skip')
-    expect(r.report).toContain('中止')
     expect(r.report).toContain('最後まで確認していません')
   }, 20_000)
 

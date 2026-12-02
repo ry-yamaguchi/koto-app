@@ -117,8 +117,10 @@ describe('storage:scan（main の窓口）が、メモリの信号を画面ま�
     }
     const line = rewriteCheckLine(result)
     expect(rewriteCheckDone(result)).toBe(true)
-    expect(line.startsWith('✅')).toBe(true)
-    expect(line).toContain('server.js の 8行目')
+    expect(line.startsWith('ファイルへの書き込みはありませんでした。')).toBe(true)
+    expect(line).toContain('メモリに保持しているデータがあります')
+    // 場所は「AIに依頼」ボタンの依頼文に入る
+    expect(memorySitesNotWarned(r, 'hanamii')).toEqual([{ file: 'server.js', lines: [8] }])
   })
 
   it('存在しないフォルダでも落ちず、keepsInMemory は空の配列（形が欠けない）', async () => {
@@ -194,14 +196,14 @@ describe('画面（StorageNotice）の配線: 開いたときと「確かめる�
 
   it('見出しは、理由が推定だけ（memoryOnly）のとき断定しない', () => {
     expect(src).toContain("const guess = need.kind === 'will-lose-data' && need.memoryOnly === true")
-    expect(src).toContain('          guess,\n        })}')
+    expect(src).toContain('storageNoticeHeadline({ hasPlacement: placement, warn, guess })')
   })
 
   it('場所の見せ方は、ファイルに書き込んでいる箇所と同じ（ファイル名と行番号・describeWriteSite）', () => {
     expect(src).toContain('{warn && memoryFiles.length > 0 && (')
-    expect(src).toContain('メモリだけにデータを持っている箇所: {memoryFiles.slice(0, 3).map(describeWriteSite).join(\'、\')}')
+    expect(src).toContain('メモリだけのデータ: {memoryFiles.slice(0, 3).map(describeWriteSite).join(\'、\')}')
     // 既存の見せ方はそのまま
-    expect(src).toContain('ファイルに書き込んでいる箇所: {files.slice(0, 3).map(describeWriteSite).join(\'、\')}')
+    expect(src).toContain('ファイルへの書き込み: {files.slice(0, 3).map(describeWriteSite).join(\'、\')}')
   })
 })
 

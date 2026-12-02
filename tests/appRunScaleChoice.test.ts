@@ -146,7 +146,7 @@ describe('AppRunPanel.tsx: ②公開の設定に、最小スケールを選べ�
 
   it('「すぐ返す」を選ぶと、何が変わるかを1行で伝える（料金がかかることの明示）', () => {
     expect(panel).toContain('その分の料金がかかります')
-    expect(panel).toContain('インスタンスが動き続けるため')
+    expect(panel).toContain('アクセスが無くても動き続け')
   })
 
   it('⚠️ 金額を書いていない（確かめていない数字を書かない・掟1）: warm選択時の説明ブロックに円建ての数字が無い', () => {
@@ -172,11 +172,11 @@ describe('AppRunPanel.tsx: ②公開の設定に、最小スケールを選べ�
     // 3値の判定（cold/warm/unknown のどれかで文言を分けている）になっていること
     expect(block).toContain("display === 'warm'")
     expect(block).toContain("display === 'cold'")
-    expect(block).toContain('いまの設定を判断できません')
+    expect(block).toContain('設定を判断できません')
     // cold の文言と unknown の文言は、同じ三項演算子の別の枝として出ていること
     const coldAt = block.indexOf(": display === 'cold'") // 説明の枝（ボタンの色の分岐ではなく）
-    const coldBranch = block.slice(coldAt, block.indexOf('いまの設定を判断できません'))
-    expect(coldBranch).toContain('アクセスが無い間は止まるので、安く済みます（既定）。')
+    const coldBranch = block.slice(coldAt, block.indexOf('設定を判断できません'))
+    expect(coldBranch).toContain('アクセスが無い間は止まるので、安く済みます。')
   })
 
   // ── 判断4（利用者目線レビュー・2026-09-11）: 「起動のしかた」の説明を scaleLabel と揃える ──
@@ -189,7 +189,7 @@ describe('AppRunPanel.tsx: ②公開の設定に、最小スケールを選べ�
     const end = panel.indexOf('})()', at)
     const block = panel.slice(at, end)
     const coldAt = block.indexOf(": display === 'cold'") // 説明の枝（ボタンの色の分岐ではなく）
-    const coldBranch = block.slice(coldAt, block.indexOf('いまの設定を判断できません'))
+    const coldBranch = block.slice(coldAt, block.indexOf('設定を判断できません'))
     expect(coldBranch).not.toContain('scaleLabel(0)')
     expect(coldBranch).not.toContain('課金されません')
     expect(coldBranch).not.toContain('料金がかかりません')

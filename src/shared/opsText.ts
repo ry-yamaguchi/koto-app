@@ -22,13 +22,15 @@ export function hasWarnMark(w: string): boolean {
   return WARN_MARK.test(String(w ?? ''))
 }
 
-/** 警告を画面の1行にする。印が付いていればそのまま、無ければ「⚠️ 」を添える（二重に付けない）。 */
+/**
+ * 警告を画面の1行にする。**印は付けない**（2026-12-01 作者決定。注意は色と枠で見分ける）。印が付いていれば外す。
+ * main が持つ「⚠️ …」はデータの印（hasWarnMark が警告へ移す）で、画面では必ずここで消える。opWarningText と同じ答え。
+ */
 export function warningLine(w: string): string {
-  const t = String(w ?? '')
-  return hasWarnMark(t) ? t : `⚠️ ${t}`
+  return opWarningText(w)
 }
 
-/** 警告から印を外す（画面が「⚠️」を付け直すので、二重にならないように・コピー用の文にも使う）。 */
+/** 警告から印を外す（コピー用の文にも使う）。 */
 export function opWarningText(w: string): string {
   return String(w ?? '').replace(/^\s*(⚠️|⚠|※)\s*/, '')
 }

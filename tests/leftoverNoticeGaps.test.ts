@@ -65,20 +65,20 @@ describe('leftoverScanLine: 取りこぼした件数（referenced）の扱い', 
   it('★ 断定しない（「ありません」「見つかりませんでした」と言い切らない）', () => {
     const line = leftoverScanLine({ ok: true, referenced: 2, files: FOUND })
     // 2026-10-09 画面の文を短くする（T109）: 「はっきり」は外した（分からなかった、で足りる）。
-    expect(line).toContain('いま使われているかどうかは分かりませんでした')
+    expect(line).toContain('使われているか確認できませんでした')
     expect(line).not.toContain('はっきり')
     expect(line).not.toContain('ありません')
     expect(line).not.toContain('見つかりませんでした')
-    // 次にどうすればよいかまで書く
-    expect(line).toContain('チャットから')
+    // 次にどうすればよいかまで書く（ボタンは無いので、AI への依頼と言う）
+    expect(line).toContain('AI に引き継ぎを依頼してください')
   })
 
   it('★ 打ち切りと重なったら、広いほう（全部は調べられませんでした）を出す', () => {
     // 一覧が空でも、打ち切りは別の話として必ず出す（調べていない範囲があるのは事実）
     const both = leftoverScanLine({ ok: true, truncated: true, referenced: 3, files: [] })
-    expect(both).toContain('全部は調べられませんでした')
+    expect(both).toContain('全部は確認できませんでした')
     expect(leftoverScanLine({ ok: true, truncated: true, referenced: 3, files: FOUND }))
-      .toContain('全部は調べられませんでした')
+      .toContain('全部は確認できませんでした')
   })
 
   it('★ 壊れた値でも落ちない・余計なことを言わない', () => {
@@ -182,10 +182,10 @@ describe('dataLayerUpdateLine: 素のテキストで出す', () => {
 
   it('★ 言うことは変えない（触れなかったことと、次にどうすればよいか）', () => {
     const untouched = dataLayerUpdateLine({ ok: true, file: 'koto-data.js', needsUpdate: true })
-    expect(untouched).toContain('そのままにしました')
-    expect(untouched).toContain('Koto に相談してください')
+    expect(untouched).toContain('古い可能性があります')
+    expect(untouched).toContain('AI に確認してください')
     const replaced = dataLayerUpdateLine({ ok: true, file: 'koto-data.js', replaced: true })
-    expect(replaced).toContain('新しいバージョンに差し替えました')
+    expect(replaced).toContain('更新しました')
     expect(replaced).not.toContain('新しい版に') // 0.6.21（作者の決定 2026-10-01）: 「版」（バージョンの意味）は「バージョン」に揃えた。直す前の言い方は戻さない
   })
 

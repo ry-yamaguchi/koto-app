@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest'
 import * as fs from 'fs'
 import * as path from 'path'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { KeptLines } from '../src/renderer/components/StorageNotice'
 import {
   askAiRewriteText, askAiRewritePlan, dataLayerUsageLine, rewriteCheckLine,
   storageNoticeHeadline, describeWriteSite, storagePreparedText, dataLayerUpdateLine, STORAGE_REWRITE_REMAINING,
@@ -91,21 +94,18 @@ describe('AI への依頼文（Koto が見つけた場所を渡す）', () => {
 
 describe('書き直せたかを確かめた結果の1行', () => {
   // ★ 残っているなら、利用者が AI に突き返せる形で名指しする
-  it('まだ残っているときは場所を名指しする', () => {
+  it('まだ残っているときは ❌ と、次の操作を言う（場所は枠の上の一覧が出す）', () => {
     const line = rewriteCheckLine({
       usesDataLayer: false,
       writesFiles: [{ file: 'public/server.js', lines: [66] }],
     })
-    expect(line).toContain('❌')
-    expect(line).toContain('まだ書き直されていません')
-    expect(line).toContain('public/server.js')
-    expect(line).toContain('66行目')
+    expect(line).toBe('まだ書き直されていません。AI に再度依頼してください。')
   })
 
   // ★ 書き直せていれば ✅
   it('書き直せているときは ✅', () => {
     const line = rewriteCheckLine({ usesDataLayer: true, writesFiles: [] })
-    expect(line).toContain('✅')
+    expect(line).toBe('書き直せています。')
     expect(line).not.toContain('❌')
     expect(line).not.toContain('まだ書き直されていません')
   })
@@ -115,7 +115,7 @@ describe('書き直せたかを確かめた結果の1行', () => {
   it('全部は調べられていないときは ✅ を出さない', () => {
     const line = rewriteCheckLine({ usesDataLayer: true, writesFiles: [], truncated: true })
     expect(line).not.toContain('✅')
-    expect(line).toContain('全部は調べられませんでした')
+    expect(line).toContain('全部は確認できませんでした')
   })
 
   // ★ 書き込みが消えただけでは「書き直せた」ことにならない。
@@ -123,14 +123,14 @@ describe('書き直せたかを確かめた結果の1行', () => {
   it('koto-data を使っている箇所が無ければ ✅ と言い切らない', () => {
     const line = rewriteCheckLine({ usesDataLayer: false, writesFiles: [] })
     expect(line).not.toContain('✅')
-    expect(line).toContain('データの保存を使っている箇所も見つかりません')
+    expect(line).toContain('データの保存を使う箇所も見つかりません')
   })
 
   // ★ 確かめていないことを断定しない。済んだにも まだ にも倒さない
   it('調べられなかったときは、済んだにも まだ にも倒さない', () => {
     for (const bad of [null, undefined, { usesDataLayer: false, writesFiles: null as never }]) {
       const line = rewriteCheckLine(bad as never)
-      expect(line).toContain('確かめられませんでした')
+      expect(line).toContain('確認できませんでした')
       expect(line).not.toContain('✅')
       expect(line).not.toContain('❌')
     }
@@ -155,7 +155,7 @@ describe('枠の見出し（用意済みと、まだ危ないを同居させな�
   })
 
   it('保存場所が無くて危ないときは「データが消えてしまいます」', () => {
-    expect(storageNoticeHeadline({ hasPlacement: false, warn: true })).toBe('⚠️ データが消えてしまいます')
+    expect(storageNoticeHeadline({ hasPlacement: false, warn: true })).toBe('データが消えてしまいます')
   })
 
   it('どちらでもないときは案内だけ', () => {
@@ -188,7 +188,7 @@ const read = (p: string) => fs.readFileSync(path.join(ROOT, p), 'utf-8')
  * 順序を見るテストなので、見る範囲を1つの関数に絞る。
  */
 function askAiBody(src: string): string {
-  const start = src.indexOf('const askAi = async () => {')
+  const start = src.indexOf('const askAi = async (')
   expect(start, 'askAi が見つからない').toBeGreaterThan(-1)
   const end = src.indexOf('\n  }', start)
   expect(end).toBeGreaterThan(start)
@@ -200,7 +200,7 @@ describe('画面への配線', () => {
 
   it('依頼文は、見つけた場所を渡して作る', () => {
     // メモリだけに持っている場所も一緒に渡す（2026-10-01）。ファイルの場所だけの呼び方に戻っていないこと
-    expect(src).toContain('const plan = askAiRewritePlan(files, layer, memoryFiles)')
+    expect(src).toContain('askAiRewritePlan(files, layer, memoryFiles)')
     expect(src).not.toContain('const plan = askAiRewritePlan(files, layer)')
     expect(src).toContain("detail: { text: plan.text }")
     // 直す前は、場所を持たない固定の文面だった
@@ -249,10 +249,10 @@ describe('画面への配線', () => {
 
   it('見出しは純関数が決める（画面に条件を書き散らさない）', () => {
     expect(src).toContain('storageNoticeHeadline({')
-    expect(src).toContain('hasPlacement: !!placement,')
+    expect(src).toContain('hasPlacement: placement,')
     // 理由が「メモリだけに持っていそう」という推定だけのときは、見出しも断定しない（2026-10-01 検分）
     expect(src).toContain("const guess = need.kind === 'will-lose-data' && need.memoryOnly === true")
-    expect(src).toContain('          guess,\n        })}')
+    expect(src).toContain('storageNoticeHeadline({ hasPlacement: placement, warn, guess })')
     // 直す前は、見出しの条件が JSX に直接書かれていた
     expect(src).not.toContain("placement ? '💾 データの保存（用意済み）' : warn ?")
   })
@@ -419,7 +419,7 @@ describe('保存場所を用意したときの完了文', () => {
   it('保存場所の名前と、次にやることは必ず出る', () => {
     const text = storagePreparedText('my-bucket', true, DATA_LAYER_FILE_CJS)
     expect(text).toContain('my-bucket')
-    expect(text).toContain('次に公開すると、アプリから読み書きできるようになります。')
+    expect(text).toContain('公開すると利用できます。')
   })
 })
 
@@ -431,15 +431,15 @@ describe('koto-data の版について、画面に出す1行', () => {
   it('差し替えたときは、そう言う', () => {
     const line = dataLayerUpdateLine({ ok: true, file: 'koto-data.cjs', replaced: true, needsUpdate: false })
     expect(line).toContain('koto-data.cjs')
-    expect(line).toContain('差し替えました')
+    expect(line).toContain('更新しました')
   })
 
   // ★ 勝手に上書きしていないことを、はっきり伝える
   it('★ 触れなかったときは「そのままにしました」と言い、勝手に直したと言わない', () => {
     const line = dataLayerUpdateLine({ ok: true, file: 'koto-data.js', replaced: false, needsUpdate: true })
-    expect(line).toContain('そのままにしました')
-    expect(line).not.toContain('差し替えました')
-    expect(line).toContain('Koto に相談してください')
+    expect(line).toContain('古い可能性があります')
+    expect(line).not.toContain('更新しました')
+    expect(line).toContain('AI に確認してください')
   })
 
   it('言うことが無ければ、何も出さない', () => {
@@ -469,7 +469,8 @@ describe('koto-data の版について、画面に出す1行', () => {
 describe('検分2巡目: 推定のときは断定しない／頼み方まで書く', () => {
   it('★ 推定版の1行は「書き直しだけ」と言い切らない', () => {
     // 2026-10-09 画面の文を短くする（T167）: 「保存場所は用意できています。」は見出しが言うので外した。推定の言い方（確かめてください）は残す。
-    expect(STORAGE_REWRITE_MAYBE_REMAINING).toContain('メモリだけにデータを持っている箇所が残っていないか、下の案内で確かめてください。')
+    // 見出しが「書き直しが残っているかもしれません」と言い、箇所の一覧が下に出るので、文は空（段落も出さない）
+    expect(STORAGE_REWRITE_MAYBE_REMAINING).toBe('')
     expect(STORAGE_REWRITE_MAYBE_REMAINING).not.toContain('保存場所は用意できています')
     expect(STORAGE_REWRITE_MAYBE_REMAINING).not.toContain('書き直しだけ')
   })
@@ -485,16 +486,42 @@ describe('検分2巡目: 推定のときは断定しない／頼み方まで書�
     expect(src).not.toContain('{STORAGE_REWRITE_REMAINING}</p>')
   })
 
-  it('★ ✅ でもメモリの場所が残るとき、ボタンが出ないので頼み方（場所入り）まで書く', () => {
+  it('★ ✅ でもメモリのデータが残るとき、次の操作（AI への依頼）まで書く。場所は「AIに依頼」ボタンの依頼文に入る', () => {
     const line = rewriteCheckLine({
       usesDataLayer: true,
       writesFiles: [],
       keepsInMemory: [],
       memoryNotWarned: [{ file: 'server.js', lines: [13] }],
     } as Parameters<typeof rewriteCheckLine>[0])
-    expect(line.startsWith('✅')).toBe(true)
-    expect(line).toContain('チャットで AI に「')
-    expect(line).toContain('server.js')
+    expect(line.startsWith('ファイルへの書き込みはありませんでした。')).toBe(true)
+    expect(line).toContain('メモリに保持しているデータがあります')
+    expect(line).toContain('AI に依頼してください')
     expect(line).not.toContain('AI にもう一度お願いしてください')
+  })
+})
+
+// ── 2026-12-01: ✅ でメモリのデータが残るとき、文の右の「AIに依頼」（場所は依頼文に入る）──────────
+describe('「AIに依頼」ボタン（メモリに保持しているデータが残るとき）', () => {
+  const html = (askBeside: { onClick: () => void; busy: boolean } | null) =>
+    renderToStaticMarkup(createElement(KeptLines, { markerNote: '', dataLayerLine: '', checkLine: '✅ 文', askBeside }))
+
+  it('askBeside があるときだけボタンが出る。押せなければ disabled', () => {
+    expect(html(null)).not.toContain('AIに依頼')
+    expect(html({ onClick: () => {}, busy: false })).toContain('>AIに依頼</button>')
+    expect(html({ onClick: () => {}, busy: true })).toContain('disabled')
+  })
+
+  it('画面は、✅ の確かめで残ったメモリの場所だけを、依頼文（書き直しの依頼と同じ道）に入れる', () => {
+    const src = fs.readFileSync(path.join(process.cwd(), 'src/renderer/components/StorageNotice.tsx'), 'utf-8')
+    expect(src).toContain('setBesideSites(done ? result.memoryNotWarned : [])')
+    expect(src).toContain('void askAi({ memory: besideSites })')
+    expect(src).toContain('askAiRewritePlan([], layer, only.memory)')
+    // ボタンは確かめた結果の文の右に出る（文には場所を入れない）
+    expect(src).toContain('askBeside={askBeside}')
+  })
+
+  it('依頼文には、残っている場所が入る', () => {
+    const text = askAiRewriteText([], 'cjs', [{ file: 'server.js', lines: [13] }])
+    expect(text).toContain('server.js の 13行目')
   })
 })

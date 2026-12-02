@@ -29,7 +29,7 @@ describe('shown を渡した呼び手（3つの呼び手すべて）: 見せた�
     const r = await teardownStorageForProject({ creds: CREDS, projectDir: dir, shown: undefined })
     expect(storageCalls()).toEqual([])
     expect(r).toMatchObject({ ok: false, reason: 'failed', done: [], remainingBucket: A, remainingBuckets: [A, B], skippedBuckets: [A, B], warnings: [] })
-    expect((r as any).message).toBe('確認で保存場所の名前を挙げられなかったため、保存場所『koto-data-a』『koto-data-b』は削除していません。')
+    expect((r as any).message).toBe('確認に出なかった保存場所『koto-data-a』『koto-data-b』は削除していません。')
   })
 
   it('★★ 見せたのが B だけ: B だけ消し（鍵の1件は B に渡る）、A は0件。回し終えたあとに ok:false・done に B が残る・名前での鍵の一括の無効化はしない', async () => {
@@ -69,7 +69,7 @@ describe('shown を渡さない形は無い（U5 で必須にした）', () => {
     const r = await teardownStorageForProject({ creds: CREDS, projectDir: dir } as any)
     expect(storageCalls()).toEqual([])
     expect(r).toMatchObject({ ok: false, reason: 'failed', done: [], remainingBucket: A, remainingBuckets: [A, B], skippedBuckets: [A, B], warnings: [] })
-    expect((r as any).message).toBe('確認で保存場所の名前を挙げられなかったため、保存場所『koto-data-a』『koto-data-b』は削除していません。')
+    expect((r as any).message).toBe('確認に出なかった保存場所『koto-data-a』『koto-data-b』は削除していません。')
   })
 
   it('★★ placements を渡した回も同じ（キーが無ければ、渡した一覧の全件を飛ばす）。保存場所が1件も無い回は none のまま', async () => {

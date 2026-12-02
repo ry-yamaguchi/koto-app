@@ -28,15 +28,15 @@ export type HanamiiRestartOutcome = {
   saveHealthCheck: boolean
 }
 
-export const HANAMII_RESTART_NOOP_TEXT = '設定に変更がなかったため、再起動は不要でした。'
-export const HANAMII_RESTART_DONE_TEXT = '✅ 再起動して設定を反映しました。'
+export const HANAMII_RESTART_NOOP_TEXT = '変更がないため、再起動は不要でした。'
+export const HANAMII_RESTART_DONE_TEXT = '設定を反映しました。'
 
 /**
  * 再起動が失敗し、かつこの操作でヘルスチェックの設定を変えていたときに、失敗の文に足す一文。
  * 2026-11-10 の 0.6.28-rc.2 の実機の確かめで1回観察: ヘルスチェックを有効にする再起動が HTTP 400 で断られた。
  * いつもそうとは言えないので「ことがあります」と言う。HANAMII の断りの文は見ない——判断は Koto が知っている「変えたか」だけ。
  */
-export const HANAMII_RESTART_HEALTH_HINT = 'ヘルスチェックの設定を変えたときは、「🚀 公開する（更新）」で反映できることがあります。'
+export const HANAMII_RESTART_HEALTH_HINT = 'ヘルスチェックを変えたときは、「🚀 公開する（更新）」で反映できることがあります。'
 
 /**
  * 文の終わりに句点が無ければ足す。失敗の文の後ろは HANAMII の断りの文そのもので、句点なしで来る
@@ -73,7 +73,7 @@ export function restartOutcomeOf(r: HanamiiRestartReply, ctx?: { healthCheckChan
   }
   // 結果を確かめられなかった回は成功の ✅ を出さない（設定は HANAMII に保存済みなので写しは更新する）。
   if (r.unconfirmed) {
-    return { ok: false, message: r.message ?? '⚠️ 再起動の結果を確かめられませんでした。', detail: r.detail ?? '', saveEnvs: true, saveHealthCheck: true }
+    return { ok: false, message: r.message ?? '再起動の結果を確認できませんでした。HANAMII の管理画面で状態を確認してください。', detail: r.detail ?? '', saveEnvs: true, saveHealthCheck: true }
   }
   return { ok: true, message: r.noop ? HANAMII_RESTART_NOOP_TEXT : HANAMII_RESTART_DONE_TEXT, detail: '', saveEnvs: true, saveHealthCheck: true }
 }

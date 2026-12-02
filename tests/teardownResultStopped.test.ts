@@ -21,7 +21,7 @@ const HANAMII = 'hanamii' as const
 const DIR = '/tmp/koto-teardown-result-stopped'
 
 const APP_LINE = 'アプリケーション『app1』を削除しました（消えたことを確認）'
-const DONE_MSG = '削除の要求はすべて受け付けられ、一覧から消えたことを確認しました。コントロールパネルでもご確認ください。'
+const DONE_MSG = 'すべて削除し、消えたことを確認しました。'
 
 /** 同じ返り値を、その場で読む／記録（summarizeResult）から読む。 */
 function twin(target: PublishTargetKind, raw: unknown) {

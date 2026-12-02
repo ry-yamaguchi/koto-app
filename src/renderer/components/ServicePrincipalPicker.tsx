@@ -62,7 +62,7 @@ export default function ServicePrincipalPicker({ candidates, value, onPick, onPi
       {candidates.length >= 2 && (
         <fieldset className="space-y-1 rounded-lg border border-line bg-overlay p-2.5">
           <legend className="px-1 text-[11px] font-medium text-ink-secondary">前のプロジェクトで使った ID</legend>
-          {candidates.map((c, i) => (
+          {candidates.map(c => (
             <label key={c.id} className="flex items-start gap-2 text-xs text-ink cursor-pointer">
               <input
                 type="radio"
@@ -74,9 +74,6 @@ export default function ServicePrincipalPicker({ candidates, value, onPick, onPi
               <span className="min-w-0">
                 <code className="font-mono select-text">{c.id}</code>
                 <span className="text-ink-secondary">　{formatProjectNames(c.projectNames)}</span>
-                {/* 並びの根拠は .sakuraide.json のファイルの更新時刻（ID を入れた時刻ではない）。
-                    なので「いちばん新しい ID」とは言わず、実際の意味（記録がいちばん最近更新された）で書く。 */}
-                {i === 0 && c.updatedAtMs !== null && <span className="text-ink-muted">　（いちばん最近更新された記録）</span>}
               </span>
             </label>
           ))}
@@ -99,7 +96,7 @@ export default function ServicePrincipalPicker({ candidates, value, onPick, onPi
       <a
         href={SERVICE_PRINCIPALS_URL}
         className="inline-block text-[11px] text-sakura hover:underline"
-      >＋ 新しく作る（コントロールパネルの「サービスプリンシパル」を開く ↗）</a>
+      >＋ コントロールパネルで新しく作る ↗</a>
     </div>
   )
 }

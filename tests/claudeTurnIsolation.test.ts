@@ -128,7 +128,7 @@ function render(dir: string | null, extra: Record<string, unknown> = {}) {
   } as any)
 }
 const appended = () => ops.filter(o => o.kind === 'append').map(o => (o as any).msg as ChatMessage)
-const RESULT = (turn: string | undefined, costUsd = 0.5) => ({ kind: 'result', costUsd, durationMs: 1, isError: false, turn })
+const RESULT = (turn: string | undefined, costUsd = 0.5) => ({ kind: 'result', totalCostUsd: costUsd, sessionId: null, resumedFrom: null, durationMs: 1, isError: false, turn })
 
 /** A の送信を始め、chatStart が呼ばれて購読が張られるまで待つ。 */
 async function startSend(dir = A, text = '依頼です') {
@@ -160,7 +160,7 @@ describe('別の印・印の無い出来事は、何も起こさない', () => {
     { kind: 'session', sessionId: 'sess-foreign', turn },
     { kind: 'text', text: '別の回の本文', turn },
     { kind: 'tool', name: 'Read', detail: 'foreign.html', turn },
-    { kind: 'result', costUsd: 9, durationMs: 1, isError: false, turn },
+    { kind: 'result', totalCostUsd: 9, sessionId: null, resumedFrom: null, durationMs: 1, isError: false, turn },
     { kind: 'error', message: '別の回の失敗', turn },
     { kind: 'delegated', model: 'm', promptTokens: 5, completionTokens: 5, turn },
     { kind: 'fileWritten', path: 'foreign.html', turn },

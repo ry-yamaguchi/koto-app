@@ -48,16 +48,14 @@ export default function TeardownRow<R, A, Res>({ spec, entry, keyMissingMessage,
     <button
       onClick={() => { void t.start() }}
       disabled={blocked || t.tearingDown || t.otherRunning}
-      className="text-[11px] border border-brand-red/60 rounded-md px-1.5 py-0.5 text-brand-red hover:bg-brand-red/10 disabled:opacity-40 whitespace-nowrap"
-      title={t.otherRunning
-        ? 'このプロジェクトで別の操作（作成・公開など）が実行中です。終わってからお試しください'
-        : `公開を止めて、作られたものをすべて${words.verb}します`}
+      className="border border-brand-red/70 text-brand-red font-semibold text-sm rounded-lg px-3 py-[5px] hover:bg-brand-red/10 disabled:opacity-40 whitespace-nowrap"
+      title={t.otherRunning ? '別の操作が実行中です。終わってから再度押してください。' : undefined}
     >{t.tearingDown ? words.running : words.rowButton}</button>
   )
   const below = t.tearingDown ? (
-    <div className="rounded-lg border border-sakura bg-overlay p-3 space-y-1" role="status" data-teardown-row-progress>
-      <p className="text-xs font-semibold text-ink leading-relaxed">{words.running}</p>
-      <TeardownProgress words={words} progress={t.progress} running={t.running} runningRecord={t.runningRecord} nowMs={t.nowMs} />
+    <div className="mt-3 border-t border-line pt-3 space-y-1" role="status" data-teardown-row-progress>
+      <p className="text-sm font-semibold text-ink leading-relaxed">{words.running}</p>
+      <TeardownProgress words={words} progress={t.progress} running={t.running} runningRecord={t.runningRecord} nowMs={t.nowMs} large />
     </div>
   ) : null
 

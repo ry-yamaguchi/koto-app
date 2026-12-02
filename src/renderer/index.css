@@ -20,6 +20,9 @@
   --bg-elevated-rgb: 28 28 38;
   --bg-overlay: #242430;
   --bg-overlay-rgb: 36 36 48;
+  /* 📡 公開したもの一覧・💰 費用と上限の「灰の棚」と、その上の「白いカード」（0.6.41）。暗い画面は窓の地と bg-overlay。 */
+  --shelf-rgb: 12 12 17;
+  --card-rgb: 36 36 48;
 
   /* Borders & lines */
   --border: #2a2a37;
@@ -89,6 +92,8 @@
   --bg-elevated-rgb: 255 255 255;
   --bg-overlay: #ffeef2;
   --bg-overlay-rgb: 255 238 242;
+  --shelf-rgb: 235 235 235;
+  --card-rgb: 255 255 255;
 
   --border: #e6d2d9;
   --border-rgb: 230 210 217;

@@ -87,14 +87,14 @@ function buildUrl(pathname: string, baseUrl: string = APPRUN_DEDICATED_API_BASE)
 function formatError(status: number, bodyText: string): string {
   const body = bodyText.trim()
   if (status === 401 || status === 403) {
-    return `キーまたは権限の問題です（HTTP ${status}）` + (body ? `: ${body.slice(0, 1000)}` : '')
+    return `キーまたは権限に問題があります（HTTP ${status}）` + (body ? `: ${body.slice(0, 1000)}` : '')
   }
   let title: string | null = null
   if (body) {
     try { title = readApiErrorTitle(JSON.parse(body)) } catch { title = null }
   }
   if (title) return `${title}（HTTP ${status}）: ${body.slice(0, 1000)}`
-  return body || `APIエラー（HTTP ${status}）`
+  return body || `さくらのクラウドがエラーを返しました（HTTP ${status}）`
 }
 
 /**

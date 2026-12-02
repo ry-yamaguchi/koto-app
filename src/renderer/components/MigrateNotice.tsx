@@ -9,8 +9,7 @@
 import { useState } from 'react'
 import { migrateNotice, migrateDone, migrateFailed, type MigratePlan } from '../../shared/migratePlan'
 import { CHAT_TEXT_WRAP } from '../textWrap'
-import { splitFailureDetail, FAILURE_DETAIL_LABEL } from '../../shared/failureDetail'
-import { FAILURE_DETAIL_CLASS } from './FailureLines'
+import FailureLines from './FailureLines'
 // W-67（2026-09-27）: migrateNotice/migrateDone/migrateFailed は `**…**` を含む素の文字列を返す。
 // そのまま <p> へ入れると `**` がそのまま見えるので、ImportFromPublishedPanel と同じ
 // emphasize() で太字の区間に分けてから描く（決定は案1）。
@@ -33,16 +32,15 @@ export default function MigrateNotice({ plan, onRun }: {
     setState('done')
   }
 
-  // 失敗の文の最後の行は「詳細: 原文」。太字の記法は文の部分だけに当て、詳細は小さな別の行として描く
-  const shown = splitFailureDetail(state === 'done' ? result : migrateNotice(plan))
+  // 失敗の文の最後の行は「詳細: 原文」。太字の記法は文の部分だけに当て、詳細は FailureLines の「詳細を表示」で開く
+  const shown = state === 'done' ? result : migrateNotice(plan)
   return (
     <div className="my-2 flex justify-center">
       <div className="w-full max-w-[90%] rounded-xl border border-sakura/60 bg-surface px-3 py-2.5 select-text">
         <p className={`text-[12px] text-ink ${CHAT_TEXT_WRAP}`}>
-          {emphasize(shown.text).map((sp, i) => (
+          <FailureLines text={shown} renderText={text => emphasize(text).map((sp, i) => (
             sp.bold ? <b key={i} className="font-semibold">{sp.text}</b> : <span key={i}>{sp.text}</span>
-          ))}
-          {shown.detail && <span className={FAILURE_DETAIL_CLASS}>{FAILURE_DETAIL_LABEL}{shown.detail}</span>}
+          ))} />
         </p>
         {state !== 'done' && (
           <button

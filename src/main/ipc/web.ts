@@ -7,6 +7,8 @@ import https from 'node:https'
 import zlib from 'node:zlib'
 import { PassThrough, type Readable } from 'node:stream'
 import { withFailureDetail } from '../../shared/failureText'
+import { readFailureBody, braveFailureText, tavilyFailureText, braveRequest } from '../webSearchFailure'
+import { testTavilyKey, testBraveKey } from '../webConnectionTest'
 import type { IpcDeps } from './types'
 
 // ── Webページの取得（AIに本文を渡すため。メインプロセスなのでCORS制約なし） ──
@@ -103,18 +105,9 @@ async function assertFetchAllowed(rawUrl: string): Promise<void> {
 type SearchResult = { title: string; url: string; description: string }
 
 async function searchBrave(key: string, query: string): Promise<SearchResult[]> {
-  const u = new URL('https://api.search.brave.com/res/v1/web/search')
-  u.searchParams.set('q', query)
-  u.searchParams.set('count', '5')
-  u.searchParams.set('country', 'JP')
-  u.searchParams.set('search_lang', 'jp')
-  const res = await fetch(u, {
-    headers: { 'X-Subscription-Token': key, Accept: 'application/json' },
-    signal: AbortSignal.timeout(15000),
-  })
-  if (res.status === 401 || res.status === 403) throw new Error('Brave検索のAPIキーが無効です（認証情報画面で確認してください）')
-  if (res.status === 429) throw new Error('Brave検索の利用制限に達しました（無料クレジットは毎月$5で、約1,000回です）')
-  if (!res.ok) throw new Error(`Brave検索に失敗しました（HTTP ${res.status}）`)
+  const { url, headers } = braveRequest(key, query, 5)
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(15000) })
+  if (!res.ok) throw new Error(braveFailureText(res.status, await readFailureBody(res)))
   const data: any = await res.json()
   return (data.web?.results ?? []).slice(0, 5).map((r: any) => ({
     title: String(r.title ?? ''),
@@ -130,9 +123,7 @@ async function searchTavily(key: string, query: string): Promise<SearchResult[]>
     body: JSON.stringify({ query, max_results: 5, search_depth: 'basic' }),
     signal: AbortSignal.timeout(20000),
   })
-  if (res.status === 401 || res.status === 403) throw new Error('TavilyのAPIキーが無効です（認証情報画面で確認してください）')
-  if (res.status === 429 || res.status === 432) throw new Error('Tavilyの利用制限に達しました（無料枠は月1,000回）')
-  if (!res.ok) throw new Error(`Tavily検索に失敗しました（HTTP ${res.status}）`)
+  if (!res.ok) throw new Error(tavilyFailureText(res.status, await readFailureBody(res)))
   const data: any = await res.json()
   return (data.results ?? []).slice(0, 5).map((r: any) => ({
     title: String(r.title ?? ''),
@@ -232,7 +223,7 @@ function requestOnce(current: string, maxBytes: number): Promise<FetchedHop> {
         // br を含む・知らない符号化は、1バイトも展開せずに切る
         res.destroy()
         finish(() => reject(new Error(withFailureDetail(
-          'このページは、Koto が読めない圧縮の形式で返ってきたため、読みませんでした。',
+          '圧縮形式を読めないため、このページは読めませんでした。',
           new Error(`Content-Encoding: ${safeEncodingForMessage(enc)}`),
         ))))
         return
@@ -326,4 +317,8 @@ export function registerWebHandlers(_deps: IpcDeps) {
 
   ipcMain.handle('web:search', async (_, args: { provider: 'tavily' | 'brave'; key: string; query: string }) =>
     webSearch(args.provider, args.key, args.query))
+
+  // 認証情報の窓の接続テスト。キーは引数で受け、保存しない（掟4）。
+  ipcMain.handle('web:testTavily', async (_, key: string) => testTavilyKey(key))
+  ipcMain.handle('web:testBrave', async (_, key: string) => testBraveKey(key))
 }

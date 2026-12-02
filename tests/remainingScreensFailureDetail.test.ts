@@ -16,7 +16,7 @@ import { trashFailureText } from '../src/renderer/teardown/projectDelete'
 const read = (rel: string): string => fs.readFileSync(path.resolve(__dirname, '..', 'src/renderer', rel), 'utf-8')
 const count = (src: string, needle: string): number => src.split(needle).length - 1
 
-const SENTENCE = 'インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。'
+const SENTENCE = 'インターネットに接続できませんでした。接続を確認し、再度お試しください。'
 const DETAIL = 'getaddrinfo ENOTFOUND api.ai.sakura.ad.jp'
 const shown = `${SENTENCE}\n詳細: ${DETAIL}`
 const DETAIL_SPAN = `>詳細: ${DETAIL}</span>`
@@ -35,7 +35,7 @@ describe('ProjectDeleteResults: 失敗の文の下に詳細の行', () => {
 
   it('フォルダを移せなかった理由の箱も、文と詳細の行に分けて描く', () => {
     const h = renderToStaticMarkup(React.createElement(ProjectDeleteResults, {
-      run: { phase: 'trashFailed', steps: [], message: `プロジェクトを削除できませんでした: ${shown}` } as any, showBlockNote: true,
+      run: { phase: 'trashFailed', steps: [], message: `削除できませんでした: ${shown}` } as any, showBlockNote: true,
     }))
     expect(h).toContain(DETAIL_SPAN)
     expect(h.replace(DETAIL_SPAN, '')).not.toContain('詳細: ')
@@ -52,7 +52,7 @@ describe('trashFailureText: 自前の固定文でも原文を捨てない', () =
   it('権限の失敗は固定文のまま、原文（EACCES）が詳細に残る', () => {
     const denied = Object.assign(new Error("EACCES: permission denied, rename '/x/app'"), { code: 'EACCES' })
     const { text, detail } = splitFailureDetail(trashFailureText(denied))
-    expect(text).toBe('フォルダをゴミ箱へ移せません。Finder で権限を確かめてください。')
+    expect(text).toBe('フォルダをゴミ箱へ移せません。Finder で権限を確認してください。')
     expect(detail).toContain('EACCES')
   })
 })
@@ -91,8 +91,8 @@ describe('描き口は FailureLines を通る（直す前の {msg} の形は残�
     ['components/KnowledgeCollectorTab.tsx', ['<FailureLines text={searchError} />', '<FailureLines text={p.error} />', '<FailureLines text={uploadNotice} />'], ['>{searchError}<', '>{p.error}<', '>{uploadNotice}<']],
     ['components/KnowledgeModal.tsx', ['<FailureLines text={listError} />'], ['>{listError}<']],
     ['components/KnowledgePacksTab.tsx', ['<FailureLines text={r.error} />'], ['>{r.error}<']],
-    ['components/CompactNote.tsx', ['⚠️ <FailureLines text={saveErr} />'], ['残せませんでした（{saveErr}）']],
-    ['components/ProjectDeleteDialog.tsx', ['⚠️ <FailureLines text={crashed} />'], ['⚠️ {crashed}']],
+    ['components/CompactNote.tsx', ['<FailureLines text={saveErr} />'], ['残せませんでした（{saveErr}）']],
+    ['components/ProjectDeleteDialog.tsx', ['<FailureLines text={crashed} />'], ['>{crashed}<']],
     ['components/AppRunDedicatedPanel.tsx', ['<FailureLines text={lbRefreshError} />', '<FailureLines text={siteCheckError} />', '<FailureLines text={checkError} />'], ['>{lbRefreshError}<', '>{siteCheckError}<', '>{checkError}<']],
     ['components/teardown/ProjectDeleteResults.tsx', ['<FailureLines text={step.line} />', '<FailureLines text={msg} />', 'failureCopyNow(msg)'], ['>{msg}<', 'writeText(msg)']],
   ]

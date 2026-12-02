@@ -50,7 +50,7 @@ describe('本物の buildMainIo と createWriteWatch と executeToolCore', () =>
     expect(r).not.toContain('⚠️')
     const n = await watch.finish()
     expect(n).not.toBeNull()
-    expect(n!.text.startsWith('⚠️')).toBe(true)
+    expect(n!.text).not.toMatch(/^⚠/) // 文の頭に印を付けない（0.6.41）
     expect(n!.marks).toEqual([{ file: 'src/a.js', kind: 'known-key', line: 1 }])
     const all = JSON.stringify(n)
     expect(all).not.toContain(BODY)

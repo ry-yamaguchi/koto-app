@@ -45,7 +45,8 @@ import { opWordFor } from '../shared/opWord'
 // 段ごとの所要時間（記録の result.extra.stageTimings）を、その場の結果と同じ形に読み戻す（2026-10-07・「かかった時間を見る」の双子）。
 import { readStageTimings } from '../shared/stageTiming'
 // 「消すものが記録にあるか」は 📡 の 🗑（共通の流れ）・main と同じ1つの判断（掟10）。
-import { dedicatedTeardownHasWork, bucketNamesText } from '../shared/teardownSupport'
+import { dedicatedTeardownHasWork, dedicatedStorageLeftoverNames, dedicatedMarksNotInSettings, storageMarkUndeletableNote, storageMarkRemovableNote, bucketNamesText, markRemovableOf } from '../shared/teardownSupport'
+import { bucketsNotKept } from '../shared/keptDataNote'
 // 手順6（削除）の開き直したときの知らせは、📡 の行・共用型・HANAMII と同じ共通の1つ（teardown/watch.ts の resumedTeardownNote）で作る
 // （0.6.22 段階3B-6b。見出し・重ねて出さない判断を1か所にする。専有型の言葉は teardown/targets/dedicated.ts）。
 import { resumedTeardownNote } from './teardown/watch'
@@ -218,10 +219,10 @@ export function panelBusyReason(s: {
   lbRefreshing?: boolean
 } | null | undefined): string {
   if (!s) return ''
-  if (s.tearingDown) return 'いま手順6の削除を実行中です。終わるまでお待ちください。'
-  if (s.publishing) return 'いま手順8の公開を実行中です。終わるまでお待ちください。'
-  if (s.creating) return 'いま手順5のクラスタ作成を実行中です。終わるまでお待ちください。'
-  if (s.lbRefreshing) return 'いま IP を再取得しています。終わるまでお待ちください。'
+  if (s.tearingDown) return '手順6の削除を実行中です。終わるまでお待ちください。'
+  if (s.publishing) return '手順8の公開を実行中です。終わるまでお待ちください。'
+  if (s.creating) return '手順5のクラスタ作成を実行中です。終わるまでお待ちください。'
+  if (s.lbRefreshing) return 'IP を再取得しています。終わるまでお待ちください。'
   return ''
 }
 
@@ -281,7 +282,28 @@ export function shouldShowTeardownList(record: Parameters<typeof dedicatedTeardo
  */
 export function storageLeftoverNote(buckets: readonly string[] | null | undefined): string {
   if (!buckets || buckets.length === 0) return ''
-  return `保存場所${bucketNamesText(buckets)}だけが残っています（消すまで月額が続きます）。もう一度押すと削除します。`
+  return `保存場所${bucketNamesText(buckets)}が残っています。月額が続くため、再度「すべて削除する」を押してください。`
+}
+
+/**
+ * 手順6の 🗄️ の行の全文。設定の保存場所を読めた回（`placementsRead`）は、印の名前が設定に無いものを言い分ける（P-156）:
+ * 設定にある分は「もう一度押すと削除します」、設定に無い分は「Koto からは削除できません」（押しても断られるので、削除すると言わない）。
+ * 資源の ID が無く、設定に名前のある保存場所が1件も無い回は、押すと「記録を外す」確認が出ると言う（`storageMarkRemovableNote`）。
+ * 読めていない回は、設定に無いかを言えないので、今までの文のまま。残す保存場所（keep）の名前は入れない（`bucketsNotKept`。💾 の行が言う）。
+ */
+export function storageLeftoverNoteFor(
+  record: Parameters<typeof dedicatedStorageLeftoverNames>[0],
+  placements: Parameters<typeof bucketsNotKept>[1],
+  placementsRead: boolean,
+): string {
+  const names = dedicatedStorageLeftoverNames(record)
+  if (!placementsRead) return storageLeftoverNote(bucketsNotKept(names, placements))
+  const unlisted = dedicatedMarksNotInSettings(record, placements)
+  // 資源の ID が無く、設定に名前のある保存場所が1件も無い回（C）は、押すと「記録を外す」確認が出る（確認の前の断りではない）。判断は markRemovableOf の1つ（読めない形の印は偽）。
+  if (markRemovableOf(record, placements, true) && unlisted.length > 0) return storageMarkRemovableNote(unlisted)
+  const listed = names.filter(n => !unlisted.includes(n))
+  return [storageLeftoverNote(bucketsNotKept(listed, placements)), unlisted.length > 0 ? storageMarkUndeletableNote(unlisted) : '']
+    .filter(t => t !== '').join('')
 }
 
 // 破棄のあと、公開記録（publish.targets）を片づけるかの判断は**画面には持たない**（2026-10-08）。
@@ -348,7 +370,7 @@ export type DedicatedFinished = { kind: DedicatedOpKind; record: ProjectOpRecord
 /** 別の操作が走っているときの1行（詳細は出さない）。 */
 export function otherOpNote(other: DedicatedOtherOp): string {
   const what = other.targetLabel ? `${other.targetLabel}の${other.op}` : other.op
-  return `このプロジェクトでは別の操作（${what}）が進んでいます。終わるまで、手順5 クラスタの作成・手順6 すべて削除・手順8 アプリの公開はできません。`
+  return `別の操作（${what}）が進んでいます。終わるまで手順5・6・8は実行できません。`
 }
 
 // ── 記録 → 画面の結果（手順5・6・8の既存の結果欄がそのまま描ける形）─────────────────────────────
@@ -360,7 +382,7 @@ export function otherOpNote(other: DedicatedOtherOp): string {
 type CreateResultShape = Awaited<ReturnType<Window['electronAPI']['apprunDedicated']['create']>>
 type PublishResultShape = Awaited<ReturnType<Window['electronAPI']['apprunDedicated']['publishApp']>>
 
-const RESULT_UNREADABLE = '結果を読み取れませんでした。コントロールパネルで、実際の状態を確かめてください。'
+const RESULT_UNREADABLE = '結果を確認できませんでした。コントロールパネルで確認してください。'
 const asText = (x: unknown): string => (typeof x === 'string' ? x : '')
 const asTextOrNull = (x: unknown): string | null => (typeof x === 'string' && x !== '' ? x : null)
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -465,14 +487,14 @@ export function resumedNoteOf(finished: DedicatedFinished): DedicatedResumedNote
   if (kind === 'teardown') return { kind, ...resumedTeardownNote(DEDICATED_TEARDOWN_WORDS, record) }
   const r = record.result
   const warnings = (r?.warnings ?? []).map(String)
-  const when = record.finishedAt ? `（${clockText(record.finishedAt)} に終わりました）` : ''
+  const when = record.finishedAt ? `（${clockText(record.finishedAt)}終了）` : ''
   return {
     kind,
     startedAt: record.startedAt,
     finishedAt: record.finishedAt ?? null,
     ok: r?.ok === true,
     call: resultCallOf(record.target, r),
-    headline: `🔔 ${DEDICATED_OP_LABEL[kind]}の結果${when}`,
+    headline: `${DEDICATED_OP_LABEL[kind]}の結果${when}`,
     message: r ? (r.message ?? '') : RESULT_UNREADABLE,
     warnings: warnings.map(warningLine),
   }

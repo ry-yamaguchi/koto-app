@@ -138,8 +138,6 @@ describe('添付画像の案内を、AI に教える', () => {
   it('★★ 押す場所の案内は、Koto の文言として持つ', () => {
     const hint = useImageHint(1)
     expect(hint).toContain(ASSET_USE_LABEL)
-    expect(hint).toContain('画像の下')
-    expect(hint).toContain('自動で進みます')
   })
 
   it('★ 複数枚なら、まとめて指す言い方にする', () => {

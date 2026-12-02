@@ -310,7 +310,7 @@ describe('手順6の節: 見た目の出し分け', () => {
   it('★ ボタンの文字と押せる条件: 実行中は「削除しています…」・locked の間は押せない', () => {
     const v = mount()
     expect(v.button('すべて削除する').props.disabled).toBe(false)
-    expect(v.text()).toContain('⚠️ 消さない限り課金が続きます。この操作は元に戻せません。')
+    expect(v.text()).toContain('消さないと課金が続きます。削除すると元に戻せません。')
     v.setProps({ tearingDown: true, locked: true })
     expect(v.hasButton('すべて削除する')).toBe(false)
     expect(v.button('削除しています…').props.disabled).toBe(true)
@@ -330,16 +330,16 @@ describe('手順6の節: 見た目の出し分け', () => {
     const v = mount({ apprunState: record })
     const t = v.text()
     expect(v.hasButton('すべて削除する')).toBe(true)
-    expect(t).toContain('🗄️ 保存場所『koto-data-left』『koto-data-left2』だけが残っています')
+    expect(t).toContain('🗄️ 保存場所『koto-data-left』『koto-data-left2』が残っています')
     expect(t).not.toContain('オートスケーリンググループ『')
     expect(t).not.toContain('クラスタ『')
   })
 
   it('★ 「いまの構成と月額目安」は、パネルが作った行（summaryLines）があるときだけ出す', () => {
     const a = mount({ summaryLines: [] })
-    expect(a.text()).not.toContain('いまの構成と月額目安')
+    expect(a.text()).not.toContain('構成と月額目安')
     const b = mount({ summaryLines: ['名前: myapp', '月額目安: 22,000円'] })
-    expect(b.text()).toContain('いまの構成と月額目安')
+    expect(b.text()).toContain('構成と月額目安')
     expect(b.text()).toContain('月額目安: 22,000円')
   })
 
@@ -352,18 +352,18 @@ describe('手順6の節: 見た目の出し分け', () => {
     await until(() => v.text().includes('koto-data-bbb'), '保存場所が出ない')
     const t = v.text()
     expect(t).toContain('koto-data-aaa')
-    expect(t).toContain('💾')
+    expect(t).toContain('のデータも削除します')
     // 「保存場所が用意された」知らせで読み直す（開いたあとに用意されることがある）
     placementsReply = [placementsReply[0], placementsReply[1], { bucket: 'koto-data-ccc', prefix: 'projects/myapp/', shared: true }]
     window.dispatchEvent(new Event('sakura:storage-prepared'))
     await until(() => v.text().includes('koto-data-ccc'), '用意されたあとに読み直さない')
   })
 
-  it('★★ 結果だけを出す（ボタンの条件が偽でも、結果は消えない）。✅ すべて削除しました・知らせ・コントロールパネルへの導線', () => {
+  it('★★ 結果だけを出す（ボタンの条件が偽でも、結果は消えない）。すべて削除しました・知らせ・コントロールパネルへの導線', () => {
     const view = toTeardownView('sakura-apprun-dedicated', { ...DONE_REPLY })
     const v = mount({ showButton: false, view })
     expect(v.hasButton('すべて削除する')).toBe(false)
-    expect(v.text()).toContain('✅ すべて削除しました')
+    expect(v.text()).toContain('すべて削除しました')
     expect(v.text()).toContain('クラスタ『c-1』を削除しました')
     expect(v.text()).not.toContain('消さない限り課金が続きます')
   })

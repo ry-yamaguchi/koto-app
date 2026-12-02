@@ -60,7 +60,7 @@ export type { ProjectOp } from './projectOps'
  * 公開先が分からないとき（'unknown'）は、今までどおり op のまま。
  */
 export function projectBusyMessage(op: ProjectOp, target: OpTarget): string {
-  return `いま別の操作（${opWordFor(op, target)}）を実行中です。終わってからもう一度お試しください。`
+  return `いま別の操作（${opWordFor(op, target)}）を実行中です。終わってから再度お試しください。`
 }
 
 /** いま走っている操作（画面へは publishMeta:runningOp と projectOps:get が同じ記録から答える。走っていなければ undefined）。 */

@@ -38,6 +38,6 @@ describe('readSharedTeardownRecord: keyRecorded', () => {
 
   it('ほかの項目の形が違う記録は、今までどおり投げる（keyRecorded の欠けとは別）', async () => {
     installCloud({ ok: true, record: mainRecord({ placements: undefined }) })
-    await expect(readSharedTeardownRecord('/proj')).rejects.toThrow('破棄するものの記録の形を読めませんでした')
+    await expect(readSharedTeardownRecord('/proj')).rejects.toThrow('破棄するものの記録を読めませんでした')
   })
 })

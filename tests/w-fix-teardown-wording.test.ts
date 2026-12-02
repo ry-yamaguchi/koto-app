@@ -13,23 +13,23 @@ import { manualTeardownGuide } from '../src/shared/teardownSupport'
 describe('W-79: manualTeardownGuide(vercel) は(1)(2)で分け、削除するものを取り違えさせない', () => {
   const g = manualTeardownGuide('vercel')
 
-  it('★ (1)は Vercel のダッシュボードで「Vercel のプロジェクトを削除」', () => {
+  it('★ (1)は Vercel のダッシュボードで「プロジェクトを削除」', () => {
     const i1 = g.indexOf('(1)')
     expect(i1).toBeGreaterThanOrEqual(0)
     const step1 = g.slice(i1, g.indexOf('(2)'))
     expect(step1).toContain('Vercel のダッシュボード')
-    expect(step1).toContain('Vercel のプロジェクトを削除')
+    expect(step1).toContain('プロジェクトを削除')
   })
 
-  it('★ (2)はさくらのクラウドのコントロールパネルで、オブジェクトストレージのパーミッションを削除する（アクセスキーも一緒に無効になる）', () => {
+  it('★ (2)はコントロールパネルで、オブジェクトストレージのパーミッションを削除する（アクセスキーも一緒に無効になる）', () => {
     const i2 = g.indexOf('(2)')
     expect(i2).toBeGreaterThanOrEqual(0)
     const step2 = g.slice(i2)
-    expect(step2).toContain('さくらのクラウドのコントロールパネル')
+    expect(step2).toContain('コントロールパネル')
     expect(step2).toContain('koto-<プロジェクト名>_vercel')
     expect(step2).toContain('を削除')
-    expect(step2).toContain('オブジェクトストレージのパーミッション「koto-<プロジェクト名>_vercel」を削除')
-    expect(step2).toContain('アプリ用のアクセスキーも一緒に無効になります')
+    expect(step2).toContain('さくらのクラウドのコントロールパネルで、オブジェクトストレージのパーミッション「koto-<プロジェクト名>_vercel」を削除') // 隣のリンクは Vercel のダッシュボードなので、どこのコントロールパネルかを言う
+    expect(step2).toContain('アクセスキーも無効になります')
     // 0.6.21: 「鍵」のたとえは使わない（直す前は「鍵「koto-…」を削除（オブジェクトストレージのパーミッション）」）
     expect(step2).not.toContain('鍵')
   })
@@ -41,18 +41,19 @@ describe('W-79: manualTeardownGuide(vercel) は(1)(2)で分け、削除するも
     expect(g, '丸数字が戻っている（2026-10-07・作者の決定: 列挙は (1) (2)）').not.toMatch(/[①-⑳]/)
   })
 
-  it('Koto からは消せないと先に断る', () => {
-    expect(g.startsWith('Koto からは消せません')).toBe(true)
+  it('Koto からは削除できないと先に断る', () => {
+    expect(g.startsWith('Koto からは削除できません')).toBe(true)
   })
 })
 
 describe('W-43: セキュリティチェックの説明は「全部」と言い切らない', () => {
   const src = readFileSync(join(__dirname, '..', 'src/renderer/components/SecurityCheckSection.tsx'), 'utf-8')
 
-  it('★ 「原則すべて確認します（…確認しきれなかったファイルは、結果に名前を出します）」の1文になっている', () => {
-    expect(src).toContain(
-      '公開されるファイルを、原則すべて確認します（確認しきれなかったファイルは、結果に名前を出します）。',
-    )
+  it('★ 説明は「すべて確認する」と言い切らず、最終的には自分で確認することを言う', () => {
+    expect(src).not.toContain('公開されるファイルを、原則すべて確認します')
+    // 2026-12-01 作者の指摘: 見出しが「簡易セキュリティチェック」なので「簡易的な確認です。」は言い直し。外した。戻さない。
+    expect(src).toContain('最終的にはご自身で確認してください。')
+    expect(src).not.toContain('簡易的な確認です。')
     // 2026-10-09 画面の文を短くする（T123）: 「量が多いときは何回かに分けます。」は内部のやり方なので外した。戻さない。
     expect(src).not.toContain('量が多いときは何回かに分けます')
   })

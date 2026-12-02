@@ -26,11 +26,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return type === 'strong' ? props.children : null }
   return { jsxDEV, Fragment: () => null }
 })
 const fake = vi.hoisted(() => ({
@@ -66,23 +66,23 @@ const MOVE = ['runningOp', 'exists', 'trash', 'deleted', 'close'] // フォル�
 describe('押す: 破棄が済んだあとの赤い箱は、済んだ破棄を「これから消す」と言わない（検分）', () => {
   const PL = { bucket: 'bkt', prefix: 'projects/a/', shared: false }
 
-  it('★★★ review: 公開先の一覧・チェック・「先に公開を破棄」の文・💾 が消える。確かめられなかった注意と結果の欄は残る', async () => {
+  it('★★★ review: 公開先の一覧・チェック・「失敗したときは、プロジェクトを削除しません」の文・💾 が消える。確かめられなかった注意と結果の欄は残る', async () => {
     withFacts({ targets: ['hanamii', 'sakura-apprun'], placements: [PL], unconfirmed: true })
     fake.teardownResult = async () => [done('hanamii', ['保存場所『bkt』は残しました']), done('sakura-apprun')]
     await open()
     expect(els('li')).toHaveLength(2)
     expect(els('input')).toHaveLength(1)
-    expect(paragraphs().some(p => p.includes('先に公開を破棄してから'))).toBe(true)
+    expect(paragraphs().some(p => p.includes('失敗したときは、プロジェクトを削除しません。'))).toBe(true)
     await press()
     expect(results()!.run.phase).toBe('review')
     expect(els('li'), '済んだ破棄を、公開されているものとして並べない').toEqual([])
     expect(els('input'), '押しても何も変わらないチェックを出さない').toEqual([])
-    expect(paragraphs().some(p => p.includes('このプロジェクトは公開されています'))).toBe(false)
-    expect(paragraphs().some(p => p.includes('先に公開を破棄してから') || p.includes('公開はそのまま残ります') || p.startsWith('💾'))).toBe(false)
-    expect(paragraphs().some(p => p.includes('共用型の記録（.sakura-cloud/）を確かめられませんでした')), '確かめられなかったという注意は材料の事実なので残す').toBe(true)
+    expect(paragraphs().some(p => p.includes('公開されています'))).toBe(false)
+    expect(paragraphs().some(p => p.includes('失敗したときは、プロジェクトを削除しません。') || p.includes('公開は残ります') || p.startsWith('💾'))).toBe(false)
+    expect(paragraphs().some(p => p.includes('共用型の記録（.sakura-cloud/）を確認できませんでした')), '確かめられなかったという注意は材料の事実なので残す').toBe(true)
   })
 
-  it('★★★ review でチェックを外し直しても、事実でない文（公開はそのまま残ります・月額）は出ない（箱にチェックが無い）', async () => {
+  it('★★★ review でチェックを外し直しても、事実でない文（公開は残ります・月額）は出ない（箱にチェックが無い）', async () => {
     withFacts({ targets: ['sakura-apprun'], placements: [PL] })
     fake.teardownResult = async () => [done('sakura-apprun', ['保存場所『bkt』は残しました'])]
     await open(); await press()
@@ -154,7 +154,7 @@ describe('押す: 押し直しで増えた注意は、見せてから移す（�
     expect(fake.teardownCalls).toEqual([])
     expect(t.trashed).toEqual([])
     expect(results()!.run.phase, '結果の欄は stopped のまま').toBe('stopped')
-    expect(paragraphs().filter(p => p.startsWith('⚠️ 共用型の記録（.sakura-cloud/）を確かめられませんでした')), '新しい赤い箱に、弱い注意が出る').toHaveLength(1)
+    expect(paragraphs().filter(p => p.startsWith('⚠️ 共用型の記録（.sakura-cloud/）を確認できませんでした')), '新しい赤い箱に、弱い注意が出る').toHaveLength(1)
     expect(mainButton().props.disabled).toBe(false)
     await press() // 注意を見せたあと
     expect(t.calls).toEqual(MOVE)
@@ -177,8 +177,8 @@ describe('押す: 押し直しで増えた注意は、見せてから移す（�
     expect(fake.teardownCalls).toEqual([])
     // 見せる: チェックを外したままの箱が、増えた保存場所とレジストリを言う（state にだけある残りを落とさない）
     expect(paragraphs().filter(p => p.startsWith('💾 '))).toEqual([
-      `💾 保存場所「bkt」とその中のデータは残ります（消すまで月額${BUCKET_MONTHLY_YEN}円・税込が続きます）。`
-      + `コンテナレジストリ『myreg』も残ります（消すまで月額${REGISTRY_MONTHLY_YEN}円・税込が続きます）。`,
+      `💾 保存場所『bkt』とデータは残ります。消すまで月額${BUCKET_MONTHLY_YEN}円・税込が続きます。`
+      + `コンテナレジストリ『myreg』も残ります。消すまで月額${REGISTRY_MONTHLY_YEN}円・税込が続きます。`,
     ])
     await press()
     expect(t.calls).toEqual(MOVE)

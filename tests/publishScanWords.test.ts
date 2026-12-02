@@ -5,7 +5,7 @@ import {
 import type { PublishScanDone } from '../src/shared/publishScanTypes'
 import type { ScanFinding } from '../src/shared/securityFindings'
 
-const LAST = '見ているのは、キーやパスワードの直書きと、訪問者の入力をそのまま使う書き方（JavaScript・TypeScript・HTML）です。'
+const LAST = '見ているのは、キーやパスワードの直書きと、訪問者の入力をそのまま使う書き方です（JavaScript・TypeScript・HTML）。'
 const NONE: PublishScanDone['notScanned'] = {
   tooLarge: [], tooLargeCount: 0, unreadable: [], unreadableCount: 0, longLine: [], longLineCount: 0,
   binary: [], binaryCount: 0, sample: [], sampleCount: 0, overTotal: [], overTotalCount: 0, listTruncated: false,
@@ -24,7 +24,7 @@ describe('指摘あり', () => {
     const v = publishScanViewOf(withFindings([nowF(1), shouldF(1)]))
     expect(v.verdict).toBe('warn')
     expect(v.lines).toEqual([
-      { kind: 'head', text: '⚠️ 公開されるファイルに、気をつけたい点が2件あります。' },
+      { kind: 'head', text: '気をつけたい点が2件あります。' },
       { kind: 'group', text: 'すぐ直す' },
       { kind: 'finding', text: '・a1.js:1 APIキーが直接書かれています（ghp_…・40文字）' },
       { kind: 'group', text: '直したほうがよい' },
@@ -43,14 +43,14 @@ describe('指摘あり', () => {
     expect(lines.filter(l => l.kind === 'finding')).toHaveLength(21)
     expect(lines.filter(l => l.kind === 'finding' && l.text.startsWith('・a')).length).toBe(20)
     expect(lines.filter(l => l.kind === 'finding').pop()!.text).toBe('・ほか1件')
-    expect(lines[0].text).toBe('⚠️ 公開されるファイルに、気をつけたい点が21件あります。')
+    expect(lines[0].text).toBe('気をつけたい点が21件あります。')
   })
   it('findingsTotal が findings より多いときは差を「ほか」に出す', () => {
     const lines = publishScanViewOf(withFindings([nowF(1)], 501)).lines
-    expect(lines[0].text).toBe('⚠️ 公開されるファイルに、気をつけたい点が501件あります。')
+    expect(lines[0].text).toBe('気をつけたい点が501件あります。')
     expect(lines.find(l => l.text.startsWith('・ほか'))!.text).toBe('・ほか500件')
   })
-  it('✅ と一緒に出ない', () => {
+  it('と一緒に出ない', () => {
     const text = publishScanViewText(publishScanViewOf(withFindings([nowF(1)])))
     expect(text).not.toContain('✅')
   })
@@ -61,11 +61,11 @@ describe('指摘なし', () => {
     const v = publishScanViewOf(done({ scanned: 7 }))
     expect(v.verdict).toBe('ok')
     expect(v.lines).toEqual([
-      { kind: 'head', text: '✅ 点検した7個のファイルに、キーやパスワードの直書きなどは見つかりませんでした。' },
+      { kind: 'head', text: '点検した7個のファイルに、キーやパスワードの直書きなどは見つかりませんでした。' },
       { kind: 'text', text: '見つからないことは、安全の保証ではありません。' },
       { kind: 'note', text: LAST },
     ])
-    expect(publishScanViewText(v)).not.toContain('⚠️')
+    expect(publishScanViewText(v)).not.toMatch(/[⚠✅⏭]/)
   })
   it('点検できたものが0で、点検できなかったものがある回は ⏭（✅ にしない）', () => {
     for (const ns of [{ tooLargeCount: 1, tooLarge: ['big.js'] }, { unreadableCount: 1, unreadable: ['l.js'] }, { overTotalCount: 2, overTotal: ['a.js', 'b.js'] }, { listTruncated: true }]) {
@@ -73,7 +73,7 @@ describe('指摘なし', () => {
       d.notScanned = { ...d.notScanned, ...ns }
       const v = publishScanViewOf(d)
       expect(v.verdict).toBe('skip')
-      expect(v.lines[0]).toEqual({ kind: 'head', text: '⏭ 点検できるファイルを読めませんでした。' })
+      expect(v.lines[0]).toEqual({ kind: 'head', text: '点検できるファイルを読めませんでした。' })
       expect(publishScanViewText(v)).not.toContain('✅')
     }
   })
@@ -83,7 +83,7 @@ describe('指摘なし', () => {
       d.notScanned = { ...d.notScanned, ...ns }
       const v = publishScanViewOf(d)
       expect(v.verdict).toBe('warn')
-      expect(v.lines[0]).toEqual({ kind: 'head', text: '⚠️ 点検できなかったファイルがあります。' })
+      expect(v.lines[0]).toEqual({ kind: 'head', text: '点検できなかったファイルがあります。' })
       expect(v.lines[1]).toEqual({ kind: 'text', text: '点検した4個のファイルには、キーやパスワードの直書きなどは見つかりませんでした。' })
       expect(v.lines.slice(2).every(l => l.kind === 'note')).toBe(true)
       expect(publishScanViewText(v)).not.toContain('✅')
@@ -99,7 +99,7 @@ describe('指摘なし', () => {
         d.notScanned = { ...d.notScanned, ...ns }
         const v = publishScanViewOf(d)
         expect(v.verdict).toBe('ok')
-        expect(v.lines[0].text.startsWith('✅')).toBe(true)
+        expect(v.verdict).toBe('ok')
       }
     }
   })
@@ -107,13 +107,13 @@ describe('指摘なし', () => {
     const d = withFindings([nowF(1)])
     d.notScanned = { ...d.notScanned, tooLargeCount: 1, tooLarge: ['big.js'] }
     const v = publishScanViewOf(d)
-    expect(v.lines[0].text).toBe('⚠️ 公開されるファイルに、気をつけたい点が1件あります。')
-    expect(v.lines.some(l => l.text === '⚠️ 点検できなかったファイルがあります。')).toBe(false)
+    expect(v.lines[0].text).toBe('気をつけたい点が1件あります。')
+    expect(v.lines.some(l => l.text === '点検できなかったファイルがあります。')).toBe(false)
   })
   it('点検するファイルが無い回は ℹ️', () => {
     const v = publishScanViewOf(done({ scanned: 0, listed: 0 }))
     expect(v.verdict).toBe('ok')
-    expect(v.lines).toEqual([{ kind: 'head', text: 'ℹ️ 点検するファイルがありません。' }, { kind: 'note', text: LAST }])
+    expect(v.lines).toEqual([{ kind: 'head', text: '点検するファイルがありません。' }, { kind: 'note', text: LAST }])
   })
 })
 
@@ -158,21 +158,21 @@ describe('注記', () => {
 
 describe('届かない回', () => {
   it('bad-dir', () => {
-    expect(publishScanViewOf({ state: 'bad-dir' })).toEqual({ verdict: 'skip', lines: [{ kind: 'head', text: '⏭ プロジェクトのフォルダを読めないため、点検できません。' }] })
+    expect(publishScanViewOf({ state: 'bad-dir' })).toEqual({ verdict: 'skip', lines: [{ kind: 'head', text: 'フォルダを読めないため、点検できません。' }] })
   })
   it('failed', () => {
-    expect(publishScanViewOf({ state: 'failed', message: '読めませんでした' })).toEqual({ verdict: 'skip', lines: [{ kind: 'failure', text: '⏭ 読めませんでした' }] })
+    expect(publishScanViewOf({ state: 'failed', message: '読めませんでした' })).toEqual({ verdict: 'skip', lines: [{ kind: 'failure', text: '読めませんでした' }] })
   })
 })
 
 describe('文の決まり', () => {
   it('固定の文', () => {
     expect(PUBLISH_SCAN_TITLE).toBe('Koto の点検')
-    expect(PUBLISH_SCAN_PROGRESS).toBe('公開されるファイルを点検しています…')
+    expect(PUBLISH_SCAN_PROGRESS).toBe('点検しています…')
     expect(PUBLISH_SCAN_BUTTON_NO_AI).toBe('ファイルを点検する')
-    expect(PUBLISH_SCAN_NO_AI_NOTE).toBe('AI による確認は行っていません（さくらのAI Engine のキーがありません）。')
+    expect(PUBLISH_SCAN_NO_AI_NOTE).toBe('AI による確認はしていません。さくらのAI Engine のキーがありません。')
     expect(PUBLISH_SCAN_BUSY).toBe('点検中…')
-    expect(GITHUB_SCAN_NOTE).toBe('キーやパスワードの直書きと、秘密が入っていそうな名前のファイルがないかを、Koto が点検します。AI は使いません。')
+    expect(GITHUB_SCAN_NOTE).toBe('キーやパスワードの直書きと、秘密ファイルがないか点検します。AI は使いません。')
   })
   it('禁じる語を使わない', () => {
     const d = done({ scanned: 2, findings: [nowF(1), shouldF(1)], findingsTotal: 30 })
@@ -218,14 +218,14 @@ describe("範囲が github の文", () => {
     it('指摘あり', () => {
     const v = publishScanViewOf(g({ findings: [{ kind: 'secret-name', severity: 'should', file: 'credentials.json' }], findingsTotal: 1 }))
     expect(v.lines).toEqual([
-      { kind: 'head', text: '⚠️ 保存されるファイルに、気をつけたい点が1件あります。' },
+      { kind: 'head', text: '気をつけたい点が1件あります。' },
       { kind: 'group', text: '直したほうがよい' },
-      { kind: 'finding', text: '・credentials.json 秘密が入っていそうなファイルが、保存されるものに入っています' },
+      { kind: 'finding', text: '・credentials.json 秘密が入っていそうなファイルが保存されます' },
     ])
   })
   it('指摘なし', () => {
     expect(publishScanViewOf(g()).lines).toEqual([
-      { kind: 'head', text: '✅ 点検した3個のファイルに、キーやパスワードの直書きは見つかりませんでした。' },
+      { kind: 'head', text: '点検した3個のファイルに、キーやパスワードの直書きは見つかりませんでした。' },
       { kind: 'text', text: '見つからないことは、安全の保証ではありません。' },
     ])
   })

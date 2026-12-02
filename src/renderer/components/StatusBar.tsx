@@ -79,10 +79,10 @@ export default function StatusBar({ activeFile, meta, apiKey, projectDir }: Prop
           <span className="text-ink-muted">·</span>
           {url?.startsWith('http') ? (
             <a href={url} className="text-brand-green hover:underline font-medium" title={title || url}>
-              🌐 公開済み（{publishedLabel}）
+              公開済み（{publishedLabel}）
             </a>
           ) : (
-            <span className="text-brand-green font-medium" title={title || undefined}>🌐 公開済み（{publishedLabel}）</span>
+            <span className="text-brand-green font-medium" title={title || undefined}>公開済み（{publishedLabel}）</span>
           )}
         </>
       )}

@@ -58,5 +58,5 @@ export function sessionsIndexUnreadableText(unreadable: UnreadableChat, place: s
   if (unreadable.backupName === null) {
     return '会話の一覧を読めませんでした。一覧には書き込まないので、この間に作った会話は一覧に残りません。'
   }
-  return `会話の一覧を読めませんでした。元の一覧は ${place} に ${unreadable.backupName} として残してあります。読めるようになるまで一覧には書き込まないので、この間に作った会話は一覧に残りません。`
+  return `会話の一覧を読めず、元の一覧を ${place} に ${unreadable.backupName} として残しました。この間に作った会話は一覧に残りません。`
 }

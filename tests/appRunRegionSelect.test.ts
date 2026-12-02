@@ -68,21 +68,14 @@ describe('AppRunPanel.tsx: region は表示専用（roadmap #34・2026-09-08 実
     expect(block).not.toContain('registryName')
   })
 
-  it('region の欄は常に spec.region を表示するだけで <select> を出さない。実測に基づく注記があり、誤った文言は無い', () => {
-    const at = panel.indexOf('<dt className="text-ink-muted">地域</dt>')
+  it('「詳細を見る」に地域の行を出さない（選べない項目。選択式にも戻さない）', () => {
+    const at = panel.indexOf('<summary className="cursor-pointer select-none text-xs font-medium text-sakura hover:underline">詳細を見る</summary>')
     expect(at).toBeGreaterThan(0)
-    const end = panel.indexOf('</dd>', at)
+    const end = panel.indexOf('</details>', at)
     const block = panel.slice(at, end)
+    expect(block).not.toContain('地域</dt>')
+    expect(block).not.toContain('spec.region')
     expect(block).not.toContain('<select')
-    expect(block).toContain('{spec.region}')
-    // 実測に基づく正しい注記（全ゾーン共通・実測日）が入っていること。
-    expect(block).toContain('全ゾーン共通')
-    expect(block).toContain('2026-09-08')
-    expect(block).toContain('どのゾーン経由でも同じ結果になります')
-    // 取り下げた誤った文言・古い「確認中」文言がもう無いこと。
-    expect(block).not.toContain('いまこのゾーンで動いています')
-    expect(block).not.toContain('確認中')
-    expect(block).not.toContain('ゾーンに属するか')
   })
 })
 
@@ -132,14 +125,18 @@ describe('#28/#34 補足: どのゾーン経由でも同じ結果になるもの
 
   it("cloud:cost / cloud:testConnection の zone はアカウント単位（is1a 固定）のまま", () => {
     expect(cloudIpc).toContain("const zone = 'is1a' // 請求はアカウント単位（どのゾーン経由でも可）")
-    expect(cloudIpc).toContain("const zone = 'is1a' // 請求はアカウント単位（どのゾーン経由でも可）。cost ハンドラと同じ。")
+    // 接続テストの本体は cloud/cloudConnectionTest.ts へ切り出した（ZONE は is1a 固定のまま）
+    const cloudTest = readFileSync(join(__dirname, '..', 'src/main/cloud/cloudConnectionTest.ts'), 'utf-8')
+    expect(cloudTest).toContain("const ZONE = 'is1a' // 請求はアカウント単位（どのゾーン経由でも可）。cost ハンドラと同じ。")
   })
 
   it('cloud:inventory のレジストリ一覧は is1a 固定のまま。断定には2026-09-08の実測の裏づけが加わっている', () => {
-    expect(cloudIpc).toContain("const r = await client.listContainerRegistries('is1a')")
-    expect(cloudIpc).toContain('レジストリは全ゾーン共通（グローバル資源）。既定のゾーンで引く')
+    // 0.6.41: 棚卸しは cloudInventory.ts へ切り出した
+    const inv = readFileSync(join(__dirname, '..', 'src/main/ipc/cloudInventory.ts'), 'utf-8')
+    expect(inv).toContain("const r = await client.listContainerRegistries('is1a')")
+    expect(inv).toContain('レジストリは全ゾーン共通（グローバル資源）。既定のゾーンで引く')
     // 実測の裏づけ（roadmap #34・2026-09-08）が1行足されていること。
-    expect(cloudIpc).toContain('2026-09-08 実測で裏づけ済み')
+    expect(inv).toContain('2026-09-08 実測で裏づけ済み')
   })
 })
 

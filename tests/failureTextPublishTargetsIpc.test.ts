@@ -68,7 +68,7 @@ describe('Vercel', () => {
     const r = await call('vercel:publish', dir, { token: 'tok-for-test-only', name: 'demo' })
     expect(r.ok).toBe(false)
     const { text, detail } = splitFailureDetail(r.message)
-    expect(text).toContain('操作が済んだかは確かめられていません')
+    expect(text).toContain('操作が済んだか確認できていません')
     expect(text).toContain('📡 公開したもの一覧')
     expect(detail).toContain('ECONNRESET')
   })
@@ -86,7 +86,7 @@ describe('HANAMII', () => {
     const r = await call('hanamii:publish', dir, { token: 'tok-for-test-only', workspaceId: 'w1', name: 'demo' })
     expect(r.ok).toBe(false)
     const { text, detail } = splitFailureDetail(r.message)
-    expect(text).toContain('確かめられていません')
+    expect(text).toContain('確認できていません')
     expect(detail).toContain('ECONNRESET')
   })
 
@@ -106,7 +106,7 @@ describe('HANAMII', () => {
     ]) {
       expect(r.ok).toBe(false)
       const { text, detail } = splitFailureDetail(r.message)
-      expect(text).toBe('インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。')
+      expect(text).toBe('インターネットに接続できませんでした。接続を確認し、再度お試しください。')
       expect(detail).toContain('api.hanamii.jp')
     }
   })
@@ -120,8 +120,9 @@ describe('HANAMII の読み取りは、途中で切れても「済んだかは�
       await call('hanamii:status', 'p1', 'tok-for-test-only'),
       await call('hanamii:logs', 'tok-for-test-only', 'p1'),
     ]) {
-      expect(splitFailureDetail(r.message).text).toContain('時間内に返事がありませんでした')
-      expect(splitFailureDetail(r.message).text).not.toContain('確かめられていません')
+      expect(splitFailureDetail(r.message).text).toContain('通信が途中で切れました')
+      expect(splitFailureDetail(r.message).text).not.toContain('混み合っている')
+      expect(splitFailureDetail(r.message).text).not.toContain('確認できていません')
     }
   })
 })
@@ -134,12 +135,12 @@ describe('GitHub', () => {
     expectOffline(r.message, 'api.github.com')
   })
 
-  it('★ github:save（途中で切れた）: 済んだかは確かめられていません＋確かめる場所＋詳細', async () => {
+  it('★ github:save（途中で切れた）: 済んだか確認できていません＋確かめる場所＋詳細', async () => {
     failFetch(resetTo())
     const r = await call('github:save', dir, 'tok-for-test-only', 'me/repo')
     expect(r.ok).toBe(false)
     const { text, detail } = splitFailureDetail(r.message)
-    expect(text).toContain('確かめられていません')
+    expect(text).toContain('確認できていません')
     expect(text).toContain('GitHub のリポジトリ')
     expect(detail).toContain('ECONNRESET')
   })

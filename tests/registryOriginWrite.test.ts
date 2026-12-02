@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 // ── コンテナレジストリを「作った／借りた／分からない」を、記録に書く口（2026-10-19）────────────────────────
-// 破棄の「コンテナレジストリも削除する」を既定でオンにするのは、Koto がこのプロジェクトのために作ったと記録にあるもの（registryAdopted: false）だけ。
+// 破棄の「コンテナレジストリも削除する」を既定でオンにするのは、Koto がこのプロジェクト用に作ったと記録にあるもの（registryAdopted: false）だけ。
 // 接続情報は Koto 全体で1つなので、記録の無いプロジェクトが公開すると、ほかのプロジェクトが作ったレジストリを使う。
 // 以前は、その記録に印を書かなかった。印が無いものを「Koto が作った」と読んだため、ほかのアプリのイメージ入りのレジストリを既定で消す確認が出た。
 //
@@ -106,7 +106,7 @@ describe('公開（prepareAppImage）: 記録の無いプロジェクトが接�
     const choice = registryChoice()
     expect(choice.defaultChecked).toBe(false)
     // 借りたレジストリは、ふつう Koto が別のプロジェクトのために作ったもの。「Koto が作ったものではありません」とは言わない
-    expect(choice.note).toContain('このプロジェクトのために作ったものではありません')
+    expect(choice.note).toContain('このプロジェクト用に作ったものではありません')
     expect(choice.note).not.toContain('Koto が作ったものではありません')
   })
 
@@ -194,9 +194,9 @@ describe('cloud:ensureRegistry: 新しく作ったら registryAdopted: false。�
 describe('印 → 確認の既定: オンになるのは Koto が作った（false）ものだけ', () => {
   it.each([
     ['作った（registryAdopted: false）', { registryName: 'scheduleapp', registryAdopted: false }, true, undefined],
-    ['借りた（true）', { registryName: 'scheduleapp', registryAdopted: true }, false, 'このプロジェクトのために作ったものではありません'],
-    ['印が無い（作者の手元の実例の形）', { registryName: 'scheduleapp' }, false, 'このプロジェクトのために作ったか分かりません'],
-    ["印の型が違う（'false'）", { registryName: 'scheduleapp', registryAdopted: 'false' }, false, 'このプロジェクトのために作ったか分かりません'],
+    ['借りた（true）', { registryName: 'scheduleapp', registryAdopted: true }, false, 'このプロジェクト用に作ったものではありません'],
+    ['印が無い（作者の手元の実例の形）', { registryName: 'scheduleapp' }, false, 'このプロジェクト用に作ったか分かりません'],
+    ["印の型が違う（'false'）", { registryName: 'scheduleapp', registryAdopted: 'false' }, false, 'このプロジェクト用に作ったか分かりません'],
   ])('%s → 既定 %s', (_label, meta, checked, noteHas) => {
     setup(dir, { env: [A], resources: [], meta: meta as any })
     const c = registryChoice()

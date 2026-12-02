@@ -7,6 +7,7 @@ import { previewTab } from '../editorTabs'
 import { syncBandOf, runBandClick, RELOAD_CONFIRM, type BandAction } from '../editorSyncBand'
 import SakuraLogo from './SakuraLogo'
 import EditorSyncBand from './EditorSyncBand'
+import StatusIcon from './ui/StatusIcon'
 import { useConfirm } from '../useConfirm'
 import { runCloseUnsaved } from '../confirmedActions'
 
@@ -104,11 +105,10 @@ function ImagePreview({ file }: { file: OpenFile }) {
         <div className="text-center max-w-md">
           <div className="text-4xl mb-3">🖼️</div>
           <p className="text-sm font-semibold text-ink mb-2">
-            {isEmpty ? 'この画像ファイルは空です（0バイト）' : 'この画像は表示できません（画像データが壊れています）'}
+            {isEmpty ? '画像ファイルが空です（0バイト）' : '画像を表示できません。データが壊れています。'}
           </p>
           <p className="text-xs text-ink-muted leading-relaxed">
-            AIは画像そのものは作れません。使いたい画像を、左のファイル一覧へドラッグして入れてください。<br />
-            入れたら、チャットで「この画像を使って」と頼むとAIがページに組み込めます。
+            AIは画像を作れません。画像を左のファイル一覧へドラッグして入れ直してください。
           </p>
         </div>
       </div>
@@ -169,9 +169,10 @@ export default function EditorPanel({ openFiles, activeFile, onSetActive, onClos
     if (!file.isDirty) { onClose(file.path); return }
     await runCloseUnsaved(
       file.path,
-      `「${file.name}」を保存せずに閉じますか？`,
+      // 名前は target、問いはボタン「保存せずに閉じる」が言う。本文は描かない。
+      '',
       {
-        confirm: (body) => confirm({ title: '未保存の変更があります', body, confirmLabel: '保存せずに閉じる', danger: true }),
+        confirm: (body) => confirm({ title: '未保存の変更があります', body, target: { label: 'ファイル', name: file.name }, confirmLabel: '保存せずに閉じる', danger: true }),
         close: (path) => onClose(path),
       },
     )
@@ -181,7 +182,7 @@ export default function EditorPanel({ openFiles, activeFile, onSetActive, onClos
   const handleBandAction = async (file: OpenFile, action: BandAction) => {
     // busy は実行の段にだけ立てる（確認の間は立てない: 開いたボタンへフォーカスが戻れるように）
     await runBandClick(bandInFlightRef, setBandBusy, file, action, {
-      confirmReload: (body) => confirm({ title: RELOAD_CONFIRM.title, body, confirmLabel: RELOAD_CONFIRM.confirmLabel, danger: true }),
+      confirmReload: (body) => confirm({ title: RELOAD_CONFIRM.title, body, target: { label: 'ファイル', name: file.name }, confirmLabel: RELOAD_CONFIRM.confirmLabel, danger: true }),
       reload: onReloadFromDisk,
       keepMine: onKeepMine,
       recreate: onRecreate,
@@ -203,8 +204,8 @@ export default function EditorPanel({ openFiles, activeFile, onSetActive, onClos
           <div className="flex justify-center mb-5"><SakuraLogo size={64} /></div>
           <p className="text-xl font-semibold text-ink">Koto</p>
           <p className="text-sm mt-2 text-ink-muted leading-relaxed">
-            左の「ファイル」一覧からファイルを開けます。<br />
-            まだファイルがないときは、AIチャットに作りたいものを伝えてみてください。
+            左のファイル一覧から開けます。<br />
+            なければ、AIチャットに作りたいものを伝えてください。
           </p>
         </div>
       </div>
@@ -229,7 +230,7 @@ export default function EditorPanel({ openFiles, activeFile, onSetActive, onClos
               {active && <span className="absolute top-0 left-0 right-0 h-0.5 sakura-gradient" />}
               <span className="truncate">{file.name}</span>
               {file.syncMark && (
-                <span title={syncBandOf(file.syncMark)?.message} className="text-brand-yellow flex-none">⚠️</span>
+                <span title={syncBandOf(file.syncMark)?.message} className="flex-none"><StatusIcon kind="warn" /></span>
               )}
               {file.isDirty && (
                 <span

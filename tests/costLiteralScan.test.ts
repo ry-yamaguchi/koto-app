@@ -122,9 +122,9 @@ describe('同梱の使い方ガイド（docs/usage-guide.html）の金額は、c
     expect(pick('円は使わない')).toEqual([])
   })
 
-  it('★ ガイドに出る円の金額は、すべてレジストリの月額か保存場所の月額と同じ値（定数を直したのにガイドが古い額を言い続けない）', () => {
+  it('★ ガイドに出る円の金額は、すべてレジストリの月額・超過1GiBごとの額・保存場所の月額のどれかと同じ値（定数を直したのにガイドが古い額を言い続けない）', () => {
     expect(amounts.length).toBeGreaterThan(0)
-    const allowed = [cloudCost.REGISTRY_MONTHLY_YEN, cloudCost.BUCKET_MONTHLY_YEN]
+    const allowed = [cloudCost.REGISTRY_MONTHLY_YEN, cloudCost.REGISTRY_EXTRA_GIB_YEN, cloudCost.BUCKET_MONTHLY_YEN]
     const stale = amounts.filter(a => !allowed.includes(a))
     expect(stale, 'docs/usage-guide.html の金額を、cloudCost.ts の定数に合わせて直す').toEqual([])
   })
@@ -139,8 +139,8 @@ describe('破棄の結果の結び（cloudTeardown.ts の2か所）', () => {
   const count = (s: string, part: string) => s.split(part).length - 1
 
   it('確認できなかった回の行と、レジストリの記録が無い回の行が、どちらも作り手 registryCheckInPanelNote() で終わる', () => {
-    expect(count(code, "削除できたか確認できませんでした（${t.replace(/。$/, '')}）。` + registryCheckInPanelNote()")).toBe(1)
-    expect(count(code, "レジストリは削除していません。' + registryCheckInPanelNote()")).toBe(1)
+    expect(count(code, "の削除を確認できませんでした。` + registryCheckInPanelNote()")).toBe(1)
+    expect(count(code, "削除していません。' + registryCheckInPanelNote()")).toBe(1)
     expect(count(code, 'registryCheckInPanelNote()')).toBe(2)
   })
 

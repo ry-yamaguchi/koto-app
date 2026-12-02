@@ -8,8 +8,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 // 材料は本物の readProjectDeleteFacts、判断は本物の planProjectDeleteTeardown、走らせるのは本物の runProjectDelete・pressProjectDelete・teardownPublished、
 // 保存場所を消す判断は本物の main（cloud:teardown）。口は偽（確認の答え・ゴミ箱）。確認の答えを返した直後に、同じ親フォルダへ複製を置く。
 //   ・main は複製に気づいてデータにもバケットにも触れず、keptOnly を返す → 移してよいが、月額の警告があるので見せてから（phase review）
-//   ・見出しは「⚠️ 破棄していません」・総括は出さない・フォルダはまだ移さない → 2回目の押しで移る
-//   ・対照: 複製がいなければ、データごと消す（keptOnly は付かず、見出しは「✅ 破棄しました」）
+//   ・見出しは「破棄していません」・総括は出さない・フォルダはまだ移さない → 2回目の押しで移る
+//   ・対照: 複製がいなければ、データごと消す（keptOnly は付かず、見出しは「破棄しました」）
 
 vi.mock('electron', async () => (await import('./sharedTeardownHarness')).electronMock())
 vi.mock('../src/main/cloud/auth', async (orig) => (await import('./sharedTeardownHarness')).authMock(await orig()))
@@ -32,7 +32,7 @@ const mainTeardown = h.handlers.get('cloud:teardown')!
 const mainRecord = h.handlers.get('cloud:teardownRecord')!
 const mainTwins = h.handlers.get('cloud:recordTwins')!
 
-const REVIEW_HEAD = '破棄は済みましたが、残ったものがあります。'
+const REVIEW_HEAD = '破棄しましたが、残っているものがあります。'
 const text = (s: string) => s.replace(/<[^>]*>/g, '')
 
 let dir = ''
@@ -114,7 +114,7 @@ const destructive = () => h.calls.filter(c => /^(deleteKeys|deleteBucket|deleteP
 const resultsHtml = (run: Parameters<typeof ProjectDeleteResults>[0]['run']) => renderToStaticMarkup(createElement(ProjectDeleteResults, { run, showBlockNote: true }))
 
 describe('T-2f 確認のあとで複製ができた回の、プロジェクトの削除（本物の流れ・本物の main）', () => {
-  it('★★★ 複製ができた: main は何も消さず keptOnly を返し、phase は review・見出しは「⚠️ 破棄していません」・総括なし・フォルダはまだ移さない。2回目の押しで移る', async () => {
+  it('★★★ 複製ができた: main は何も消さず keptOnly を返し、phase は review・見出しは「破棄していません」・総括なし・フォルダはまだ移さない。2回目の押しで移る', async () => {
     const facts = await readProjectDeleteFacts(dir)
     const plan = planProjectDeleteTeardown(facts)
     expect(plan).toMatchObject({ block: null, teardown: ['sakura-apprun'], leftover: { noun: '保存場所' } })
@@ -136,8 +136,8 @@ describe('T-2f 確認のあとで複製ができた回の、プロジェクト�
 
     // 結果の欄: 新しい見出し・総括なし・月額の警告・末尾の文
     const t = text(resultsHtml(r))
-    expect(t).toContain('⚠️ 破棄していません')
-    expect(t).not.toContain('✅ 破棄しました')
+    expect(t).toContain('破棄していません')
+    expect(t).not.toContain('破棄しました')
     expect(t).not.toContain(REVIEW_HEAD)
     expect(t).toContain('月額')
     expect(t).toContain('「🗑 ゴミ箱に移動」を押すと、フォルダをゴミ箱へ移します。')
@@ -150,7 +150,7 @@ describe('T-2f 確認のあとで複製ができた回の、プロジェクト�
     expect(ask.titles, '2回目の押しで、確認をもう一度出した').toHaveLength(1)
   })
 
-  it('★★ 対照: 複製がいなければ、データごと消す。keptOnly は付かず、見出しは「✅ 破棄しました」。警告が無いので、そのままフォルダも移る', async () => {
+  it('★★ 対照: 複製がいなければ、データごと消す。keptOnly は付かず、見出しは「破棄しました」。警告が無いので、そのままフォルダも移る', async () => {
     const facts = await readProjectDeleteFacts(dir)
     const plan = planProjectDeleteTeardown(facts)
     const { deps, trashed } = makeDeps(fakeAsk())
@@ -162,7 +162,7 @@ describe('T-2f 確認のあとで複製ができた回の、プロジェクト�
     if (step.kind !== 'done') throw new Error('done のはず')
     expect('keptOnly' in step.view).toBe(false)
     expect(step.view.warnings).toEqual([])
-    expect(teardownHeadlineOf(step.view, step.words).text).toBe('✅ 破棄しました')
+    expect(teardownHeadlineOf(step.view, step.words).text).toBe('破棄しました')
     expect(r.phase).toBe('trashed')
     expect(trashed).toEqual([dir])
   })

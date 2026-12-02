@@ -32,8 +32,9 @@
 // 本文を作る関数は buildTeardownConfirmBody の1つだけ（定義はこのファイル。呼ぶのは buildTeardownConfirm だけ。tests/dedicatedTeardownEntriesF.test.ts が固定する）。
 
 import type { ConfirmOptions } from '../useConfirm'
+import type { ConfirmInitialFocus } from '../components/ConfirmModal'
 import type { PublishTargetKind } from '../../shared/publishMeta'
-import { teardownDataNoteForAll, bucketNamesText } from '../../shared/teardownSupport'
+import { teardownDataNoteForAll, bucketNamesText, storageMarkRemovalNote, storageMarkRemovalQuestion } from '../../shared/teardownSupport'
 import { isKeptPlacement, storageOnlyLeftoverNote } from '../../shared/keptDataNote'
 import { PUBLISH_TARGET_LABEL } from '../publishStatus'
 import { PUBLISH_TARGETS_USING_STORAGE } from '../publishRecord'
@@ -114,6 +115,10 @@ export function keptAlongsideRemoved(placements: ReadonlyArray<TeardownPlacement
   return kept > 0 && kept < named.length
 }
 
+/** 「記録を外す」確認の見出しとボタン（P-156 の出口）。 */
+const MARK_REMOVAL_TITLE = '保存場所の記録を消去します'
+const MARK_REMOVAL_LABEL = '記録を消去'
+
 /** 何も消さない確認（confirmDestroysNothing）の見出しとボタン。何も消さないので「破棄する」「削除する」とは言わない。 */
 const NOTHING_DESTROYED_TITLE = '保存場所は残ります'
 const NOTHING_DESTROYED_LABEL = '続ける'
@@ -144,8 +149,14 @@ export function buildTeardownConfirmBody(opts: {
   leftoverNote?: string
   /** 仕様書が足す段落（空の文字列は数えない）。💾・ほかの公開先の段落のあと、時間の予告の前に置く。 */
   notes?: string[]
+  /**
+   * 「記録を外す」確認（P-156 の出口）の、名前を挙げる印。渡したときは、消すものの段落・💾・課金・「元に戻せません」を言わず、
+   * 事実の段落（前回残した保存場所は設定にない・Koto は削除しない・確かめていない・月額が続く・確かめる場所）と、記録を外す問いだけを言う。
+   */
+  markRemoval?: readonly string[]
 }): string {
   const { verb } = opts
+  if (opts.markRemoval && opts.markRemoval.length > 0) return [storageMarkRemovalNote(opts.markRemoval), storageMarkRemovalQuestion(opts.markRemoval)].join('\n\n')
   // 名前の無いもの（null・空の bucket）は数えない。
   const named = namedPlacementsOf(opts.placements)
   // 消す保存場所（keep の無いもの）だけを、一覧・⚠️・費用・元に戻せませんの対象にする。keep のあるもの（残す）は 💾 の段落だけが言う。
@@ -153,46 +164,57 @@ export function buildTeardownConfirmBody(opts: {
   const keptCount = named.length - buckets.length
   // 1件なら『A』、2件以上なら『A』『B』。「ほか◯件」で省かない。
   const names = bucketNamesText(buckets)
-  const list = buckets.length > 0 ? [...opts.targets, `保存場所${names}にある、このプロジェクトのデータ`] : [...opts.targets]
+  const list = buckets.length > 0 ? [...opts.targets, `保存場所${names}のデータ`] : [...opts.targets]
   // 一覧が空なら、空のまま「次を…します: 」と出さない（何も名前を出していないのに実行を押させない）。
   // leftoverNote のときは targets を使わない（公開先のものはもう無い）。上の list も、下の課金の一文の種類も、その前提で作る。
   // 一覧が空で、保存場所が全部「残す」の回は、先頭の段落を出さない（名前を挙げるものが無いのに「次を破棄します」と言わず、💾 が「残ります」と言う）。
   const head = opts.leftoverNote
     ? opts.leftoverNote
     : list.length > 0
-      ? `次を${verb}します: ${list.join('・')}`
-      : keptCount > 0 ? null : `次を${verb}します: （記録に名前を挙げられるものがありません）`
+      ? `次を${verb}します:\n${list.map(t => `・${t}`).join('\n')}`
+      : keptCount > 0 ? null : `次を${verb}します: （名前が記録にありません）`
   const paragraphs: string[] = head === null ? [] : [head]
-  if (named.length > 0 && opts.dataNote) paragraphs.push(`💾 ${opts.dataNote}`)
+  // 先頭の段落が、消す保存場所の名前を全部挙げている回（leftoverNote ではなく、残す保存場所も混じらない回）は、💾 の段落の先頭の
+  // 「保存場所『…』のデータも削除します。」を外す（同じ名前・同じことを2回言わない）。名前を挙げない回・残す保存場所が混じる回は、今のまま。
+  const namesAllInHead = !opts.leftoverNote && buckets.length > 0 && keptCount === 0
+  const namedSentence = `保存場所${names}のデータも削除します。`
+  const dataNote = namesAllInHead && opts.dataNote.startsWith(namedSentence) && opts.dataNote.length > namedSentence.length
+    ? opts.dataNote.slice(namedSentence.length)
+    : opts.dataNote
+  if (named.length > 0 && dataNote) paragraphs.push(dataNote)
   const others = (opts.otherTargets ?? []).filter(t => !!t)
   if (buckets.length > 0 && others.length > 0) {
     // 2件以上あるときだけ「これらの」にする（0.6.22 段階3B-3 の T161 で、公開先の名前を2回並べずに「そちら」にまとめた）。
-    paragraphs.push(`⚠️ ${buckets.length > 1 ? 'これらの保存場所' : 'この保存場所'}は ${others.join('・')} でも使っているため、`
-      + 'そちらで公開中のアプリのデータも消えます（アプリ自体は消えません）。')
+    paragraphs.push(`保存場所は ${others.join('・')} でも使っているため、そのアプリのデータも消えます。アプリは消えません。`)
   }
   // 仕様書が足す段落（共用型の 🔗・記録の無いレジストリ・設定から外した保存場所）。
   for (const note of opts.notes ?? []) if (typeof note === 'string' && note) paragraphs.push(note)
   // 課金の文は種類だけ（長い ID は上の一覧で一度出しているので、2回目を並べない）。種類も固定で書かず、同じ一覧から引く。
   // 言ってよいのは claimsComputeBillingStops が true の公開先だけ。保存場所の一文は Koto 自身の判断（teardownPlanFor）なので残す。
   const kinds = teardownKindsOf(opts.leftoverNote ? [] : opts.targets)
-  const computeCost = opts.claimsComputeBillingStops && kinds.length > 0 ? `${kinds.join('・')}の課金は止まります。` : ''
+  const computeKinds = opts.claimsComputeBillingStops && kinds.length > 0 ? kinds.join('・') : ''
   // 消す保存場所があるときは今のまま。残す保存場所だけの回は、消さないので月額が続くことを言う（確認では、月額はこの1回だけ言う）。
   const storageCost = buckets.length > 0
-    ? '保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。'
+    ? '保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。'
     : keptCount > 0 ? '保存場所は残るため、月額は続きます。' : ''
-  const costLine = [computeCost, storageCost].filter(Boolean).join('')
+  // 最後の段落は、どの組み合わせでも1〜2文で通じる形にする（「元に戻せません。」＋課金の1文）。公開先の課金と保存場所の課金が両方あるときは、1文にまとめる
+  // （「アプリの課金は止まります。保存場所は…止まります。」と2文に分けると、最後の段落が3文になる。主語は「保存場所の課金」）。
+  const costLine = computeKinds
+    ? (storageCost ? `${computeKinds}の課金は止まり、${storageCost}` : `${computeKinds}の課金は止まります。`)
+    : storageCost
   // 時間のかかる段の予告は、最後の問いの直前に置く（押す前に読む位置）。
   if (opts.waitNote) paragraphs.push(opts.waitNote)
-  const question = costLine ? `${verb}すると、${costLine}よろしいですか？` : 'よろしいですか？'
+  // 課金の文は主語（アプリ・保存場所の課金）から始まるので、「破棄すると、」は付けない（「元に戻せません。」のあとに、そのまま続く）。
+  const question = costLine
   // 'always': 消すものが何も無い回（残す保存場所だけで、消す保存場所も、名前を挙げる公開先のものも、先頭の段落が言う保存場所も無い）は言わない。
   const destroysNothing = confirmDestroysNothing({ placements: opts.placements, targets: opts.targets, leftoverNote: opts.leftoverNote })
   if (opts.irreversibleNote === 'always') {
-    paragraphs.push(destroysNothing ? question : `この操作は元に戻せません。${question}`)
+    paragraphs.push(destroysNothing ? question : `元に戻せません。${question}`)
   } else {
     // 'storage-only': 根拠にできるのは、Koto が消す保存場所のデータが戻せないことだけ。保存場所が無い回は言わない。
-    paragraphs.push(buckets.length > 0 ? `保存場所にあるデータの削除は元に戻せません。${question}` : question)
+    paragraphs.push(buckets.length > 0 ? `保存場所のデータは元に戻せません。${question}` : question)
   }
-  return paragraphs.join('\n\n')
+  return paragraphs.filter(p => p !== '').join('\n\n')
 }
 
 /**
@@ -227,12 +249,9 @@ export function unreadableCautions(
   const out: string[] = []
   if (facts.placementsUnreadable) {
     if (facts.placementsUnreadableCause === 'settings') {
-      out.push('⚠️ 保存場所の設定を読めないため、保存場所の削除は行われません。'
-        + 'このプロジェクトが保存場所を使っていれば、その保存場所は残り、月額が続きます。'
-        + '保存場所も削除したいときは、この確認を閉じて、設定を直してからやり直してください。')
+      out.push('保存場所の設定を読めないため、削除されません。月額が続きます。設定を修正し、やり直してください。')
     } else {
-      out.push('⚠️ 保存場所の設定を問い合わせられなかったため、保存場所の名前を挙げられません。'
-        + '名前を挙げられない保存場所は削除しません（使っていれば残り、月額が続きます）。')
+      out.push('保存場所を確認できなかったため、削除しません。残っていると月額が続きます。')
     }
   }
   // 保存場所に触れない回（`placementsUnreadable`。'settings'・'call'）は、巻き添えになる公開先の話をしない。上の文が「保存場所は削除しない」と言っており、
@@ -241,16 +260,38 @@ export function unreadableCautions(
   const named = (facts.placements ?? []).filter((p): p is TeardownPlacement => !!p && typeof p.bucket === 'string' && p.bucket.length > 0)
   const nothingRemoved = named.length > 0 && named.every(p => isKeptPlacement(p))
   if (facts.otherTargetsUnreadable && !facts.placementsUnreadable && !nothingRemoved) {
-    out.push('⚠️ ほかの公開先の記録を読めなかったため、ここに挙げられません。'
-      + `保存場所をほかの公開先（${otherStorageUsersOf(target)}など）が使っていれば、そちらのアプリのデータも消えます。`)
+    out.push(`ほかの公開先の記録を読めません。保存場所を ${otherStorageUsersOf(target)}などが使っていると、そのアプリのデータも消えます。`)
   }
   // 同じデータを使うフォルダがあるか確かめられなかった回（cloud:twinFacts を読めなかった）。名前を挙げた保存場所があるときだけ言う
   // （保存場所に触れない回・保存場所が無い回は、データの話が無い）。main は実行時に同じ判断を下し、使っていれば消さずに残す。
   if (facts.twinFactsUnreadable === true && !facts.placementsUnreadable && named.length > 0) {
-    out.push('⚠️ 同じデータを使うフォルダがあるか確かめられませんでした。使っていれば、データは消さずに残します（月額が続きます）。')
+    out.push('同じデータを使うフォルダがあるか確認できませんでした。使っていると、データは残り、月額が続きます。')
   }
   return out
 }
+
+/** 確認が先頭の段落に差し替える「残りの保存場所」の文。確認の文と「何も消さない回か」の判断（teardownConfirmDestroysNothing）が、同じこの1つを通る。 */
+function confirmLeftoverNoteOf<R>(
+  spec: Pick<TargetSpec<R, unknown, unknown>, 'words' | 'leftoverNote'>,
+  facts: TeardownFacts<R>,
+): string | undefined {
+  const leftover = spec.leftoverNote?.(facts.record, facts.placements) ?? undefined
+  // 保存場所が全部「残す」（keep）の回も、main は保存場所に触れない。同じく事実だけを言う（「残っている保存場所を削除します」と言わない）。
+  const named = namedPlacementsOf(facts.placements)
+  const storageUntouched = facts.placementsUnreadable || (named.length > 0 && named.every(p => isKeptPlacement(p)))
+  return leftover && storageUntouched ? storageOnlyLeftoverNote(spec.words.verb) : leftover
+}
+
+/** この回の確認が「何も消さない」（見出し「保存場所は残ります」）と言う回か。窓を閉じる警告の名前（flow.ts）が、確認の見出しと同じこの判断を通る。 */
+export function teardownConfirmDestroysNothing<R>(
+  spec: Pick<TargetSpec<R, unknown, unknown>, 'words' | 'targets' | 'leftoverNote'>,
+  facts: TeardownFacts<R>,
+): boolean {
+  return confirmDestroysNothing({ placements: facts.placements, targets: spec.targets(facts.record, facts.placements), leftoverNote: confirmLeftoverNoteOf(spec, facts) })
+}
+
+/** 何も消さない確認（teardownConfirmDestroysNothing）の回の、窓を閉じる警告の名前。 */
+export const NOTHING_DESTROYED_ACTIVITY_LABEL = '保存場所の処理'
 
 /**
  * 確認ダイアログ（ConfirmModal に渡すもの）。**入口が確認の文を作るのは、これだけにする**（同じ材料なら同じ文。
@@ -261,19 +302,18 @@ export function unreadableCautions(
  * （公開先だけで決まる）。W-117: ConfirmModal は danger のとき自分で「⚠️ 」を title の前に付ける。ここでは付けない。
  */
 export function buildTeardownConfirm<R>(
-  spec: Pick<TargetSpec<R, unknown, unknown>, 'target' | 'words' | 'claimsComputeBillingStops' | 'irreversibleNote' | 'targets' | 'leftoverNote' | 'notes' | 'confirmTitleOf'>,
+  spec: Pick<TargetSpec<R, unknown, unknown>, 'target' | 'words' | 'claimsComputeBillingStops' | 'irreversibleNote' | 'targets' | 'leftoverNote' | 'notes' | 'confirmTitleOf' | 'markRemovalMarks'>,
   facts: TeardownFacts<R>,
-): Required<Pick<ConfirmOptions, 'title' | 'body' | 'confirmLabel' | 'danger'>> {
+): Required<Pick<ConfirmOptions, 'title' | 'body' | 'confirmLabel' | 'danger' | 'target'>> & { initialFocus?: ConfirmInitialFocus } {
+  // どのプロジェクトのものを消すか（本文の先頭ではなく、窓の target として大きく出す。0.6.41）。
+  const target = { label: 'プロジェクト', name: facts.projectName }
   // 保存場所だけが残った回でも、保存場所の設定を読めない（'settings'）・問い合わせられなかった（'call'）ときは、main が保存場所に触れない（残る。
   // 画面が見せた保存場所の組は空で、main は見せていないものを消さない。0.6.24 F）。
   // 仕様書の leftoverNote は「残っている保存場所を削除します」と言う文なので、そのまま先頭に置くと、下の注意
   // （保存場所の名前を挙げられない・削除しない）と1つの確認の中で正反対のことを言う。この回は、事実だけを言う文に替える。
   // 一部だけ「残す」（keep）の回は、仕様書が消す保存場所の名前だけで言う（placements を渡す。残す保存場所を「削除します」と言わない）。
-  const leftover = spec.leftoverNote?.(facts.record, facts.placements) ?? undefined
-  // 保存場所が全部「残す」（keep）の回も、main は保存場所に触れない。同じく事実だけを言う（「残っている保存場所を削除します」と言わない）。
-  const named = namedPlacementsOf(facts.placements)
-  const storageUntouched = facts.placementsUnreadable || (named.length > 0 && named.every(p => isKeptPlacement(p)))
-  const leftoverNote = leftover && storageUntouched ? storageOnlyLeftoverNote(spec.words.verb) : leftover
+  const leftoverNote = confirmLeftoverNoteOf(spec, facts)
+  const markRemoval = spec.markRemovalMarks?.(facts) ?? null
   const body = buildTeardownConfirmBody({
     verb: spec.words.verb,
     targets: spec.targets(facts.record, facts.placements),
@@ -285,13 +325,21 @@ export function buildTeardownConfirm<R>(
     irreversibleNote: spec.irreversibleNote,
     leftoverNote,
     notes: spec.notes?.(facts.record, facts.placements),
+    ...(markRemoval && markRemoval.length > 0 ? { markRemoval } : {}),
   })
-  const head = [`対象のプロジェクト: 『${facts.projectName}』`, ...unreadableCautions(facts, spec.words, spec.irreversibleNote, spec.target)].join('\n\n')
+  // 「記録を外す」確認（P-156 の出口）。何も消さず、記録だけを外す。本文は上の buildTeardownConfirmBody の1つが作る（`markRemoval` を渡した回は、事実の段落と問いだけ）。
+  // 外すのは保存場所の削除ではないので danger にしない。お金に触れる確認なので、既定のフォーカスは「キャンセル」。
+  if (markRemoval && markRemoval.length > 0) {
+    return { title: MARK_REMOVAL_TITLE, body, target, confirmLabel: MARK_REMOVAL_LABEL, danger: false, initialFocus: 'cancel' }
+  }
+  // 材料を読めなかったときの注意（無ければ空）。本文の先頭に置く。
+  const head = unreadableCautions(facts, spec.words, spec.irreversibleNote, spec.target).join('\n\n')
+  const withHead = head === '' ? body : `${head}\n\n${body}`
   // 何も消さない回（confirmDestroysNothing）は、公開先ごとの見出し・ボタンに替えて、保存場所は残ることを言う（本文の「元に戻せません」を言わない判断と同じこの1つ）。
-  if (confirmDestroysNothing({ placements: facts.placements, targets: spec.targets(facts.record, facts.placements), leftoverNote })) {
-    return { title: NOTHING_DESTROYED_TITLE, body: `${head}\n\n${body}`, confirmLabel: NOTHING_DESTROYED_LABEL, danger: true }
+  if (teardownConfirmDestroysNothing(spec, facts)) {
+    return { title: NOTHING_DESTROYED_TITLE, body: withHead, target, confirmLabel: NOTHING_DESTROYED_LABEL, danger: true }
   }
   // 見出しは、仕様書が記録の中身で言い換えるとき（confirmTitleOf。共用型で、アプリが無く保存場所・コンテナレジストリだけの回。0.6.24 A-8）はそれを先に使う。
   const title = spec.confirmTitleOf?.(facts.record, facts.placements) ?? spec.words.confirmTitle
-  return { title, body: `${head}\n\n${body}`, confirmLabel: spec.words.confirmLabel, danger: true }
+  return { title, body: withHead, target, confirmLabel: spec.words.confirmLabel, danger: true }
 }

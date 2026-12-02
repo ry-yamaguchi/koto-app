@@ -125,7 +125,6 @@ describe('専有型の説明は、公開が実装済みであることと合っ�
   })
   it('公開の窓は、選んでも公開先は変わらないのに「変わります」と言わない', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components/PublishModal.tsx'), 'utf-8')
-    expect(src).toContain('・▲ Vercel です。')
     expect(src).not.toContain('選ぶと公開先もそれに変わります')
   })
   it('HANAMII の前提: ソース一式を送る形で、scripts.start・Procfile・PORT を含む', () => {

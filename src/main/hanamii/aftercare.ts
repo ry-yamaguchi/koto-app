@@ -88,7 +88,7 @@ export async function waitForNewVersion(opts: {
   onProgress?: (label: string, detail: string) => void
 }): Promise<NewVersionOutcome> {
   if (!opts.deploymentId) {
-    return { kind: 'unknown', message: 'HANAMII の応答から、今回の公開の ID（deployment ID）を読み取れませんでした' }
+    return { kind: 'unknown', message: '公開IDを取得できませんでした' }
   }
   const { intervalMs, maxPolls, sleep } = hanamiiWaitTuning
   const startedAt = Date.now()
@@ -112,15 +112,15 @@ export async function waitForNewVersion(opts: {
       // id が違う（前回の版が latest のまま・まだ切り替わっていない）は、READY でも「新しい版が動いた」ではない。待つ。
     } else if (res.status === 401 || res.status === 403 || res.status === 404) {
       // 何度聞いても変わらない答え（トークンの権限・プロジェクトが見えない）。待たずに打ち切る。
-      return { kind: 'unknown', message: `HANAMII から状態を取れませんでした（${hanamiiStatusTag(res)}）` }
+      return { kind: 'unknown', message: `状態を取得できませんでした（${hanamiiStatusTag(res)}）` }
     } else {
       failures++
       if (failures >= MAX_CONSECUTIVE_FAILURES) {
-        return { kind: 'unknown', message: `HANAMII から状態を取れない状態が続きました（${hanamiiStatusTag(res)}）` }
+        return { kind: 'unknown', message: `状態を取得できない状態が続きました（${hanamiiStatusTag(res)}）` }
       }
     }
     const sec = Math.round((Date.now() - startedAt) / 1000)
-    opts.onProgress?.('⏳ HANAMII が新しいバージョンを起動するのを待っています…', `状態: ${ourState ?? '確認中'}（${sec}秒経過）`)
+    opts.onProgress?.('新しいバージョンの起動を待っています…', `状態: ${ourState ?? '確認中'}・${sec}秒経過`)
     if (i < maxPolls - 1) await sleep(intervalMs)
   }
   return { kind: 'pending', readyState: ourState, waitedSec: Math.round((Date.now() - startedAt) / 1000) }

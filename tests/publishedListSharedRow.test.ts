@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vites
 //
 //   ・共用型の記録は TeardownRow（仕様書は sharedTeardownSpec）で描かれる。一覧自身の確認（askConfirm）と 🗑 のボタンは無い
 //   ・行の key は添字を含めない。結果は行の外（一覧の上）に、共通の結果の部品（TeardownResultView）で出す。管理画面の行き先は2つ
-//   ・保存場所だけが残った失敗の結果には、押し直せる場所（「このプロジェクトを開く」）を添える。消すものが記録に無かった回は失敗でなく中立の知らせで出す
+//   ・保存場所だけが残った失敗の結果には、押し直せる場所（「プロジェクトを開く」）を添える。消すものが記録に無かった回は失敗でなく中立の知らせで出す
 //   ・どの行でも破棄が始まったら、共用型の前の結果は片づく。ほかの行は、走っている行があるあいだ押せない
 //   ・一覧は公開の記録を消さない（消すのは main の1か所）。終わったら読み直すだけ
 
@@ -19,6 +19,14 @@ const hooks = vi.hoisted(() => ({
   index: 0,
   rendered: [] as { type: unknown; props: any; key: unknown }[],
 }))
+
+/**
+ * 一覧の行の見た目（PublishedListRow）は状態を持たない関数なので、描かれたらその場で中身（ボタンなど）も描かせる（0.6.41 で一覧から切り出した。
+ * 代役は関数の部品を展開しないので、ここで展開しないと行のボタンが描いたものに現れない）。
+ */
+const expandRow = (type: unknown, props: any): void => {
+  if (typeof type === 'function' && type.name === 'PublishedListRow') (type as (p: unknown) => unknown)(props)
+}
 
 vi.mock('react', () => ({
   useState: (init: unknown) => {
@@ -33,11 +41,11 @@ vi.mock('react', () => ({
   default: {},
 }))
 vi.mock('react/jsx-runtime', () => {
-  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsx = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); expandRow(type, props); return null }
   return { jsx, jsxs: jsx, Fragment: () => null }
 })
 vi.mock('react/jsx-dev-runtime', () => {
-  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); return null }
+  const jsxDEV = (type: unknown, props: any, key?: unknown) => { hooks.rendered.push({ type, props, key }); expandRow(type, props); return null }
   return { jsxDEV, Fragment: () => null }
 })
 
@@ -81,11 +89,11 @@ afterAll(() => { process.off('unhandledRejection', onUnhandled) })
 
 import PublishedListModal from '../src/renderer/components/PublishedListModal'
 import TeardownRow from '../src/renderer/components/teardown/TeardownRow'
-import TeardownResultView from '../src/renderer/components/teardown/TeardownResultView'
+import TeardownResultView, { BAND_HEADLINE_CLASS } from '../src/renderer/components/teardown/TeardownResultView'
 import ManualTeardownNote from '../src/renderer/components/teardown/ManualTeardownNote'
 import { hanamiiTeardownSpec } from '../src/renderer/teardown/targets/hanamii'
 import { dedicatedTeardownSpec } from '../src/renderer/teardown/targets/dedicated'
-import { sharedTeardownSpec, SHARED_KEY_MISSING_MESSAGE } from '../src/renderer/teardown/targets/shared'
+import { sharedTeardownSpec, SHARED_KEY_MISSING_MESSAGE, SHARED_NOTHING_TO_DO_HEADLINE } from '../src/renderer/teardown/targets/shared'
 import { toTeardownView } from '../src/shared/teardownResult'
 import type { TeardownFlowOutcome } from '../src/renderer/teardown/useTeardownFlow'
 
@@ -207,21 +215,21 @@ describe('📡 一覧 → 共用型の行（TeardownRow）の配線', () => {
     expect(view!.props.view).toBe(LEFTOVER)
     expect(view!.props.notes).toBe(outcome.notes)
     // 管理画面の行き先は2つ: 公開先は AppRun の画面、保存場所はさくらのクラウドのコントロールパネル
-    expect(view!.props.serviceConsoleUrl).toBe('https://secure.sakura.ad.jp/cloud/apprun/')
+    expect(view!.props.serviceConsoleUrl).toBe('https://secure.sakura.ad.jp/apprun/shared')
     expect(view!.props.storageConsoleUrl).toBe('https://secure.sakura.ad.jp/cloud/')
     expect(hooks.rendered.find(el => el.type === 'p' && textOf(el.props).includes('alpha'))).toBeTruthy()
     expect(nothingToDoNote()).toBeUndefined()
   })
 
-  it('★★★ 保存場所だけが残った失敗の結果には、押し直せる場所の案内と「このプロジェクトを開く」が付く。押すとそのプロジェクトを開いて一覧を閉じる', async () => {
+  it('★★★ 保存場所だけが残った失敗の結果には、押し直せる場所の案内と「プロジェクトを開く」が付く。押すとそのプロジェクトを開いて一覧を閉じる', async () => {
     await openList()
     const alpha = rowOf('alpha')
     alpha.props.onOutcome(alpha.props.entry, outcomeOf(LEFTOVER))
     rerender()
     const view = resultView()!
-    expect(view.props.storageRetryHint).toContain('保存場所だけが残った場合、この行が一覧から消えることがあります')
-    expect(view.props.storageRetryHint).toContain('📦 さくらのAppRun の「🗑 破棄する（削除）」')
-    expect(view.props.storageRetryAction.label).toBe('このプロジェクトを開く')
+    expect(view.props.storageRetryHint).toBe('保存場所が消えませんでした。再度「🗑 破棄」を押してください。') // 作者の文（手本5）のまま
+    expect(view.props.storageRetryHint).toContain(`「${sharedTeardownSpec.words.rowButton}」`) // 行のボタンの名前と同じ
+    expect(view.props.storageRetryAction.label).toBe('プロジェクトを開く')
     view.props.storageRetryAction.onClick()
     expect(spy.opened).toEqual(['/tmp/ws/alpha'])
     expect(spy.order).toEqual(['open', 'close'])
@@ -236,7 +244,11 @@ describe('📡 一覧 → 共用型の行（TeardownRow）の配線', () => {
     expect(resultView(), '何もしなかった回を失敗の結果として出している').toBeUndefined()
     const note = nothingToDoNote()
     expect(note, '中立の知らせが出ない').toBeTruthy()
-    expect(textOf(note!.props)).toBe(`${sharedTeardownSpec.words.nothingToDo} この行は「一覧から削除」で消せます。`)
+    expect([textOf(note!.props), SHARED_NOTHING_TO_DO_HEADLINE]).toEqual(['破棄するものはありません', '破棄するものはありません'])
+    const cls = String(note!.props.className).split(/\s+/)
+    for (const c of ['text-xl', 'font-bold', 'text-ink']) expect(cls, `見出しの class に ${c} が無い`).toContain(c)
+    for (const c of BAND_HEADLINE_CLASS.split(' ')) expect(cls).toContain(c)
+    expect(textOf(note!.props)).not.toContain('一覧から削除')
   })
 
   it('★★★ 全部片づいた回（ok:true）の結果が届いても、一覧は公開の記録を消さない。結果は出す（消すのは main の1か所。成功の回こそ、画面が消したくなる）', async () => {

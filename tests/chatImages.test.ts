@@ -95,7 +95,7 @@ describe('droppedNote（画面に出す知らせ）', () => {
 
   it('全部助けられたら、どこへ行ったかを言う', () => {
     const n = droppedNote(3, 3, MATERIALS_DIR)
-    expect(n).toContain('画像3枚を会話から外しました')
+    expect(n).toContain('画像3枚が会話から消えました')
     expect(n).toContain(MATERIALS_DIR)
     expect(n).not.toContain('失敗')
   })

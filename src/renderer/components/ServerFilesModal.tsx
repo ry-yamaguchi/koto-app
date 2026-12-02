@@ -1,8 +1,10 @@
+import { uploadDoneNotice } from '../serverFilesText'
 import React, { useState, useEffect, useCallback } from 'react'
 import { ProjectMeta } from './WorkflowBar'
 import Modal from '../ui/Modal'
 import ErrorBand from './ErrorBand'
 import FailureLines from './FailureLines'
+import { knowledgeFailureNotice } from './knowledgeNotice'
 
 // 「🗄 サーバ」モーダル：さくらのレンタルサーバを SSH 経由で手動操作する（フェーズA＝MVP）。
 // - 接続テスト（remote:test）
@@ -161,7 +163,7 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
       window.dispatchEvent(new CustomEvent('sakura:open-file', { detail: r.localPath }))
       setNotice(`「${name}」を取得して開きました（${SERVER_EDIT_DIR}/${rel}）。`)
     } else {
-      setNotice(`取得に失敗しました: ${r.message ?? ''}`)
+      setNotice(knowledgeFailureNotice('取得', r.message))
     }
   }
 
@@ -179,11 +181,9 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
     setUploading(false)
     setPendingUpload(null)
     if (r.ok) {
-      setNotice(r.backedUp
-        ? `アップロードしました（バックアップ済み）: ${remotePath}`
-        : `アップロードしました（既存ファイルが無かったためバックアップは作成していません）: ${remotePath}`)
+      setNotice(uploadDoneNotice(r, remotePath))
     } else {
-      setNotice(`アップロードに失敗しました: ${r.message ?? ''}`)
+      setNotice(knowledgeFailureNotice('アップロード', r.message))
     }
   }
 
@@ -209,18 +209,18 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
           // ── 公開先が未設定 ──
           <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4">
             <p className="text-sm text-ink leading-relaxed">
-              まず公開先（さくらのレンタルサーバ）を設定してください。【公開】からアカウント名・ホスト名を登録すると、ここからサーバのファイルを操作できます。
+              【公開】でアカウント名・ホスト名を登録してください。
             </p>
           </div>
         ) : pendingUpload ? (
           // ── アップロード確認ダイアログ（書き込みは常に確認） ──
           <div className="space-y-3">
             <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-2">
-              <p className="text-sm font-semibold text-ink">⚠️ サーバへアップロードします</p>
+              <p className="text-sm font-semibold text-ink">サーバへアップロードします</p>
               <p className="text-sm text-ink-secondary leading-relaxed">
-                サーバ <span className="font-mono text-ink">{host}</span> の{' '}
+                <span className="font-mono text-ink">{host}</span> の{' '}
                 <span className="font-mono text-ink break-all">{remotePathForEdited(pendingUpload)}</span>{' '}
-                を上書きします。上書き前に自動バックアップ（
+                を上書きします。バックアップ（
                 <span className="font-mono text-ink break-all">{remotePathForEdited(pendingUpload)}.bak-…</span>
                 ）を作成します。
               </p>
@@ -243,10 +243,9 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
             {/* 接続状態＋接続テスト */}
             <div className="rounded-xl border border-line bg-surface p-3 flex items-center gap-3">
               <span className="flex-1 text-sm">
-                {conn === 'ok' && <span className="text-brand-green font-semibold">✅ 接続できました</span>}
-                {conn === 'ng' && <span className="text-brand-red font-semibold">⚠️ 接続できませんでした</span>}
+                {conn === 'ok' && <span className="text-brand-green font-semibold">接続できました</span>}
+                {conn === 'ng' && <span className="text-brand-red font-semibold">接続できませんでした</span>}
                 {conn === 'testing' && <span className="text-ink-secondary">接続を確認中…</span>}
-                {conn === 'idle' && <span className="text-ink-muted">接続状態は未確認です</span>}
               </span>
               <button
                 onClick={testConn}
@@ -279,7 +278,7 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
                   className="flex-none text-xs text-ink-secondary border border-line rounded-md px-2 py-1 hover:border-sakura"
                 >↻ 更新</button>
               </div>
-              <p className="text-[11px] text-ink-muted">公開ディレクトリ（~/www）のファイルを表示しています。一覧は読み取り専用です。</p>
+              <p className="text-[11px] text-ink-muted">公開ディレクトリ（~/www）。一覧は読み取り専用です。</p>
               {listing ? (
                 <p className="text-sm text-ink-secondary py-3">読み込み中…</p>
               ) : listError ? (
@@ -321,10 +320,10 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
                 >↻ 更新</button>
               </div>
               <p className="text-[11px] text-ink-muted leading-relaxed">
-                「取得して編集」で取得したファイル（{SERVER_EDIT_DIR}/ 配下）を選んでサーバへ戻します。
+                取得したファイル（{SERVER_EDIT_DIR}/ 配下）をサーバへ戻します。
               </p>
               {edited.length === 0 ? (
-                <p className="text-sm text-ink-muted py-2">取得済みのファイルはありません。上の一覧から「取得して編集」してください。</p>
+                <p className="text-sm text-ink-muted py-2">取得済みのファイルはありません。「取得して編集」で取得してください。</p>
               ) : (
                 <ul className="divide-y divide-line max-h-44 overflow-y-auto">
                   {edited.map(f => (

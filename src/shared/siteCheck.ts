@@ -310,27 +310,27 @@ export function humanBytes(bytes: number): string {
 export function siteIssueNote(kind: SiteIssueKind, detail: string): string {
   switch (kind) {
     case 'missing':
-      return `参照しているファイルが見つかりません: ${detail}（公開すると、その場所が空白になります）`
+      return `参照しているファイルがありません: ${detail}（公開すると空白になります）`
     case 'miscased':
-      return `名前の大文字小文字が違います: ${detail}（手元では表示されますが、公開先では表示されません）`
+      return `名前の大文字小文字が違います: ${detail}（公開先では表示されません）`
     case 'background':
-      return `背景画像に大きさの指定がありません: ${detail}（画像が敷き詰められ、タイル状に並んで見えます）`
+      return `背景画像に大きさの指定がありません: ${detail}（タイル状に並びます）`
     case 'link':
-      return `リンク先のページがありません: ${detail}（押すと「見つかりません」になります）`
+      return `リンク先のページがありません: ${detail}`
     case 'viewport':
-      return 'スマホ用の指定（viewport）がありません（スマホで文字が極端に小さく表示されます）'
+      return 'スマホ用の指定（viewport）がありません。スマホで文字が小さく表示されます。'
     case 'imgSize':
-      return `画像に大きさの指定がありません: ${detail}（原寸のまま表示され、画面からはみ出すことがあります）`
+      return `画像に大きさの指定がありません: ${detail}（画面からはみ出すことがあります）`
     // ── ファイル名を繰り返さない（2026-08-19 実機・Ryosuke 指摘）──────────
     // 画面は「・<ファイル名>: <この文>」の形で出す。ここに同じ名前を書くと
     // 「・images/a.jpg: どこからも使われていません: images/a.jpg」と2回出る。
     // 片づけのボタンも隣にあるので、「ファイル一覧から削除できます」も要らない。
     case 'unused':
-      return 'ページから使われていません（このままだと公開物に混ざります）'
+      return 'ページから使われていません（公開物に混ざります）'
     case 'heavy':
       // **どうすればよいかまで書く。** 画像を軽くする道具は Koto にも AI にも無い。
-      return `大きすぎます（${detail}）。読み込みに時間がかかるので、`
-        + '小さい画像を用意して、チャットにドラッグ＆ドロップし、【📁 画像を使う】から差し替えてください'
+      return `大きすぎます（${detail}）。`
+        + '小さい画像をチャットに入れ、【📁 画像を使う】で差し替えてください。'
   }
 }
 
@@ -350,10 +350,10 @@ export function siteCheckSummary(issues: readonly SiteIssue[]): string {
   //
   // 項目名がすでに「見た目」なので、本文の頭でそれを繰り返さない。
   if (fixable === 0) {
-    return `使っていない画像などが ${issues.length} 件あります（公開はできます）。`
+    return `使っていない画像などが ${issues.length} 件あります。公開はできます。`
   }
   const rest = issues.length - fixable
-  const head = `作ったページに問題があります（${fixable}件）。AIに修正させてから公開することをおすすめします。`
+  const head = `問題が ${fixable} 件あります。AIに修正させてから公開することをおすすめします。`
   return rest > 0 ? `${head}ほかに、使っていない画像などが ${rest} 件あります。` : head
 }
 

@@ -177,10 +177,10 @@ describe('★★ R4 の形: 公開の記録の無い複製が同じ保存場所�
     expect(r.asked).toHaveLength(1)
     expect(r.invokes).toBe(1)
     const body = r.asked[0].body as string
-    expect(body).toContain(`保存場所『${A}』とその中のデータは残ります`)
+    expect(body).toContain(`保存場所『${A}』とデータは残ります`)
     expect(body).toContain('フォルダ『copy』も同じデータを使っています。')
     expect(body).not.toContain('データも削除します')
-    expect(body).not.toContain(`保存場所『${A}』にある、このプロジェクトのデータ`)
+    expect(body).not.toContain(`保存場所『${A}』のデータ`)
   })
 
   it('読めない兄弟（壊れた env.json）→ keep は unread。確認は「確かめられませんでした」と言って残す側の文', async () => {
@@ -191,7 +191,7 @@ describe('★★ R4 の形: 公開の記録の無い複製が同じ保存場所�
     const r = await runReal(CASES[1])
     expect(r.facts.placements).toEqual([{ ...PLACEMENT, keep: { risk: 'unread', folders: ['copy'] } }])
     const body = r.asked[0].body as string
-    expect(body).toContain('フォルダ『copy』の記録を読めないため、同じデータを使っているか確かめられませんでした。')
+    expect(body).toContain('フォルダ『copy』の記録を読めないため、同じデータを使っているか確認できませんでした。')
     expect(body).not.toContain('データも削除します')
   })
 
@@ -202,6 +202,8 @@ describe('★★ R4 の形: 公開の記録の無い複製が同じ保存場所�
     const r = await runReal(CASES[1])
     expect(r.facts.placements).toEqual([PLACEMENT])
     expect(r.facts.placements.every(p => !('keep' in p))).toBe(true)
-    expect(r.asked[0].body as string).toContain('データも削除します')
+    // 消す側の文のまま（名前は先頭の段落が言う。💾 は「ほかのプロジェクトのデータと…」から始まる）
+    expect(r.asked[0].body as string).toContain('次を破棄します:\n・HANAMII のプロジェクト『myapp』\n・保存場所『koto-data-a』のデータ')
+    expect(r.asked[0].body as string).toContain('ほかのプロジェクトのデータと自分で置いたファイルは残します。')
   })
 })

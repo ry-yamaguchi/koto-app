@@ -23,8 +23,8 @@ import { shouldShowTeardownButton } from '../src/renderer/apprunDedicatedActions
 
 const spec = dedicatedTeardownSpec
 const FULL: DedicatedTeardownRecord = { clusterID: 'c1', asgID: 'a1', loadBalancerID: 'l1', applicationID: 'app1', applicationName: 'myapp' }
-const D10_NAMELESS = '🌐 独自ドメインの DNS に、このロードバランサを指す A レコードがあれば、DNS の管理画面で削除してください。削除するロードバランサの IP は、いずれ別の利用者に割り当てられることがあります。'
-const d10With = (hosts: string) => `🌐 DNS に ${hosts} の A レコードがあれば、DNS の管理画面で削除してください。削除するロードバランサの IP は、いずれ別の利用者に割り当てられることがあります。`
+const D10_NAMELESS = 'DNS に、このロードバランサを指す A レコードがあれば、DNS の管理画面で削除してください。ロードバランサの IP は、別の利用者に割り当てられることがあります。'
+const d10With = (hosts: string) => `DNS に ${hosts} の A レコードがあれば、DNS の管理画面で削除してください。ロードバランサの IP は、別の利用者に割り当てられることがあります。`
 
 afterEach(() => { delete (globalThis as any).window })
 
@@ -37,11 +37,12 @@ describe('言葉と項目: 手本の文を1文字も変えずに移した', () =
       activityLabel: '専有型クラスタの削除',
       rowButton: '🗑 削除',
       running: '削除しています…',
-      doneHeadline: '✅ すべて削除しました',
-      keptHeadline: '⚠️ 削除していません',
-      doneKeptStorageHeadline: '✅ 削除しました',
-      inProgressHeadline: '⏳ 削除中です',
-      failedHeadline: '⚠️ 削除できませんでした',
+      doneHeadline: 'すべて削除しました',
+      keptHeadline: '削除していません',
+      doneKeptStorageHeadline: '削除しました',
+      inProgressHeadline: '削除中です',
+      failedHeadline: '削除できませんでした',
+      markRemovalFailedHeadline: '記録を消去できませんでした',
       factsUnreadable: '削除するものの記録を読めませんでした',
       nothingToDo: DEDICATED_NOTHING_TO_DELETE_MESSAGE,
       askAiTarget: 'さくらのAppRun（専有型）',
@@ -61,14 +62,14 @@ describe('言葉と項目: 手本の文を1文字も変えずに移した', () =
     expect(spec.leftoverNote).toBeUndefined()
   })
 
-  it('★★ 幽霊の行の案内は、さくらには何も要求していないこと・「一覧から削除」の前にさくら側を確かめることを言う（README・ガイドの引用と同じ文）', () => {
-    expect(DEDICATED_NOTHING_TO_DELETE_MESSAGE).toContain('さくらのクラウドには何も要求していません')
-    expect(DEDICATED_NOTHING_TO_DELETE_MESSAGE).toContain('さくら側に残っていないかは、📡 の「さくら側にあるものと、かかっている費用」で「調べる」を押すか、コントロールパネルで確かめてから、「一覧から削除」してください。')
+  it('★★ 幽霊の行の案内は、削除するものが記録に無いこと・「一覧から削除」の前にさくら側を確認することを言う（README・ガイドの引用と同じ文）', () => {
+    expect(DEDICATED_NOTHING_TO_DELETE_MESSAGE).toContain('削除するものが記録にありません。')
+    expect(DEDICATED_NOTHING_TO_DELETE_MESSAGE).toContain('「💰 費用と上限」の「↻ 調べる」かコントロールパネルで確認してから、「一覧から削除」で記録を消去してください。')
   })
 
   it('★★ キーが無いときの文は入口ごとに違う（📡 は「認証情報」、手順6は「手順1」）。1文字ずつ固定する', () => {
-    expect(DEDICATED_LIST_KEY_MISSING_MESSAGE).toBe('さくらのクラウドの API キーが未登録です。「認証情報」で登録してから、もう一度お試しください。')
-    expect(DEDICATED_PANEL_KEY_MISSING_MESSAGE).toBe('さくらのクラウドAPIキーが未登録です。手順1で登録してください。')
+    expect(DEDICATED_LIST_KEY_MISSING_MESSAGE).toBe('さくらのクラウドのAPIキーが未登録です。「認証情報」で登録してください。')
+    expect(DEDICATED_PANEL_KEY_MISSING_MESSAGE).toBe('APIキーが未登録です。手順1で登録してください。')
     expect(DEDICATED_LIST_KEY_MISSING_MESSAGE).not.toBe(DEDICATED_PANEL_KEY_MISSING_MESSAGE)
   })
 
@@ -83,8 +84,9 @@ describe('言葉と項目: 手本の文を1文字も変えずに移した', () =
 describe('readRecord・targets・waitNote', () => {
   it('★ readRecord は apprunDedicated:state の答えをそのまま返す。読めなければ投げる（流れが確認も実行も出さずに止める）', async () => {
     const seen: string[] = []
-    ;(globalThis as any).window = { electronAPI: { apprunDedicated: { state: async (d: string) => { seen.push(d); return FULL } } } }
-    expect(await spec.readRecord('/p')).toBe(FULL)
+    ;(globalThis as any).window = { electronAPI: { apprunDedicated: { state: async (d: string) => { seen.push(d); return FULL }, registryFacts: async () => { throw new Error('読めない') } } } }
+    // 記録はそのまま返し、レジストリの欄（読めなければ名前なし）だけを足す
+    expect(await spec.readRecord('/p')).toEqual({ ...FULL, registry: { name: null, origin: 'unknown', users: null, sharedApps: false } })
     expect(seen).toEqual(['/p'])
     ;(globalThis as any).window.electronAPI.apprunDedicated.state = async () => { throw new Error('記録なし') }
     await expect(spec.readRecord('/p')).rejects.toThrow('記録なし')
@@ -101,14 +103,14 @@ describe('readRecord・targets・waitNote', () => {
 
   it('★★ waitNote: ロードバランサが記録にあり、目安が読めるときだけ。目安の数字は目安の仕組み（estimatesFor）の出力そのもの', () => {
     const estimates = estimatesFor(emptyStore())
-    expect(spec.waitNote!(FULL, estimates)).toBe('⏳ ロードバランサの削除には時間がかかります。目安 約9分（開発時の実測・2026-09-10）。')
+    expect(spec.waitNote!(FULL, estimates)).toBe('ロードバランサの削除には時間がかかります。目安 約9分（開発時の実測・2026-09-10）。')
     expect(spec.waitNote!({ clusterID: 'c1' }, estimates)).toBeNull() // ロードバランサが記録に無い
     expect(spec.waitNote!(FULL, null)).toBeNull() // 目安が読めない
     expect(lbWaitNote(FULL, null)).toBeNull()
     expect(lbWaitNote(null, '目安 約9分')).toBeNull()
     // 測れていれば、その中央値に変わる（文は同じ仕組み）
     const measured = { ...emptyStore(), stages: { 'teardown.lb': [{ ms: 6 * 60_000, at: '2026-10-01T00:00:00.000Z', version: '0', zone: null }] } }
-    expect(spec.waitNote!(FULL, estimatesFor(measured))).toBe('⏳ ロードバランサの削除には時間がかかります。目安 約6分（この Mac での前回の実測）。')
+    expect(spec.waitNote!(FULL, estimatesFor(measured))).toBe('ロードバランサの削除には時間がかかります。目安 約6分（この Mac での前回の実測）。')
   })
 })
 
@@ -224,7 +226,7 @@ describe('D10: ロードバランサを削除するとき、DNS の A レコー�
 
   it('★ 断定しない: 「割り当てられることがあります」と言い、いつ・必ずとは言わない（返した IP が別の利用者に割り当てられるかは確かめていない）', () => {
     const s = dnsRecordNote(FULL)!
-    expect(s).toContain('いずれ別の利用者に割り当てられることがあります')
+    expect(s).toContain('別の利用者に割り当てられることがあります')
     for (const strong of ['必ず', 'すぐ', 'ただちに', '乗っ取']) expect(s).not.toContain(strong)
     expect(s, '丸数字').not.toMatch(/[①-⑳]/)
   })
@@ -239,13 +241,13 @@ describe('D10: ロードバランサを削除するとき、DNS の A レコー�
     const paragraphs = buildTeardownConfirm(spec, facts).body.split('\n\n')
     const at = paragraphs.indexOf(d10With('a.example.com'))
     expect(at).toBeGreaterThan(0)
-    expect(paragraphs[at - 1]).toMatch(/^⚠️ この保存場所は HANAMII でも使っているため/)
-    expect(paragraphs[at + 1]).toMatch(/^⏳ /)
-    expect(paragraphs[at + 2]).toMatch(/^この操作は元に戻せません。/)
+    expect(paragraphs[at - 1]).toMatch(/^保存場所は HANAMII でも使っているため/)
+    expect(paragraphs[at + 1]).toMatch(/^ロードバランサの削除には時間がかかります/)
+    expect(paragraphs[at + 2]).toMatch(/^元に戻せません。/)
     expect(paragraphs).toHaveLength(at + 3)
     // 時間の予告が無い回（目安が読めない）は、最後の問いの前
     const noWait = buildTeardownConfirm(spec, { ...facts, waitNote: null }).body.split('\n\n')
-    expect(noWait[noWait.indexOf(d10With('a.example.com')) + 1]).toMatch(/^この操作は元に戻せません。/)
+    expect(noWait[noWait.indexOf(d10With('a.example.com')) + 1]).toMatch(/^元に戻せません。/)
   })
 
   it('★ 確認の文に出るのは1回だけ（同じ事実を2回言わない）。保存場所だけの押し直しでは出ない', () => {
@@ -253,7 +255,7 @@ describe('D10: ロードバランサを削除するとき、DNS の A レコー�
       projectName: 'myapp', record: FULL, placements: [], placementsUnreadable: false, placementsUnreadableCause: null,
       otherTargets: [], otherTargetsUnreadable: false, waitNote: null,
     }
-    expect(buildTeardownConfirm(spec, base).body.split('🌐')).toHaveLength(2)
-    expect(buildTeardownConfirm(spec, { ...base, record: { storageLeftoverBucket: 'koto-a' }, placements: [{ bucket: 'koto-a', prefix: 'p/', shared: true }] }).body).not.toContain('🌐')
+    expect(buildTeardownConfirm(spec, base).body.split('DNS に')).toHaveLength(2)
+    expect(buildTeardownConfirm(spec, { ...base, record: { storageLeftoverBucket: 'koto-a' }, placements: [{ bucket: 'koto-a', prefix: 'p/', shared: true }] }).body).not.toContain('DNS に')
   })
 })

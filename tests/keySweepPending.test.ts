@@ -218,9 +218,9 @@ describe('★★★ 一括の無効化を行ったが果たせなかった回（
     expect(stateKinds(dir), 'バケットは記録から消えている').toEqual([])
     expect(envBuckets(dir), 'バケットは env.json からも消えている').toEqual([])
     const guide = keyRevokeGuide(NAME, 'apprun')
-    const warn = (first as any).executed.find((l: string) => l.startsWith('⚠️ ') && l.includes('一覧を取得できなかった'))
+    const warn = (first as any).executed.find((l: string) => l.startsWith('⚠️ ') && l.includes('アクセスキーの一覧を確認できませんでした'))
     expect(warn, '警告の行').toBeDefined()
-    expect(warn.endsWith(guide), '警告の最後に、コントロールパネルで消す案内が付く').toBe(true)
+    expect(warn.split('\n詳細: ')[0].endsWith(guide), '警告の文の最後に、コントロールパネルで消す案内が付く（原文は詳細の行）').toBe(true)
   })
 
   it('★★ 鍵の無効化（deletePermission）が失敗した回も、保存場所は消え、印が残り、警告と手で消す案内が出る', async () => {

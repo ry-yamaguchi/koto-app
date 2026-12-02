@@ -14,7 +14,7 @@ describe('オフラインの帯の描画', () => {
   it('オフラインで出る（文は一字一句・role=status・aria-live=polite・ボタンなし）', () => {
     vi.stubGlobal('navigator', { onLine: false })
     const h = html()
-    expect(OFFLINE_BANNER_TEXT).toBe('インターネットに接続されていません。AI や公開は、接続してからお使いください。')
+    expect(OFFLINE_BANNER_TEXT).toBe('インターネットに接続されていません。AI と公開は接続後に使えます。')
     expect(h).toContain(OFFLINE_BANNER_TEXT)
     expect(h).toContain('role="status"')
     expect(h).toContain('aria-live="polite"')

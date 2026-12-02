@@ -11,7 +11,7 @@ export function newClaudeTurn(): string {
 }
 
 /** ほかのプロジェクトで AI が作業中のため、送らなかったときの一言。 */
-export const CLAUDE_OTHER_BUSY_NOTE = 'ℹ️ ほかのプロジェクトで AI が作業中です。終わってから、もう一度送ってください。'
+export const CLAUDE_OTHER_BUSY_NOTE = 'ほかのプロジェクトで AI が作業中です。終わってから再度送ってください。'
 
 // いま走っている Claude の回の印（モジュールに1つ）。どのプロジェクトの、どの回か。
 let running: { projectDir: string; turn: string } | null = null

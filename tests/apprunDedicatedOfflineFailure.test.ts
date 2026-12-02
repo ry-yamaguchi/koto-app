@@ -54,12 +54,12 @@ function expectJapaneseOffline(message: string) {
 }
 
 describe('専有型クライアント: 通信の失敗は日本語の文＋詳細', () => {
-  it('読み取り（readOnly）: 回線断は「もう一度お試しください」・詳細にホスト名', async () => {
+  it('読み取り（readOnly）: 回線断は「再度お試しください」・詳細にホスト名', async () => {
     const r = await getLimits(AUTH, undefined, { readOnly: true })
     expect(r.ok).toBe(false)
     if (!r.ok) {
       expectJapaneseOffline(r.message)
-      expect(r.message).toContain('もう一度お試しください')
+      expect(r.message).toContain('再度お試しください')
     }
   })
 
@@ -70,14 +70,14 @@ describe('専有型クライアント: 通信の失敗は日本語の文＋詳�
     if (!r.ok) expect(splitFailureDetail(r.message).text).toContain('時間内に返事がありませんでした')
   })
 
-  it('書き込み（作る）の時間切れは「操作が済んだかは確かめられていません」（二重に作らせない）', async () => {
+  it('書き込み（作る）の時間切れは「操作が済んだか確認できていません」（二重に作らせない）', async () => {
     fetchError = timedOut
     const r = await createCluster(AUTH, { name: 'x' })
     expect(r.ok).toBe(false)
     if (!r.ok) {
       const { text } = splitFailureDetail(r.message)
-      expect(text).toContain('操作が済んだかは確かめられていません')
-      expect(text).not.toContain('もう一度お試しください')
+      expect(text).toContain('操作が済んだか確認できていません')
+      expect(text).not.toContain('再度お試しください')
     }
   })
 
@@ -125,8 +125,9 @@ describe('専有型の IPC: 手順3「調べる」・手順8の状態・IP 再�
     expect(st.hasLetsEncryptEmail).toBeNull()
     const r = await call('apprunDedicated:lbAddresses', projectDir, AUTH)
     expect(r.ok).toBe(false)
-    expect(splitFailureDetail(r.message).text).toContain('ロードバランサノードのアドレスを取得できませんでした: インターネットに接続できませんでした')
-    expectJapaneseOffline(r.message)
+    expect(splitFailureDetail(r.message).text).toBe('ロードバランサの IP を取得できませんでした。')
+    expect(splitFailureDetail(r.message).detail).toContain('インターネットに接続できませんでした')
+    expect(splitFailureDetail(r.message).detail).toContain(HOST)
   })
 })
 
@@ -136,7 +137,10 @@ describe('専有型の IP 再取得: 時間切れは読み取りの文', () => {
     writeApprunDedicatedRecordFs(projectDir, { clusterID: 'c1', asgID: 'a1', loadBalancerID: 'l1' })
     const r = await refreshLbAddresses(AUTH, projectDir)
     expect(r.ok).toBe(false)
-    if (!r.ok) expect(splitFailureDetail(r.message).text).toContain('ロードバランサノードのアドレスを取得できませんでした: 時間内に返事がありませんでした')
+    if (!r.ok) {
+      expect(splitFailureDetail(r.message).text).toBe('ロードバランサの IP を取得できませんでした。')
+      expect(splitFailureDetail(r.message).detail).toContain('時間内に返事がありませんでした')
+    }
   })
 })
 
@@ -148,7 +152,7 @@ describe('専有型の流れ: 流れの文に埋め込んでも日本語の文�
       workerServiceClassPath: 'cloud/apprun/dedicated/worker/1vcpu_2gb', minNodes: 1, maxNodes: 1, lbServiceClassPath: 'cloud/apprun/dedicated/lb/1vcpu_2gb_1',
     }, { confirmed: true })
     expect(r.ok).toBe(false)
-    expect(splitFailureDetail(r.message!).text).toContain('上限を確認できませんでした: インターネットに接続できませんでした')
+    expect(splitFailureDetail(r.message!).text).toContain('上限を確認できませんでした。')
     expectJapaneseOffline(r.message!)
   })
 
@@ -161,18 +165,19 @@ describe('専有型の流れ: 流れの文に埋め込んでも日本語の文�
     }, { confirmed: true })
     expect(r.ok).toBe(false)
     const { text } = splitFailureDetail(r.message!)
-    expect(text).toContain('上限を確認できませんでした: 時間内に返事がありませんでした')
-    expect(text).not.toContain('操作が済んだかは確かめられていません')
+    expect(text).toContain('上限を確認できませんでした。')
+    expect(text).not.toContain('操作が済んだか確認できていません')
   })
 
-  it('手順6 削除: アプリの無効化で時間切れ → 「済んだかは確かめられていません」の文。課金が続く案内は残り、詳細は最後の1行', async () => {
+  it('手順6 削除: アプリの無効化で時間切れ → 「済んだか確認できていません」の文。課金が続く案内は残り、詳細は最後の1行', async () => {
     fetchError = timedOut
     writeApprunDedicatedRecordFs(projectDir, { clusterID: 'c1', applicationID: 'app-1' })
     const r = await teardownFlow(AUTH, projectDir, { confirmed: true, sleep: async () => {} })
     expect(r.ok).toBe(false)
     const { text, detail } = splitFailureDetail(r.message)
     expect(text).not.toMatch(/aborted due to timeout/)
-    expect(text).toMatch(/確かめられていません|時間内に返事/)
+    expect(text).toContain('無効化')
+    expect(detail).toMatch(/確認できていません|時間内に返事/)
     expect(detail).toContain('timeout')
     expect(r.message.endsWith(detail)).toBe(true)
   })
@@ -206,9 +211,9 @@ describe('専有型の流れ: 流れの文に埋め込んでも日本語の文�
         imageRef: 'jp1.sakuracr.jp/example/myapp2:v1', registry: { username: 'u', password: 'p' },
       }, { confirmed: true, probeMarker: async () => ({ reached: true, status: 200, body: '' }), sleep: async () => {} } as any, baseUrl)
       expect(r.ok).toBe(true)
-      const w = r.warnings!.find(x => x.includes('ロードバランサノードのアドレスを取得できませんでした'))!
+      const w = r.warnings!.find(x => x.includes('ロードバランサの IP を取得できませんでした'))!
       expect(w).toBeTruthy()
-      expect(splitFailureDetail(w).text).toContain('インターネットに接続できませんでした')
+      expect(splitFailureDetail(w).detail).toContain('インターネットに接続できませんでした')
       expect(splitFailureDetail(w).detail).toContain(HOST)
     } finally {
       await new Promise(resolve => server.close(resolve))
@@ -217,7 +222,7 @@ describe('専有型の流れ: 流れの文に埋め込んでも日本語の文�
 })
 
 describe('専有型の画面部品: 詳細は文の下の小さな行に分けて描く', () => {
-  const msg = 'インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。\n詳細: getaddrinfo ENOTFOUND secure.sakura.ad.jp'
+  const msg = 'インターネットに接続できませんでした。接続を確認し、再度お試しください。\n詳細: getaddrinfo ENOTFOUND secure.sakura.ad.jp'
 
   it('警告の行（再開した結果の知らせ）に詳細が分かれて出る（素の文字列に「詳細:」が混ざらない）', () => {
     const html = renderToStaticMarkup(React.createElement(ResumedNotesView, {

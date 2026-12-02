@@ -34,6 +34,7 @@ import RetryButton from './RetryButton'
 import { forgetProjectAi } from '../projectAi'
 import { shouldNoticeRetired } from '../retiredNotice'
 import { showsRetry } from '../../shared/retryOffer'
+import StatusIcon from './ui/StatusIcon'
 
 /** 幾何学的なスクエアの装飾モチーフ（背景の飾り） */
 function GeoSquares({ className = '' }: { className?: string }) {
@@ -229,7 +230,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
     onUserMessage: (text, isFirst) => {
       if (isFirst) updateSession(activeId, { title: titleFromMessage(text || '画像') })
     },
-    errorPrefix: '⚠️ ',
+    errorPrefix: '',
     confirm,
   })
   const { isLoading, statusNote, stalled, elapsedSec, setRoutedModel } = chat
@@ -263,7 +264,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
         kind: 'append',
         msg: {
           role: 'assistant',
-          content: '📎 画像ファイル（PNG/JPEGなど）のみ添付できます。それ以外のファイルは取り込みませんでした。',
+          content: '添付できるのは画像（PNG/JPEGなど）だけです。ほかは取り込んでいません。',
           toolNote: true,
         },
       })
@@ -382,7 +383,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
   // プロジェクトへ集まる）。実際の書き込み・エディタ表示は App.tsx の applyAiFile（onApplyFile）に委ねる。
   const handleApplyFile = useCallback(async (relPath: string, content: string) => {
     if (!onApplyFile) return
-    if (!chatWorkspace || !activeId) throw new Error('会話の保存先がまだ準備できていません。少し待ってからもう一度お試しください')
+    if (!chatWorkspace || !activeId) throw new Error('会話の保存先を準備中です。少し待って、再度お試しください。')
     const ws = await getWorkspaceDir()
     const r = await window.electronAPI.appSessions.ensureProject(chatWorkspace, activeId, ws, activeSession?.title ?? '新しい会話')
     if (!r.ok || !r.projectDir) throw new Error(r.message ?? '保存用のプロジェクトを用意できませんでした')
@@ -443,7 +444,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
         read: () => chatWorkspace ? loadConversationChecked(sessionDir(chatWorkspace, id)) : Promise.resolve(NOTHING_ON_DISK),
       },
       {
-        confirm: (body) => confirm({ title: '会話を削除します', body, confirmLabel: '削除する', danger: true }),
+        confirm: (body) => confirm({ title: '会話を削除します', body, target: { label: '会話', name: target.title }, confirmLabel: '削除する', danger: true }),
         remove: () => remove(),
       },
     )
@@ -490,7 +491,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
             🔑 APIキーを登録する
           </button>
           <p className="text-xs text-ink-muted text-center mt-4">
-            <a href="https://ai.sakura.ad.jp/" className="text-sakura-soft hover:underline">さくらのAI Engine</a> でAPIキーを取得 ・ メニュー ⇧⌘, でも開けます
+            <a href="https://ai.sakura.ad.jp/" className="text-sakura-soft hover:underline">さくらのAI Engine</a> で取得
           </p>
         </div>
       </div>
@@ -533,8 +534,8 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
               {/* ⚠️（見てほしい）は ⏳（作業中）より優先。見ているセッション（activeId）には出さない
                   ＝エラーの吹き出し自体が見えているから（Sidebar.tsx と同じ作法・B-2）。 */}
               {s.id !== activeId && getTurn(turnKey(null, s.id)).attention ? (
-                <span className="flex-none text-[11px]" title={getTurn(turnKey(null, s.id)).attention === 'approval' ? 'AIが許可を待っています' : 'エラーで止まりました。開いて確認してください'}>⚠️</span>
-              ) : loadingSessionKeys.has(turnKey(null, s.id)) && <span className="flex-none text-[11px]" title="AIが作業中です">⏳</span>}
+                <span className="flex-none text-[11px]" title={getTurn(turnKey(null, s.id)).attention === 'approval' ? 'AIが許可を待っています' : 'エラーで止まりました。開いて確認してください'}><StatusIcon kind="warn" /></span>
+              ) : loadingSessionKeys.has(turnKey(null, s.id)) && <span className="flex-none text-[11px]" title="AIが作業中です"><StatusIcon kind="wait" /></span>}
               <button
                 onClick={e => { e.stopPropagation(); void deleteSession(s.id) }}
                 className="flex-none opacity-0 group-hover:opacity-100 text-ink-muted hover:text-brand-red text-xs px-1 transition-all"
@@ -573,7 +574,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
                 onClick={() => void chat.compactNow()}
                 disabled={isLoading}
                 className="text-[12px] text-ink-secondary hover:text-ink border border-line rounded-lg px-2 py-1.5 whitespace-nowrap disabled:opacity-50"
-                title="これまでのやり取りをひとつにまとめて、AIに渡す量を減らします（直近3往復はそのまま残ります。会話は消えません）"
+                title="やり取りをまとめて、AIに渡す量を減らします。直近3往復と会話は残ります。"
               >🗂 まとめる</button>
             )}
           </div>
@@ -594,7 +595,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
         >
           {drag.over && (
             <div className="absolute inset-0 z-10 flex items-center justify-center bg-base/70 pointer-events-none">
-              <span className="text-base font-semibold text-sakura">🖼 画像をドロップしてAIに渡す</span>
+              <span className="text-base font-semibold text-sakura">画像をドロップしてAIに渡す</span>
             </div>
           )}
           {!activeSession || activeSession.messages.length === 0 ? (
@@ -609,7 +610,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
                 {/* 単独チャットは常にAI Engine経路（Claudeはプロジェクトのツールが前提のためIDEモード限定）。
                     apiKeyが無い＝モードBでここへ来た場合は、その旨とIDEモードへの案内を先に伝える。 */}
                 <p className="text-sm text-ink-secondary">
-                  {apiKey ? 'さくらのAI Engineに何でも聞いてください' : 'Claudeモードは、プロジェクトを開いた画面（IDEモード）でご利用ください'}
+                  {apiKey ? 'さくらのAI Engineに何でも聞いてください' : 'Claude は IDEモードで使えます'}
                 </p>
                 <div className="grid grid-cols-2 gap-2.5 mt-4 w-full">
                   {/* W-46: 最初の画面の例がエンジニア向けの言葉だけだと「自分向けではない」と
@@ -675,7 +676,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
                             {msg.role === 'assistant' && msg.thinking && (
                               <ThinkingBlock text={msg.thinking} live={isLoading && i === activeSession.messages.length - 1} />
                             )}
-                            {msg.role === 'assistant' ? <AiMessage content={msg.content} onApplyFile={handleApplyFile} applyHint="この会話専用のプロジェクト（プロジェクトを置くフォルダの中）に保存します。編集・実行・公開は、画面上部の切替で IDEモードに移って行えます" plain={msg.toolNote} /> : (msg.content && <p className={CHAT_TEXT_WRAP}>{msg.content}</p>)}
+                            {msg.role === 'assistant' ? <AiMessage content={msg.content} onApplyFile={handleApplyFile} applyHint="会話専用のプロジェクトに保存します。編集・実行・公開は IDEモードで行います。" plain={msg.toolNote} /> : (msg.content && <p className={CHAT_TEXT_WRAP}>{msg.content}</p>)}
                             {/* #31: Claudeが使えないときの「さくらのAI Engineに切り替えて続ける」提案ボタン。 */}
                             {msg.offerAiEngineFallback && (
                               <button

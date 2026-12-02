@@ -131,7 +131,7 @@ describe('mapSdkMessage', () => {
       permission_denials: [], uuid: 'u1', session_id: 's1',
     }
     expect(mapSdkMessage(msg)).toEqual([
-      { kind: 'result', costUsd: 0.012345, durationMs: 4200, isError: false },
+      { kind: 'result', totalCostUsd: 0.012345, sessionId: 's1', resumedFrom: null, durationMs: 4200, isError: false },
     ])
   })
 
@@ -143,13 +143,13 @@ describe('mapSdkMessage', () => {
     }
     expect(mapSdkMessage(msg)).toEqual([
       { kind: 'error', message: 'ネットワークエラー' },
-      { kind: 'result', costUsd: 0.001, durationMs: 1000, isError: true },
+      { kind: 'result', totalCostUsd: 0.001, sessionId: 's1', resumedFrom: null, durationMs: 1000, isError: true },
     ])
   })
 
   it('defaults cost/duration to 0 when the fields are missing or malformed', () => {
     const msg = { type: 'result', subtype: 'success', is_error: false, uuid: 'u1', session_id: 's1' }
-    expect(mapSdkMessage(msg)).toEqual([{ kind: 'result', costUsd: 0, durationMs: 0, isError: false }])
+    expect(mapSdkMessage(msg)).toEqual([{ kind: 'result', totalCostUsd: 0, sessionId: 's1', resumedFrom: null, durationMs: 0, isError: false }])
   })
 
   it('returns an empty array for message types not used by the C2a UI (stream_event/user/etc.)', () => {
@@ -417,17 +417,17 @@ describe('claudeModelShortLabel', () => {
 
 describe('claudeCostFooter', () => {
   it('formats the cost with 4 decimal places, Claude-only branding, and the model short label', () => {
-    expect(claudeCostFooter(0.1234, 'claude-opus-5')).toBe('🤖 Powered by Claude (Opus 5)・今回の利用額 約19円（$0.1234）')
-    expect(claudeCostFooter(0.1, 'claude-sonnet-5')).toBe('🤖 Powered by Claude (Sonnet 5)・今回の利用額 約15円（$0.1000）')
+    expect(claudeCostFooter(0.1234, 'claude-opus-5')).toBe('Powered by Claude (Opus 5)・今回の利用額 約19円（$0.1234）')
+    expect(claudeCostFooter(0.1, 'claude-sonnet-5')).toBe('Powered by Claude (Sonnet 5)・今回の利用額 約15円（$0.1000）')
     expect(claudeCostFooter(0.1234, 'claude-opus-5')).not.toContain('Claude Code') // ブランディング制約
   })
 
   // SDK同梱CLIが知らない新モデルIDだと total_cost_usd が0のまま返ることがあり、
   // 「$0.0000」のままだと無料だったと誤解させるため、0/NaN/負値では専用の文言にする。
   it('shows a "could not fetch usage" message instead of $0.0000 for non-positive/non-finite costs', () => {
-    expect(claudeCostFooter(0, 'claude-opus-5')).toBe('🤖 Powered by Claude (Opus 5)・利用額を取得できませんでした')
-    expect(claudeCostFooter(NaN, 'claude-opus-5')).toBe('🤖 Powered by Claude (Opus 5)・利用額を取得できませんでした')
-    expect(claudeCostFooter(-1, 'claude-opus-5')).toBe('🤖 Powered by Claude (Opus 5)・利用額を取得できませんでした')
+    expect(claudeCostFooter(0, 'claude-opus-5')).toBe('Powered by Claude (Opus 5)・利用額を取得できませんでした')
+    expect(claudeCostFooter(NaN, 'claude-opus-5')).toBe('Powered by Claude (Opus 5)・利用額を取得できませんでした')
+    expect(claudeCostFooter(-1, 'claude-opus-5')).toBe('Powered by Claude (Opus 5)・利用額を取得できませんでした')
   })
 })
 
@@ -445,21 +445,21 @@ describe('claudeBareToolName', () => {
 })
 
 describe('claudeToolLabel', () => {
-  it('uses the toolStatusLabel-matching emoji per tool', () => {
-    expect(claudeToolLabel('Read', '/a.ts')).toContain('📄')
-    expect(claudeToolLabel('Edit', '/a.ts')).toContain('✏️')
-    expect(claudeToolLabel('Write', '/a.ts')).toContain('✏️')
-    expect(claudeToolLabel('Bash', 'npm test')).toContain('⚡')
-    expect(claudeToolLabel('Glob', '*.ts')).toContain('🔍')
-    expect(claudeToolLabel('Grep', 'TODO')).toContain('🔍')
+  it('文の頭に絵文字を付けず、ツールごとの言い方にする（印は 2026-12-01 に外した）', () => {
+    expect(claudeToolLabel('Read', '/a.ts')).toBe('ファイルを読んでいます… /a.ts')
+    expect(claudeToolLabel('Edit', '/a.ts')).toBe('ファイルを編集しています… /a.ts')
+    expect(claudeToolLabel('Write', '/a.ts')).toBe('ファイルを保存しています… /a.ts')
+    expect(claudeToolLabel('Bash', 'npm test')).toBe('コマンドを実行しています… npm test')
+    expect(claudeToolLabel('Glob', '*.ts')).toBe('ファイルを検索しています… *.ts')
+    expect(claudeToolLabel('Grep', 'TODO')).toBe('内容を検索しています… TODO')
   })
 
   // C2b: IDE固有MCPツール（aiTools.ts の toolStatusLabel と同じ絵文字・文言）。
   // 修飾名（mcp__koto__…）でも素の名前でも同じラベルになること。
   it('labels the IDE MCP tools with the same emoji/wording as toolStatusLabel', () => {
-    expect(claudeToolLabel('fetch_url', 'https://example.com')).toBe('🌐 ページを取得しています… https://example.com')
-    expect(claudeToolLabel('search_docs', '会員規約')).toBe('📚 資料を検索しています… 「会員規約」')
-    expect(claudeToolLabel('open_preview', 'index.html')).toBe('🌐 プレビューを開いています… index.html')
+    expect(claudeToolLabel('fetch_url', 'https://example.com')).toBe('ページを取得しています… https://example.com')
+    expect(claudeToolLabel('search_docs', '会員規約')).toBe('資料を検索しています… 「会員規約」')
+    expect(claudeToolLabel('open_preview', 'index.html')).toBe('プレビューを開いています… index.html')
   })
 
   it('会話の記録に残る昔のサーバー名の道具も、今の名前と同じラベルになる', () => {
@@ -477,24 +477,24 @@ describe('claudeToolLabel', () => {
 
   // C3: 実装委譲ツール（delegate_implementation）。所見18で「委譲」→「作業を任せています」に文言変更。
   it('labels delegate_implementation with the handshake emoji and the softened wording (所見18)', () => {
-    expect(claudeToolLabel('delegate_implementation', '会員一覧ページを作成する')).toBe('🤝 さくらのAI Engineに作業を任せています… 会員一覧ページを作成する')
+    expect(claudeToolLabel('delegate_implementation', '会員一覧ページを作成する')).toBe('さくらのAI Engineに作業を任せています… 会員一覧ページを作成する')
     expect(claudeToolLabel('mcp__koto__delegate_implementation', '会員一覧ページを作成する')).toBe(claudeToolLabel('delegate_implementation', '会員一覧ページを作成する'))
   })
 
   // 所見20: 頻出SDKツール（Task/WebSearch/WebFetch/TodoWrite/TodoRead）を日本語化する。
   it('labels frequent SDK tools in Japanese (所見20)', () => {
-    expect(claudeToolLabel('Task', '会員一覧ページ')).toBe('🧩 作業を分担しています… 会員一覧ページ')
-    expect(claudeToolLabel('WebSearch', 'さくら 料金')).toBe('🌐 Web検索をしています… さくら 料金')
-    expect(claudeToolLabel('WebFetch', 'https://example.com')).toBe('🌐 ページを取得しています… https://example.com')
-    expect(claudeToolLabel('TodoWrite', '')).toBe('📝 作業メモを整理しています…')
-    expect(claudeToolLabel('TodoRead', '')).toBe('📝 作業メモを整理しています…')
+    expect(claudeToolLabel('Task', '会員一覧ページ')).toBe('作業を分担しています… 会員一覧ページ')
+    expect(claudeToolLabel('WebSearch', 'さくら 料金')).toBe('Web検索をしています… さくら 料金')
+    expect(claudeToolLabel('WebFetch', 'https://example.com')).toBe('ページを取得しています… https://example.com')
+    expect(claudeToolLabel('TodoWrite', '')).toBe('作業メモを整理しています…')
+    expect(claudeToolLabel('TodoRead', '')).toBe('作業メモを整理しています…')
   })
 
   // 所見20: 未知ツールは英語名を出さず、汎用文言に丸める（英語名が生表示されない）。
   it('falls back to a generic Japanese label that hides unknown tool names (所見20)', () => {
-    expect(claudeToolLabel('SomethingElse', '')).toBe('🔧 作業しています…')
+    expect(claudeToolLabel('SomethingElse', '')).toBe('作業しています…')
     expect(claudeToolLabel('SomethingElse', '')).not.toContain('SomethingElse')
-    expect(claudeToolLabel('mcp__other__do_thing', '')).toBe('🔧 作業しています…')
+    expect(claudeToolLabel('mcp__other__do_thing', '')).toBe('作業しています…')
     expect(claudeToolLabel('mcp__other__do_thing', '')).not.toContain('do_thing')
   })
 })
@@ -520,7 +520,7 @@ describe('isChatUsable', () => {
 
 describe('claudeNoProjectGuidance', () => {
   it('guides to IDE mode when no project is open, no AI Engine key, and Claude is ready (mode B)', () => {
-    expect(claudeNoProjectGuidance(false, false, true)).toBe('Claudeモードは、プロジェクトを開いた画面（IDEモード）でご利用ください。')
+    expect(claudeNoProjectGuidance(false, false, true)).toBe('Claude は IDEモードで使えます。')
   })
 
   it('returns null when a project is open (Claude branch handles it, or AI Engine can be used)', () => {

@@ -32,7 +32,7 @@ const GO = { confirmed: true, deleteRegistry: false, registryName: null }
 const EMPTY_RECORD = { appNames: [], registryName: null, registryOrigin: 'unknown', registryUsers: [], placements: [], stateOnlyBuckets: [], keyRecorded: false }
 const APP2: ResourceRef = { kind: 'apprun-app', id: 'app-2', stateful: false, key: 'apprun-app:myapp2' }
 const REGISTRY: ResourceRef = { kind: 'registry', id: 'reg-1', stateful: false, key: 'registry:myreg' }
-const STORAGE_DONE = '保存場所にあった、このプロジェクトのデータを削除しました。'
+const STORAGE_DONE = `保存場所『${A}』のデータを削除しました — 保存場所も削除しました。月額の課金も止まります。`
 
 let dir = ''
 const cloudFile = (f: string) => path.join(dir, '.sakura-cloud', f)
@@ -184,22 +184,22 @@ describe('F3 保存場所に触れなかった成功の回は、「データを�
     expect('message' in reply).toBe(false)
   })
 
-  it('★★ 保存場所に触れた回は言う（対になる回）', async () => {
+  it('★★ 保存場所に触れた回は、行が言う（対になる回）。message で言い直さない', async () => {
     setup(dir, { env: [A], resources: [APP] })
     const reply = await teardown(EVENT, dir, OK_AUTH, GO)
     expect(h.calls).toContain(`listAllKeys ${A}`)
-    expect(reply.message).toBe(STORAGE_DONE)
+    expect(reply.executed).toContain(STORAGE_DONE)
+    expect('message' in reply).toBe(false)
   })
 })
 
 describe('F4 対応外の処理（skipped）は、成功の回の返り値と処理の記録に残る', () => {
-  it('★★★ state にレジストリの資源がある → applyPlan が積む「段階3で対応」の行が、返り値にも処理の記録にも残る', async () => {
+  it('★★★ state にレジストリの資源がある → 別の段階で済ませる行なので、スキップには積まれない（返り値にも処理の記録にも出ない）', async () => {
     setup(dir, { env: [], resources: [APP, REGISTRY] })
     const reply = await teardown(EVENT, dir, OK_AUTH, GO)
-    const line = 'コンテナレジストリ『myreg』を削除: 段階3で対応'   // 種類名（registry）を画面の文に出さない（W1）
     expect(reply.ok).toBe(true)
-    expect(reply.skipped).toEqual([line])
-    expect((getOps(dir).last?.result as any)?.extra?.skipped).toEqual([line])   // 開き直したときに読む処理の記録（extra）
+    expect(reply.skipped).toEqual([])
+    expect((getOps(dir).last?.result as any)?.extra?.skipped).toEqual([])   // 開き直したときに読む処理の記録（extra）
   })
 
   it('★★ 何も積まれない回は、空の配列（項目は消えない）', async () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest'
 
-// ── 📡 公開したもの一覧の「💰 さくら側にあるものと、かかっている費用」（棚卸し）のカードを、振る舞いで固定する（0.6.22 3B-5）──────
+// ── 📡 公開したもの一覧の「💰 さくら側にあるものと費用」（棚卸し）のカードを、振る舞いで固定する（0.6.22 3B-5）──────
 //
 // 3B-5 で、カードを PublishedListModal.tsx から PublishedInventoryCard.tsx へ切り出した（設計書 10.9.10・10.11.9 の D2-5）。
 // 切り出す前の検査（tests/inventory.test.ts）は文字列を読むだけで、次の2つの壊れ方を素通りした（変異試験で確かめた）:

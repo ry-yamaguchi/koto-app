@@ -91,7 +91,7 @@ describe('C-1 確認の印が無い: さくらへも保存場所へも1本も出
 // ── C-2 projectDir・認証の形・鍵 ─────────────────────────────────────
 
 describe('C-2 projectDir・認証の形が違う・鍵が埋まっている: 要求0本', () => {
-  const KEY_MISSING = 'クラウドのAPIキーが未登録です'
+  const KEY_MISSING = 'さくらのクラウドのAPIキーが未登録です。「認証情報」で登録してください。'
 
   it.each([['空文字', ''], ['undefined', undefined], ['null', null], ['数', 123], ['オブジェクト', {}], ['配列', ['/tmp']]] as const)(
     'projectDir が %s → 断る（さくらへ0本・保存場所へ0本）',

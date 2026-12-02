@@ -58,10 +58,7 @@ describe('W1: 共用型の破棄の実物の流れ — 実行内容は「AppRun�
     const reply = await teardown(EVENT, dir, OK_AUTH, GO)
     expect(reply.ok).toBe(true)
     expect(reply.executed).toContain('AppRunアプリ『myapp』を削除')
-    expect(reply.skipped).toEqual([
-      'コンテナレジストリ『myreg』を削除: 段階3で対応',
-      'コンテナイメージ『myimg』を削除: 段階3で対応',
-    ])
+    expect(reply.skipped).toEqual([])   // レジストリ・イメージの行は別の段階で済ませるので、スキップには積まない
     for (const l of screenLines(reply)) expect(l, l).not.toMatch(/apprun-app|registry『|image『|bucket『/)
   })
 
@@ -79,8 +76,8 @@ describe('deleteDescription: 実行内容の行の言い方の唯一の定義（
     expect(deleteDescription('apprun-app', 'x', false)).toBe('AppRunアプリ『x』を削除')
     expect(deleteDescription('registry', 'x', false)).toBe('コンテナレジストリ『x』を削除')
     expect(deleteDescription('image', 'x', false)).toBe('コンテナイメージ『x』を削除')
-    expect(deleteDescription('bucket', 'x', true)).toBe('保存場所『x』にある、このプロジェクトのデータを削除（データが消えます）')
-    expect(deleteDescription('bucket', 'x', false)).toBe('保存場所『x』にある、このプロジェクトのデータを削除（データが消えます）')
+    expect(deleteDescription('bucket', 'x', true)).toBe('保存場所『x』のデータを削除（元に戻せません）')
+    expect(deleteDescription('bucket', 'x', false)).toBe('保存場所『x』のデータを削除（元に戻せません）')
     for (const k of ['apprun-app', 'registry', 'image', 'bucket'] as const) {
       expect(deleteDescription(k, 'x', false), k).not.toMatch(/apprun-app|registry『|image『|bucket『/)
     }

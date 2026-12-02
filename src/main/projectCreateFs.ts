@@ -40,7 +40,7 @@ export function createProjectOnDisk(
   const root = path.join(parentDir, name)
   const alreadyExisted = fs.existsSync(root)
   if (alreadyExisted && !allowExisting) {
-    throw new Error(`既に同名のフォルダが存在します: ${root}`)
+    throw new Error(`同名のフォルダがあります: ${root}`)
   }
   fs.mkdirSync(root, { recursive: true })
   // 新規プロジェクトは、対応する構成では最初から public/ を掘って始める（改善1）。

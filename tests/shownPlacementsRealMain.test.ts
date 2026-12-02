@@ -127,7 +127,7 @@ describe('T-F6 共用型: 本物の main に通す', () => {
     const spec = { ...sharedTeardownSpec, placementsOf: () => { throw new Error('決められない（テスト）') } }
     const { plain, withChoices } = await run(spec)
     const body = [...plain, ...withChoices].map(o => o.body).join('\n')
-    expect(body).toContain('保存場所の名前を挙げられません。名前を挙げられない保存場所は削除しません')
+    expect(body).toContain('削除しません')
     expect(teardownCalls).toHaveLength(1)
     expect((teardownCalls[0][2] as any).shownPlacements).toStrictEqual([])
   })

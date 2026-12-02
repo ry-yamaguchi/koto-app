@@ -158,7 +158,7 @@ describe('材料: keep を cloud:twinFacts で読む', () => {
     install({ env: [A], record: [A], twinFacts: args => ({ ok: true, refusal: { kind: 'twin', folders: ['copy'] }, placements: args.placements.map(p => ({ bucket: p.bucket, prefix: p.prefix, keep: null })) }) })
     const f = await readProjectDeleteFacts(DIR)
     expect(f.placements).toEqual([A])
-    expect(Object.keys(f).sort()).toEqual(['dedicated', 'placements', 'running', 'sharedLeftover', 'sharedRegistry', 'targets', 'twins', 'unconfirmed', 'unreadable'])
+    expect(Object.keys(f).sort()).toEqual(['dedicated', 'placements', 'placementsRead', 'running', 'sharedLeftover', 'sharedRegistry', 'targets', 'twins', 'unconfirmed', 'unreadable'])
   })
 })
 

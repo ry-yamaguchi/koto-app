@@ -52,8 +52,8 @@ describe('手順6の 💾 の行: keep のある保存場所は「残ります�
     placements = [{ bucket: 'koto-a', prefix: 'projects/myapp/', shared: true, keep: { risk: 'twin', folders: ['clone'] } }]
     const v = mount()
     await until(() => v.text().includes('koto-a'), '保存場所の行が出ない')
-    expect(v.text()).toContain('💾 保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『clone』も同じデータを使っています。')
-    expect(v.text()).not.toContain('にある、このプロジェクトのデータも削除します')
+    expect(v.text()).toContain('保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『clone』も同じデータを使っています。')
+    expect(v.text()).not.toContain('のデータも削除します')
   })
 
   it('★★★ 保存場所が複数: keep のあるものは「残ります」、無いものは今までどおり「データも削除します」。1件ずつ別の行', async () => {
@@ -64,16 +64,16 @@ describe('手順6の 💾 の行: keep のある保存場所は「残ります�
     const v = mount()
     await until(() => v.text().includes('koto-b'), '保存場所の行が出ない')
     const t = v.text()
-    expect(t).toContain('💾 保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。ほかのフォルダの記録を読めないため、同じデータを使っているか確かめられませんでした。')
-    expect(t).toContain('💾 保存場所『koto-b』にある、このプロジェクトのデータも削除します。')
-    expect(t).not.toContain('保存場所『koto-a』にある、このプロジェクトのデータも削除します')
+    expect(t).toContain('保存場所『koto-a』とデータは残ります（月額が続きます）。ほかのフォルダの記録を読めないため、同じデータを使っているか確認できませんでした。')
+    expect(t).toContain('保存場所『koto-b』のデータも削除します。')
+    expect(t).not.toContain('保存場所『koto-a』のデータも削除します')
   })
 
   it('★★ 対照: keep の無い保存場所は今までどおり（keep: null も同じ）', async () => {
     placements = [{ bucket: 'koto-a', prefix: 'projects/myapp/', shared: true, keep: null }]
     const v = mount()
     await until(() => v.text().includes('koto-a'), '保存場所の行が出ない')
-    expect(v.text()).toContain('💾 保存場所『koto-a』にある、このプロジェクトのデータも削除します。')
+    expect(v.text()).toContain('保存場所『koto-a』のデータも削除します。')
     expect(v.text()).not.toContain('は残ります（消すまで月額が続きます）')
   })
 })
@@ -91,9 +91,9 @@ describe('手順6の 🗄️ の行: keep の保存場所に「もう一度押�
   it('★★★ 保存場所だけが残り、全部 keep: 🗄️ の行は出ない。💾 の行が「残ります」と言い、「削除します」は出ない', async () => {
     placements = [KEEP_A]
     const v = mount(LEFT_A)
-    await until(() => v.text().includes('💾'), '保存場所の行が出ない')
+    await until(() => v.text().includes('とデータは残ります'), '保存場所の行が出ない')
     const t = v.text()
-    expect(t).toContain('💾 保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『clone』も同じデータを使っています。')
+    expect(t).toContain('保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『clone』も同じデータを使っています。')
     expect(t).not.toContain('🗄️')
     expect(t).not.toContain('もう一度押すと削除します')
     expect(t).not.toContain('だけが残っています')
@@ -102,26 +102,30 @@ describe('手順6の 🗄️ の行: keep の保存場所に「もう一度押�
   it('★★★ 一部だけ keep: 🗄️ の行は消す保存場所 B の名前だけ。A は 💾 の行が「残ります」と言い、B は 🗄️ と 💾 が消すと言う', async () => {
     placements = [KEEP_A, PLAIN_B]
     const v = mount(LEFT_AB)
-    await until(() => v.text().includes('💾 保存場所『koto-b』'), '保存場所の行が出ない')
+    await until(() => v.text().includes('保存場所『koto-b』'), '保存場所の行が出ない')
     const t = v.text()
-    expect(t).toContain('🗄️ 保存場所『koto-b』だけが残っています（消すまで月額が続きます）。もう一度押すと削除します。')
+    expect(t).toContain('🗄️ 保存場所『koto-b』が残っています。月額が続くため、再度「すべて削除する」を押してください。')
     expect(t).not.toContain('『koto-a』『koto-b』だけが残っています')
     expect(t).not.toContain('『koto-a』だけが残っています')
-    expect(t).toContain('💾 保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『clone』も同じデータを使っています。')
-    expect(t).toContain('💾 保存場所『koto-b』にある、このプロジェクトのデータも削除します。')
+    expect(t).toContain('保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『clone』も同じデータを使っています。')
+    expect(t).toContain('保存場所『koto-b』のデータも削除します。')
   })
 
   it('★★ 対照: keep の無い保存場所だけが残った回は、今までどおり 🗄️ の行が全件を言う（keep: null も同じ）', async () => {
     placements = [{ ...KEEP_A, keep: null }, PLAIN_B]
     const v = mount(LEFT_AB)
-    await until(() => v.text().includes('💾 保存場所『koto-b』'), '保存場所の行が出ない')
-    expect(v.text()).toContain('🗄️ 保存場所『koto-a』『koto-b』だけが残っています（消すまで月額が続きます）。もう一度押すと削除します。')
+    await until(() => v.text().includes('保存場所『koto-b』'), '保存場所の行が出ない')
+    expect(v.text()).toContain('🗄️ 保存場所『koto-a』『koto-b』が残っています。月額が続くため、再度「すべて削除する」を押してください。')
   })
 
-  it('★★ 保存場所の一覧に載っていない名前（env.json に無い）は、消す側のまま 🗄️ の行が言う', async () => {
+  it('★★ P-156 保存場所の一覧に載っていない名前（env.json に無い）は、「もう一度押すと削除します」と言わず、Koto から削除できないと言う', async () => {
     placements = [KEEP_A]
     const v = mount(LEFT_AB)
-    await until(() => v.text().includes('💾 保存場所『koto-a』'), '保存場所の行が出ない')
-    expect(v.text()).toContain('🗄️ 保存場所『koto-b』だけが残っています（消すまで月額が続きます）。もう一度押すと削除します。')
+    await until(() => v.text().includes('とデータは残ります'), '保存場所の行が出ない') // 0.6.41: 行頭の 💾 を外したので、残る行の文で待つ
+    expect(v.text()).toContain('🗄️ 保存場所『koto-b』は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。'
+      + '残っていると月額が続きます。'
+      + 'コントロールパネルで確認してください。消しても、この表示は残ります。')
+    expect(v.text()).not.toContain('『koto-b』だけが残っています')
+    expect(v.text()).not.toContain('もう一度押すと削除します')
   })
 })

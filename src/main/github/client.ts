@@ -14,7 +14,7 @@
 //   (4) POST /repos/{o}/{r}/git/commits               … commit作成（{message, tree, parents:[親]}）
 //   (5) PATCH /repos/{o}/{r}/git/refs/heads/main       … refをcommitへ更新
 
-import { failureText } from '../../shared/failureText'
+import { failureText, withFailureDetail, withHttpDetail } from '../../shared/failureText'
 
 /** GitHub API のベースURL。 */
 export const GITHUB_API_BASE = 'https://api.github.com'
@@ -127,7 +127,7 @@ export class GithubClient {
   }
 
   /** 疎通テスト: GET /user の成否で判定。login を返す。 */
-  async testConnection(): Promise<{ ok: boolean; login?: string; status?: number; message?: string }> {
+  async testConnection(): Promise<{ ok: boolean; login?: string; status?: number; message?: string; data?: unknown }> {
     try {
       const r = await this.getUser()
       if (r.ok) {
@@ -135,9 +135,9 @@ export class GithubClient {
         return { ok: true, login, status: r.status }
       }
       if (r.status === 401 || r.status === 403) {
-        return { ok: false, status: r.status, message: '認証に失敗しました（GitHub のトークンを確認してください）' }
+        return { ok: false, status: r.status, data: r.data, message: describeUserError(r.status, r.data) }
       }
-      return { ok: false, status: r.status, message: `接続に失敗しました（HTTP ${r.status}）` }
+      return { ok: false, status: r.status, message: describeUserError(r.status, r.data) }
     } catch (e: any) {
       // 回線断・時間切れ・安全な接続は共通の層（shared/failureText.ts）の読み取りの文。見分けられない失敗は原文のまま。
       return { ok: false, message: failureText(e, { readOnly: true }) }
@@ -156,13 +156,13 @@ export class GithubClient {
       const refRes = await this.getRef(owner, repo, branch)
       if (!refRes.ok) {
         if (refRes.status === 404) {
-          return { ok: false, message: `保存先のブランチ（${branch}）が見つかりませんでした。リポジトリが空か、初期化されていない可能性があります。` }
+          return { ok: false, message: `ブランチ「${branch}」が見つかりません。リポジトリが空の可能性があります。` }
         }
-        return { ok: false, message: `保存先の情報取得に失敗しました（HTTP ${refRes.status}）` }
+        return saveFailed('保存先の情報を取得できませんでした。', `HTTP ${refRes.status}`)
       }
       const parentSha = (refRes.data as any)?.object?.sha
       if (typeof parentSha !== 'string' || !parentSha) {
-        return { ok: false, message: '保存先の情報取得に失敗しました（親情報が取得できません）' }
+        return saveFailed('保存先の情報を取得できませんでした。', '親情報が取得できません')
       }
 
       // (2) 各ファイルをblob化（content は既に base64 エンコード済み）
@@ -170,11 +170,11 @@ export class GithubClient {
       for (const f of files) {
         const blobRes = await this.createBlob(owner, repo, f.content, 'base64')
         if (!blobRes.ok) {
-          return { ok: false, message: `ファイルの保存に失敗しました（${f.path}・HTTP ${blobRes.status}）` }
+          return saveFailed(`「${f.path}」を保存できませんでした。`, `HTTP ${blobRes.status}`)
         }
         const sha = (blobRes.data as any)?.sha
         if (typeof sha !== 'string' || !sha) {
-          return { ok: false, message: `ファイルの保存に失敗しました（${f.path}・応答が不正です）` }
+          return saveFailed(`「${f.path}」を保存できませんでした。`, '応答が不正です')
         }
         treeEntries.push({ path: f.path, mode: '100644', type: 'blob', sha })
       }
@@ -182,27 +182,27 @@ export class GithubClient {
       // (3) tree作成（base_treeに親コミットのtreeを指定して差分マージ）
       const treeRes = await this.createTree(owner, repo, treeEntries, await this.resolveParentTreeSha(owner, repo, parentSha))
       if (!treeRes.ok) {
-        return { ok: false, message: `GitHub への保存に失敗しました（tree の作成・HTTP ${treeRes.status}）` }
+        return saveFailed('保存に失敗しました。', `tree の作成・HTTP ${treeRes.status}`)
       }
       const treeSha = (treeRes.data as any)?.sha
       if (typeof treeSha !== 'string' || !treeSha) {
-        return { ok: false, message: 'GitHub への保存に失敗しました（tree の作成・応答が不正です）' }
+        return saveFailed('保存に失敗しました。', 'tree の作成・応答が不正です')
       }
 
       // (4) commit作成
       const commitRes = await this.createCommit(owner, repo, message || 'Koto から保存', treeSha, [parentSha])
       if (!commitRes.ok) {
-        return { ok: false, message: `コミットの作成に失敗しました（HTTP ${commitRes.status}）` }
+        return saveFailed('保存に失敗しました。', `コミットの作成・HTTP ${commitRes.status}`)
       }
       const commitSha = (commitRes.data as any)?.sha
       if (typeof commitSha !== 'string' || !commitSha) {
-        return { ok: false, message: 'コミットの作成に失敗しました（応答が不正です）' }
+        return saveFailed('保存に失敗しました。', 'コミットの作成・応答が不正です')
       }
 
       // (5) ref更新
       const updateRes = await this.updateRef(owner, repo, commitSha, branch)
       if (!updateRes.ok) {
-        return { ok: false, message: `保存の反映に失敗しました（HTTP ${updateRes.status}）` }
+        return saveFailed('保存に失敗しました。', `保存の反映・HTTP ${updateRes.status}`)
       }
 
       return { ok: true, commitSha }
@@ -223,6 +223,11 @@ export class GithubClient {
   }
 }
 
+/** 保存の失敗。文は段によらず同じで、どの段か・HTTP 番号は詳細へ。 */
+function saveFailed(sentence: string, why: string): { ok: false; message: string } {
+  return { ok: false, message: withFailureDetail(sentence, new Error(why)) }
+}
+
 /** createRepo の422応答から「名前衝突」かどうかを判定する（既知の形のみ確実に・未知は false）。 */
 export function isRepoNameConflict(status: number, data: unknown): boolean {
   if (status !== 422) return false
@@ -237,19 +242,19 @@ export function isRepoNameConflict(status: number, data: unknown): boolean {
 /** createRepo の応答から日本語のエラーメッセージを組み立てる（422=名前衝突は区別して案内）。 */
 export function describeCreateRepoError(status: number, data: unknown): string {
   if (status === 422 && isRepoNameConflict(status, data)) {
-    return 'その名前のリポジトリは既に存在します。別の名前を試してください。'
+    return '同じ名前のリポジトリが既にあります。'
   }
   if (status === 401 || status === 403) {
-    return '認証に失敗しました（GitHub のトークンと権限を確認してください）。'
+    return withHttpDetail('認証に失敗しました。トークンと権限を確認してください。', { status, body: data })
   }
   if (status === 422) {
-    return `リポジトリを作成できませんでした（入力内容を確認してください・HTTP ${status}）`
+    return withHttpDetail('リポジトリを作成できませんでした。入力内容を確認してください。', { status, body: data })
   }
-  return `リポジトリの作成に失敗しました（HTTP ${status}）`
+  return withHttpDetail('リポジトリを作成できませんでした。', { status, body: data })
 }
 
 /** GET /user のエラー応答から日本語メッセージを組み立てる。 */
-export function describeUserError(status: number): string {
-  if (status === 401 || status === 403) return '認証に失敗しました（GitHub のトークンを確認してください）'
-  return `接続に失敗しました（HTTP ${status}）`
+export function describeUserError(status: number, data?: unknown): string {
+  if (status === 401 || status === 403) return withHttpDetail('認証に失敗しました。トークンを確認してください。', { status, body: data })
+  return withHttpDetail('接続に失敗しました。', { status, body: data })
 }

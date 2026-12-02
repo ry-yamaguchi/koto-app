@@ -40,34 +40,34 @@ describe('B 共用型の確認の文', () => {
     expect(c.title).toBe('さくらのAppRun の公開を破棄します')
     expect(c.confirmLabel).toBe('破棄する')
     expect(c.danger).toBe(true)
-    expect(c.body).toContain('対象のプロジェクト: 『myapp』')
+    expect(c.target).toEqual({ label: 'プロジェクト', name: 'myapp' }); expect(c.body).not.toContain('プロジェクト: 『')
   })
 
-  it('★★★ アプリと保存場所2件: 両方の名前・💾（一覧の「データも削除します」）・「この操作は元に戻せません」・🔗。アプリの「課金は止まります」は言わない', () => {
+  it('★★★ アプリと保存場所2件: 両方の名前・💾・「この操作は元に戻せません」・🔗。アプリの「課金は止まります」は言わない', () => {
     const body = confirmOf(rec()).body
-    expect(body).toContain('次を破棄します: AppRun アプリ『myapp』・保存場所『koto-data-a』『koto-data-b』にある、このプロジェクトのデータ')
-    expect(body).toContain(`💾 ${teardownDataNoteForAll({ target: 'sakura-apprun', placements: [A, B] })}`)
-    expect(body).toContain('データも削除します')
-    expect(body).toContain('この操作は元に戻せません。')
-    expect(body).toContain(`🔗 ${urlChangesOnTeardownNotice()}`)
+    expect(body).toContain('次を破棄します:\n・AppRun アプリ『myapp』\n・保存場所『koto-data-a』『koto-data-b』のデータ')
+    expect(body).toContain(teardownDataNoteForAll({ target: 'sakura-apprun', placements: [A, B] }).replace('保存場所『koto-data-a』『koto-data-b』のデータも削除します。', ''))
+    expect(body).not.toContain('のデータも削除します')
+    expect(body).toContain('元に戻せません。')
+    expect(body).toContain(urlChangesOnTeardownNotice())
     expect(body).not.toContain('の課金は止まります')
-    expect(body).toContain('保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。')
+    expect(body).toContain('保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。')
   })
 
   it('★★ アプリが複数なら全部の名前を出す', () => {
-    expect(confirmOf(rec({ appNames: ['a-app', 'b-app'] })).body).toContain('次を破棄します: AppRun アプリ『a-app』・AppRun アプリ『b-app』・保存場所')
+    expect(confirmOf(rec({ appNames: ['a-app', 'b-app'] })).body).toContain('次を破棄します:\n・AppRun アプリ『a-app』\n・AppRun アプリ『b-app』\n・保存場所')
   })
 
   it('★★★ ほかの公開先 → 保存場所を使っているという注意（P2）。保存場所が2件なら「これらの保存場所」', () => {
     const one = confirmOf(rec({ placements: [A] }), { otherTargets: ['🌸 HANAMII'] }).body
-    expect(one).toContain('⚠️ この保存場所は 🌸 HANAMII でも使っているため、そちらで公開中のアプリのデータも消えます')
-    expect(confirmOf(rec(), { otherTargets: ['🌸 HANAMII', '▲ Vercel'] }).body).toContain('⚠️ これらの保存場所は 🌸 HANAMII・▲ Vercel でも使っているため、')
+    expect(one).toContain('保存場所は 🌸 HANAMII でも使っているため、そのアプリのデータも消えます')
+    expect(confirmOf(rec(), { otherTargets: ['🌸 HANAMII', '▲ Vercel'] }).body).toContain('保存場所は 🌸 HANAMII・▲ Vercel でも使っているため、')
     expect(confirmOf(rec()).body).not.toContain('でも使っているため')
   })
 
   it('★★★ レジストリの記録なし＋アプリあり → 「記録がない」の注意。選択は出ない（消せないものを選ばせない）', () => {
     const r = rec({ registryName: null })
-    expect(confirmOf(r).body).toContain(`⚠️ ${registryUnknownNotice()}`)
+    expect(confirmOf(r).body).toContain(`${registryUnknownNotice()}`)
     expect(spec.choices!(r)).toEqual([])
   })
 
@@ -75,16 +75,16 @@ describe('B 共用型の確認の文', () => {
     const body = confirmOf(rec({ appNames: [], registryName: null, placements: [A] })).body
     expect(body).not.toContain(registryUnknownNotice())
     expect(body).not.toContain('月額220円')
-    expect(body).not.toContain('🔗')
+    expect(body).not.toContain('公開URLは元に戻せません')
     expect(spec.notes!(rec({ appNames: [], registryName: null, placements: [A] }))).toEqual([])
   })
 
   it('★★ レジストリだけ（アプリも保存場所も無い）→ 先頭が空にならない。レジストリは下のチェックが言う', () => {
     const r = rec({ appNames: [], placements: [] })
-    const first = paragraphs(confirmOf(r).body)[1]
-    expect(first).toBe('次を破棄します: コンテナレジストリ『myreg』（下のチェックで選んだとき）')
+    const first = paragraphs(confirmOf(r).body)[0]
+    expect(first).toBe('次を破棄します:\n・コンテナレジストリ『myreg』（チェックしたとき）')
     expect(confirmOf(r).body).not.toContain('記録に名前を挙げられるものがありません')
-    expect(confirmOf(r).body).not.toContain('🔗')
+    expect(confirmOf(r).body).not.toContain('公開URLは元に戻せません')
   })
 
   it('★★ アプリがあるときのレジストリは、一覧に入れない（選択の欄が言う）', () => {
@@ -92,34 +92,34 @@ describe('B 共用型の確認の文', () => {
     expect(confirmOf(rec()).body).not.toContain('下のチェックで選んだとき')
   })
 
-  it('★★★ 保存場所だけ（アプリ無し）→ 先頭が「次を破棄します: 保存場所『A』にある、このプロジェクトのデータ」。🔗 は出ない', () => {
+  it('★★★ 保存場所だけ（アプリ無し）→ 先頭が「次を破棄します: 保存場所『A』のデータ」の箇条書き。🔗 は出ない', () => {
     const body = confirmOf(rec({ appNames: [], registryName: null, placements: [A] })).body
-    expect(paragraphs(body)[1]).toBe('次を破棄します: 保存場所『koto-data-a』にある、このプロジェクトのデータ')
-    expect(body).not.toContain('🔗')
+    expect(paragraphs(body)[0]).toBe('次を破棄します:\n・保存場所『koto-data-a』のデータ')
+    expect(body).not.toContain('公開URLは元に戻せません')
   })
 
   it('★★★ 設定から外した保存場所（state にだけある）→ 一覧にも名前が出て、「設定から外した保存場所『B』も削除します」と言い分ける（言って消す）', () => {
     const r = rec({ placements: [A, B], stateOnlyBuckets: ['koto-data-b'] })
     const body = confirmOf(r).body
-    expect(body).toContain('保存場所『koto-data-a』『koto-data-b』にある、このプロジェクトのデータ')
-    expect(body).toContain('⚠️ 設定から外した保存場所『koto-data-b』も削除します。')
+    expect(body).toContain('保存場所『koto-data-a』『koto-data-b』のデータ')
+    expect(body).toContain('設定から外した保存場所『koto-data-b』も削除します。')
     expect(body).not.toContain('削除しません')
     expect(confirmOf(rec()).body).not.toContain('設定から外した保存場所')
     // 2件なら並べて言う
-    expect(spec.notes!(rec({ placements: [A, B], stateOnlyBuckets: ['koto-data-a', 'koto-data-b'] }))).toContain('⚠️ 設定から外した保存場所『koto-data-a』『koto-data-b』も削除します。')
+    expect(spec.notes!(rec({ placements: [A, B], stateOnlyBuckets: ['koto-data-a', 'koto-data-b'] }))).toContain('設定から外した保存場所『koto-data-a』『koto-data-b』も削除します。')
   })
 
   it('★★ 設定から外した保存場所だけの回（state にだけある B）でも、確認が出て B の名前を言う', () => {
     const r = rec({ appNames: [], registryName: null, placements: [B], stateOnlyBuckets: ['koto-data-b'] })
     expect(spec.hasWork(r)).toBe(true)
     const body = confirmOf(r).body
-    expect(paragraphs(body)[1]).toBe('次を破棄します: 保存場所『koto-data-b』にある、このプロジェクトのデータ')
+    expect(paragraphs(body)[0]).toBe('次を破棄します:\n・保存場所『koto-data-b』のデータ')
     expect(body).toContain('設定から外した保存場所『koto-data-b』も削除します。')
   })
 
   it('★★ 保存場所を問い合わせられなかった（call。placementsOf が投げた回）注意は、共通の文のまま出る。名前を挙げられない保存場所は削除しない（ほかの公開先のデータが消える、とは言わない。0.6.24 F-6）', () => {
     const c = confirmOf(rec({ placements: [] }), { placementsUnreadable: true, placementsUnreadableCause: 'call', otherTargets: ['🌸 HANAMII'] }).body
-    expect(c).toContain('保存場所の設定を問い合わせられなかったため、保存場所の名前を挙げられません。名前を挙げられない保存場所は削除しません（使っていれば残り、月額が続きます）。')
+    expect(c).toContain('保存場所を確認できなかったため、削除しません。残っていると月額が続きます。')
     expect(c).not.toContain('🌸 HANAMII')
   })
 })
@@ -133,7 +133,7 @@ describe('B 選択（コンテナレジストリを削除する）', () => {
     const adopted = spec.choices!(rec({ registryOrigin: 'adopted' }))
     expect(adopted[0].defaultChecked).toBe(false)
     expect(adopted[0].note).toBe(adoptedRegistryNote('myreg'))
-    expect(adopted[0].note).toContain('このプロジェクトのために作ったものではありません。ほかのアプリのイメージも入っている場合')
+    expect(adopted[0].note).toContain('このプロジェクト用に作ったものではありません。ほかのアプリも使っていると')
     expect(adopted[0].note).not.toContain('Koto が作ったものではありません')
     expect(adopted[0].note).not.toContain('引き継いだときに')       // T189: 言い直しの括弧を削った
     expect(adopted[0].note).toContain('月額220円')
@@ -145,9 +145,9 @@ describe('B 選択（コンテナレジストリを削除する）', () => {
     expect(unknown).toHaveLength(1)
     expect(unknown[0].defaultChecked).toBe(false)
     expect(unknown[0].note).toBe(unknownOriginRegistryNote('myreg'))
-    expect(unknown[0].note).toBe('このコンテナレジストリ『myreg』を、このプロジェクトのために作ったか分かりません。'
-      + 'ほかのアプリも使っている場合、消すとそれらが動かなくなります。'
-      + '消してよいと分かっているときだけ、チェックを入れてください（月額220円・税込が止まります）。')
+    expect(unknown[0].note).toBe('コンテナレジストリ『myreg』を、このプロジェクト用に作ったか分かりません。'
+      + 'ほかのアプリも使っていると、消すと動かなくなります。'
+      + '消してよいときだけ、チェックを入れてください（月額220円・税込が止まります）。')
     expect(unknown[0].note).not.toBe(adoptedRegistryNote('myreg'))
     // 外した選択欄は、利用者が自分で入れれば消せる（選択そのものは出す）
     expect(unknown[0].id).toBe('deleteRegistry')
@@ -166,7 +166,7 @@ describe('B 選択（コンテナレジストリを削除する）', () => {
   // ★★★ 外したときの説明（月額と「後で消す場合は削除して」）も、結果の警告と同じ判断（このプロジェクトだけのレジストリか）に通す（2026-10-19・双子）。
   // 借りたもの・作ったか分からないもの・ほかのプロジェクトが使っているものに「後で消す場合は削除して」と言うと、言われたとおり消したときに、ほかのアプリが動かなくなる。
   it('★★★ 外したときの説明: このプロジェクトだけのレジストリ（owned・借り手なし）にだけ、月額と「後で消す場合は」を言う', () => {
-    const ONLY = 'レジストリは残ります。月額220円（税込）の課金は続きます。後で消す場合は、さくらのクラウドのコントロールパネルから削除してください。'
+    const ONLY = '月額220円（税込）が続きます。後で消す場合は、コントロールパネルから削除してください。'
     expect(spec.choices!(rec({ registryOrigin: 'owned' }))[0].help!.unchecked).toBe(ONLY)
     for (const r of [rec({ registryOrigin: 'adopted' }), rec({ registryOrigin: 'unknown' }), rec({ registryOrigin: 'owned', registryUsers: ['reminder'] })]) {
       const help = spec.choices!(r)[0].help!
@@ -184,7 +184,7 @@ describe('B 選択（コンテナレジストリを削除する）', () => {
     const shared = spec.choices!(rec({ registryOrigin: 'owned', registryUsers: ['reminder', 'landingTEST', 'tsukaisute'] }))
     expect(shared[0].defaultChecked).toBe(false)
     expect(shared[0].note).toBe(sharedRegistryNote('myreg', ['reminder', 'landingTEST', 'tsukaisute']))
-    expect(shared[0].note).toContain('ほかのプロジェクト（reminder ほか2件）も、このコンテナレジストリ『myreg』を使っています。')
+    expect(shared[0].note).toContain('ほかのプロジェクト（reminder ほか2件）も、コンテナレジストリ『myreg』を使っています。')
     expect(shared[0].note).toContain('消すと、それらのアプリが動かなくなります。')
     expect(shared[0].note).toContain('月額220円')
     // 使い手が分かっているときは、借り物・分からないの断りより、そちらを言う（どれか1つ。重ねない）
@@ -208,7 +208,7 @@ describe('仕様書の単体', () => {
     expect(spec.handler).toBe('cloud:teardown')
     expect(spec.words).toBe(SHARED_TEARDOWN_WORDS)
     expect(spec.words.verb).toBe('破棄')
-    expect(spec.words.nothingToDo).toBe('公開されていないため、破棄するものはありません。')
+    expect(spec.words.nothingToDo).toBe('破棄するものはありません。')
     expect(spec.words.rowButton).toBe('🗑 破棄') // 専有型だけ「🗑 削除」（共用型は破棄）
     expect(spec.claimsComputeBillingStops).toBe(false)
     expect(spec.irreversibleNote).toBe('always')
@@ -297,12 +297,12 @@ describe('仕様書の単体', () => {
     ['stateOnlyBuckets が欠けた', { ok: true, record: { ...rec(), stateOnlyBuckets: undefined } }],
   ])('★★★ readRecord: 形が違う（%s）→ 投げる。空の記録に倒して「破棄するものはありません」と言わない', async (_n, reply) => {
     installCloud(reply)
-    await expect(readSharedTeardownRecord('/proj')).rejects.toThrow('破棄するものの記録の形を読めませんでした')
+    await expect(readSharedTeardownRecord('/proj')).rejects.toThrow('破棄するものの記録を読めませんでした')
   })
 
   it('failure / toView', () => {
     expect(spec.failure('だめでした')).toEqual({ ok: false, message: 'だめでした' })
-    const v = spec.toView({ ok: true, executed: ['✅ 消しました'] })
+    const v = spec.toView({ ok: true, executed: ['消しました'] })
     expect(v.ok).toBe(true)
     expect(spec.toView(spec.failure('だめでした')).ok).toBe(false)
   })

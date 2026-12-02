@@ -54,7 +54,7 @@ describe('cloud.ts: teardownRegistry（B・偽 client で振る舞いを固定�
     const r = await teardownRegistry(client, REGION, NAME)
     expect(r.registryDeleted).toBe(false)
     expect(r.note).toContain(NAME)
-    expect(r.note).toContain('削除できたか確認できませんでした')
+    expect(r.note).toContain('の削除を確認できませんでした')
     expect(r.note).toContain('500')
   })
 
@@ -66,7 +66,7 @@ describe('cloud.ts: teardownRegistry（B・偽 client で振る舞いを固定�
     const r = await teardownRegistry(client, REGION, NAME)
     expect(r.registryDeleted).toBe(false)
     expect(r.note).toContain(NAME)
-    expect(r.note).toContain('削除できたか確認できませんでした')
+    expect(r.note).toContain('の削除を確認できませんでした')
   })
 
   it('★★★ 200 だが形が読めない応答のときは「削除済み」にしない（B-2・記録から名前を落とさない）', async () => {
@@ -115,7 +115,8 @@ describe('cloud.ts: teardownRegistry（B・偽 client で振る舞いを固定�
     }
     const r = await teardownRegistry(client, REGION, NAME)
     expect(r.registryDeleted).toBe(false)
-    expect(r.note).toContain('削除に失敗（HTTP 409）')
+    expect(r.note).toContain('を削除できませんでした')
+    expect(r.note).toContain('HTTP 409')
   })
 
   it('★ dry-run のときは何もしない（従来どおり）', async () => {
@@ -138,7 +139,7 @@ describe('cloud.ts: teardownRegistry（B・偽 client で振る舞いを固定�
     const r = await teardownRegistry(client, REGION, NAME)
     expect(r.registryDeleted).toBe(false)
     expect(r.deleteUnknown).toBe(true)
-    expect(r.note).toContain('削除できたか確認できませんでした')
+    expect(r.note).toContain('の削除を確認できませんでした')
   })
 
   it('★★★ 削除の要求を出していない回（一覧が投げた・HTTP の失敗・読めない応答）と、削除が HTTP の失敗で返った回は、deleteUnknown を付けない（キーごと無い）', async () => {
@@ -171,9 +172,9 @@ describe('cloud.ts: teardownRegistry（確認できなかった回の結びは�
 
   it.each(Object.entries(clients))('★ %s → 「確認できませんでした」の行は、作り手の結びで終わる', async (_name, client) => {
     const r = await teardownRegistry(client, REGION, NAME)
-    expect(r.note).toContain('削除できたか確認できませんでした')
+    expect(r.note).toContain('の削除を確認できませんでした')
     // 失敗の原文（詳細の行）が付く回は、詳細がいつも最後の行。結びはその前の文の末尾
     expect(splitFailureDetail(r.note!).text.endsWith(registryCheckInPanelNote())).toBe(true)
-    expect(r.note).toContain(`月額${REGISTRY_MONTHLY_YEN}円がかかり続けます`)
+    expect(r.note).toContain(`残っていると月額${REGISTRY_MONTHLY_YEN}円が続きます`)
   })
 })

@@ -142,13 +142,13 @@ describe('resume あり→「No conversation found」で終わる: error/result 
       expect(errorMessages(events).filter(m => /no conversation found/i.test(m))).toEqual([])
       // error と result は1回目のものは1件も届かない
       expect(events.filter(e => e.kind === 'error')).toEqual([])
-      expect(events.filter(e => e.kind === 'result')).toEqual([{ kind: 'result', costUsd: 0.01, durationMs: 5, isError: false }])
+      expect(events.filter(e => e.kind === 'result')).toEqual([{ kind: 'result', totalCostUsd: 0.01, sessionId: null, resumedFrom: null, durationMs: 5, isError: false }])
       // 届いたのは、1回目の session（あれば）→ 2回目の出来事（session・text・result）
       expect(events).toEqual([
         ...v.firstDelivered,
         { kind: 'session', sessionId: 'new-session-1' },
         { kind: 'text', text: 'できました' },
-        { kind: 'result', costUsd: 0.01, durationMs: 5, isError: false },
+        { kind: 'result', totalCostUsd: 0.01, sessionId: null, resumedFrom: null, durationMs: 5, isError: false },
       ])
       // query は2回。1回目は resume あり、2回目は resume なし
       expect(queries).toHaveLength(2)
@@ -198,7 +198,7 @@ describe('resume あり→中身なしで別の誤りで終わる: やり直さ�
     expect(queries[0].options.resume).toBe(OLD_SESSION)
     // 費用つきの結果が先、失敗の知らせは1つ（終了時の例外の言い直しは送らない）
     expect(events).toEqual([
-      { kind: 'result', costUsd: 0, durationMs: 0, isError: true },
+      { kind: 'result', totalCostUsd: 0, sessionId: null, resumedFrom: OLD_SESSION, durationMs: 0, isError: true },
       { kind: 'error', message: 'Credit balance is too low' },
     ])
   })
@@ -208,7 +208,7 @@ describe('resume あり→中身なしで別の誤りで終わる: やり直さ�
     const { events, queries } = await run([first], { resume: OLD_SESSION, expectCount: 2 })
     expect(queries).toHaveLength(1)
     expect(events).toEqual([
-      { kind: 'result', costUsd: 0, durationMs: 0, isError: true },
+      { kind: 'result', totalCostUsd: 0, sessionId: null, resumedFrom: OLD_SESSION, durationMs: 0, isError: true },
       { kind: 'error', message: 'Credit balance is too low' },
     ])
   })
@@ -357,7 +357,7 @@ describe('貯めるのは resume を渡したときだけ（待ち方の振る�
       { kind: 'session', sessionId: OLD_SESSION },
       { kind: 'session', sessionId: 'new-session-1' }, // 新しい番号が、失敗した回の番号を上書きする
       { kind: 'text', text: 'できました' },
-      { kind: 'result', costUsd: 0.01, durationMs: 5, isError: false },
+      { kind: 'result', totalCostUsd: 0.01, sessionId: null, resumedFrom: null, durationMs: 5, isError: false },
     ])
     expect(fake.queries).toHaveLength(2)
     expect(fake.queries[1].options.resume).toBeUndefined()
@@ -418,6 +418,6 @@ describe('貯めるのは resume を渡したときだけ（待ち方の振る�
     const first: Script = async function* () { /* 何も流さない */ }
     const { events, queries } = await run([first], { resume: OLD_SESSION, expectCount: 1 })
     expect(queries).toHaveLength(1)
-    expect(events).toEqual([{ kind: 'error', message: '応答が予期せず終了しました。もう一度お試しください。' }])
+    expect(events).toEqual([{ kind: 'error', message: '応答が途中で終了しました。再度送信してください。' }])
   })
 })

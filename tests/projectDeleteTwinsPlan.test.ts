@@ -164,17 +164,17 @@ describe('★★★ projectDeleteBlockOf の dedicatedTwinned（必須の引数�
 })
 
 describe('twinnedNote: 赤い箱の1行', () => {
-  it('★★★ 「{公開先}は破棄しません（フォルダ『C』にも同じ公開の記録があります）。」。複数なら『A』・『B』', () => {
-    expect(twinnedNote({ target: 'hanamii', folders: ['rc24-h'] })).toBe(`${PUBLISH_TARGET_LABEL.hanamii}は破棄しません（フォルダ『rc24-h』にも同じ公開の記録があります）。`)
-    expect(twinnedNote({ target: 'sakura-apprun', folders: ['a copy', 'b copy'] })).toBe(`${PUBLISH_TARGET_LABEL['sakura-apprun']}は破棄しません（フォルダ『a copy』・『b copy』にも同じ公開の記録があります）。`)
-    expect(twinnedNote({ target: 'sakura-apprun-dedicated', folders: ['x'] })).toBe('📦 さくらのAppRun（専有型）は破棄しません（フォルダ『x』にも同じ公開の記録があります）。')
+  it('★★★ 「フォルダ『C』にも同じ公開の記録があるため、{公開先}は破棄しません。」。複数なら『A』・『B』', () => {
+    expect(twinnedNote({ target: 'hanamii', folders: ['rc24-h'] })).toBe(`フォルダ『rc24-h』にも同じ公開の記録があるため、${PUBLISH_TARGET_LABEL.hanamii}は破棄しません。`)
+    expect(twinnedNote({ target: 'sakura-apprun', folders: ['a copy', 'b copy'] })).toBe(`フォルダ『a copy』・『b copy』にも同じ公開の記録があるため、${PUBLISH_TARGET_LABEL['sakura-apprun']}は破棄しません。`)
+    expect(twinnedNote({ target: 'sakura-apprun-dedicated', folders: ['x'] })).toBe('フォルダ『x』にも同じ公開の記録があるため、📦 さくらのAppRun（専有型）は破棄しません。')
   })
 
   it('「破棄しません」と、複製のフォルダの名前を必ず言う（言わなければ、なぜ公開が残るのか分からない）', () => {
     const note = twinnedNote({ target: 'hanamii', folders: ['rc24-h'] })
     expect(note).toContain('破棄しません')
     expect(note).toContain('『rc24-h』')
-    expect(note.split('（').length - 1, '括弧は1文に1つ（掟5）').toBe(1)
+    expect(note.split('（').length - 1, '理由を括弧で足さない').toBe(0)
   })
 })
 
@@ -266,7 +266,12 @@ describe('配線: 複製の扱いは projectDeleteTwins.ts の1か所。plan・f
   it('★★ planProjectDeleteTeardown は splitByTwins で分け、projectDeleteBlockOf に dedicatedTwinned を渡す。呼び手は plan の1つだけ', () => {
     const plan = code('src/renderer/teardown/projectDeletePlan.ts')
     expect(plan).toContain('const { teardown, twinned } = splitByTwins([...ordered, ...rest], facts.twins)')
-    expect(plan).toContain('projectDeleteBlockOf(facts.targets, facts.dedicated, dedicatedTwinned, facts.running, facts.unreadable === true, dedicatedLeftoverAllKept(facts.dedicated, facts.placements))')
+    expect(plan).toContain('projectDeleteBlockOf(facts.targets, facts.dedicated, dedicatedTwinned, facts.running, facts.unreadable === true, dedicatedLeftoverAllKept(facts.dedicated, facts.placements), dedicatedMarksNotInSettings(facts.dedicated, facts.placements), markRemovableOf(facts.dedicated, facts.placements, facts.placementsRead === true))')
+    // 直す前の形（設定に名前が見つからない印を渡さない）に戻らない
+    expect(plan).not.toContain('dedicatedLeftoverAllKept(facts.dedicated, facts.placements))')
+    // 7引数の形（設定の保存場所の名前の有無を渡さない）・名前の有無の独自の書き方（every）に戻らない。読めたか（placementsRead）も見る
+    expect(plan).not.toContain('dedicatedMarksNotInSettings(facts.dedicated, facts.placements))')
+    expect(plan).not.toContain('(facts.placements ?? []).every(')
     for (const rel of ['src/renderer/components/ProjectDeleteDialog.tsx', 'src/renderer/teardown/projectDelete.ts', 'src/renderer/teardown/projectDeleteFacts.ts', 'src/renderer/components/Sidebar.tsx']) {
       expect(code(rel), rel).not.toContain('projectDeleteBlockOf(')
     }

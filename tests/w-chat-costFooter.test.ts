@@ -13,17 +13,17 @@ describe('W-102: claudeCostFooter の分岐', () => {
   it('成功・金額あり（1円以上）: 円（概算）と $表記を併記する', () => {
     // 決定の例そのもの: 0.1234ドル・150円/ドル換算 → 18.51円 → 四捨五入で19円
     expect(USD_JPY_APPROX).toBe(150)
-    expect(claudeCostFooter(0.1234, 'claude-opus-5')).toBe('🤖 Powered by Claude (Opus 5)・今回の利用額 約19円（$0.1234）')
+    expect(claudeCostFooter(0.1234, 'claude-opus-5')).toBe('Powered by Claude (Opus 5)・今回の利用額 約19円（$0.1234）')
   })
 
   it('★ 成功・金額あり（1円未満）: 「1円未満」と表示する（$表記は消えない）', () => {
     const usd = 0.001 // 150円換算で0.15円 → 1円未満
     expect(approxJpyFromUsd(usd)).toBeLessThan(1)
-    expect(claudeCostFooter(usd, 'claude-opus-5')).toBe('🤖 Powered by Claude (Opus 5)・今回の利用額 1円未満（$0.0010）')
+    expect(claudeCostFooter(usd, 'claude-opus-5')).toBe('Powered by Claude (Opus 5)・今回の利用額 1円未満（$0.0010）')
   })
 
   it('成功・金額0（isError=false, 既定）: 従来どおり「利用額を取得できませんでした」', () => {
-    expect(claudeCostFooter(0, 'claude-opus-5')).toBe('🤖 Powered by Claude (Opus 5)・利用額を取得できませんでした')
+    expect(claudeCostFooter(0, 'claude-opus-5')).toBe('Powered by Claude (Opus 5)・利用額を取得できませんでした')
   })
 
   it('★★ エラーで終わり・金額0: 空文字（呼び出し側は吹き出しを出さない・利用額の行を付けない）', () => {
@@ -33,6 +33,6 @@ describe('W-102: claudeCostFooter の分岐', () => {
   })
 
   it('★★ エラーで終わったが金額あり（途中まで使った）: 成功時と同じ金額表記を出す', () => {
-    expect(claudeCostFooter(0.1234, 'claude-opus-5', true)).toBe('🤖 Powered by Claude (Opus 5)・今回の利用額 約19円（$0.1234）')
+    expect(claudeCostFooter(0.1234, 'claude-opus-5', true)).toBe('Powered by Claude (Opus 5)・今回の利用額 約19円（$0.1234）')
   })
 })

@@ -38,8 +38,8 @@ export function registerVpsHandlers(_deps: IpcDeps) {
     if (!isValidHost(host)) return { ok: false, message: 'ホスト名/IPの形式が不正です' }
     if (!isValidPort(port)) return { ok: false, message: 'ポート番号が不正です（1〜65535）' }
     if (!isValidUsername(user)) return { ok: false, message: 'ユーザー名の形式が不正です' }
-    if (!privateKey) return { ok: false, message: '秘密鍵がありません（先に「🔑 鍵を生成する」を押してください）' }
-    if (!fingerprint) return { ok: false, message: 'ホスト鍵のフィンガープリントが未確認です（先にホスト鍵を確認してください）' }
+    if (!privateKey) return { ok: false, message: '秘密鍵がありません。先に「🔑 鍵を生成する」を押してください。' }
+    if (!fingerprint) return { ok: false, message: 'ホスト鍵が未確認です。先に確認してください。' }
     const r = await runSsh({ host, port, user, privateKey, knownHostFingerprint: fingerprint, command: 'echo koto-vps-ok', readOnly: true })
     if (!r.ok) return r
     const okEcho = (r.stdout ?? '').includes('koto-vps-ok')
@@ -51,7 +51,7 @@ export function registerVpsHandlers(_deps: IpcDeps) {
     if (!isValidPort(port)) return { ok: false, message: 'ポート番号が不正です（1〜65535）' }
     if (!isValidUsername(user)) return { ok: false, message: '接続ユーザー名の形式が不正です' }
     if (!password) return { ok: false, message: 'パスワードが未入力です' }
-    if (!isValidPublicKey(publicKey)) return { ok: false, message: '公開鍵の形式が不正です（先に「🔑 鍵を生成する」を押してください）' }
+    if (!isValidPublicKey(publicKey)) return { ok: false, message: '公開鍵が正しくありません。先に「🔑 鍵を生成する」を押してください。' }
     let commands: string[]
     try {
       commands = buildInstallKeyCommands({ publicKey, adminUser: ADMIN_USER, deployUser: DEPLOY_USER })
@@ -65,7 +65,7 @@ export function registerVpsHandlers(_deps: IpcDeps) {
     if (!isValidPort(port)) return { ok: false, message: 'ポート番号が不正です（1〜65535）' }
     if (!isValidUsername(user)) return { ok: false, message: 'ユーザー名の形式が不正です' }
     if (!privateKey) return { ok: false, message: '秘密鍵がありません' }
-    if (!fingerprint) return { ok: false, message: 'ホスト鍵のフィンガープリントが未確認です' }
+    if (!fingerprint) return { ok: false, message: 'ホスト鍵が未確認です。先に確認してください。' }
     const commands = buildHardenSshdCommands()
     return runSsh({ host, port, user, privateKey, knownHostFingerprint: fingerprint, command: commands.join('\n') })
   })

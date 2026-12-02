@@ -13,6 +13,7 @@ import { createHash } from 'crypto'
 import type { CloudCredentials } from './auth'
 import type { EnvSpec } from './spec'
 import { failureText } from '../../shared/failureText'
+import { cloudAuthFailure } from './authFailure'
 
 // ── APIエンドポイント定数（※実APIキーでの疎通時に要確認） ───────────────
 // AppRun API のベースURL。確定した実API仕様に合わせる。末尾スラッシュ付きのベース。
@@ -426,7 +427,7 @@ export class SakuraCloudClient {
       }
       if (r.ok) return { ok: true, status: r.status }
       if (r.status === 401 || r.status === 403) {
-        return { ok: false, status: r.status, message: '認証に失敗しました（アクセストークン/シークレットを確認してください）' }
+        return { ok: false, status: r.status, message: cloudAuthFailure('認証に失敗しました。APIキーを確認してください。', r) }
       }
       return { ok: false, status: r.status, message: `APIエラー（HTTP ${r.status}）` }
     } catch (e: any) {

@@ -7,10 +7,10 @@ const SHOWN_FAILED = 5
 export function imageTrashNote(total: number, failed: string[]): string {
   const moved = total - failed.length
   const head = moved > 0
-    ? `🗑 ${moved}件をゴミ箱へ移しました（Finder のゴミ箱から戻せます）。指摘もそのぶん減ります。`
-    : '⚠️ ゴミ箱へ移せませんでした。'
+    ? `${moved}件をゴミ箱へ移しました。Finder のゴミ箱から戻せます。`
+    : 'ゴミ箱へ移せませんでした。'
   if (failed.length === 0) return head
   const list = failed.slice(0, SHOWN_FAILED).map(f => `・${f}`).join('\n')
   const more = failed.length > SHOWN_FAILED ? `\n・ほか ${failed.length - SHOWN_FAILED} 件` : ''
-  return `${head}\n⚠️ ${failed.length} 件はゴミ箱へ移せませんでした:\n${list}${more}`
+  return `${head}\n${failed.length} 件はゴミ箱へ移せませんでした:\n${list}${more}`
 }

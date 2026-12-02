@@ -109,12 +109,12 @@ describe('readRecord: .sakuraide.json の publish.hanamii を読む。読めな�
     await expect(readHanamiiTeardownRecord(DIR)).rejects.toThrow()
     for (const bad of ['[]', 'null', '7', '"text"']) {
       metaText = bad
-      await expect(readHanamiiTeardownRecord(DIR), `${bad} は記録の形ではない`).rejects.toThrow('公開の記録の形を読めませんでした')
+      await expect(readHanamiiTeardownRecord(DIR), `${bad} は記録の形ではない`).rejects.toThrow('公開の記録を読めませんでした')
     }
     metaText = JSON.stringify({ publish: 'こわれた' })
-    await expect(readHanamiiTeardownRecord(DIR)).rejects.toThrow('公開の記録の形を読めませんでした')
+    await expect(readHanamiiTeardownRecord(DIR)).rejects.toThrow('公開の記録を読めませんでした')
     metaText = JSON.stringify({ publish: { hanamii: 'こわれた' } })
-    await expect(readHanamiiTeardownRecord(DIR)).rejects.toThrow('公開の記録の形を読めませんでした')
+    await expect(readHanamiiTeardownRecord(DIR)).rejects.toThrow('公開の記録を読めませんでした')
   })
 })
 
@@ -142,7 +142,7 @@ describe('仕様書の項目（10.4.3）', () => {
     expect(hanamiiTeardownSpec.hasWork(REC)).toBe(true)
     expect(hanamiiTeardownSpec.hasWork({ ...REC, projectId: null })).toBe(false)
     expect(HANAMII_TEARDOWN_WORDS.nothingToDo).toContain('プロジェクトIDが記録に無い')
-    expect(HANAMII_TEARDOWN_WORDS.nothingToDo).toContain('HANAMII の管理画面から削除してください')
+    expect(HANAMII_TEARDOWN_WORDS.nothingToDo).toContain('管理画面から削除してください')
   })
 
   it('★★ targets: 名前を出す（名前が無ければ projectId）。残りの印があるときは [] （プロジェクトはもう無い）', () => {
@@ -156,14 +156,22 @@ describe('仕様書の項目（10.4.3）', () => {
     const note = hanamiiTeardownSpec.leftoverNote!
     expect(note(REC)).toBeNull()
     expect(note({ ...REC, storageLeftoverBuckets: ['koto-data-x'] }))
-      .toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。残っている保存場所『koto-data-x』を削除します。')
+      .toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。残っている保存場所『koto-data-x』を削除します。')
     expect(note({ ...REC, storageLeftoverBuckets: ['koto-data-x', 'koto-data-y'] }))
-      .toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。残っている保存場所『koto-data-x』『koto-data-y』を削除します。')
+      .toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。残っている保存場所『koto-data-x』『koto-data-y』を削除します。')
     expect(note({ ...REC, storageLeftoverBuckets: [] }))
-      .toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。残っている保存場所を削除します。')
+      .toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。残っている保存場所を削除します。')
     for (const left of [[], ['koto-data-x']]) {
       expect(note({ ...REC, storageLeftoverBuckets: left }), '404 でも書かれる印なのに、消えたと言い切っている').not.toContain('すでに削除されています')
     }
+  })
+
+  it('★★★ H4 leftoverNote（混じり）: 設定にある A は「削除します」、設定にない B は「設定にありません。Koto からは削除しません。」（書き下し）', () => {
+    const note = hanamiiTeardownSpec.leftoverNote!
+    expect(note({ ...REC, storageLeftoverBuckets: ['a', 'b'] }, [{ bucket: 'a', prefix: 'p/' } as never]))
+      .toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。残っている保存場所『a』を削除します。'
+        + '保存場所『b』は設定（.sakura-cloud/env.json）に無いため、Koto から削除できません。'
+        + '残っていると月額が続きます。')
   })
 
   it('★★★ invoke: IPC は (projectDir, 認証, { confirmed, projectId }) の3つ。projectId は記録のもの。返り値はそのまま返す', async () => {
@@ -217,11 +225,10 @@ describe('トークンが見つからないときの案内（HANAMII_KEY_MISSING
   it('★★★ 同じ登録にトークンを入れ直す道と、登録を消したなら足し直しても使えない旨・管理画面で削除する道を言う', () => {
     const m = HANAMII_KEY_MISSING_MESSAGE
     expect(m).toContain('認証情報')
-    expect(m, '同じ登録に入れ直す道').toContain('公開に使った登録')
-    expect(m).toContain('入れ直し')
-    expect(m, '登録を消した人が、足し直して回り続けない').toContain('足し直しても使えません')
+    expect(m, '同じ登録に入れ直す道').toContain('「認証情報」で入れ直してください')
+    expect(m, '登録を消した人が、足し直して回り続けない（消した場合の道を別に言う）').toContain('登録を消した場合は')
     expect(m, '行き止まりの先（管理画面で削除する）').toContain('HANAMII の管理画面でプロジェクトを削除')
-    expect(m, '削除したあとに残りうる保存場所（月額が続く）の確かめ先').toContain('保存場所が残っていないかコントロールパネルで確かめて')
+    expect(m, '削除したあとに残りうる保存場所（月額が続く）の確かめ先').toContain('保存場所が残っていないかコントロールパネルで確認して')
   })
 
   it('★★ 「公開に使った」と言い切らない: tokenId の無い旧い記録で使用中のトークンも無い回にも、同じ文で足りる（事実と違う断定を持たない）', () => {
@@ -252,8 +259,8 @@ describe('B 確認の文: HANAMII の仕様書で', () => {
     expect(c.title).toBe('HANAMII の公開を破棄します')
     expect(c.confirmLabel).toBe('破棄する')
     expect(c.danger).toBe(true)
-    expect(paragraphs(c.body)[0]).toBe('対象のプロジェクト: 『myapp』')
-    expect(paragraphs(c.body)[1]).toBe("次を破棄します: HANAMII のプロジェクト『myapp』")
+    expect(c.target).toEqual({ label: 'プロジェクト', name: 'myapp' })
+    expect(paragraphs(c.body)[0]).toBe("次を破棄します:\n・HANAMII のプロジェクト『myapp』")
     expect(c.body).not.toContain('次を削除します')
   })
 
@@ -269,16 +276,18 @@ describe('B 確認の文: HANAMII の仕様書で', () => {
     expect(confirmOf().body).not.toContain('課金は止まります')
     const withStorage = confirmOf({ placements: [PLACEMENT_A] })
     expect(withStorage.body).not.toContain('課金は止まります')
-    expect(withStorage.body).toContain('保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。')
+    expect(withStorage.body).toContain('保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。')
   })
 
   it('★★★ B-3 保存場所1件: 「データも削除します」があり、「残ります」が無い（公開先だけで決まる。保存場所を片づける公開先）。名前を出す', () => {
     const c = confirmOf({ placements: [PLACEMENT_A] })
-    expect(c.body).toContain('💾 ')
+    // 消す保存場所の名前は先頭の段落が1回言う（💾 の段落は「…のデータも削除します。」を繰り返さない）
+    expect(c.body).toContain('次を破棄します:\n・HANAMII のプロジェクト『myapp』\n・保存場所『koto-data-a』のデータ')
+    expect(c.body).not.toContain('のデータも削除します')
     expect(c.body).toContain('koto-data-a')
-    expect(c.body).toContain('も削除します')
+    expect(c.body).toContain('保存場所も削除します')
     expect(c.body).not.toContain('残ります')
-    expect(c.body).toContain('保存場所『koto-data-a』にある、このプロジェクトのデータ')
+    expect(c.body).toContain('保存場所『koto-data-a』のデータ')
   })
 
   it('★★ B-2 保存場所2件: 2件とも名前を出す', () => {
@@ -289,30 +298,30 @@ describe('B 確認の文: HANAMII の仕様書で', () => {
 
   it('★★ B-4 ほかの公開先: 保存場所があるときだけ名前を出す。0件なら段落が出ない', () => {
     const others = ['📦 さくらのAppRun']
-    expect(confirmOf({ placements: [PLACEMENT_A], otherTargets: others }).body).toContain('📦 さくらのAppRun でも使っているため、そちらで公開中のアプリのデータも消えます')
+    expect(confirmOf({ placements: [PLACEMENT_A], otherTargets: others }).body).toContain('📦 さくらのAppRun でも使っているため、そのアプリのデータも消えます')
     expect(confirmOf({ placements: [], otherTargets: others }).body).not.toContain('📦 さくらのAppRun')
   })
 
   it('★★ B-8 元に戻せません: 保存場所0件では言わない。1件以上では、保存場所のデータについてだけ言う（プロジェクトそのものは言わない）', () => {
     const none = confirmOf().body
     expect(none).not.toContain('元に戻せません')
-    expect(paragraphs(none).pop()).toBe('よろしいですか？')
+    expect(paragraphs(none).pop()).toBe('次を破棄します:\n・HANAMII のプロジェクト『myapp』')
     const some = confirmOf({ placements: [PLACEMENT_A] }).body
-    expect(some).toContain('保存場所にあるデータの削除は元に戻せません。')
+    expect(some).toContain('保存場所のデータは元に戻せません。')
     expect(some).not.toContain('プロジェクトの削除は元に戻せません')
-    expect(paragraphs(some).pop()).toBe('保存場所にあるデータの削除は元に戻せません。破棄すると、保存場所は、ほかに使っているプロジェクトが無いときだけ止まります。よろしいですか？')
+    expect(paragraphs(some).pop()).toBe('保存場所のデータは元に戻せません。保存場所の課金は、ほかに使うプロジェクトが無いときだけ止まります。')
   })
 
-  it('★★ B-5 読めなかった材料の注意: settings は「保存場所の削除は行われません」（元に戻せませんも、ほかの公開先も足さない）', () => {
+  it('★★ B-5 読めなかった材料の注意: settings は「保存場所は削除されません」（元に戻せませんも、ほかの公開先も足さない）', () => {
     const c = confirmOf({ placementsUnreadable: true, placementsUnreadableCause: 'settings', otherTargets: ['📦 さくらのAppRun'] })
-    expect(c.body).toContain('保存場所の削除は行われません')
+    expect(c.body).toContain('削除されません')
     expect(c.body).not.toContain('元に戻せません')
     expect(c.body).not.toContain('📦 さくらのAppRun')
   })
 
   it('★★★ B-5 読めなかった材料の注意: call（問い合わせの失敗）は「名前を挙げられない保存場所は削除しません」と言う。「削除される場合があります」・元に戻せない・ほかの公開先のデータが消える、とは言わない（0.6.24 F-6）', () => {
     const c = confirmOf({ placementsUnreadable: true, placementsUnreadableCause: 'call', otherTargets: ['📦 さくらのAppRun'] })
-    expect(c.body).toContain('保存場所の設定を問い合わせられなかったため、保存場所の名前を挙げられません。名前を挙げられない保存場所は削除しません（使っていれば残り、月額が続きます）。')
+    expect(c.body).toContain('保存場所を確認できなかったため、削除しません。残っていると月額が続きます。')
     expect(c.body).not.toContain('削除される場合があります')
     expect(c.body).not.toContain('削除されたデータは元に戻せません')
     expect(c.body).not.toContain('ほかの公開先（')
@@ -322,26 +331,26 @@ describe('B 確認の文: HANAMII の仕様書で', () => {
 
   it('★★ B-5 ほかの公開先の記録を読めなかった注意: 例に HANAMII 自身を挙げない（Vercel・共用型・専有型。V5）', () => {
     const c = confirmOf({ otherTargetsUnreadable: true })
-    expect(c.body).toContain('ほかの公開先の記録を読めなかった')
-    expect(c.body).toContain('（Vercel・共用型・専有型など）')
-    expect(c.body).not.toContain('（HANAMII')
+    expect(c.body).toContain('ほかの公開先の記録を読めません')
+    expect(c.body).toContain('Vercel・共用型・専有型などが使っていると')
+    expect(c.body).not.toContain('保存場所を HANAMII')
   })
 
   it('★★★ B-9 保存場所だけが残った回: 先頭がプロジェクトの削除済みの文で、プロジェクト名の段落（「次を…します」）が無い。💾・元に戻せませんは変わらない', () => {
     const record = { ...REC, storageLeftoverBuckets: ['koto-data-a'] }
     const c = confirmOf({ record, placements: [PLACEMENT_A] })
     const ps = paragraphs(c.body)
-    expect(ps[1]).toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。残っている保存場所『koto-data-a』を削除します。')
+    expect(ps[0]).toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。残っている保存場所『koto-data-a』を削除します。')
     expect(c.body).not.toContain('次を破棄します')
     expect(c.body).not.toContain("HANAMII のプロジェクト『myapp』")
-    expect(c.body).toContain('💾 ')
-    expect(c.body).toContain('保存場所にあるデータの削除は元に戻せません')
+    expect(c.body).toContain('のデータも削除します')
+    expect(c.body).toContain('保存場所のデータは元に戻せません')
     expect(c.body).not.toContain('課金は止まります')
   })
 
   it('★★ B-9 名前が分からない回（[]）: 「残っている保存場所を削除します。」。印が無い回は変わらない', () => {
     const c = confirmOf({ record: { ...REC, storageLeftoverBuckets: [] } })
-    expect(paragraphs(c.body)[1]).toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。残っている保存場所を削除します。')
+    expect(paragraphs(c.body)[0]).toBe('前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。残っている保存場所を削除します。')
     expect(confirmOf().body).not.toContain('削除済みか見つからない状態でした')
   })
 
@@ -350,7 +359,7 @@ describe('B 確認の文: HANAMII の仕様書で', () => {
     const c = confirmOf({ record, placementsUnreadable: true, placementsUnreadableCause: 'settings' })
     expect(c.body).toContain('前回の破棄で、保存場所だけが残っています。')
     expect(c.body).not.toContain('残っている保存場所『koto-data-a』を削除します')
-    expect(c.body).toContain('保存場所の削除は行われません')
+    expect(c.body).toContain('削除されません')
   })
 })
 
@@ -371,7 +380,7 @@ describe('結果欄: HANAMII の返り値（受付済み・保存場所だけ残
 
   it('★★★ 受付済み（deletionAccepted）: 「破棄の途中です」。受付済みの文は1回だけ（message と警告で重ねない）。HANAMII はまだ消えていないので、HANAMII の管理画面へ案内する', () => {
     const h = render({ ok: false, appDeleted: false, deletionAccepted: true, message: HANAMII_DELETION_ACCEPTED_WARNING })
-    expect(text(h)).toContain('⏳ 破棄の途中です')
+    expect(text(h)).toContain('破棄の途中です')
     expect(count(text(h), HANAMII_DELETION_ACCEPTED_WARNING)).toBe(1)
     expect(text(h)).not.toContain('待ち切れずに止まりました') // 専有型の文（Koto が待ち切れなかったのではない）
     expect(text(h)).not.toContain('課金が続きます')
@@ -380,7 +389,7 @@ describe('結果欄: HANAMII の返り値（受付済み・保存場所だけ残
 
   it('★★★ 保存場所だけ残った回: 「破棄できませんでした」。残った保存場所の名前と月額が続くこと。保存場所はコントロールパネルへ案内し、HANAMII の管理画面へは案内しない（プロジェクトはもう無い）', () => {
     const h = render({ ok: false, appDeleted: true, remainingBuckets: ['koto-data-x', 'koto-data-y'], message: '保存場所を削除できませんでした' })
-    expect(text(h)).toContain('⚠️ 破棄できませんでした')
+    expect(text(h)).toContain('破棄できませんでした')
     expect(text(h)).toContain("保存場所『koto-data-x』（月額が続きます）")
     expect(text(h)).toContain("保存場所『koto-data-y』（月額が続きます）")
     expect(text(h)).toContain('破棄できずに残っているものがあります')
@@ -389,13 +398,13 @@ describe('結果欄: HANAMII の返り値（受付済み・保存場所だけ残
 
   it('★★ 全部片づいた回: 「破棄しました」。案内のリンクは出ない', () => {
     const h = render({ ok: true, appDeleted: true, executed: ['保存場所『koto-data-x』のデータを削除しました'] })
-    expect(text(h)).toContain('✅ 破棄しました')
+    expect(text(h)).toContain('破棄しました')
     expect(hrefs(h)).toEqual([])
   })
 
   it('★★ HANAMII のプロジェクトを消せなかった失敗（トークンが無い・断られた）: HANAMII の管理画面へ案内する。入口の案内文がそのまま出る', () => {
     const h = render(hanamiiTeardownSpec.failure('公開に使ったトークンが見つかりません'))
-    expect(text(h)).toContain('⚠️ 破棄できませんでした')
+    expect(text(h)).toContain('破棄できませんでした')
     expect(text(h)).toContain('公開に使ったトークンが見つかりません')
     expect(hrefs(h)).toEqual([SERVICE_URL])
   })

@@ -20,7 +20,7 @@ export function twinsRefusedMessage(twins: readonly string[]): string {
 }
 
 /** 複製があるか確かめられなかったとき（親フォルダの一覧を読めない・確かめる関数が投げた・形の違う答え）の断り。確かめられないまま破棄しない（安全側）。 */
-export const TWINS_UNKNOWN_MESSAGE = '同じ公開の記録を持つフォルダがあるか確かめられなかったため、何も破棄していません。'
+export const TWINS_UNKNOWN_MESSAGE = '同じ公開の記録を持つフォルダがあるか確認できなかったため、何も破棄していません。'
 
 /**
  * 断りの理由から、結果に書く文を決める。`twin`（フォルダ名が1件以上）だけが複製の文で、ほかは全部「確かめられなかった」の文

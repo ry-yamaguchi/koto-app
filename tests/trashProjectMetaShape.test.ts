@@ -47,7 +47,7 @@ function put(rel: string, content = 'x'): string {
   fs.writeFileSync(full, content)
   return full
 }
-const MESSAGE = '公開の記録（.sakuraide.json）を読めないため、移していません。記録を直してから、もう一度削除してください。'
+const MESSAGE = '公開の記録（.sakuraide.json）を読めないため、削除できません。記録を修正し、再度削除してください。'
 
 describe('★★★ 形の違う `.sakuraide.json` は断る。shell.trashItem は0回・フォルダも記録も動かない', () => {
   it('断りの文は、読めない記録のときと同じ文', () => {

@@ -268,8 +268,7 @@ describe('履歴の起点をつくる上限', () => {
   it('上限に当たったら、当たった事実と件数を言う', () => {
     const r = historyOriginSkipReason(HISTORY_ORIGIN_MAX_FILES + 1)
     expect(r).toContain(String(HISTORY_ORIGIN_MAX_FILES + 1))
-    expect(r).toContain(String(HISTORY_ORIGIN_MAX_FILES))
-    expect(r).toContain('取り込んだファイルはそのまま入っています')
+    expect(r).toContain('履歴には保存していません')
   })
 })
 
@@ -414,7 +413,7 @@ describe('この Koto が既に公開しているもの', () => {
 
   it('一言は、どのプロジェクトかを名指しする', () => {
     expect(managedNote('landingTEST')).toContain('landingTEST')
-    expect(managedNote('landingTEST')).toContain('このパソコン')
+    expect(managedNote('landingTEST')).toContain('この Mac')
   })
 })
 

@@ -14,8 +14,8 @@
 // そのまま公開先へ渡し切る。**ディスクにも env.json にも書かない。**
 // renderer には渡さない（main の中で完結させる）。
 
-import { failureText } from '../../shared/failureText'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { withFailureDetail } from '../../shared/failureText'
+import { wrapFailureText, joinFailureDetail } from '../../shared/failureDetail'
 import fs from 'fs'
 import path from 'path'
 import type { CloudCredentials } from './auth'
@@ -68,8 +68,8 @@ export function storageProjectNameOf(projectDir: string): string | null {
 }
 
 /** 目印を置けなかったときの、結果に出す警告（置けなくても公開は止めない。置き直しは、もう一度公開すること）。 */
-export function keepMarkerFailedNote(reason: string): string {
-  return `使用中であることを示すファイル（.koto-keep）を保存場所に置けませんでした（${reason}）。公開は続けました。もう一度公開すると、置き直します。`
+export function keepMarkerFailedNote(): string {
+  return '保存場所を使用中と示すファイル（.koto-keep）を置けませんでした。再度公開すると置き直します。'
 }
 
 /**
@@ -90,14 +90,13 @@ export async function issueStorageEnvFor(opts: {
     const spec = readSpec(opts.projectDir)
     const bucket = spec ? consentedBuckets(spec.persistence?.objectStorage)[0] : undefined
     if (!spec || !bucket) {
-      return { ok: false, reason: 'none', message: 'このプロジェクトには保存場所が用意されていません。' }
+      return { ok: false, reason: 'none', message: '保存場所が用意されていません。' }
     }
     const creds = loadCredentials()
     if (!creds) {
       return {
         ok: false, reason: 'error',
-        message: 'このアプリはデータの保存を使いますが、さくらのクラウドのAPIキーが未登録のため'
-          + '保存場所の設定を渡せません。「認証情報」でAPIキーを登録してください。',
+        message: 'さくらのクラウドのAPIキーが未登録のため、保存場所の設定を渡せません。「認証情報」で登録してください。',
       }
     }
     const storage = await createStorageAdapter(creds)
@@ -113,13 +112,13 @@ export async function issueStorageEnvFor(opts: {
       })
       // **最後の砦**（apply.ts と同じ）。秘密でない側に秘密が紛れていないか
       if (containsSecretEnv(publicVars)) {
-        return { ok: false, reason: 'error', message: '内部エラー: シークレットではない環境変数にシークレットが混ざっています。公開を中止しました。' }
+        return { ok: false, reason: 'error', message: joinFailureDetail('内部エラーのため、公開を中止しました。', 'シークレットではない環境変数にシークレットが混ざっています。') }
       }
       // 目印。prefix が無い（空）ものには置かない（共用型 apply.ts と同じ）
       let markerNote: string | undefined
       if (bucket.prefix) {
         try { await storage.putMarker(bucket.bucket, keepMarkerKey(bucket.prefix)) }
-        catch (e: any) { markerNote = wrapFailureText(failureText(e), t => keepMarkerFailedNote(t.replace(/。$/, ''))) }
+        catch (e: any) { markerNote = withFailureDetail(keepMarkerFailedNote(), e) }
       }
       return {
         ok: true,
@@ -138,7 +137,7 @@ export async function issueStorageEnvFor(opts: {
       await storage.dispose()
     }
   } catch (e: any) {
-    return { ok: false, reason: 'error', message: `保存場所のアクセスキーを用意できませんでした: ${failureText(e)}` }
+    return { ok: false, reason: 'error', message: withFailureDetail('保存場所のアクセスキーを用意できませんでした。', e) }
   }
 }
 
@@ -413,7 +412,7 @@ export async function teardownStorageForProject(opts: {
       storage = await createStorageAdapter(opts.creds)
     } catch (e: any) {
       // **中身を確かめられないなら消さない**（共用型 `cloud:teardown` と同じ言い方）。
-      return failed(placements, wrapFailureText(`保存場所『${placements[0].bucket}』に接続できないため、削除を中止しました: ${failureText(e, { readOnly: true })}`, t => [t, skippedNote].filter(Boolean).join('\n')), [], [])
+      return failed(placements, wrapFailureText(withFailureDetail(`保存場所『${placements[0].bucket}』に接続できないため、削除していません。残っていると月額が続きます。`, e), t => [t, skippedNote].filter(Boolean).join('\n')), [], [])
     }
   }
   try {
@@ -478,12 +477,12 @@ async function sweepKeys(
   try {
     all = await storage.listPermissions()
   } catch (e: any) {
-    return { warnings: [`保存場所のパーミッション（アクセスキー）の一覧を取得できなかったため、古いアクセスキーが残っているかもしれません: ${failureText(e, { readOnly: true })}`], complete: false }
+    return { warnings: [withFailureDetail('アクセスキーの一覧を確認できませんでした。古いアクセスキーが残っているかもしれません。', e)], complete: false }
   }
   const ids = permissionsForTarget({ all, projectName: target.projectName, target: target.target })
   let failed = 0
   for (const id of ids) {
     try { await storage.deletePermission(id) } catch { failed++ }
   }
-  return failed > 0 ? { warnings: [`保存場所のアクセスキーを${failed}件、無効にできませんでした`], complete: false } : { warnings: [], complete: true }
+  return failed > 0 ? { warnings: [`アクセスキー${failed}件を無効にできませんでした`], complete: false } : { warnings: [], complete: true }
 }

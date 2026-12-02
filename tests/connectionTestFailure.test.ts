@@ -64,11 +64,12 @@ for (const register of [
 ]) register({} as any)
 
 // ── 文（完全一致）。共通の層の読み取りの文 ──
-const T_OFFLINE = 'インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。'
-const T_TIMEOUT = '時間内に返事がありませんでした。混み合っているかもしれません。少し待ってから、もう一度お試しください。'
-const T_TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確かめてください。'
+const T_OFFLINE = 'インターネットに接続できませんでした。接続を確認し、再度お試しください。'
+const T_TIMEOUT = '時間内に返事がありませんでした。少し待って、再度お試しください。'
+const T_CUT = '通信が途中で切れました。少し待って、再度お試しください。'
+const T_TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確認してください。'
 // 書き込みの途中で切れたときの文（接続テストは読み取りなので、これは出さない）
-const T_WRITE_CUT = '通信が途中で切れました。操作が済んだかは確かめられていません。'
+const T_WRITE_CUT = '通信が途中で切れました。操作が済んだか確認できていません。'
 
 const AUTH = { token: 'tok', secret: 'sec' }
 
@@ -93,7 +94,7 @@ const UNKNOWN_MESSAGE = 'something odd happened'
 const SHAPES: Shape[] = [
   { name: '名前が引けない（cause.code が ENOTFOUND）', make: () => new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }), text: T_OFFLINE, detail: ['fetch failed', 'ENOTFOUND'] },
   { name: '時間切れ（AbortSignal.timeout の TimeoutError）', make: () => timeoutError, text: T_TIMEOUT, detail: ['aborted due to timeout'] },
-  { name: '途中で切れた（cause.code が ECONNRESET）', make: () => new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }), text: T_TIMEOUT, detail: ['fetch failed', 'ECONNRESET'] },
+  { name: '途中で切れた（cause.code が ECONNRESET）', make: () => new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } }), text: T_CUT, detail: ['fetch failed', 'ECONNRESET'] },
   { name: '証明書を確かめられない（cause.code が UNABLE_TO_VERIFY_LEAF_SIGNATURE）', make: () => new TypeError('fetch failed', { cause: { code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' } }), text: T_TLS, detail: ['fetch failed', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'] },
   { name: '見分けられない失敗（未知の英語）', make: () => new Error(UNKNOWN_MESSAGE), text: null, detail: [] },
 ]
@@ -152,10 +153,10 @@ const ENTRIES: Entry[] = [
   { name: 'Claude（モデル一覧）', channel: 'claude:models', run: () => messageOf('claude:models', 'sk-ant-test'), requests: [ANTHROPIC], raw: same },
   { name: 'HANAMII', channel: 'hanamii:testConnection', run: () => messageOf('hanamii:testConnection', 'hnm_test'), requests: ['GET hanamii.jp'], raw: same },
   { name: 'Vercel', channel: 'vercel:testConnection', run: () => messageOf('vercel:testConnection', 'vercel-test'), requests: ['GET api.vercel.com'], raw: same },
-  // さくらのクラウド: アプリの参照・コンテナレジストリの一覧・請求の参照の3つ（どれも読み取り）
-  { name: 'さくらのクラウド', channel: 'cloud:testConnection', run: () => checkMessagesOf('cloud:testConnection'), requests: [CLOUD, CLOUD, CLOUD], raw: same },
-  // 専有型: 上限の参照・コンテナレジストリの一覧・請求の参照の3つ（どれも読み取り）
-  { name: '専有型', channel: 'apprunDedicated:testConnection', run: () => checkMessagesOf('apprunDedicated:testConnection', AUTH), requests: [CLOUD, CLOUD, CLOUD], raw: same },
+  // さくらのクラウド: アプリの参照・コンテナレジストリの一覧・請求の参照・保存場所（サイト一覧）の参照の4つ（どれも読み取り）
+  { name: 'さくらのクラウド', channel: 'cloud:testConnection', run: () => checkMessagesOf('cloud:testConnection'), requests: [CLOUD, CLOUD, CLOUD, CLOUD], raw: same },
+  // 専有型: 上限の参照・コンテナレジストリの一覧・請求の参照・保存場所の参照の4つ（どれも読み取り）
+  { name: '専有型', channel: 'apprunDedicated:testConnection', run: () => checkMessagesOf('apprunDedicated:testConnection', AUTH), requests: [CLOUD, CLOUD, CLOUD, CLOUD], raw: same },
   // 専有型のゾーン一覧（読み取りだけ。接続テストと同じ画面で読み込まれる）
   { name: '専有型（ゾーン一覧）', channel: 'apprunDedicated:zones', run: () => messageOf('apprunDedicated:zones', AUTH), requests: [CLOUD], raw: same },
 ]

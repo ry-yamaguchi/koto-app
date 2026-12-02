@@ -8,7 +8,7 @@
 // アップロードは 2 段階: (1) createUpload でアップロード枠（uploadUrl）を取得し、
 // (2) uploadZip で外部ストレージへ直接 PUT する（このPUTには Authorization を付けない）。
 
-import { failureText } from '../../shared/failureText'
+import { failureText, withHttpDetail } from '../../shared/failureText'
 import { maskSecretShapes } from '../../shared/secretShapes'
 
 /** 既定の時間切れ（本文の読み取りまで含む）。 */
@@ -283,7 +283,7 @@ export class HanamiiClient {
       const r = await this.listWorkspaces()
       if (r.ok) return { ok: true, status: r.status }
       if (r.status === 401 || r.status === 403) {
-        return { ok: false, status: r.status, message: '認証に失敗しました（HANAMII のトークンを確認してください）' }
+        return { ok: false, status: r.status, message: withHttpDetail('認証に失敗しました。トークンを確認してください。', { status: r.status, body: r.data }) }
       }
       return { ok: false, status: r.status, message: hanamiiFailureMessage('接続', r) }
     } catch (e: any) {

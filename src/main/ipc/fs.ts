@@ -13,7 +13,7 @@ import { trashFs, trashCheckFs, trashProjectFs, renameFs } from './fsTrash'
 import { createProjectOnDisk } from '../projectCreateFs'
 import { writeFileIfUnchangedFs, readCheckFs } from '../writeIfUnchangedFs'
 import { readForWriteFixFs } from '../writeFixRead'
-import { failureText } from '../../shared/failureText'
+import { failureText, failureTextOr } from '../../shared/failureText'
 import { publishExcludedDirNames, excludedFileNames } from '../../shared/publishExclude'
 import { dialogStartDir, rememberedDirAfterPick } from './dialogStart'
 
@@ -236,7 +236,7 @@ export function publishedRecordsFs(workspaceDir: string): {
     }
     return { ok: true, projects }
   } catch (e: any) {
-    return { ok: false, projects: [], message: failureText(e, { readOnly: true }) }
+    return { ok: false, projects: [], message: failureTextOr(e, '公開の記録を読み込めませんでした。', { readOnly: true }) }
   }
 }
 

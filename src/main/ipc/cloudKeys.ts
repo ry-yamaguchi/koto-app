@@ -7,6 +7,7 @@ import {
   loadRegistryCredentials,
   clearRegistryCredentials,
 } from '../cloud/registry-auth'
+import { checkRegistryLogin } from '../cloud/registryLoginCheck'
 import type { IpcDeps } from './types'
 
 export function registerCloudKeysHandlers(_deps: IpcDeps) {
@@ -56,6 +57,10 @@ export function registerCloudKeysHandlers(_deps: IpcDeps) {
   // AI EngineのAPIキーやクラウドのトークン/シークレットが既にレンダラで扱われているのと
   // 同じトラストレベル（自社・サンドボックス済みレンダラ）であり許容する。
   ipcMain.handle('registry:loadKey', () => loadRegistryCredentials())
+
+  // 接続テスト。値は押した瞬間に画面から引数で受け、保存しない（掟4）。GET だけで、何も作らない・消さない。
+  ipcMain.handle('registry:testLogin', (_, name: string, user: string, password: string) =>
+    checkRegistryLogin({ name: String(name ?? ''), user: String(user ?? ''), password: String(password ?? '') }))
 
   // レジストリ認証情報を削除（使用中エントリが空 or 不完全になった時に認証情報モーダルから呼ぶ）
   ipcMain.handle('registry:clearKey', () => {

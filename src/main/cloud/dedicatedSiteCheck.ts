@@ -252,7 +252,7 @@ export async function checkDedicatedSite(projectDir: string, deps: SiteCheckDeps
   const record = readApprunDedicatedFs(projectDir)
   const host = (record.hosts ?? []).map(h => String(h ?? '').trim()).find(Boolean) ?? ''
   if (!host) {
-    return { ok: false, message: 'まだアプリを公開していません。手順8で公開してから、もう一度お試しください。' }
+    return { ok: false, message: 'まだ公開していません。公開してから確認してください。' }
   }
   const recorded = (record.lbAddresses ?? []).map(s => String(s ?? '').trim()).filter(Boolean)
   return { ok: true, ...(await runSiteCheck({ host, recorded }, deps)) }

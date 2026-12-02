@@ -97,7 +97,7 @@ describe('import:list / import:inspect / import:run の回線断', () => {
     expect(splitFailureDetail(r.message).detail).toContain('secure.sakura.ad.jp')
   })
 
-  it('★ import:run（書き込み）: 取り出しの途中で切れたら「済んだかは確かめられていません」', async () => {
+  it('★ import:run（書き込み）: 取り出しの途中で切れたら「済んだか確認できていません」', async () => {
     failFetch(Object.assign(new TypeError('fetch failed'), {
       cause: Object.assign(new Error(`read ECONNRESET`), { code: 'ECONNRESET' }),
     }))
@@ -105,7 +105,7 @@ describe('import:list / import:inspect / import:run の回線断', () => {
     const r = await call('import:run', { target: 'vercel', id: 'dpl_1', destDir: dest, token: 't' })
     expect(r.ok).toBe(false)
     const { text, detail } = splitFailureDetail(r.message)
-    expect(text).toContain('確かめられていません')
+    expect(text).toContain('確認できていません')
     expect(text).toContain('インポート先のフォルダ')
     expect(detail).toContain('ECONNRESET')
   })
@@ -125,7 +125,7 @@ describe('import:list / import:inspect / import:run の回線断', () => {
     const r = await call('import:run', { target: 'vercel', id: 'dpl_1', destDir: path.join(tmp, 'ok'), token: 't' })
     expect(r.ok).toBe(true)
     const { text, detail } = splitFailureDetail(r.historyNote)
-    expect(text).toMatch(/^🕘 履歴の起点は作れませんでした（ディスクの空きが足りません.*）。$/)
+    expect(text).toMatch(/^履歴に保存できませんでした。ディスクの空きが足りません/)
     expect(detail).toContain('ENOSPC')
     expect(r.historyNote.endsWith(detail)).toBe(true)
   })

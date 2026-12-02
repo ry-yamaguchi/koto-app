@@ -6,6 +6,7 @@ import { buildWebPageMarkdown, sanitizeFilename, WEB_FETCH_MAX_CHARS, CHUNK_MAX_
 import { getDefaultModel, modelLabel } from '../usage'
 import { setBaseline } from '../knowledgeBaseline'
 import { fingerprint } from '../../shared/freshness'
+import StatusIcon from './ui/StatusIcon'
 
 // 📚 さくらの資料パック（roadmap.md N-2）。
 // さくら公式ドキュメントの既定URLセット（ragPacks.ts）を「取り込む」ボタン一つで📚資料に一括登録する。
@@ -94,8 +95,8 @@ export default function KnowledgePacksTab({ apiKey, onUploaded }: Props) {
       ...s,
       running: false,
       notice: failedTitles.length === 0
-        ? `${successCount}件を取り込みました。取り込みが完了するまでしばらくお待ちください。`
-        : `${successCount}件を取り込みました（失敗: ${failedTitles.length}件）。失敗した分は再試行できます。`,
+        ? `${successCount}件を取り込みました。完了までしばらくかかります。`
+        : `${successCount}件を取り込みました。${failedTitles.length}件は失敗しました。`,
     }))
     if (successCount > 0 && failedTitles.length === 0) onUploaded()
   }
@@ -139,10 +140,10 @@ export default function KnowledgePacksTab({ apiKey, onUploaded }: Props) {
         <summary className="text-sm font-semibold text-ink cursor-pointer select-none">💰 費用の目安</summary>
         <div className="mt-2 space-y-1.5 text-xs text-ink-secondary leading-relaxed">
           <p>
-            この資料で増える費用: 会話1回あたり最大 約{costPerTurnYen.toFixed(1)}円
-            （{modelLabel(model)}・関連する話題のときだけ、最大{maxCharsPerTurn.toLocaleString()}字が追加されます）。
+            会話1回あたり最大 約{costPerTurnYen.toFixed(1)}円増えます
+            （{modelLabel(model)}・関連する話題のときだけ、最大{maxCharsPerTurn.toLocaleString()}字を追加）。
           </p>
-          <p>取り込むのは最初の一回だけです。会話のたびに資料の全文が送られることはありません（関係する部分だけが送られます）。</p>
+          <p>取り込みは最初の一回だけです。</p>
         </div>
       </details>
 
@@ -161,7 +162,7 @@ export default function KnowledgePacksTab({ apiKey, onUploaded }: Props) {
             {state.confirmReplace && (
               <div className="rounded-lg border border-brand-yellow/70 bg-elevated p-3 space-y-2">
                 <p className="text-xs text-ink leading-relaxed">
-                  ⚠️ 既存{state.confirmReplace.count}件（このパックで登録済みの資料）を削除して取り込み直します。元に戻せません。よろしいですか？
+                  このパックで登録済みの{state.confirmReplace.count}件を削除して取り込み直します。元に戻せません。
                 </p>
                 <div className="flex justify-between items-center">
                   <button onClick={() => cancelReplace(pack.id)} className="text-xs text-ink-secondary px-2 py-1 rounded-md hover:bg-overlay">キャンセル</button>
@@ -187,7 +188,7 @@ export default function KnowledgePacksTab({ apiKey, onUploaded }: Props) {
                 {state.results.map(r => (
                   <li key={r.url} className="py-1.5 flex items-start gap-2">
                     <span className="flex-none text-xs mt-0.5">
-                      {r.status === 'pending' ? '⏳' : r.status === 'ok' ? '✅' : '❌'}
+                      <StatusIcon kind={r.status === 'pending' ? 'wait' : r.status === 'ok' ? 'ok' : 'ng'} />
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs text-ink truncate" title={r.title}>{r.title}</p>
@@ -214,7 +215,7 @@ export default function KnowledgePacksTab({ apiKey, onUploaded }: Props) {
       })}
 
       <p className="text-[11px] text-ink-muted leading-relaxed">
-        取得したページは私的利用の範囲でご利用ください。資料には出典URLが記録されます。取り込んだ資料は、さくらのAI Engine（さくらインターネットのサーバー）に保存されます。
+        取得したページは私的利用の範囲で使ってください。資料と出典URLは、さくらのAI Engine（さくらインターネットのサーバー）に保存されます。
       </p>
     </div>
   )

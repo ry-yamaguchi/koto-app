@@ -102,7 +102,7 @@ beforeEach(() => {
           // 実物と同じく、出来事は chatStart の呼び出しのあとで流れてくる（session → result）
           setTimeout(() => {
             if (nextSessionFromSdk) streamListener?.({ kind: 'session', sessionId: nextSessionFromSdk, turn })
-            streamListener?.({ kind: 'result', costUsd: 0, durationMs: 1, isError: false, turn })
+            streamListener?.({ kind: 'result', totalCostUsd: 0, sessionId: null, resumedFrom: null, durationMs: 1, isError: false, turn })
           }, 0)
           return { ok: true }
         },
@@ -212,7 +212,7 @@ describe('「🗑 会話をクリア」の確定: 画面の会話を消すのと
     setClaudeSessionId(PROJECT, 'sess-old')
     const chat = renderChat(PROJECT)
     const clearMessages = vi.fn()
-    const outcome = await runClearConversation('この操作は元に戻せません。よろしいですか？', {
+    const outcome = await runClearConversation('元に戻せません。', {
       confirm: async () => true,
       clear: clearConversationAction({ clearMessages, forgetClaudeSession: chat.forgetClaudeSession }),
     })
@@ -229,7 +229,7 @@ describe('「🗑 会話をクリア」の確定: 画面の会話を消すのと
     setClaudeSessionId(PROJECT, 'sess-old')
     const chat = renderChat(PROJECT)
     const clearMessages = vi.fn()
-    const outcome = await runClearConversation('この操作は元に戻せません。よろしいですか？', {
+    const outcome = await runClearConversation('元に戻せません。', {
       confirm: async () => false,
       clear: clearConversationAction({ clearMessages, forgetClaudeSession: chat.forgetClaudeSession }),
     })
@@ -249,7 +249,7 @@ describe('「🗑 会話をクリア」の確定: 画面の会話を消すのと
 })
 
 describe('別のプロジェクトのターンの session は、いま見ているプロジェクトの番号にならない（掟11）', () => {
-  const resultOf = (turn: string) => ({ kind: 'result', costUsd: 0, durationMs: 1, isError: false, turn })
+  const resultOf = (turn: string) => ({ kind: 'result', totalCostUsd: 0, sessionId: null, resumedFrom: null, durationMs: 1, isError: false, turn })
 
   it('対照: 同じプロジェクトのままなら、届いた session が次の chatStart の resumeSessionId になる', async () => {
     setClaudeSessionId(PROJECT, 'sess-a-old')

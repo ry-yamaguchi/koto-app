@@ -75,36 +75,29 @@ export function storageNeedFor(opts: {
     if (opts.writesFiles && !targetKeepsData(opts.target)) {
       return {
         kind: 'will-lose-data',
-        note: 'データの保存を使い始めていますが、ファイルに直接書いている箇所が残っています。'
-          + 'この公開先では、そこに書いたデータは残りません（何もしなくても消えることがあります）。残りも書き直してください。',
+        note: 'ファイルに書いたデータは公開先では残りません。',
       }
     }
-    if (targetKeepsData(opts.target)) {
-      // 宣言はしているが、公開先自身も保持できる。用意しておけば公開先を
-      // 変えても引き継げるので、**用意する側に倒す**
-      return { kind: 'declared', note: 'このアプリはデータの保存を使います。' }
-    }
-    return { kind: 'declared', note: 'このアプリはデータの保存を使います。公開先ではファイルが消えるため、保存場所が必要です。' }
+    // 公開先自身が保持できる場合も、用意しておけば公開先を変えても引き継げるので、
+    // **用意する側に倒す**。見出し（データの保存）が言うので、文は出さない
+    return { kind: 'declared', note: '' }
   }
 
   if (opts.writesFiles) {
     if (targetKeepsData(opts.target)) {
-      return { kind: 'target-provides', note: 'この公開先ではファイルがそのまま残るため、追加の保存場所は必要ありません。' }
+      return { kind: 'target-provides', note: '追加の保存場所は必要ありません。' }
     }
     if (memory) {
       // ファイルへの書き込みと、メモリだけに持つ形の**両方**がある。片方だけを言うと、
       // 直したつもりで残りが消える（書き直しの依頼も両方の場所を渡す・storageNoticeText.ts）
       return {
         kind: 'will-lose-data',
-        note: 'このアプリは、ファイルにデータを書いている箇所と、入力されたデータをプログラムの中（メモリ）だけに持っている箇所があるようです。'
-          + 'この公開先では、どちらも再起動や公開し直しのたびに消えます（何もしなくても消えることがあります）。'
-          + '残したいときは、AI に「データの保存」を使う形へ書き直してもらってください。',
+        note: 'ファイルへの書き込みと、メモリだけのデータがあるようです。どちらも公開先では消えます。',
       }
     }
     return {
       kind: 'will-lose-data',
-      note: 'このアプリはファイルにデータを書いています。この公開先では、ファイルに書いたデータは残りません'
-        + '（何もしなくても消えることがあります）。保存場所を用意すれば、データが残るようになります。',
+      note: 'ファイルに書いたデータは、この公開先では残りません。',
     }
   }
 
@@ -114,9 +107,7 @@ export function storageNeedFor(opts: {
     return {
       kind: 'will-lose-data',
       memoryOnly: true,
-      note: 'このアプリは、入力されたデータをプログラムの中（メモリ）だけに持っているようです。'
-        + 'この公開先では、再起動や公開し直しのたびに消えます。'
-        + '残したいときは、AI に「データの保存」を使う形へ書き直してもらってください。',
+      note: 'メモリだけにデータを持っているようです。再起動や公開し直しで消えます。',
     }
   }
 
@@ -201,7 +192,7 @@ export function shouldOfferStorage(need: StorageNeed): boolean {
  * 変えられる」という Koto の良さが、データを持ったアプリでも崩れない。
  */
 export const STORAGE_PORTABLE_NOTE =
-  '公開先を変えても、保存場所のデータはそのまま引き継がれます。'
+  '公開先を変えても、データは引き継がれます。'
 
 /** アプリのコードが使う環境変数の名前（AIへの説明にも使う）。 */
 export const STORAGE_ENV_NAMES = Object.values(STORAGE_ENV)

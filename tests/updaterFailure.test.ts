@@ -48,8 +48,8 @@ import { initUpdater, checkForUpdatesNow, currentUpdateState, UPDATE_STATE_CHANN
 
 const auto = () => h.auto!
 
-const T_OFFLINE = '更新を確認できませんでした。インターネットに接続してから、もう一度お試しください。'
-const T_OTHER = '更新を確認できませんでした。しばらくしてから、もう一度お試しください。'
+const T_OFFLINE = '更新を確認できませんでした。接続を確認し、再度お試しください。'
+const T_OTHER = '更新を確認できませんでした。しばらくして再度お試しください。'
 const T_DEV = '開発中は更新を確認できません（パッケージ版でのみ動作します）。'
 
 /** 画面へ送られた (チャンネル, 状態) の一覧。 */

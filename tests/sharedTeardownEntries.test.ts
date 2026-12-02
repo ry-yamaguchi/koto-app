@@ -157,7 +157,12 @@ describe('F-3 入口ごとの呼び出しの形（この文字列のとおり）
     expect(count(DIALOG, 'useConfirmChoices()')).toBe(1)
     // 3A-5b: 破棄は、押す口 pressProjectDelete に渡す deps の teardown として 1 か所だけ呼ぶ
     // 第3引数 o は残りの段の印（plan.leftover）。渡さないと、残りの段の step に印と呼び名が付かない（0.6.24 A-5・U12）
-    expect(c).toContain('teardown: (d, ts, o) => teardownPublished(d, ts, { confirm, confirmWithChoices }, o),')
+    expect(c).toContain("teardown: (d, ts, o) => teardownPublished(d, ts, { confirm: askConfirm, confirmWithChoices: askConfirmWithChoices, onStart: () => setStage('teardown') }, o),")
+    // 直す前の形（確認の前から「破棄しています…」と言う・P-155）は戻さない
+    expect(c).not.toContain('teardownPublished(d, ts, { confirm, confirmWithChoices }, o)')
+    // 確認を出すたびに 'check' へ戻す（公開先が2つある回の2つ目の確認の間も）
+    expect(c).toContain("const askConfirm: typeof confirm = o => { setStage('check'); return confirm(o) }")
+    expect(c).toContain("const askConfirmWithChoices: typeof confirmWithChoices = o => { setStage('check'); return confirmWithChoices(o) }")
     expect(count(DIALOG, 'teardownPublished(')).toBe(1)
     for (const w of ['runTeardownFlow', 'electronFlowDeps', 'sharedTeardownSpec', 'cloud.teardown(', 'targets/shared']) expect(c, w).not.toContain(w)
     // 確認の要素 {element} は、窓（Modal）の外（後ろの兄弟）に描く。中に描くと、確認の背景を押した click がダイアログの背景まで届いて両方閉じる

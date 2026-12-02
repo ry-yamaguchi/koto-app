@@ -86,7 +86,7 @@ describe('WorkflowBar.tsx: 疎通確認タイムアウト時のインライン�
   const src = readCode('src/renderer/components/WorkflowBar.tsx')
 
   it('タイムアウト文言が実在する', () => {
-    expect(src).toContain('サーバーの起動を確認できませんでした。下のターミナルにエラーが出ていないか確認してください')
+    expect(src).toContain('サーバーの起動を確認できませんでした。ターミナルのエラーを確認してください。')
   })
 
   it('showPortHint パネルが表示条件として実在する', () => {

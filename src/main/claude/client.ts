@@ -16,7 +16,7 @@
 
 import * as fs from 'fs'
 import { spawn } from 'child_process'
-import { failureText } from '../../shared/failureText'
+import { failureText, withHttpDetail } from '../../shared/failureText'
 
 /** Anthropic API のベースURL。 */
 export const ANTHROPIC_API_BASE = 'https://api.anthropic.com'
@@ -59,23 +59,24 @@ export function parseAnthropicModels(json: unknown): AnthropicModelInfo[] {
 
 /** HTTPステータスから日本語のエラーメッセージを組み立てる（純粋）。
  *  401はキー再発行への誘導（既存 aiTools.ts の formatChatError のトーンを踏襲）。 */
-export function describeClaudeError(status: number): string {
+export function describeClaudeError(status: number, body?: unknown): string {
   if (status === 401) {
-    return (
-      'APIキーが認証されませんでした（401）。キーが無効・失効した可能性があります。\n\n' +
+    return withHttpDetail(
       // W-11: 登録画面（CredentialsModal.tsx）と同じ語順「Claude Console（platform.claude.com）」に揃える。
-      '🔑 Claude Console（platform.claude.com）でキーを確認し、うまくいかない場合は新しいキーを発行して入れ直してください。\n' +
-      '（「🔌 接続テスト」で有効かどうか再確認できます）'
+      // この文は「🔌 接続テスト」の結果として出るので、接続テストを押すようには言わない。
+      'APIキーが認証されませんでした（401）。Claude Console（platform.claude.com）でキーを確認してください。' +
+      '直らなければ、新しいキーを発行して入れ直してください。',
+      { status, body },
     )
   }
   if (status === 403) {
-    return 'アクセスが拒否されました（403）。APIキーの権限・組織の設定を確認してください。'
+    return withHttpDetail('アクセスが拒否されました（403）。APIキーの権限・組織の設定を確認してください。', { status, body })
   }
   if (status === 429) {
-    return 'リクエストが多すぎます（429）。しばらく待ってから、もう一度お試しください。'
+    return 'リクエストが多すぎます（429）。しばらく待って、再度お試しください。'
   }
   if (status >= 500) {
-    return `Anthropic 側で問題が発生しています（HTTP ${status}）。しばらく待ってから、もう一度お試しください。`
+    return `Anthropic 側で問題が発生しています（HTTP ${status}）。しばらく待って、再度お試しください。`
   }
   return `接続に失敗しました（HTTP ${status}）`
 }
@@ -164,9 +165,9 @@ export async function checkClaudeBinary(): Promise<{ ok: boolean; version?: stri
       try { child.kill('SIGKILL') } catch { /* 既に終了 */ }
       finish({
         ok: false,
-        message: `バイナリの起動がタイムアウトしました（${BINARY_CHECK_TIMEOUT_MS / 1000}秒）。`
-          + 'インストール直後は macOS の確認に時間がかかることがあります。'
-          + 'アプリを開き直してもう一度お試しください。',
+        message: `Claude の起動が時間切れになりました（${BINARY_CHECK_TIMEOUT_MS / 1000}秒）。`
+          + 'インストール直後は macOS の確認に時間がかかることがあるため、'
+          + 'アプリを開き直して再度お試しください。',
       })
     }, BINARY_CHECK_TIMEOUT_MS)
     child.stdout?.on('data', d => { out += d })
@@ -200,7 +201,7 @@ export async function testAnthropicKey(key: string): Promise<{ ok: boolean; mode
     const text = await res.text()
     let json: unknown = null
     try { json = text ? JSON.parse(text) : null } catch { json = null }
-    if (!res.ok) return { ok: false, message: describeClaudeError(res.status) }
+    if (!res.ok) return { ok: false, message: describeClaudeError(res.status, json) }
     const modelCount = parseModelsCount(json)
     return { ok: true, modelCount: modelCount ?? 0 }
   } catch (e: any) {
@@ -229,7 +230,7 @@ export async function listAnthropicModels(key: string): Promise<{ ok: boolean; m
     const text = await res.text()
     let json: unknown = null
     try { json = text ? JSON.parse(text) : null } catch { json = null }
-    if (!res.ok) return { ok: false, message: describeClaudeError(res.status) }
+    if (!res.ok) return { ok: false, message: describeClaudeError(res.status, json) }
     return { ok: true, models: parseAnthropicModels(json) }
   } catch (e: any) {
     return { ok: false, message: failureText(e, { readOnly: true }) }

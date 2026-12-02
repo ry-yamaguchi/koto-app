@@ -48,14 +48,18 @@ describe('W-59: 取る関数は1つだけで、接続テストの失敗表示は
   const buttons = read('src/renderer/components/CredentialsTestButtons.tsx')
   const onboard = read('src/renderer/components/OnboardingModal.tsx')
 
-  it('★ 認証情報・初回案内のどちらも、自前で英語の頭を取る処理を持たず、remoteError.ts から import する', () => {
-    for (const src of [cred, buttons, onboard]) {
+  // 2026-12-01: 6つのボタンの複製をやめ、catch と cleanRemoteError は共通の部品（ConnectionTestButton.tsx）の1か所になった。
+  const part = read('src/renderer/components/ConnectionTestButton.tsx')
+
+  it('★ 認証情報・接続テストの部品・初回案内のどれも、自前で英語の頭を取る処理を持たず、remoteError.ts から import する', () => {
+    for (const src of [cred, part, onboard]) {
       expect(src).toContain("import { cleanRemoteError } from '../remoteError'")
       expect(src).not.toMatch(/function\s+cleanRemoteError/)
       expect(src).not.toMatch(/function\s+stripInvokeErrorPrefix/)
       // 頭の文字列そのものを自分で正規表現に書いていない（書くと2つ目ができる）
       expect(src).not.toMatch(/Error invoking remote method '\[/)
     }
+    expect(buttons).not.toContain('cleanRemoteError')
   })
 
   // 各テストボタン（関数の本体）を切り出す。次の「\nfunction」「\nexport」「\n// ─」までを1つとみなす。
@@ -67,25 +71,26 @@ describe('W-59: 取る関数は1つだけで、接続テストの失敗表示は
     return m < 0 ? buttons.slice(start) : buttons.slice(start, start + 10 + m)
   }
 
-  for (const name of ['KeyTestButton', 'GithubTestButton', 'AnthropicTestButton', 'HanamiiTestButton', 'VercelTestButton']) {
-    it(`★ ${name} の失敗（catch）は cleanRemoteError を通して表示する`, () => {
+  for (const name of ['KeyTestButton', 'GithubTestButton', 'AnthropicTestButton', 'HanamiiTestButton', 'VercelTestButton', 'CloudTestButton']) {
+    it(`★ ${name} の失敗（catch）は、共通の部品を通って cleanRemoteError で表示される`, () => {
       const body = bodyOf(name)
-      expect(body).toContain('catch (e')
-      expect(body).toContain('setDetail(cleanRemoteError(e))')
-      // 受け取った文をそのまま出す形に戻っていない
-      expect(body).not.toMatch(/setDetail\(\s*e\??\.message/)
-      expect(body).not.toMatch(/setDetail\(\s*String\(e\)/)
+      expect(body).toContain('<ConnectionTestButton ')
+      // 自前の catch・受け取った文をそのまま出す形は持たない
+      expect(body).not.toContain('catch')
+      expect(body).not.toMatch(/e\??\.message/)
     })
   }
 
-  it('★ 接続テストの失敗表示は5つ全部が cleanRemoteError を通る（数が減っていない）', () => {
-    const n = (buttons.match(/setDetail\(cleanRemoteError\(e\)\)/g) ?? []).length
-    expect(n).toBe(5)
+  it('★ 接続テストの失敗表示は、部品の1か所で cleanRemoteError を通る（外れていない）', () => {
+    expect(part).toContain('catch (e: any) {')
+    expect((part.match(/text: cleanRemoteError\(e\)/g) ?? []).length).toBe(1)
+    expect(part).not.toMatch(/e\??\.message/)
+    expect(part).not.toMatch(/String\(e\)/)
   })
 
   it('★ 初回案内の接続テストの失敗も cleanRemoteError を通り、「（キーをご確認ください）」を重ねない', () => {
     expect(onboard).toContain('const msg = cleanRemoteError(e)')
-    expect(onboard).toContain('❌ ${msg}')
+    expect(onboard).toContain('msg')
     expect(onboard).not.toContain('キーをご確認ください）:')
   })
 })

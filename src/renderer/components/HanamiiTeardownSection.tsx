@@ -49,11 +49,11 @@ function HanamiiTeardownView({ view }: { view: TeardownView }) {
  * 削除の記録をここへ渡す（公開の記録は HanamiiOpResult が描く）。
  */
 export function HanamiiTeardownResult({ rec }: { rec: ProjectOpRecordShape }) {
-  // 「Koto の終了で止まりました」の知らせは、記録の startedAt が識別子（始まった時刻ではない）。最後に分かった時刻で言い、「に始まった操作」とは言わない。
-  const caption = isStoppedByQuit(rec.result) ? stoppedWhenText(rec.finishedAt) : `${clockText(rec.startedAt)} に始まった操作`
+  // 「Koto の終了で止まりました」の知らせは、記録の startedAt が識別子（始まった時刻ではない）。最後に分かった時刻で言い、「開始」とは言わない。
+  const caption = isStoppedByQuit(rec.result) ? stoppedWhenText(rec.finishedAt) : `${clockText(rec.startedAt)}開始`
   return (
     <div className="space-y-2">
-      <p className="text-[11px] text-ink-muted">🗑 破棄の結果（{caption}）</p>
+      <p className="text-[11px] text-ink-muted">破棄の結果（{caption}）</p>
       <HanamiiTeardownView view={resumedTeardownView('hanamii', rec.result)} />
     </div>
   )
@@ -116,7 +116,7 @@ export default function HanamiiTeardownSection({ projectDir, locked, ops, onStar
     } catch (e: any) {
       if (stale()) return
       if (began) await ops.sync()
-      showIfUnrecorded(hanamiiTeardownSpec.toView(hanamiiTeardownSpec.failure(`破棄処理でエラーが発生しました: ${teardownFailureText(e)}`)))
+      showIfUnrecorded(hanamiiTeardownSpec.toView(hanamiiTeardownSpec.failure(teardownFailureText(e))))
     } finally {
       startedRef.current = false
       if (began && !stale()) onFinished()

@@ -30,7 +30,7 @@ import { DATA_LAYER_FILE, DATA_LAYER_FILE_CJS } from './objectStorage'
 /** 原因（failureText の結果など）に前置きと結びを付ける。
  *  原因が日本語の文（「。」で終わる。案内も含む）なら、括弧に入れず前置きのあとに続け、結びは足さない（案内の二重・括弧の入れ子を避ける）。
  *  短い言葉だけの原因は、今までどおり括弧に入れて結びを足す。原因が無ければ結びだけ。詳細（原文）は最後の行に残る。 */
-export function withCauseOrRetry(shown: string, lead: string, retry = '少し待ってから、もう一度お試しください。'): string {
+export function withCauseOrRetry(shown: string, lead: string, retry = '再度お試しください。'): string {
   return wrapFailureText(shown, t => {
     const cause = t.trim()
     if (cause.length === 0) return `${lead}。${retry}`
@@ -81,10 +81,10 @@ export function storagePreparedText(
   file?: string | null,
 ): string {
   const name = typeof file === 'string' && file.length > 0 ? file : null
-  const layer = !placed ? ''
-    : name ? `${name} もプロジェクトに置きました。`
-    : 'データ保存用のファイル（koto-data）もプロジェクトに置きました。'
-  return `保存場所『${bucket}』を用意しました。${layer}次に公開すると、アプリから読み書きできるようになります。`
+  const placedFile = name ?? 'データ保存用のファイル（koto-data）'
+  return placed
+    ? `保存場所『${bucket}』を用意し、${placedFile} をプロジェクトに置きました。公開すると利用できます。`
+    : `保存場所『${bucket}』を用意しました。公開すると利用できます。`
 }
 
 /** 依頼文で必ず添える「アプリの形を変えない」お願い。**ここを削らないこと。**
@@ -213,13 +213,11 @@ export function dataLayerUpdateLine(
 ): string {
   if (!layer || layer.ok !== true) return ''
   const name = typeof layer.file === 'string' && layer.file.length > 0 ? layer.file : 'koto-data'
-  if (layer.replaced === true) return `🔄 ${name} を新しいバージョンに差し替えました。`
+  if (layer.replaced === true) return `${name} を更新しました。`
   if (layer.needsUpdate === true) {
     // 画面には素のテキストとして出る（StorageNotice.tsx の <p>{checkLine}</p>）。
     // **Markdown 記法を使わない**——アスタリスクがそのまま見える（このファイル冒頭の決まり）。
-    return `ℹ️ ${name} は Koto が置いたバージョンか分からなかったので、そのままにしました。`
-      + '新しいバージョンには、混み合ったときのやり直しと、同時更新の検知が入っています。'
-      + '入れ替えてよいか分からないときは、Koto に相談してください。'
+    return `データ保存用のファイル（${name}）が古い可能性があります。AI に確認してください。`
   }
   return ''
 }
@@ -271,50 +269,39 @@ export function rewriteCheckDone(scan: RewriteScan | null | undefined): boolean 
   return scan.usesDataLayer === true
 }
 
+/** 「書き直せたか確かめる」で、ファイルへの書き込みやメモリだけのデータが残っているときの文。場所は枠の上の一覧が出す。 */
+const STILL_NOT_REWRITTEN = 'まだ書き直されていません。AI に再度依頼してください。'
+
 export function rewriteCheckLine(scan: RewriteScan | null | undefined): string {
   if (!scan || !Array.isArray(scan.writesFiles)) {
-    return 'ℹ️ 確かめられませんでした。少し待ってから、もう一度お試しください。'
+    return '確認できませんでした。再度「🔎 書き直せたか確かめる」を押してください。'
   }
   const sites = validSites(scan.writesFiles)
   // メモリだけに持つ形が残っていれば、同じく「まだ」と名指しする（2026-10-01）。
   // 言わないと、AI が「完了しました」と答えたのに何も変わっていないとき、下の
   // 「書き込みは見つかりませんでしたが…」に落ちて、場所を示せない
   const inMemory = validSites(scan.keepsInMemory)
-  if (sites.length > 0 && inMemory.length > 0) {
-    return `❌ まだ書き直されていません（${describeWriteSites(sites)} にファイルへの書き込みが、`
-      + `${describeWriteSites(inMemory)} にメモリだけにデータを持っている箇所が残っています）。AI にもう一度お願いしてください。`
-  }
-  if (sites.length > 0) {
-    return `❌ まだ書き直されていません（${describeWriteSites(sites)} に残っています）。AI にもう一度お願いしてください。`
-  }
-  if (inMemory.length > 0) {
-    return `❌ まだ書き直されていません（${describeWriteSites(inMemory)} に、メモリだけにデータを持っている箇所が残っています）。AI にもう一度お願いしてください。`
-  }
+  if (sites.length > 0 || inMemory.length > 0) return STILL_NOT_REWRITTEN
   // **見られなかった範囲があるなら、断定しない**（2026-09-23 検分）。
   // 大きすぎるファイル・深いフォルダは走査を打ち切っている。それを
   // 「見つかりませんでした」と言い切ると、調べていないものを済んだ扱いにする
   if (scan.truncated === true) {
-    return 'ℹ️ 全部は調べられませんでした（大きなファイルや深いフォルダは見ていません）。'
-      + '調べられた範囲では、ファイルへの書き込みは残っていません。'
+    return '全部は確認できませんでした。確認できた範囲では、ファイルへの書き込みは残っていません。'
   }
   // **書き込みが消えただけでは、書き直せたことにならない。** koto-data を
   // 使っている箇所が1つも無いなら、保存そのものが無くなった可能性がある
   if (scan.usesDataLayer !== true) {
-    return 'ℹ️ ファイルへの書き込みは見つかりませんでしたが、データの保存を使っている箇所も見つかりません。'
-      + '保存が必要なら、AI にもう一度お願いしてください。'
+    return 'ファイルへの書き込みも、データの保存を使う箇所も見つかりません。保存が必要なら、AI に依頼してください。'
   }
   // koto-data を使っていて、書き込みも消えている。ただし**メモリだけに持つ箇所が残っている**ときは、
   // それを黙らない（警告にはしない＝キャッシュのこともあるので、場所を名指しして確かめてもらう）。
   // 先頭は ✅ のまま——✅ かどうかの判断は rewriteCheckDone が持つ（掟10）
   const beside = validSites(scan.memoryNotWarned)
   if (beside.length > 0) {
-    return '✅ ファイルへの書き込みは見つかりませんでした。'
-      + `ただし ${describeWriteSites(beside)} に、メモリ（変数や配列）だけにデータを持っている箇所が残っています。`
-      + 'キャッシュなど、消えてもよい一時的な置き場なら、そのままで問題ありません。'
-      + '入力されたデータを持っているなら、まだ消える形です。'
-      + `チャットで AI に「${describeWriteSites(beside)} のデータを、データの保存（koto-data）で保存する形に書き直して」と頼んでください。`
+    // 場所は、画面の「メモリだけのデータ」の行と「AIに依頼」ボタン（依頼文に場所が入る）が言う
+    return 'ファイルへの書き込みはありませんでした。メモリに保持しているデータがあります。再起動後も使うデータなら、AI に依頼してください。'
   }
-  return '✅ 書き直せています。ファイルへの書き込みは見つかりませんでした。'
+  return '書き直せています。'
 }
 
 /**
@@ -332,12 +319,25 @@ export function storageNoticeHeadline(opts: { hasPlacement: boolean; warn: boole
   const guess = opts?.guess === true
   if (hasPlacement && warn) {
     return guess
-      ? '⚠️ 保存場所は用意済み・コードの書き直しが残っているかもしれません'
-      : '⚠️ 保存場所は用意済み・コードの書き直しが残っています'
+      ? '保存場所は用意済み。書き直しが残っているかもしれません'
+      : '保存場所は用意済み。書き直しが残っています'
   }
   if (hasPlacement) return '💾 データの保存（用意済み）'
-  if (warn) return guess ? '⚠️ データが消えるかもしれません' : '⚠️ データが消えてしまいます'
+  if (warn) return guess ? 'データが消えるかもしれません' : 'データが消えてしまいます'
   return '💾 データの保存'
+}
+
+/**
+ * 枠の頭に出す「理由の1文」（純関数）。保存場所を用意済みで書き直しが残る回（断定の版）は、見出し（書き直しが残っています）と
+ * 「ファイルへの書き込み: 場所」の行が同じことを言うので、出さない（同じことを3回言っていた）。推定の版（メモリだけ）は、理由が文にしか無いので出す。
+ */
+export function storageNeedNoteLine(
+  need: { kind: string; note?: string; memoryOnly?: boolean },
+  opts: { hasPlacement: boolean },
+): string {
+  const note = need.note ?? ''
+  if (opts.hasPlacement && need.kind === 'will-lose-data' && need.memoryOnly !== true) return ''
+  return note
 }
 
 /**
@@ -349,7 +349,7 @@ export const STORAGE_REWRITE_REMAINING = ''
 
 /**
  * 上の文の**推定版**（警告の理由が「メモリだけに持っていそう」だけのとき）。
- * 見出しが「〜かもしれません」と言った直後に「あとは書き直しだけ」と言い切らない（2026-10-01 検分2巡目）。
+ * 見出しが「〜かもしれません」と言い、箇所の一覧が下に出るので、文は空にした（2026-12-01）。
+ * 断定の版（上）と同じく、空のときは呼ぶ側が段落ごと出さない。
  */
-export const STORAGE_REWRITE_MAYBE_REMAINING =
-  'メモリだけにデータを持っている箇所が残っていないか、下の案内で確かめてください。'
+export const STORAGE_REWRITE_MAYBE_REMAINING = ''

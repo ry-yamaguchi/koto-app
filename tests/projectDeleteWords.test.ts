@@ -20,14 +20,15 @@ const wordsOf = (targets: PublishTargetKind[], sharedLeftover: SharedLeftover | 
 
 // 公開のある回の文は、1文字も変えない（もとのダイアログの文）
 const PUBLIC = {
-  label: '公開も一緒に破棄する',
-  on: '先に公開を破棄してから、フォルダをゴミ箱へ移します。破棄に失敗したときは削除しません。',
-  off: '公開はそのまま残ります。フォルダを消すと「どこに何を公開したか」の記録も消えるため、あとから Koto では破棄できなくなります。',
-  running: '公開を破棄しています…',
+  label: '公開を停止し削除する',
+  on: '失敗したときは、プロジェクトを削除しません。',
+  off: '公開されたものは削除されません。今後 Koto からは破棄できません。',
+  running: '公開を停止しています…',
 }
-const ON_PLAIN = '先に破棄してから、フォルダをゴミ箱へ移します。破棄に失敗したときは削除しません。'
-const OFF_PLAIN = 'フォルダを消すと記録も消えるため、あとから Koto では破棄できなくなります。'
-const CHOOSE = (r: string) => ` コンテナレジストリ『${r}』を消すかは、次の確認で選べます。`
+const ON_PLAIN = '失敗したときは、プロジェクトを削除しません。'
+const offFor = (noun: string) => `${noun}は削除されません。今後 Koto からは破棄できません。` // 何が残るかを言う
+const OFF_PLAIN = offFor('保存場所')
+const CHOOSE = (r: string) => `コンテナレジストリ『${r}』を消すかは、次の確認で選べます。`
 
 describe('T-A5 projectDeleteCheckWords: チェックの文（公開のある回は今のまま・公開していない回は残りの呼び名で言う）', () => {
   it.each([
@@ -38,39 +39,39 @@ describe('T-A5 projectDeleteCheckWords: チェックの文（公開のある回�
     ['HANAMII の行と保存場所（段が2つ）', ['hanamii'] as PublishTargetKind[], left({ placements: [A] })],
     ['HANAMII の行と借り手のいないレジストリ', ['hanamii'] as PublishTargetKind[], left({ registryName: 'reg', registryOrigin: 'adopted' })],
     ['何も無い（段が無い）', [] as PublishTargetKind[], null],
-  ])('★★★ 公開あり: %s → 今の文のまま（1文字も変えない）。実行中は「公開を破棄しています…」', (_n, targets, sharedLeftover) => {
+  ])('★★★ 公開あり: %s → 「公開を停止し削除する」の文。実行中は「公開を停止しています…」', (_n, targets, sharedLeftover) => {
     expect(wordsOf(targets, sharedLeftover)).toEqual(PUBLIC)
   })
 
-  it('★★★ 保存場所だけ → 「保存場所も一緒に破棄する」。オフの説明は、公開の記録が無いので「記録」と言う。実行中は「破棄しています…」', () => {
-    expect(wordsOf([], left({ placements: [A] }))).toEqual({ label: '保存場所も一緒に破棄する', on: ON_PLAIN, off: OFF_PLAIN, running: '破棄しています…' })
+  it('★★★ 保存場所だけ → 「保存場所を削除する」。オフの説明は、公開が無いので「保存場所は削除されません」と言う。実行中は「削除しています…」', () => {
+    expect(wordsOf([], left({ placements: [A] }))).toEqual({ label: '保存場所を削除する', on: ON_PLAIN, off: OFF_PLAIN, running: '削除しています…' })
   })
 
   it('★★★ Vercel・レンタルサーバの行と保存場所 → 公開していない回（teardown は共用型の段1つだけ。facts.targets が空かどうかで決めない）', () => {
-    expect(wordsOf(['vercel'], left({ placements: [A] }))).toEqual({ label: '保存場所も一緒に破棄する', on: ON_PLAIN, off: OFF_PLAIN, running: '破棄しています…' })
-    expect(wordsOf(['sakura-rental', 'vercel'], left({ placements: [A] })).label).toBe('保存場所も一緒に破棄する')
+    expect(wordsOf(['vercel'], left({ placements: [A] }))).toEqual({ label: '保存場所を削除する', on: ON_PLAIN, off: OFF_PLAIN, running: '削除しています…' })
+    expect(wordsOf(['sakura-rental', 'vercel'], left({ placements: [A] })).label).toBe('保存場所を削除する')
   })
 
   it('★★★ 借り手のいないレジストリだけ: owned は確認の既定がオンなので、確認で選べるとは言わない。adopted・unknown は既定オフなので、オンの説明に足す', () => {
-    expect(wordsOf([], left({ registryName: 'reg', registryOrigin: 'owned' }))).toEqual({ label: 'コンテナレジストリも一緒に破棄する', on: ON_PLAIN, off: OFF_PLAIN, running: '破棄しています…' })
+    expect(wordsOf([], left({ registryName: 'reg', registryOrigin: 'owned' }))).toEqual({ label: 'コンテナレジストリを削除する', on: ON_PLAIN, off: offFor('コンテナレジストリ'), running: '削除しています…' })
     for (const origin of ['adopted', 'unknown'] as const) {
-      expect(wordsOf([], left({ registryName: 'reg', registryOrigin: origin })), origin).toEqual({ label: 'コンテナレジストリも一緒に破棄する', on: ON_PLAIN + CHOOSE('reg'), off: OFF_PLAIN, running: '破棄しています…' })
+      expect(wordsOf([], left({ registryName: 'reg', registryOrigin: origin })), origin).toEqual({ label: 'コンテナレジストリを削除する', on: ON_PLAIN + CHOOSE('reg'), off: offFor('コンテナレジストリ'), running: '削除しています…' })
     }
   })
 
-  it('★★ 保存場所とレジストリの両方 →「保存場所・コンテナレジストリも一緒に破棄する」。借り物なら確認で選べると足す', () => {
-    expect(wordsOf([], left({ placements: [A], registryName: 'reg', registryOrigin: 'owned' })).label).toBe('保存場所・コンテナレジストリも一緒に破棄する')
+  it('★★ 保存場所とレジストリの両方 →「保存場所・コンテナレジストリを削除する」。借り物なら確認で選べると足す', () => {
+    expect(wordsOf([], left({ placements: [A], registryName: 'reg', registryOrigin: 'owned' })).label).toBe('保存場所・コンテナレジストリを削除する')
     expect(wordsOf([], left({ placements: [A], registryName: 'reg', registryOrigin: 'adopted' })).on).toBe(ON_PLAIN + CHOOSE('reg'))
   })
 
   it('★★ 借り手のいるレジストリと保存場所 → 呼び名は「保存場所」だけ。数えないレジストリのことは言わない', () => {
-    expect(wordsOf([], left({ placements: [A], registryName: 'reg', registryOrigin: 'adopted', registryUsers: ['reminder'] }))).toEqual({ label: '保存場所も一緒に破棄する', on: ON_PLAIN, off: OFF_PLAIN, running: '破棄しています…' })
+    expect(wordsOf([], left({ placements: [A], registryName: 'reg', registryOrigin: 'adopted', registryUsers: ['reminder'] }))).toEqual({ label: '保存場所を削除する', on: ON_PLAIN, off: OFF_PLAIN, running: '削除しています…' })
   })
 
   it('★★ 材料を渡さない呼び方は、選べるという足しを付けない（呼び名・ほかの文は同じ）', () => {
     const { plan } = make([], left({ registryName: 'reg', registryOrigin: 'adopted' }))
     expect(projectDeleteCheckWords(plan).on).toBe(ON_PLAIN)
-    expect(projectDeleteCheckWords(plan, null).label).toBe('コンテナレジストリも一緒に破棄する')
+    expect(projectDeleteCheckWords(plan, null).label).toBe('コンテナレジストリを削除する')
   })
 
   it('★★★ 「公開していない回」は teardown が共用型の段1つだけで、その段が残りのためのものであるとき。段が2つ・アプリが残る回・残りの段が無い回は公開あり', () => {
@@ -84,27 +85,27 @@ describe('T-A5 projectDeleteCheckWords: チェックの文（公開のある回�
 
   it('★★ A-7 の尻（公開していない回）: 記録も消えて破棄できなくなる・もう一度押す・コントロールパネルで確かめたときだけチェックを外す', () => {
     expect(PROJECT_DELETE_STOPPED_TAIL_LEFTOVER).toBe(
-      'このままフォルダを削除すると、保存場所などの記録も消えて、Koto から破棄できなくなります。'
-      + 'もう一度「🗑 ゴミ箱に移動」を押してください。保存場所がもう無いことをコントロールパネルで確かめたときだけ、チェックを外して削除できます。')
+      '削除すると、保存場所などの記録も消え、Koto から破棄できなくなります。'
+      + '再度「🗑 ゴミ箱に移動」を押してください。保存場所が無いことをコントロールパネルで確認したときだけ、チェックを外して削除できます。')
   })
 })
 
 describe('T-A6 💾 の行: オフは state にだけある保存場所とレジストリも言い、オンの残りの行は HANAMII が名指しした保存場所を言い直さない', () => {
-  const OFF_ONE_A = '保存場所「koto-a」とその中のデータは残ります（消すまで月額495円・税込が続きます）。'
-  const ON_ONE = (b: string, shared: boolean) => `保存場所『${b}』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。`
-    + (shared ? 'この保存場所を使っているプロジェクトがほかに無ければ、保存場所そのものも削除して月額を止めます。' : '残るものが無ければ、保存場所そのものも削除して月額を止めます。')
-  const ON_TWO = '保存場所『koto-a』『koto-b』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。'
-    + 'それぞれの保存場所を使っているプロジェクトがほかに無ければ、保存場所そのものも削除して月額を止めます。'
+  const OFF_ONE_A = '保存場所『koto-a』とデータは残ります。消すまで月額495円・税込が続きます。'
+  const ON_ONE = (b: string, shared: boolean) => `保存場所『${b}』のデータも削除します。ほかのプロジェクトのデータと自分で置いたファイルは残します。`
+    + (shared ? 'ほかに使うプロジェクトが無ければ、保存場所も削除します。' : '残るものが無ければ、保存場所も削除します。')
+  const ON_TWO = '保存場所『koto-a』『koto-b』のデータも削除します。ほかのプロジェクトのデータと自分で置いたファイルは残します。'
+    + 'ほかに使うプロジェクトが無ければ、保存場所も削除します。'
 
   it('★★★ オフ: state にだけある保存場所（env.json に無い）とレジストリが出る。同じ保存場所は1回だけ', () => {
     const f = facts({ placements: [A], sharedLeftover: left({ placements: [A, B], registryName: 'reg', registryOrigin: 'adopted' }) })
-    expect(keptStorageNoteOf(f)).toBe('保存場所「koto-a・koto-b」とその中のデータは残ります（消すまで1つにつき月額495円・税込が続きます）。コンテナレジストリ『reg』も残ります。')
+    expect(keptStorageNoteOf(f)).toBe('保存場所『koto-a』『koto-b』とデータは残ります。消すまで1つにつき月額495円・税込が続きます。コンテナレジストリ『reg』も残ります。')
   })
 
   it('★★★ オフ: 記録だけに保存場所がある（材料の placements は空）→ 言う。レジストリだけ → レジストリの文だけ。借り手のいない owned は月額まで言う', () => {
     expect(keptStorageNoteOf(facts({ sharedLeftover: left({ placements: [A] }) }))).toBe(OFF_ONE_A)
     expect(keptStorageNoteOf(facts({ sharedLeftover: left({ registryName: 'reg', registryOrigin: 'adopted' }) }))).toBe('コンテナレジストリ『reg』も残ります。')
-    expect(keptStorageNoteOf(facts({ sharedLeftover: left({ registryName: 'reg', registryOrigin: 'owned' }) }))).toBe('コンテナレジストリ『reg』も残ります（消すまで月額220円・税込が続きます）。')
+    expect(keptStorageNoteOf(facts({ sharedLeftover: left({ registryName: 'reg', registryOrigin: 'owned' }) }))).toBe('コンテナレジストリ『reg』も残ります。消すまで月額220円・税込が続きます。')
   })
 
   it('★★★ オフ: 材料の placements（env.json）にだけある保存場所も落とさない。同じバケットの別 prefix は名前を1回だけ', () => {
@@ -152,7 +153,7 @@ describe('T-A6 💾 の行: オフは state にだけある保存場所とレジ
 })
 
 describe('U12 rowStorageNotesOf: チェックがオンの 💾 の行のうち、公開先の行（残りの段は除く）', () => {
-  const one = (bucket: string) => `保存場所『${bucket}』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。`
+  const one = (bucket: string) => `保存場所『${bucket}』のデータも削除します。ほかのプロジェクトのデータと自分で置いたファイルは残します。`
   it('★★★ 行のある HANAMII・共用型は、公開先ごとに env.json の保存場所（facts.placements）で1行。並びは段の並び（HANAMII が先）', () => {
     const { f, plan } = make(['sakura-apprun', 'hanamii'], null, { placements: [B] })
     const rows = rowStorageNotesOf(plan, f)

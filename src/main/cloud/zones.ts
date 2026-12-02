@@ -23,6 +23,7 @@
 import type { CloudCredentials } from './auth'
 import { iaasZoneBase } from './client'
 import { failureText } from '../../shared/failureText'
+import { joinFailureDetail } from '../../shared/failureDetail'
 
 /**
  * ゾーン一覧を引くときに URL へ含める固定ゾーン（5-9・公式サンプルと同じ is1a）。
@@ -49,9 +50,9 @@ function basicAuthHeader(auth: CloudCredentials): string {
 function formatError(status: number, bodyText: string): string {
   const body = bodyText.trim()
   if (status === 401 || status === 403) {
-    return `キーまたは権限の問題です（HTTP ${status}）` + (body ? `: ${body.slice(0, 1000)}` : '')
+    return joinFailureDetail('キーまたは権限に問題があります。', `HTTP ${status}${body ? `: ${body.slice(0, 1000)}` : ''}`)
   }
-  return body || `APIエラー（HTTP ${status}）`
+  return body || `さくらのクラウドがエラーを返しました（HTTP ${status}）`
 }
 
 /**

@@ -6,10 +6,10 @@
 // 表に無い値は推測で網羅せず、コードをそのまま見せる。
 
 const ERROR_CODE_TEXT: Record<string, string> = {
-  check_error: 'アップロードした内容の検証で問題が見つかったようです。必要なファイル（Node.js は package.json と scripts.start、Python は requirements.txt か pyproject.toml、PHP は composer.json と Dockerfile）がそろっているか確かめてください。',
-  build_error: 'ビルドに失敗しました。直前に追加したライブラリ名の誤りや、package.json の記述ミスが典型的な原因です。',
-  deploy_error: 'アプリの起動を確かめられなかったようです。起動のコマンド（package.json の scripts.start など）と、環境変数 PORT（未設定なら 8080）で待ち受けているかを確かめてください。',
-  health_error: 'ヘルスチェックに応えなかったようです。ヘルスチェックのパスで、アプリが 200 を返すかを確かめてください。',
+  check_error: '検証で問題が見つかったようです。必要なファイル（package.json・requirements.txt など）があるか確認してください。',
+  build_error: 'ビルドに失敗しました。ライブラリ名や package.json の記述を確認してください。',
+  deploy_error: 'アプリの起動を確認できなかったようです。起動コマンド（scripts.start）と、環境変数 PORT で待ち受けているかを確認してください。',
+  health_error: 'ヘルスチェックに応答がなかったようです。パスでアプリが 200 を返すか確認してください。',
 }
 
 /**
@@ -17,7 +17,7 @@ const ERROR_CODE_TEXT: Record<string, string> = {
  * 2026-11-10 の 0.6.28-rc.2 の実機の確かめで1回観察: ヘルスチェックのパスが 404 の公開し直しが、health_error ではなく deploy_error で返った。
  * HANAMII が健康確認の失敗を常に deploy_error にするとは言えないので、断定しない。
  */
-export const HEALTH_CHECK_ALSO_SENTENCE = 'ヘルスチェックを有効にしている場合は、そのパスでアプリが 200 を返すかも確かめてください。'
+export const HEALTH_CHECK_ALSO_SENTENCE = 'ヘルスチェックのパスが 200 を返すかも確認してください。'
 
 /**
  * errorCode を日本語の説明に変える。空は ''、表に無い値は「エラーコード: <値>」。

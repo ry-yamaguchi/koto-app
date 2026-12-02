@@ -115,7 +115,7 @@ describe('shownPlacementsOf: 確認で見せた保存場所（名前と prefix �
       const body = buildTeardownConfirm(c.spec, facts).body
       const shown = shownPlacementsOf(facts).map(p => p.bucket)
       expect(shown, c.name).toEqual(['koto-data-a', 'koto-data-b', 'koto-data-c'])
-      expect(body, c.name).toContain('保存場所『koto-data-a』『koto-data-b』『koto-data-c』にある、このプロジェクトのデータ')
+      expect(body, c.name).toContain('保存場所『koto-data-a』『koto-data-b』『koto-data-c』のデータ')
     }
   })
 })
@@ -193,7 +193,7 @@ describe('T-F6 共用型: 選択つきの確認（コンテナレジストリ）
 describe('F-6 確認の文（\'call\'）: 名前を挙げられない保存場所は削除しないと言う。公開先の3つで同じ', () => {
   it.each(CASES)('★★★ $name: call の確認は「名前を挙げられない保存場所は削除しません」と言い、「削除される場合があります」とは言わない', c => {
     const body = buildTeardownConfirm(c.spec, factsOf(c.record, { placementsUnreadable: true, placementsUnreadableCause: 'call', otherTargets: ['Vercel'] })).body
-    expect(body).toContain('⚠️ 保存場所の設定を問い合わせられなかったため、保存場所の名前を挙げられません。名前を挙げられない保存場所は削除しません（使っていれば残り、月額が続きます）。')
+    expect(body).toContain('保存場所を確認できなかったため、削除しません。残っていると月額が続きます。')
     expect(body).not.toContain('削除される場合があります')
     expect(body).not.toContain('Vercel') // ほかの公開先のデータが消える、とは言わない
   })
@@ -220,8 +220,8 @@ describe('F-2 3点セット: preload と global.d.ts の3本の teardown が、o
       dts: `teardown(projectDir: string, auth: { heldByMain: true }, opts: { confirmed: boolean; deleteRegistry: boolean; registryName: string | null; ${SHOWN} }): Promise<{` },
     { name: 'HANAMII hanamii:teardown', preload: `teardown: (projectDir: string, auth: { token: string }, opts: { confirmed: boolean; projectId: string; ${SHOWN} }) =>`,
       dts: `teardown(projectDir: string, auth: { token: string }, opts: { confirmed: boolean; projectId: string; ${SHOWN} }): Promise<{` },
-    { name: '専有型 apprunDedicated:teardown', preload: `teardown: (projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; ${SHOWN} }) =>`,
-      dts: `teardown(projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; ${SHOWN} }): Promise<{` },
+    { name: '専有型 apprunDedicated:teardown', preload: `teardown: (projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; ${SHOWN}; shownLeftoverMarks?: string[] }) =>`,
+      dts: `teardown(projectDir: string, auth: { token: string; secret: string }, opts: { confirmed: boolean; ${SHOWN}; shownLeftoverMarks?: string[] }): Promise<{` },
   ]
 
   it.each(DOORS)('★★★ $name: preload の opts の型に shownPlacements が必須で入っている（1か所だけ）', d => {

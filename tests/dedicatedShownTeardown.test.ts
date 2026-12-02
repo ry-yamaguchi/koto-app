@@ -33,8 +33,8 @@ const C = 'koto-data-c'
 const D = 'koto-data-d'
 const ROW = 'sakura-apprun-dedicated'
 const pair = (bucket: string, prefix = PREFIX) => ({ bucket, prefix })
-const SKIP_CHANGED = (b: string) => `確認のあとで保存場所の記録が変わったため、保存場所『${b}』は削除していません。`
-const SKIP_UNNAMED = (b: string) => `確認で保存場所の名前を挙げられなかったため、保存場所『${b}』は削除していません。`
+const SKIP_CHANGED = (b: string) => `確認後に記録が変わった保存場所『${b}』は削除していません。`
+const SKIP_UNNAMED = (b: string) => `確認に出なかった保存場所『${b}』は削除していません。`
 const DELETE_CLUSTER = 'DELETE /clusters/c1'
 
 let dir = ''
@@ -72,7 +72,7 @@ describe('T-F1 専有型: 確認で見せていない保存場所への要求は
     expect(r.skippedBuckets, '見せていなくて飛ばした分を、共用型と同じ印で返す（0.6.24 R1-d）').toEqual([B])
     expect(r.remaining.storageBucket).toBe(B)
     expect(r.message).toContain(SKIP_CHANGED(B))
-    expect(r.message).toContain('\n保存場所『koto-data-b』が残っています（消すまで月額が続きます）。')
+    expect(r.message, '残っている保存場所は、結果の一覧が言う（message では言い直さない。2026-12-01）').not.toContain('が残っています')
     // 押し直しの道: 行が残り、残っている B が印に書かれる（先頭の1件と全件を一緒に）。消した A だけが env.json から外れる
     expect(rowExists(), '見せていない保存場所が残っているのに行が消えた').toBe(true)
     expect(marks()).toEqual({ one: B, many: [B] })
@@ -125,7 +125,7 @@ describe('T-F2 専有型: 見せた保存場所が無い・形が違う・渡さ
     expect(r.remainingBuckets).toEqual([A])
     expect(r.remaining.storageBucket).toBe(A)
     expect(r.message).toContain(SKIP_UNNAMED(A))
-    expect(r.message).toContain('\n保存場所『koto-data-a』が残っています（消すまで月額が続きます）。')
+    expect(r.message, '残っている保存場所は、結果の一覧が言う（message では言い直さない。2026-12-01）').not.toContain('が残っています')
     expect(rowExists(), '見せていない保存場所が残っているのに行が消えた').toBe(true)
     expect(marks()).toEqual({ one: A, many: [A] })
     expect(envBuckets()).toEqual([A])
@@ -176,7 +176,7 @@ describe('T-F5 専有型: 残りは数え直さない。teardownStorageForProjec
     expect(r.remainingBuckets, '片づけた B を残りに数えた（片づいた件数で並びを切っている）').toEqual([A])
     expect(r.remaining.storageBucket).toBe(A)
     expect(r.message).toContain(SKIP_CHANGED(A))
-    expect(r.message).toContain('\n保存場所『koto-data-a』が残っています（消すまで月額が続きます）。')
+    expect(r.message, '残っている保存場所は、結果の一覧が言う（message では言い直さない。2026-12-01）').not.toContain('が残っています')
     expect(r.message).not.toContain('『koto-data-b』が残っています')
     expect(marks()).toEqual({ one: A, many: [A] })
     expect(envBuckets()).toEqual([A]) // 消えた B だけが外れる
@@ -197,7 +197,7 @@ describe('T-F5 専有型: 残りは数え直さない。teardownStorageForProjec
     expect(touching(D)).toEqual([])
     expect(r.message).toContain('一覧を取得できませんでした（テスト）')
     expect(r.message).toContain(SKIP_CHANGED(C))
-    expect(r.message).toContain('\n保存場所『koto-data-b』『koto-data-d』『koto-data-c』が残っています（消すまで月額が続きます）。')
+    expect(r.message, '残っている保存場所は、結果の一覧が言う（message では言い直さない。2026-12-01）').not.toContain('が残っています')
     expect(marks()).toEqual({ one: B, many: [B, D, C] })
     expect(envBuckets()).toEqual([B, C, D]) // 消えた A だけが外れる
   })
@@ -220,7 +220,7 @@ describe('T-F5 専有型: 残りは数え直さない。teardownStorageForProjec
     expect(r.remainingBuckets).toEqual([A, B])
     expect(r.skippedBuckets).toBeUndefined()
     expect(touching(B)).toEqual([])
-    expect(r.message).not.toContain('削除していません。')
+    expect(r.message).not.toContain('確認後に設定が変わったため')
     expect(marks()).toEqual({ one: A, many: [A, B] })
   })
 })

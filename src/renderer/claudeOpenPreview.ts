@@ -16,7 +16,7 @@ export async function handleOpenPreviewNotice(
   try {
     result = await deps.execute('open_preview', JSON.stringify({ path: ev.path }), { writeRoot: ev.writeRoot, projectRoot: ev.projectDir })
   } catch (e) {
-    result = `エラー: 開けませんでした（${failureText(e)}）`
+    result = `エラー: 開けませんでした。${failureText(e)}`
   }
   try { await deps.reply(ev.id, result) } catch { /* ウィンドウ破棄時は無視 */ }
 }

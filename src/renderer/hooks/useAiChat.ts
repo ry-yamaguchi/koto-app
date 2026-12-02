@@ -32,6 +32,7 @@ import { hasClaudeConsent, isClaudeConsentReconfirm, claudeConsentBody, recordCl
 import { claudeChatWarningText } from '../../shared/usageBudget'
 import { aiChoiceInputsNow, resolveAiChoice, rememberProjectBrain } from '../projectAi'
 import { getClaudeSessionId, setClaudeSessionId } from '../claudeSession'
+import { takeClaudeTurnCost } from '../claudeTurnCost'
 import { beginActivity } from '../activity'
 import { applyToMessages, type ChatEvent } from '../../shared/chatEvents'
 import { runCompact, type EngineTurnSpec, type EngineTurnPorts } from '../../shared/chatTurn'
@@ -455,7 +456,7 @@ export function useAiChat(args: UseAiChatArgs) {
       // 時間切れ（2026-09-23 検分の指摘1）: SDK の 'Request timed out.' をそのまま出さない。
       // 文言は shared/chatTimeouts.ts の一元定義（秒数は定数から作られる）。
       else if ('timedOut' in r) appendBubble({ role: 'assistant', toolNote: true, content: compactTimeoutMessage() })
-      else appendBubble({ role: 'assistant', toolNote: true, content: `⚠️ ${r.error}` })
+      else appendBubble({ role: 'assistant', toolNote: true, content: r.error })
     } finally {
       emit({ kind: 'loading', value: false })
     }
@@ -493,7 +494,7 @@ export function useAiChat(args: UseAiChatArgs) {
         appendBubble({
           role: 'assistant',
           toolNote: true,
-          content: 'Claude が今は使えないようです（料金・請求の設定に問題がある可能性があります）。\nさくらのAI Engine に切り替えて、同じ内容をもう一度送りますか？',
+          content: 'Claude が使えないようです。料金・請求の設定を確認してください。',
           offerAiEngineFallback: { text, images },
         })
       } else {
@@ -540,11 +541,14 @@ export function useAiChat(args: UseAiChatArgs) {
             case 'result': {
               assistantOpen = false
               // 費用は、成功でも失敗でも、受け取りをやめる前に必ず1回記録する（失敗した回も今月の利用額に入る）。
-              recordClaudeCost(ev.costUsd)
-              // W-102: エラーで終わり、かつ実際にはかかっていない（costUsd<=0）ときは
+              // SDK の値は会話の合計なので、覚えた合計との差をその回の額にする（⏹ で止めた回の扱いは claudeTurnCost.ts）。
+              // 分からない回（null）は足さない。覚える先は、その回を始めたプロジェクト（projectDir・掟11）。
+              const cost = takeClaudeTurnCost(projectDir, ev)
+              recordClaudeCost(cost ?? 0)
+              // W-102: エラーで終わり、かつ実際にはかかっていない（cost<=0）ときは
               // claudeCostFooter が空文字を返す。その場合は吹き出しを出さない。
               const tail: string[] = []
-              const footer = claudeCostFooter(ev.costUsd, claudeModel, ev.isError)
+              const footer = claudeCostFooter(cost ?? 0, claudeModel, ev.isError)
               if (footer) tail.push(footer)
               // W-53（2026-09-27決定・別案）: 今月のClaude利用額が目安額を超えたら、設定画面だけでなく
               // チャット欄にも⚠️を出す（送信は止めない）。判定・文面は shared/usageBudget.ts に一元化。
@@ -747,7 +751,7 @@ export function useAiChat(args: UseAiChatArgs) {
                 role: 'assistant', toolNote: true,
                 // W-50: 「委譲」「このターン」は非エンジニアに通じない → 「今回」に言い換える（2026-10-09: 「任せず」は短くして外した）。
                 // W-6: 止まる基準はキーごとの上限なので、案内先も ⚙️ 設定ではなく 認証情報 にそろえる。
-                content: 'ℹ️ 今月のさくらのAI Engineの利用額が上限に達しているため、今回は Claude だけで進めます。上限は、認証情報（⇧⌘,）でキーごとに変えられます。',
+                content: '今月のさくらのAI Engine の利用額が上限に達しているため、今回は Claude だけで進めます。上限は認証情報で変えられます。',
               })
             } else if (delegateBudget.warning) {
               // W-21（2026-09-27決定・別案）: 「上限に達したら停止」がオフでも、実効上限を超えていれば

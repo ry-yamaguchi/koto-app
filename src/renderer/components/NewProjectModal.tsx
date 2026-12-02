@@ -60,7 +60,7 @@ const KINDS: { id: KindId; label: string; hint: string }[] = [
   { id: 'site', label: '🌐 Webサイト', hint: 'ホームページ・LP・お店/会社の紹介' },
   { id: 'app', label: '⚙️ アプリ', hint: '動きのあるツール・Webアプリ・API' },
   // まっさら: ファイルを一切生成しない。決めてから作りたい人向け（ユーザー要望 2026-07-23）。
-  { id: 'blank', label: '📄 空のプロジェクト', hint: '空で始める。あとからチャットでAIに頼んで作れます' },
+  { id: 'blank', label: '📄 空のプロジェクト', hint: '空で始めます' },
 ]
 
 // SITE_TYPES（サイトの種類）は newProjectRequest.ts へ一本化（依頼文の組み立てと表示の両方で使うため）。
@@ -79,7 +79,7 @@ const TARGETS: { id: TargetId; label: string; hint: string; group: 'sakura' | 'o
   // 「データは国内」は条件つき（データの保存を使う場合だけ）。条件なしで言い切ると、
   // 保存場所を用意していないプロジェクトでは事実と違う（W-28・W-29・2026-09-27再検分の指摘）。
   // PublishModal.tsx の同じ説明と同じ言い方に揃える。
-  { id: 'vercel', label: 'Vercel（海外のクラウドサービス）', hint: 'Webサイト向け。動くのは国外です。データの保存を使う場合、データは日本国内に置かれます', group: 'other' },
+  { id: 'vercel', label: 'Vercel（海外のクラウドサービス）', hint: 'ページを見せるサイト向けで、動き続けるアプリは扱えません。アプリは国外で動き、保存するデータは国内に置かれます。', group: 'other' },
 ]
 
 // 公開先のグループ表示順とタイトル（PublishModal と同じ文言）
@@ -92,16 +92,11 @@ const TARGET_GROUPS: { key: 'sakura' | 'other'; title: string }[] = [
 const FIXED_STACK_TARGETS: TargetId[] = ['sakura-rental', 'sakura-apprun']
 
 /**
- * 新規プロジェクトの見出しの下の説明文（W-70・2026-09-27）。
- *
- * まっさら（kind==='blank'）は AI に何も依頼しない（buildNewProjectRequest が null を返す）ので、
- * キーの有無に関わらず「空で始める」ことを伝える。以前はキーの有無だけを見ていたため、
- * キーがある状態で「📄 まっさら」を選ぶと「作成後、チャットでAIが初期ファイルを作ります」の
- * ままで、すぐ下の説明「ファイルは作成しません」と逆のことを言っていた。
+ * 新規プロジェクトの見出しの下の説明文。2026-12-01 の見直しで、どの場合も出さない（空文字）。
+ * 作成ボタンの名前（「✨ AIで作成」「フォルダを作成」）と、まっさら選択時の下の案内が言っているため。
  */
-export function newProjectHeaderNote(kind: KindId, hasKey: boolean): string {
-  if (kind === 'blank') return '空で始めます'
-  return hasKey ? '作成後、チャットでAIが初期ファイルを作ります' : 'フォルダと雛形を作成します'
+export function newProjectHeaderNote(_kind: KindId, _hasKey: boolean): string {
+  return ''
 }
 
 /** 作成ボタンの文字（W-70）。まっさらは AI を呼ばないので、キーがあっても「フォルダを作成」のまま。 */
@@ -747,7 +742,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
     if (!parentDir) { setError('プロジェクトを置くフォルダが決まっていません'); return }
     if (!n) { setError('プロジェクト名を入力してください'); return }
     if (!NAME_OK.test(n)) {
-      setError('プロジェクト名は半角英数字・ハイフン(-)・アンダースコア(_)・ドット(.)のみ使用できます')
+      setError('プロジェクト名には、半角英数字と - _ . が使えます。')
       return
     }
 
@@ -826,7 +821,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
         ),
       })
 
-      setStatus(`${files.length} 個のファイルを書き込んでいます...`)
+      setStatus(`${files.length} 個のファイルを書き込んでいます…`)
       const result = await window.electronAPI.fs.createProject(parentDir, n, files, allowExisting, withPublishDir)
 
       // If we merged and the file we wanted to open was skipped (already existed), just open the folder.
@@ -841,7 +836,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
       const aiSaved = applyCreationAi({ root: result.root, merged: result.merged, useChat, brain, claudeModelId, sakuraModelId })
       if (!aiSaved && useChat) {
         // 使う AI を保存できなかったときは、依頼を送らない（設定の既定の AI で、利用者が選んでいない課金が始まらないように）。
-        setError(`フォルダ「${result.root}」は作りましたが、使う AI を保存できなかったので、開かずに止めました。サイドバーから開き、チャット欄の上で使う AI を選んでから頼んでください。`)
+        setError(`フォルダ「${result.root}」は作りましたが、使う AI を保存できず開いていません。サイドバーから開き、チャット欄の上で選んでください。`)
         setBusy(false)
         return
       }
@@ -899,11 +894,11 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
           <SakuraLogo size={26} />
           <div>
             <h2 id="new-project-title" className="text-lg font-bold text-ink">新規プロジェクト</h2>
-            <p id="new-project-note" className="text-xs text-ink-secondary">
-              {mode === 'import'
-                ? '公開されているものをインポートし、編集できるようにします'
-                : newProjectHeaderNote(kind, !!(apiKey || claudeKey))}
-            </p>
+            {mode !== 'import' && newProjectHeaderNote(kind, !!(apiKey || claudeKey)) !== '' && (
+              <p id="new-project-note" className="text-xs text-ink-secondary">
+                {newProjectHeaderNote(kind, !!(apiKey || claudeKey))}
+              </p>
+            )}
           </div>
           {!busy && !importBusy && (
             <button onClick={onClose} aria-label="閉じる" className="ml-auto text-ink-muted hover:text-ink w-7 h-7 rounded-lg hover:bg-overlay">✕</button>
@@ -926,7 +921,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
             <div className="mt-1.5 w-full flex items-center gap-2 px-3 py-2.5 rounded-xl bg-surface border border-line text-left text-sm">
               <span>📂</span>
               <span className={`truncate ${parentDir ? 'text-ink' : 'text-ink-muted'}`}>
-                {parentDir ?? '読み込み中...'}
+                {parentDir ?? '読み込み中…'}
               </span>
             </div>
           </div>
@@ -967,7 +962,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
 
           {/* Name */}
           <div>
-            <label className="text-xs font-semibold text-ink-secondary">プロジェクト名（半角英数字。例: my-shop）</label>
+            <label className="text-xs font-semibold text-ink-secondary">プロジェクト名（例: my-shop）</label>
             <input
               value={name}
               onChange={e => { setName(e.target.value); setConflict(null) }}
@@ -979,7 +974,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
             />
             {name.trim() && !NAME_OK.test(name.trim()) ? (
               <p className="mt-1 text-[11px] text-brand-red">
-                ⚠️ 半角英数字・ハイフン(-)・アンダースコア(_)・ドット(.)のみ使用できます（日本語・スペースは不可）
+                半角英数字と - _ . が使えます。
               </p>
             ) : (
               parentDir && name.trim() && (
@@ -987,7 +982,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
               )
             )}
             <p className="mt-1 text-[11px] text-ink-muted">
-              ※ プロジェクト名は<b className="text-ink-secondary">後から変更できません</b>。公開時の名前（URL等に使われる名前）は、公開のときに別途変更できます。
+              プロジェクト名は<b className="text-ink-secondary">後から変更できません</b>。公開時の名前は【公開】で別に決められます。
             </p>
           </div>
 
@@ -1040,8 +1035,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
           {/* まっさら選択時の案内（公開先・要望欄は出さない＝何も決めずに空で始める） */}
           {kind === 'blank' && (
             <div className="text-xs text-ink-secondary bg-surface border border-line rounded-lg px-3 py-2.5 leading-relaxed">
-              ファイルは作成しません。<br />
-              作りたいものが決まったら、あとから<b className="text-ink">AIチャット</b>で「〇〇を作って」と頼んでください。公開先も後で選べます。
+              ファイルは作りません。作りたいものが決まったら、<b className="text-ink">チャットで AI</b> に頼んでください。
             </div>
           )}
 
@@ -1081,21 +1075,21 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
             })}
             {kind === 'site' && target === 'local' && (
               <p className="mt-1.5 text-[11px] text-ink-muted leading-relaxed">
-                💡 完成して公開するときは、Webサイトなら<b className="text-sakura">さくらのレンタルサーバ</b>が向いています（【公開】で選べます）。
+                Webサイトの公開には<b className="text-sakura">さくらのレンタルサーバ</b>が向いています。
               </p>
             )}
             {target === 'sakura-rental' && (
               <p className="mt-1.5 text-[11px] text-sakura leading-relaxed">
                 {kind === 'site'
-                  ? <>静的サイトを public/ 構成で生成し、<b>🚀 公開→さくらのレンタルサーバ</b> から公開できます。</>
-                  : <>PHP とデータベース（MySQL）の構成で生成し、<b>🚀 公開→さくらのレンタルサーバ</b> から公開できます。データベースの作成はコントロールパネルで別に必要です。</>}
+                  ? <>静的サイトを public/ 構成で作ります。</>
+                  : <>PHP とデータベース（MySQL）の構成で作ります。データベースはコントロールパネルで別に作ってください。</>}
               </p>
             )}
             {target === 'sakura-apprun' && (
               <p className="mt-1.5 text-[11px] text-sakura leading-relaxed">
                 {kind === 'site'
-                  ? <>静的サイトとして生成し、<b>【公開】→さくらのAppRun</b> からそのまま公開できます。</>
-                  : <>【公開】→<b>さくらのAppRun</b> から、そのまま公開できる形で作ります。</>}
+                  ? <>静的サイトとして作ります。</>
+                  : <>そのまま公開できる形で作ります。</>}
               </p>
             )}
             {(() => {
@@ -1191,7 +1185,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
                 </div>
               ) : (
                 <p className="mt-1.5 text-xs text-ink-secondary">
-                  {brain === 'claude' ? 'Claude' : 'さくらのAI Engine'} が作成します
+                  {brain === 'claude' ? 'Claude' : 'さくらのAI Engine'}
                 </p>
               )}
               <div className="mt-1.5 flex items-center gap-1.5">
@@ -1217,7 +1211,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
           {/* No-key notice（まっさらは雛形も作らないので、この注意は不要） */}
           {!apiKey && !claudeKey && !busy && kind !== 'blank' && (
             <div className="text-xs text-ink-secondary bg-surface border border-line rounded-lg px-3 py-2 leading-relaxed">
-              ⚠️ APIキーが未設定のため、<b className="text-ink">フォルダと最小限の雛形のみ</b>作成します。
+              APIキーが未設定のため、<b className="text-ink">フォルダと雛形だけ</b>作ります。
               キーは後から登録できます。
             </div>
           )}
@@ -1226,7 +1220,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
           {conflict && !busy && (
             <div className="text-xs bg-surface border border-brand-yellow/60 rounded-lg px-3 py-2.5 space-y-2.5">
               <p className="text-ink leading-relaxed">
-                ⚠️ 同名のフォルダが既に存在します。<b className="text-ink">別の名前</b>を指定してください。<br />
+                同名のフォルダがあります。<b className="text-ink">別の名前</b>にしてください。<br />
                 <span className="text-ink-muted break-all">{conflict.path}</span>
               </p>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1257,7 +1251,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
                     className="px-3 py-1.5 rounded-lg text-xs font-medium bg-overlay text-ink border border-line hover:border-sakura transition-colors"
                     title={
                       (apiKey || claudeKey) && kind !== 'blank'
-                        ? '今あるファイルを残したまま、AIに続きを作ってもらいます（同じ名前のファイルをAIが書き換えることがあります。🕘 から戻せます）'
+                        ? '今あるファイルを残して、AI に続きを作らせます。同名のファイルは書き換わることがあり、🕘 から戻せます。'
                         : '既存ファイルは上書きせず、不足分だけ追加します'
                     }
                   >
@@ -1292,7 +1286,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
               disabled={busy || !name.trim() || !NAME_OK.test(name.trim())}
               className="flex-1 py-2.5 rounded-xl text-sm font-semibold sakura-gradient text-white hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center justify-center gap-1.5"
             >
-              {busy ? '処理中...' : newProjectSubmitLabel(kind, !!(apiKey || claudeKey))}
+              {busy ? '処理中…' : newProjectSubmitLabel(kind, !!(apiKey || claudeKey))}
             </button>
           </div>
 

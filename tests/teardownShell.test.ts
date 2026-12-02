@@ -186,7 +186,7 @@ describe('C-4 鍵が埋まっている: 外へ1本も出さずに断る', () => 
     const holder = holdLock(op, dir, target)
     const h = harness()
     const r = await shell(h)
-    expect(r).toEqual({ ok: false, message: `いま別の操作（${word}）を実行中です。終わってからもう一度お試しください。` })
+    expect(r).toEqual({ ok: false, message: `いま別の操作（${word}）を実行中です。終わってから再度お試しください。` })
     expect(h.log).toEqual(['parseAuth'])
     await holder.release()
   })
@@ -337,7 +337,7 @@ describe('D 公開の記録の消し方（run のあと・鍵の中・規則が 
     expect(rec?.warnings.some(w => w.includes('公開の記録を削除できませんでした'))).toBe(true)
   })
 
-  it('★★ D-4b forgetRecord が型どおりでない値（undefined・null・{}・ok が true でない・message が無い／空／文字列でない失敗）を返しても、成功とは読まない: ⚠️ の1行を足し、理由が分からないときの一言を使う', async () => {
+  it('★★ D-4b forgetRecord が型どおりでない値（undefined・null・{}・ok が true でない・message が無い／空／文字列でない失敗）を返しても、成功とは読まない: ⚠️ の1行を足し、理由が分からない回は詳細を付けない', async () => {
     // 記録の消し損ねは「📡 の行が残って月額が続く」に直結する。ok が true と確かめられたときだけ成功と読む。
     const cases: ReadonlyArray<readonly [string, unknown]> = [
       ['undefined', undefined], ['null', null], ['空オブジェクト', {}],
@@ -352,7 +352,7 @@ describe('D 公開の記録の消し方（run のあと・鍵の中・規則が 
       expect(r.executed, label).toHaveLength(2)
       expect(r.executed?.[0], label).toBe('✅ 消しました')
       expect(r.executed?.[1], label).toMatch(/^⚠️ 公開の記録を削除できませんでした/)
-      expect(r.executed?.[1], label).toContain('理由は分かりませんでした')
+      expect(r.executed?.[1], label).toBe('⚠️ 公開の記録を削除できませんでした。📡 公開したもの一覧の「一覧から削除」で記録を消去してください。') // 理由が無い回は詳細を付けない
       expect(getOps(dir).last?.result?.warnings.some(w => w.includes('公開の記録を削除できませんでした')), label).toBe(true)
       expect(runningOp(dir), label).toBeUndefined()
       resetProjectOpsForTests()

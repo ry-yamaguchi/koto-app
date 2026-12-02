@@ -59,7 +59,7 @@ describe('AI に頼む前の「koto-data を用意できませんでした」', 
 
   it('message が無い・原文だけ（見分けられない失敗）でも壊れない', () => {
     const none = askAiRewritePlan([], { ok: false })
-    expect(none.send === false && none.error).toBe('データ保存用のファイル（koto-data）を用意できませんでした。少し待ってから、もう一度お試しください。')
+    expect(none.send === false && none.error).toBe('データ保存用のファイル（koto-data）を用意できませんでした。再度お試しください。')
     const raw = askAiMoveDataPlan([], { ok: false, message: 'EPIPE weird' })
     expect(raw.send === false && raw.error).toContain('（EPIPE weird）')
   })
@@ -83,6 +83,6 @@ describe('描いた HTML', () => {
   it('leftoverScanLine: 詳細つきの理由を括弧の中に入れても、詳細は最後の行', () => {
     const line = leftoverScanLine({ ok: false, message: WITH_DETAIL })
     expect(line.endsWith('詳細: getaddrinfo ENOTFOUND secure.sakura.ad.jp')).toBe(true)
-    expect(splitFailureDetail(line).text).toContain('いま入っているデータを確かめられませんでした。インターネットに接続できませんでした。')
+    expect(splitFailureDetail(line).text).toContain('いま入っているデータを確認できませんでした。インターネットに接続できませんでした。')
   })
 })

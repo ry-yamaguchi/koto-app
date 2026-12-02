@@ -72,12 +72,12 @@ describe('H1: 切り替え・やり直しでも、表示が混ざらない（掟
     await press(screen)
     confirmButton(screen)!.click()
     await settle()
-    expect(screen.has('⏳ 破棄の途中です'), '前提: 1回目の破棄の記録が出ている').toBe(true)
+    expect(screen.has('破棄の途中です'), '前提: 1回目の破棄の記録が出ている').toBe(true)
 
     world.meta.publish.hanamii.projectId = null          // 別の窓が片づけて、記録の projectId が消えた
     await press(screen)
     expect(confirmButton(screen)).toBeUndefined()
-    expect(screen.has('HANAMII のプロジェクトIDが記録に無いため、ここからは削除できません。'), '断りが出ていない（前の破棄の記録を、この断りの記録と取り違えている）').toBe(true)
+    expect(screen.has('HANAMII のプロジェクトIDが記録に無いため、削除できません。'), '断りが出ていない（前の破棄の記録を、この断りの記録と取り違えている）').toBe(true)
     expect(teardownCalls()).toHaveLength(1)
   })
 })
@@ -93,11 +93,11 @@ describe('H1: 「途中」は、あとの破棄が済んだら開いたまま消
     await settle()
     expect(screen.count(HANAMII_DELETION_ACCEPTED_WARNING), '前提: 途中が出ている').toBe(1)
     // 自動の続きが済んだ（本物の main の処理の記録を通す。記録の片づけは本物のハンドラのテストが固定している）
-    await world.guard(DIR, '削除', { target: 'hanamii', handler: 'hanamii:resumeTeardown' }, '🗑 HANAMII の削除の続きを確かめています…',
+    await world.guard(DIR, '削除', { target: 'hanamii', handler: 'hanamii:resumeTeardown' }, 'HANAMII の削除の続きを確かめています…',
       async () => ({ ok: true, appDeleted: true, executed: [] }))
     await settle()
     expect(screen.count(HANAMII_DELETION_ACCEPTED_WARNING), '済んだのに、前の「途中」が画面に残っている').toBe(0)
-    expect(screen.has('⏳ 破棄の途中です'), '済んだのに「破棄の途中です」が残っている').toBe(false)
+    expect(screen.has('破棄の途中です'), '済んだのに「破棄の途中です」が残っている').toBe(false)
   })
 
   it('★★ あとの回もまた途中（待ち切れなかった）なら、消さない', async () => {
@@ -108,10 +108,10 @@ describe('H1: 「途中」は、あとの破棄が済んだら開いたまま消
     await press(screen)
     confirmButton(screen)!.click()
     await settle()
-    await world.guard(DIR, '削除', { target: 'hanamii', handler: 'hanamii:resumeTeardown' }, '🗑 HANAMII の削除の続きを確かめています…',
+    await world.guard(DIR, '削除', { target: 'hanamii', handler: 'hanamii:resumeTeardown' }, 'HANAMII の削除の続きを確かめています…',
       async () => ({ ok: false, appDeleted: false, deletionAccepted: true, message: HANAMII_DELETION_ACCEPTED_WARNING }))
     await settle()
-    expect(screen.has('⏳ 破棄の途中です'), 'まだ済んでいないのに「途中」が消えた').toBe(true)
+    expect(screen.has('破棄の途中です'), 'まだ済んでいないのに「途中」が消えた').toBe(true)
   })
 })
 
@@ -125,10 +125,10 @@ describe('H1: 結果は main の記録から出る（閉じて開き直しても
     confirmButton(screen)!.click()
     await settle()
 
-    expect(screen.has('⏳ 破棄の途中です')).toBe(true)
+    expect(screen.has('破棄の途中です')).toBe(true)
     expect(screen.count(HANAMII_DELETION_ACCEPTED_WARNING), '受付済みの文が出ていない／二重に出ている（message と警告は同じ文）').toBe(1)
     expect(screen.has(TEARDOWN_IN_PROGRESS_WARNING_HEAD), '専有型の「待ち切れずに止まりました」を HANAMII の受付済みに出している').toBe(false)
-    expect(screen.has('✅ 破棄しました')).toBe(false)
+    expect(screen.has('破棄しました')).toBe(false)
     // 押し直せる（削除が済んでいれば先へ進む）。行・projectId は残す
     expect(screen.button(ENTRY), '受付済みなのに入口が消えている').toBeDefined()
     expect(screen.button(ENTRY)?.disabled).toBe(false)
@@ -143,14 +143,14 @@ describe('H1: 結果は main の記録から出る（閉じて開き直しても
     await settle()
     screen.button('🚀 公開する')!.click()
     await settle()
-    expect(screen.has('✅ 公開できました。'), '前提: 公開の結果が出ている').toBe(true)
+    expect(screen.has('公開できました。'), '前提: 公開の結果が出ている').toBe(true)
 
     await press(screen)
     world.opGate = deferred()
     world.teardownReply = { ok: true, appDeleted: true, executed: [] }
     confirmButton(screen)!.click()
     await settle()
-    expect(screen.has('✅ 公開できました。'), '破棄を始めたのに、前の公開の結果が残っている').toBe(false)
+    expect(screen.has('公開できました。'), '破棄を始めたのに、前の公開の結果が残っている').toBe(false)
     world.opGate.resolve()
     await settle()
   })
@@ -233,7 +233,7 @@ describe('H1: 入口は共通の流れを通る。直す前の形が戻らない
     const body = p.slice(at)
     expect(body.slice(0, 400)).toContain("if (rec.op === '削除') return <HanamiiTeardownResult rec={rec} />")
     expect(body, '破棄の枝がパネルの結果の部品に残っている').not.toContain('isDelete')
-    expect(body).not.toContain("'✅ 破棄しました。'")
+    expect(body).not.toContain("'破棄しました。'")
     // 節は記録の結果を共通の読み手に通す
     expect(code(SECTION)).toContain("resumedTeardownView('hanamii', rec.result)")
   })

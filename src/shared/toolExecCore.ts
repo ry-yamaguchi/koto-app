@@ -18,7 +18,7 @@
 import { isProtectedWritePath, protectedWriteMessage } from './protectedPaths'
 import { backupRelPath, cleanAiRelPath } from './publishRoot'
 import { publicPrefixHint } from './readPathHint'
-import { wrapUntrusted } from './untrustedBlock'
+import { wrapUntrusted, failureForAi } from './untrustedBlock'
 import { applyEdit } from './editFile'
 
 export type SearchProvider = 'tavily' | 'brave'
@@ -143,7 +143,8 @@ export async function executeToolCore(name: string, argsJson: string, ctx: CoreT
         '\n\n（詳細が必要なページは fetch_url で本文を取得できます）'
       )
     } catch (e: any) {
-      return `エラー: ${e?.message ?? e}`
+      // 検索先の 401・403 の本文（詳細）は外部由来。AI の指示の側へ素のまま入れず、囲いの中へ
+      return `エラー: ${failureForAi(String(e?.message ?? e))}`
     }
   }
 
@@ -334,7 +335,7 @@ export async function executeToolCore(name: string, argsJson: string, ctx: CoreT
       await io.openPath(full)
       return `ブラウザで ${rel} を開きました。ユーザーに見た目の感想を聞いてください。`
     } catch (e: any) {
-      return `エラー: 開けませんでした（${e?.message ?? e}）`
+      return `エラー: 開けませんでした。${e?.message ?? e}`
     }
   }
 

@@ -84,16 +84,16 @@ describe('B: 手順5が押せないとき、足りないものが名前で出る
     expect(r.kind).toBe('input')
     expect(r.items).toEqual([]) // 5項目を開いた瞬間から並べない
     expect(r.tone).toBe('info') // 見出しも ⚠️ ではなく控えめに
-    expect(r.heading).not.toContain('⚠️')
+    expect(r.heading).not.toMatch(/[⚠✅⏳]/)
     // それでも「何をすれば押せるのか」は分かる（件数と次の一手）
-    expect(r.heading).toBe('「クラスタを作成する」は、あと5つ入力すると押せます。')
+    expect(r.heading).toBe('あと5つ入力すると作成できます。')
     expect(r.headline).toBe('') // 件数と次の一手は見出しが言う。本文で言い直さない（2026-10-09）
   })
 
   it('★ 触ったあと（送信後）は ⚠️ で項目まで並べる', () => {
     const r = createBlockedReason(computeDedicatedFormErrors(emptyInput), '', REVEAL)
     expect(r.tone).toBe('warn')
-    expect(r.heading).toBe('⚠️ 「クラスタを作成する」を押すには、あと5つ入力が要ります。')
+    expect(r.heading).toBe('あと5つ入力すると作成できます。')
     expect(r.heading).not.toContain('あと少し') // 件数を言う形に替えた（2026-10-09）。戻さない
   })
 
@@ -109,15 +109,15 @@ describe('B: 手順5が押せないとき、足りないものが名前で出る
     const busy = panelBusyReason({ creating: false, tearingDown: true, publishing: false, lbRefreshing: false })
     const r = createBlockedReason(computeDedicatedFormErrors(emptyInput), busy, REVEAL)
     expect(r.kind).toBe('busy')
-    expect(r.heading).toBe('⚠️ いまは「クラスタを作成する」を押せません。')
-    expect(r.headline).toBe('いま手順6の削除を実行中です。終わるまでお待ちください。')
+    expect(r.heading).toBe('') // 理由の文だけを出す（見出しは同じことを言うので出さない・2026-12-01）
+    expect(r.headline).toBe('手順6の削除を実行中です。終わるまでお待ちください。')
     // ほかの操作の最中は、入力の不足を並べない（直しても押せないため、次の一手にならない）
     expect(r.items).toEqual([])
   })
 
   it('★ 入力が足りないときの説明は、肯定だけで書く（打ち消しを重ねない・検分の指摘15）', () => {
     const r = createBlockedReason(computeDedicatedFormErrors({ ...fullInput, zone: '' }), '', REVEAL)
-    expect(r.heading).toBe('⚠️ 「クラスタを作成する」を押すには、あと1つ入力が要ります。')
+    expect(r.heading).toBe('あと1つ入力すると作成できます。')
     expect(r.headline).toBe('') // 件数は見出しが言う（2026-10-09）
     // 起きていないことの否定（「ほかの操作の最中ではありません」）は添えない
     expect(r.heading).not.toContain('ほかの操作')
@@ -157,19 +157,19 @@ describe('D: 公開中は、いま何をしているかと待ってほしいこ�
     const v = publishProgressView('バージョンを作成しています…')
     expect(v.stageLabel).toBe(PUBLISH_STAGE_LABEL['version-create'])
     expect(v.detail).toBe('バージョンを作成しています…')
-    expect(v.heading).toBe('⏳ 公開しています')
+    expect(v.heading).toBe('公開しています')
   })
 
   it('★ ステップが進んだことが分かる（いくつ中のいくつか）', () => {
     // いちばん最初に出るのは「保存場所のアクセスキーの用意」（指摘16 で段に数えるようにした）
-    const first = publishProgressView('🔑 保存場所のアクセスキーを用意しています…')
+    const first = publishProgressView('保存場所のアクセスキーを用意しています…')
     const later = publishProgressView('新しいバージョンを有効化しています…')
     // 0.6.21（作者の決定 2026-10-01）: 「段目」は「ステップ」に揃えた。直す前の言い方は戻さない
     expect(first.stepText).not.toContain('段目')
     // 2026-10-09 画面の文を短くする（T021）: 括弧の言い方をやめ、文を分けた。
-    expect(first.stepText).toBe(`ステップ 1／${PUBLISH_PROGRESS_STEPS.length}。スキップするステップもあります`)
+    expect(first.stepText).toBe(`ステップ 1／${PUBLISH_PROGRESS_STEPS.length}`)
     expect(first.stepText).not.toContain('進み方によっては')
-    expect(later.stepText).toBe(`ステップ ${PUBLISH_PROGRESS_STEPS.indexOf('activate') + 1}／${PUBLISH_PROGRESS_STEPS.length}。スキップするステップもあります`)
+    expect(later.stepText).toBe(`ステップ ${PUBLISH_PROGRESS_STEPS.indexOf('activate') + 1}／${PUBLISH_PROGRESS_STEPS.length}`)
     // 段は進む向きにしか動かない（並びが逆転していないこと）
     expect(PUBLISH_PROGRESS_STEPS.indexOf('activate')).toBeGreaterThan(PUBLISH_PROGRESS_STEPS.indexOf('version-create'))
   })
@@ -179,7 +179,7 @@ describe('D: 公開中は、いま何をしているかと待ってほしいこ�
     // 画面を閉じても公開は最後まで進み、開き直すと進み具合と結果が出る（処理の記録・2026-09-29）ので、「開いたまま待て」とは言わない
     // 2026-10-09 画面の文を短くする（T020）: 「開いたまま待たなくても、公開は進みます」は外した。
     // 閉じても進むことは、すぐ下の stopNote（PUBLISH_STOP_NOTE_MAIN_RECORD）が言っている。
-    expect(v.waitNote).toBe('⏳ 数分かかることがあります。')
+    expect(v.waitNote).toBe('数分かかることがあります。')
     expect(v.waitNote).not.toContain('開いたまま待たなくても')
     expect(v.waitNote).not.toContain('開いたままお待ちください')
     // 実測していないので「3分で終わります」のような断定はしない
@@ -192,10 +192,9 @@ describe('D: 公開中は、いま何をしているかと待ってほしいこ�
     expect(v.stopNote).toBe(PUBLISH_STOP_NOTE_MAIN_RECORD)
     expect(activity).toContain('export const PUBLISH_STOP_NOTE_MAIN_RECORD')
     // この公開の画面を閉じるだけなら、公開は進み**記録も残る**（記録は main が書く）
-    expect(v.stopNote).toContain('この公開の画面を閉じても、公開は最後まで進みます')
-    expect(v.stopNote).toContain('公開の記録は Koto が残す')
+    expect(v.stopNote).toContain('画面を閉じても公開は進み、開き直すと結果が出ます')
     // Koto 自体を終了したときは別の話（課金の歯止めに関わるので必ず伝える）
-    expect(v.stopNote).toContain('Koto 自体を終了すると、処理は途中で止まり、作られたものが記録に残らないことがあります')
+    expect(v.stopNote).toContain('Koto を終了すると処理は途中で止まり、作られたものが記録に残らないことがあります')
     // 「終了すると止まる」の一文は、窓を閉じる警告と**同じ定義**（PUBLISH_QUIT_STOPS）から引く（正反対の案内が並ばない）
     expect(v.stopNote).toContain(PUBLISH_QUIT_STOPS)
     expect(PUBLISH_CLOSE_WARNING.detail).toContain(PUBLISH_QUIT_STOPS)
@@ -226,15 +225,15 @@ describe('D: 公開中は、いま何をしているかと待ってほしいこ�
     for (const msg of pick(imagePublish)) {
       expect(publishProgressStep(msg), `段に対応づいていないイメージの1行: ${msg}`).toBe('image')
     }
-    expect(publishProgressStep('📦 イメージをビルドしています…（server.js で起動）')).toBe('image')
-    expect(publishProgressStep('🔑 保存場所のアクセスキーを用意しています…')).toBe('storage')
+    expect(publishProgressStep('イメージをビルドしています…（server.js で起動）')).toBe('image')
+    expect(publishProgressStep('保存場所のアクセスキーを用意しています…')).toBe('storage')
   })
 
   it('★ イメージのビルド・プッシュの間も、ステップの名前と「何ステップ目か」が出る（検分の指摘16）', () => {
-    const v = publishProgressView('📤 レジストリへプッシュしています…')
+    const v = publishProgressView('レジストリへプッシュしています…')
     expect(v.stageLabel).toBe(PUBLISH_STAGE_LABEL['image'])
-    expect(v.stepText).toBe(`ステップ ${PUBLISH_PROGRESS_STEPS.indexOf('image') + 1}／${PUBLISH_PROGRESS_STEPS.length}。スキップするステップもあります`)
-    const s = publishProgressView('🔑 保存場所のアクセスキーを用意しています…')
+    expect(v.stepText).toBe(`ステップ ${PUBLISH_PROGRESS_STEPS.indexOf('image') + 1}／${PUBLISH_PROGRESS_STEPS.length}`)
+    const s = publishProgressView('保存場所のアクセスキーを用意しています…')
     expect(s.stageLabel).toBe(PUBLISH_STAGE_LABEL['storage'])
     // 実行される順（アクセスキー → イメージ → publishAppFlow）どおりに並んでいる
     expect(PUBLISH_PROGRESS_STEPS.indexOf('storage')).toBeLessThan(PUBLISH_PROGRESS_STEPS.indexOf('image'))
@@ -242,11 +241,11 @@ describe('D: 公開中は、いま何をしているかと待ってほしいこ�
   })
 
   it('ステップの外の1行（公開のあとの古いアクセスキーの削除）には番号を振らない（分からないものを断定しない）', () => {
-    const v = publishProgressView('🧹 保存場所の古いアクセスキーを削除しています…')
+    const v = publishProgressView('保存場所の古いアクセスキーを削除しています…')
     expect(v.stageLabel).toBeNull()
     expect(v.stepText).toBeNull()
     // それでも、いま届いている1行と待ってほしいことは出す
-    expect(v.detail).toBe('🧹 保存場所の古いアクセスキーを削除しています…')
+    expect(v.detail).toBe('保存場所の古いアクセスキーを削除しています…')
     expect(v.waitNote).toBe(PUBLISH_WAIT_NOTE)
     expect(v.stopNote).toBe(PUBLISH_STOP_NOTE)
   })
@@ -254,7 +253,7 @@ describe('D: 公開中は、いま何をしているかと待ってほしいこ�
   it('進行がまだ届いていなくても、待ってほしいことは出す（押した直後に無言にしない）', () => {
     const v = publishProgressView(null)
     expect(v.detail).toBe('')
-    expect(v.heading).toBe('⏳ 公開しています')
+    expect(v.heading).toBe('公開しています')
     expect(v.waitNote).toBe(PUBLISH_WAIT_NOTE)
   })
 

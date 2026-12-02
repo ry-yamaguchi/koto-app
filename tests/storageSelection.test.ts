@@ -97,12 +97,12 @@ describe('selectShown: 名前と prefix の両方が一致したものだけを�
 })
 
 describe('飛ばした理由の文と、バケット名の並べ方', () => {
-  it('changed: 確認のあとで記録が変わった。名前は『』で囲む', () => {
-    expect(skippedBucketsMessage([P('koto-data-b')], 'changed')).toBe('確認のあとで保存場所の記録が変わったため、保存場所『koto-data-b』は削除していません。')
+  it('changed: 確認後に記録が変わった。名前は『』で囲む', () => {
+    expect(skippedBucketsMessage([P('koto-data-b')], 'changed')).toBe('確認後に記録が変わった保存場所『koto-data-b』は削除していません。')
   })
 
   it('unnamed: 確認が名前を挙げられなかった', () => {
-    expect(skippedBucketsMessage([P('koto-data-b')], 'unnamed')).toBe('確認で保存場所の名前を挙げられなかったため、保存場所『koto-data-b』は削除していません。')
+    expect(skippedBucketsMessage([P('koto-data-b')], 'unnamed')).toBe('確認に出なかった保存場所『koto-data-b』は削除していません。')
   })
 
   it('同じバケットの別の prefix は1つの名前にまとめる。複数は並べる', () => {

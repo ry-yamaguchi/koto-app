@@ -35,7 +35,7 @@ describe('W-51: runResetUsageWithConfirm（今月の記録を0に戻す前の確
       confirm: async (msg) => { seen.push(msg); return false },
       reset: vi.fn(),
     })
-    expect(seen[0]).toContain('0に戻')
+    expect(seen[0]).toContain('請求は減りません') // 見出し・ボタンが「0に戻す」を言うので、本文は請求への影響を伝える
     expect(seen[0]).toContain('上限') // 上限による停止も解除される、と伝える
   })
 })

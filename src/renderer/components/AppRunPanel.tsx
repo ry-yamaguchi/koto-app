@@ -25,26 +25,30 @@ import { publishButtonLabel } from '../../shared/publishLabels'
 // 記録を読む・「見た」と伝える・持ち場を決める・警告と時刻の文にする、は共通の1か所（掟10・2026-09-30 検分の指摘2）。
 import { watchProjectOps, unseenOf, readUnseenOps, ackShown, normDir, isSharedTypeOp, type OpsWatch } from '../projectOpsView'
 import { warningLine, clockText } from '../../shared/opsText'
+import { splitMark, toneTextClass } from '../../shared/markText'
 import { isStoppedByQuit, stoppedWhenText } from '../../shared/inFlightOps'
 import { opWordFor } from '../../shared/opWord'
 import { failureText } from '../../shared/failureText'
-import { wrapFailureText, splitFailureDetail } from '../../shared/failureDetail'
+import { wrapFailureText, splitFailureDetail, joinFailureDetail } from '../../shared/failureDetail'
 import FailureLines from './FailureLines'
 import { failureCopyNow, maskForCopy } from '../failureCopy'
-// D-13 F（2026-09-16）: README・使い方ガイドは「共用型も専有型も同じです」と書いているのに、
+// D-13 F（2026-09-16）: 当時の README・使い方ガイドは「共用型も専有型も同じです」と書いていたのに、
 // 「アプリが書いたデータは残らない」の注意を出していたのは専有型の手順8だけだった。
 // **既定で推奨される共用型（大多数が通る道）にも出す。** 文言は複製せず、専有型と同じ
 // 純関数（shared/publishLabels.ts の ephemeralDataNote）を呼ぶ（掟10）。
 import { ephemeralDataNote } from '../../shared/publishLabels'
+import { cloudCheckItems, CLOUD_CHECK_NOTE } from '../cloudConnectionItems'
 import AccessKeySection from './AccessKeySection'
 import { useConfirm } from '../useConfirm'
 // 破棄（S1・S2）の流れと結果の表示は SharedTeardownSection.tsx（共通の流れ teardown/flow.ts と共用型の仕様書 teardown/targets/shared.ts を通る）。
 import { useSharedTeardown, SharedTeardownResultView } from './SharedTeardownSection'
 import { resumedTeardownView, type TeardownView } from '../../shared/teardownResult'
 import { imageTrashNote } from './imageTrashNote'
+import { useSpecRefreshOnStorage } from './apprun/useSpecRefreshOnStorage'
 import { trashUnusedImages } from '../unusedImagesTrash'
 import { resolvePublishRoot } from '../publishRootRenderer'
 import ErrorBand from './ErrorBand'
+import StatusIcon from './ui/StatusIcon'
 
 // AppRun の公開名（env.json の name）の文字数上限。main/cloud/spec.ts の NAME_PATTERN
 // （小文字英数字とハイフン・先頭末尾は英数字・3〜40文字）と同じ制約をここでも複製する
@@ -107,24 +111,6 @@ export type ScaleDisplay = ScaleChoice | 'unknown'
 export function scaleDisplay(min: number): ScaleDisplay {
   if (!Number.isInteger(min) || min < 0 || min > 10) return 'unknown'
   return min === 0 ? 'cold' : 'warm'
-}
-
-/**
- * 黄色い行の後半（次の一手）。Docker・Dockerfile が足りないときだけ、その案内を付ける
- * （W-37: 足りないものと違うものを案内しない）。レジストリの認証情報が足りないときは、
- * 前半の「レジストリ認証情報が未登録です」だけで足りるので、後半は付けない。純関数にして、当てるべき一手を取り違えていないか
- * テストで固定する（掟10）。
- */
-export function prereqNextStepFor(
-  isDockerMode: boolean,
-  prereqs: { docker?: boolean; dockerfile?: boolean; builder?: boolean } | null,
-): string {
-  if (isDockerMode) {
-    if (!prereqs?.docker) return 'Docker の導入が必要です。'
-    if (!prereqs?.dockerfile) return 'Dockerfile を用意してください。'
-    return ''
-  }
-  return ''
 }
 
 // 「さくらのAppRun」公開パネル（段階2b＝操作UI）。
@@ -284,7 +270,7 @@ export function progressTextOf(rec: ProjectOpRecordShape): string {
 
 /** 別の公開先の操作が走っているときの1行（詳細は出さない）。ボタンを押せない理由も添える。 */
 export function foreignBusyNote(rec: { op?: string; target?: string } | null | undefined): string {
-  return `このプロジェクトでは別の操作（${rec?.op ? opWordFor(rec.op, rec.target) : '処理'}）が進んでいます。終わるまで、この画面の公開・破棄・古いイメージの削除は押せません。`
+  return `別の操作（${rec?.op ? opWordFor(rec.op, rec.target) : '処理'}）が進んでいます。終わるまで、公開・破棄・古いイメージの削除は押せません。`
 }
 
 /** 記録の op から、AIに相談する定型文の種類を決める。 */
@@ -306,11 +292,11 @@ const asStrList = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v 
  */
 export function opResultFromRecord(rec: ProjectOpRecordShape): PanelOpResult {
   const kind = kindOfOp(rec.op)
-  const when = Number.isFinite(rec.finishedAt) ? `（${clockText(rec.finishedAt as number)}に終わりました）` : ''
+  const when = Number.isFinite(rec.finishedAt) ? `（${clockText(rec.finishedAt as number)}終了）` : ''
   // 「Koto の終了で止まりました」の知らせは、終わっていない。見出しの文は shared の stoppedWhenText から作る（ここに文を足さない）。
   const caption = `${opWordFor(rec.op, rec.target)}の結果${isStoppedByQuit(rec.result) ? `（${stoppedWhenText(rec.finishedAt)}）` : when}`
   const r = rec.result
-  if (!r || typeof r !== 'object') return { ok: false, kind, caption, message: '結果を読み取れませんでした。' }
+  if (!r || typeof r !== 'object') return { ok: false, kind, caption, message: '結果を確認できませんでした。' }
   const extra: Record<string, unknown> = r.extra && typeof r.extra === 'object' ? r.extra : {}
   const out: PanelOpResult = { ok: r.ok === true, kind, caption }
   if (rec.op === '削除') out.teardownView = resumedTeardownView('sakura-apprun', r)
@@ -340,7 +326,7 @@ export function opResultFromRecord(rec: ProjectOpRecordShape): PanelOpResult {
     out.needsChoice = true
     out.message = [
       message,
-      'この画面を開き直したため、選ぶ画面は出ていません。続けるには、もう一度「公開する」を押してください（食い違いが残っていれば、あらためて選ぶ画面が出ます）。',
+      `「${publishButtonLabel(true)}」を押すと、再設定できます。`,
     ].filter(Boolean).join('\n')
   }
   return out
@@ -418,9 +404,9 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
   // 接続テスト: 未実施 / 確認中 / OK / NG
   const [conn, setConn] = useState<'idle' | 'testing' | 'ok' | 'ng'>('idle')
   const [connMsg, setConnMsg] = useState('')
-  // 接続テストの 3 点チェック結果（AppRun参照 / レジストリ一覧 / 請求参照）。未実施は null。
+  // 接続テストの 4 点チェック結果（AppRun参照 / レジストリ一覧 / 請求参照 / 保存場所参照）。未実施は null。
   type ConnCheck = { ok: boolean; status?: number; message?: string }
-  const [connChecks, setConnChecks] = useState<{ apprun: ConnCheck; registry: ConnCheck; billing: ConnCheck } | null>(null)
+  const [connChecks, setConnChecks] = useState<{ apprun: ConnCheck; registry: ConnCheck; billing: ConnCheck; storage: ConnCheck } | null>(null)
   // 登録済みのクラウドキー一覧と、現在「使用中」のキー id（この公開に使うキーの選択用）。
   const [cloudKeys, setCloudKeys] = useState<CloudKeyInfo[]>([])
   const [activeKeyId, setActiveKeyId] = useState<string | null>(null)
@@ -455,23 +441,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
    */
   const [placements, setPlacements] = useState<{ bucket: string; prefix: string; shared: boolean }[]>([])
   const placement = placements[0] ?? null
-  useEffect(() => {
-    let alive = true
-    const load = async () => {
-      try {
-        const r = await window.electronAPI.storage.placement(projectDir)
-        // placements は main が必ず返す（storage:placement）。古い形しか返らなかったときのために
-        // placement 1件へ落ちる道も残す——**黙って0件にしない**（消えるものが隠れる）。
-        if (alive && r.ok) setPlacements(r.placements ?? (r.placement ? [r.placement] : []))
-      } catch { /* 読めなくても公開はできる */ }
-    }
-    void load()
-    // **この画面を開いたあとに用意されることがある**（同じ【公開】の中の案内から）。
-    // 取り直さないと、費用の表示も破棄の案内も保存場所を知らないままになる（2026-08-14）
-    const onPrepared = () => { void load() }
-    window.addEventListener('sakura:storage-prepared', onPrepared)
-    return () => { alive = false; window.removeEventListener('sakura:storage-prepared', onPrepared) }
-  }, [projectDir])
   const [registryName, setRegistryName] = useState<string | null>(null)
   /**
    * レジストリを設定し直して整ったか（2026-08-14 Ryosuke 指摘）。
@@ -492,6 +461,13 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
   const [preflight, setPreflight] = useState<Awaited<ReturnType<Window['electronAPI']['cloud']['preflight']>> | null>(null)
   const [checking, setChecking] = useState(false)
 
+  // 保存場所が変わった知らせ（用意した `sakura:storage-prepared`・破棄が済んだ `sakura-meta-changed`）で、
+  // 保存場所の写し（placements）と env.json の persistence を読み直す（P-159。節は apprun/useSpecRefreshOnStorage.ts）。
+  // この画面自身が飛ばす 'sakura-meta-changed'（公開・破棄のあと）では読み直さない。印は発火の前後だけ立てる
+  // （2か所とも `selfMetaEmit.current = true; …dispatchEvent…; = false` の形）。
+  const selfMetaEmit = useRef(false)
+  useSpecRefreshOnStorage({ projectDir, spec, setSpec, setPlacements, setPlan, setPlanError, setPreflight, selfMetaEmit })
+
   /**
    * どこからも使われていない画像を片づける（2026-08-19 Ryosuke 指示）。
    *
@@ -511,9 +487,9 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
     const head = files.slice(0, 8).map(f => `・${f}`).join('\n')
     const more = files.length > 8 ? `\n・ほか ${files.length - 8} 件` : ''
     const ok = await confirmDialog({
-      title: '使っていない画像をゴミ箱へ移します',
-      body: `どこからも使われていない画像 ${files.length} 件です。\n\n${head}${more}\n\n`
-        + 'Finder のゴミ箱から戻せます。よろしいですか？',
+      title: `使っていない画像 ${files.length} 件をゴミ箱へ移します`,
+      body: `${head}${more}\n\n`
+        + 'Finder のゴミ箱から戻せます。',
       confirmLabel: 'ゴミ箱へ移す',
       danger: true,
     })
@@ -847,7 +823,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
         // 確認の結果が古くなるので取り直す（直したのに ❌ のままにしない）
         if (preflight) void runPreflight()
         setRegNoticeFailed(false)
-        setRegNotice(`${r.created ? '作成しました' : '既存のレジストリを利用します'}: ${r.server}（認証情報に保存済み）`)
+        setRegNotice(`${r.created ? '作成しました' : '既存のレジストリを利用します'}: ${r.server}`)
         window.dispatchEvent(new Event('sakura:credentials-changed')) // 認証情報側にも反映
         refreshRegistryName() // 記録が更新されたので、破棄画面と費用案内が出す名前も取り直す
         await refreshPrereqs()
@@ -1002,7 +978,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
   const startApply = async () => {
     clearResults()
     setPlanning(true); setPlanError(''); setPlan(null)
-    setProgress('公開前に確かめています…')
+    setProgress('公開前に確認しています…')
     try {
       let pf: Awaited<ReturnType<Window['electronAPI']['cloud']['preflight']>>
       try { pf = await window.electronAPI.cloud.preflight(projectDir) }
@@ -1038,7 +1014,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
     // 今回また同じ失敗をしたときにボタンが出ず、直せなくなる（2026-08-14）
     setRegistryFixed(false)
     setRegNotice('')
-    setProgress('🚀 公開を開始しています…')
+    setProgress('公開を開始しています…')
     // 構築中の進捗メッセージを購読（最新行を表示）。完了/失敗後に解除する。
     const unsubscribe = window.electronAPI.cloud.onApplyProgress(msg => setProgress(msg))
     // 実行中フラグ（終了確認ダイアログ用）。中断・失敗でも必ず解除されるよう最外の finally で呼ぶ。
@@ -1074,7 +1050,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
         // ここで取り直さないと、画面の registryName がいつまでも古いまま
         // （破棄の確認画面・費用案内が誤った名前を出し続ける。2026-09-08 検分で指摘）。
         refreshRegistryName()
-        window.dispatchEvent(new Event('sakura-meta-changed'))
+        selfMetaEmit.current = true; window.dispatchEvent(new Event('sakura-meta-changed')); selfMetaEmit.current = false
         // 手順9 ロールバック節も取り直す（固定・解除の直後の見え方を反映するため）。
         setTrafficRefreshSignal(n => n + 1)
         // ── 公開直後、実際に配分を読み直して確かめる（roadmap #32）──────────────
@@ -1134,7 +1110,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
         return
       }
       if (r.plan.remove.length === 0) {
-        setOpResult({ ok: true, message: '削除できる古いイメージはありませんでした。' })
+        setOpResult({ ok: true, message: '削除できる古いイメージはありません。' })
         return
       }
       setConfirm({
@@ -1232,7 +1208,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
       refreshRegistryName()
       await runPlan()
       setTrafficRefreshSignal(n => n + 1)
-      window.dispatchEvent(new Event('sakura-meta-changed'))
+      selfMetaEmit.current = true; window.dispatchEvent(new Event('sakura-meta-changed')); selfMetaEmit.current = false
     } catch { /* 取り直しの失敗で画面は止めない（↻ の各ボタンで取り直せる） */ }
   }
 
@@ -1292,7 +1268,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
   useEffect(() => {
     const consume = () => {
       const c = takeFinishedCleanup(projectDir)
-      if (c) promoteRestored([{ ...c.result, kind: '公開', caption: `古いイメージの削除の結果（${clockText(c.finishedAt)}に終わりました）` }])
+      if (c) promoteRestored([{ ...c.result, kind: '公開', caption: `古いイメージの削除の結果（${clockText(c.finishedAt)}終了）` }])
     }
     consume()
     return watchCleanup(projectDir, () => { consume(); bumpCleanup(n => n + 1) })
@@ -1339,7 +1315,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
         ? (!prereqs?.docker ? 'Docker が見つかりません' : !prereqs?.dockerfile ? 'Dockerfile が見つかりません' : 'レジストリ認証情報が未登録です')
         : (!prereqs?.builder ? '内蔵ビルダーが見つかりません' : 'レジストリ認証情報が未登録です'))
     : ''
-  const prereqNextStep = needsPrereqs && !prereqsOk ? prereqNextStepFor(isDockerMode, prereqs) : ''
 
   // ビルド方式を切り替える（env.json を更新して再読込）。
   const switchMode = async (mode: 'builtin' | 'docker') => {
@@ -1376,9 +1351,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
         <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-2">
           <p className="text-sm font-semibold text-ink">
             最小スケールの設定が違います。さくら側:『{scaleLabel(scaleAsk.actual)}』／Koto の設定:『{scaleLabel(scaleAsk.recorded)}』
-          </p>
-          <p className="text-xs text-ink-muted leading-relaxed">
-            さくらのコントロールパネルで直接変更したか、以前の公開が反映されていない可能性があります。どちらの設定で公開するか選んでください。
           </p>
         </div>
         {busy && progress && (
@@ -1422,7 +1394,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
       <div className="rounded-xl border border-line bg-surface p-4 space-y-1">
         <p className="text-sm font-semibold text-ink">📦 さくらのAppRun で公開</p>
         <p className="text-xs text-ink-muted leading-relaxed">
-          Dockerコンテナを動かすPaaS。Kotoが自動でビルド・レジストリ作成・公開URL発行まで行います（Docker不要）。
+          Docker コンテナを動かす公開先です。ビルドから公開URLまで Koto が行います。
         </p>
         {getTargetProfile('sakura-apprun').serviceUrl && (
           <p className="text-[11px] text-ink-muted">
@@ -1441,7 +1413,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
           <div className="min-w-0 space-y-0.5">
             <p className="text-xs font-semibold text-ink">{opWordFor(opsView.runningOwn.op, opsView.runningOwn.target)}が進んでいます</p>
             <p className="text-xs text-ink-secondary leading-relaxed break-all select-text">{progressTextOf(opsView.runningOwn)}</p>
-            <p className="text-[11px] text-ink-muted leading-relaxed">終わると、結果がここに出ます。</p>
           </div>
         </div>
       )}
@@ -1450,7 +1421,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
           <span className="inline-block w-3.5 h-3.5 mt-0.5 border-2 border-sakura border-t-transparent rounded-full animate-spin flex-none" />
           <div className="min-w-0 space-y-0.5">
             <p className="text-xs font-semibold text-ink">古いイメージの削除が進んでいます</p>
-            <p className="text-[11px] text-ink-muted leading-relaxed">終わると、結果がここに出ます。</p>
           </div>
         </div>
       )}
@@ -1468,7 +1438,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
       {expiry?.expired && (
         <div className="rounded-xl border border-brand-red/70 bg-surface p-3 flex items-center gap-3">
           <p className="flex-1 text-sm text-ink leading-relaxed">
-            ⏰ この環境は期限を過ぎています。使わない場合は破棄してください。
+            期限を過ぎています。使わない場合は破棄してください。
           </p>
           <button
             onClick={() => { void doTeardown() }}
@@ -1489,19 +1459,15 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
         test={{
           run: testConnection,
           state: conn,
-          checks: connChecks ? [
-            { key: 'apprun', label: 'AppRun 参照', ok: connChecks.apprun.ok, message: connChecks.apprun.message },
-            { key: 'registry', label: 'コンテナレジストリ 一覧', ok: connChecks.registry.ok, message: connChecks.registry.message },
-            { key: 'billing', label: '請求（コスト）参照', ok: connChecks.billing.ok, message: connChecks.billing.message },
-          ] : undefined,
+          checks: connChecks ? cloudCheckItems(connChecks) : undefined,
           message: connMsg,
-          note: '※「作成」権限は実際に作成するまで確認できません。',
+          note: CLOUD_CHECK_NOTE,
         }}
       >
         {/* この公開に使うキーの選択（登録キーが1つ以上あるとき） */}
         {cloudKeys.length > 0 && (
           <div className="space-y-1">
-            <label className="text-[11px] font-medium text-ink-secondary">この公開に使うキー</label>
+            <label className="text-[11px] font-medium text-ink-secondary">使うキー</label>
             <select
               value={selectedKeyId ?? ''}
               onChange={e => selectKey(e.target.value)}
@@ -1514,14 +1480,14 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
 
         {/* 権限についての注意（このキーに必要な権限） */}
         <p className="text-[11px] text-ink-muted leading-relaxed">
-          このキーには、AppRun・コンテナレジストリの作成/操作権限と、請求（コスト）の閲覧権限が必要です。
+          必要な権限: AppRun・コンテナレジストリの作成/操作、請求の閲覧。
         </p>
 
         {/* ピン留めキーと「使用中」キーの不一致（自動切替はせず、明示確認のみ） */}
         {pinnedMismatch && (
           <div className="rounded-lg border border-brand-yellow/70 bg-overlay p-3 space-y-2">
             <p className="text-[11px] text-ink-secondary leading-relaxed">
-              このプロジェクトは『{spec?.auth?.keyLabel || pinnedLabel}』を使う設定ですが、現在の使用中キーは『{activeLabel}』です。
+              設定のキーは『{spec?.auth?.keyLabel || pinnedLabel}』ですが、使用中のキーは『{activeLabel}』です。
             </p>
             <button
               onClick={() => spec?.auth?.keyId && selectKey(spec.auth.keyId)}
@@ -1551,7 +1517,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
               <ErrorBand text={envError} className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2 leading-relaxed break-all" />
             )}
             <p className="text-sm text-ink-secondary leading-relaxed">
-              このプロジェクトにはまだ公開の設定がありません。
+              公開の設定がありません。
             </p>
             <button
               onClick={scaffold}
@@ -1599,18 +1565,14 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
             onClick={checkBeforePublish}
             disabled={checking || planning}
             className="flex-none bg-sakura text-white rounded-md px-3 py-1 text-xs font-semibold hover:opacity-90 disabled:opacity-40"
-          >{checking ? '確かめています…' : planning ? '確認中…' : '🔍 公開前に確かめる'}</button>
+          >{checking ? '確認しています…' : planning ? '確認中…' : '🔍 公開前に確かめる'}</button>
         </div>
-        <p className="text-[11px] text-ink-muted leading-relaxed">
-          さくら側の状態と、作成・更新・削除されるものを確かめます（何も変更しません）。
-          公開ボタンを押したときにも自動で確かめます。
-        </p>
 
         {/* 公開できるかの確認結果。**駄目なものには「どうすればよいか」まで書く** */}
         {preflight && (
           <div className={`rounded-lg border p-3 space-y-2 ${preflight.canPublish ? 'border-line' : 'border-brand-red/60'}`}>
             <p className={`text-xs font-semibold ${preflight.canPublish ? 'text-ink' : 'text-brand-red'}`}>
-              {preflight.canPublish ? '✅' : '⚠️'} {preflight.summary}
+              <StatusIcon kind={preflight.canPublish ? 'ok' : 'warn'} /> {preflight.summary}
             </p>
             {/* ── 全部 ✅ なら畳む（2026-08-20 Ryosuke 指摘）────────────────────
                 問題が無くても7行読ませていた。**気になる点だけを見せ**、
@@ -1618,12 +1580,12 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
             {preflight.checks.length > 0 && preflight.checks.every(c => c.status === 'ok') ? (
               <details className="text-xs">
                 <summary className="cursor-pointer select-none text-ink-secondary hover:text-ink">
-                  ✅ {preflight.checks.length}項目すべて確認しました（内訳を見る）
+                  <StatusIcon kind="ok" /> {preflight.checks.length}項目すべて確認しました（内訳を見る）
                 </summary>
                 <ul className="mt-1 space-y-0.5 pl-1">
                   {preflight.checks.map(c => (
                     <li key={c.id} className="text-[11px] text-ink-secondary leading-relaxed">
-                      ✅ <span className="text-ink font-medium">{c.label}</span> {c.note}
+                      <StatusIcon kind="ok" /> <span className="text-ink font-medium">{c.label}</span> <FailureLines text={String(c.note ?? '')} />
                     </li>
                   ))}
                 </ul>
@@ -1634,16 +1596,17 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
                 // ── 1件ずつ改行して読ませる（2026-08-19 Ryosuke 指摘）──────────────
                 // 「修正提案であることが分かりにくい。一つの問題毎に改行を」。
                 // 見出し（1行目）＋ぶら下がりの箇条書き、に分ける。
-                const [head, ...details] = String(c.note ?? '').split('\n')
+                const noteParts = splitFailureDetail(String(c.note ?? ''))
+                const [head, ...details] = noteParts.text.split('\n')
                 return (
                 <li key={c.id} className="text-xs leading-relaxed flex gap-2">
-                  <span className="flex-none">{c.status === 'ok' ? '✅' : c.status === 'warn' ? '⚠️' : '❌'}</span>
+                  <span className="flex-none"><StatusIcon kind={c.status === 'ok' ? 'ok' : c.status === 'warn' ? 'warn' : 'ng'} /></span>
                   <span className="text-ink-secondary select-text min-w-0 flex-1">
                     {/* 区切りは**余白で作る**（2026-08-19 実機）。行末に全角空白を置くと
                         JSX がその行の空白ごと落とし、「見た目見た目に問題があります」と
                         続けて出てしまう（同じ言葉が2回出ているように見えた）。 */}
                     <span className="text-ink font-medium mr-1.5">{c.label}</span>
-                    <span className={c.status === 'warn' ? 'text-ink font-semibold' : undefined}>{head}</span>
+                    <span className={c.status === 'warn' ? 'text-ink font-semibold' : undefined}><FailureLines text={joinFailureDetail(head, noteParts.detail)} /></span>
                     {details.length > 0 && (
                       <span className="mt-1 block space-y-1 pl-1">
                         {details.map((d, i) => (
@@ -1684,7 +1647,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
                           }}
                           className="sakura-gradient text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:opacity-90"
                         >🛠 AIに修正させる</button>
-                        <span className="ml-2 text-[11px] text-ink-muted">押すとチャットに移り、AIに直すよう頼みます（AIが応答中のときは入力欄に入るので、終わってから送信してください）</span>
                       </span>
                     )}
                     {/* ── AI では直せないものは Koto が片づける（2026-08-19 Ryosuke 指示）──
@@ -1748,11 +1710,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
                   エキスパート（自分のDockerfile・Docker使用）
                 </button>
               </div>
-              <p className="text-[11px] text-ink-muted">
-                {isDockerMode
-                  ? 'Dockerfile の RUN などが使えます。'
-                  : 'Koto に内蔵のビルド機能で、ベースイメージにあなたのファイルを加えてビルドします。'}
-              </p>
             </div>
           </details>
         )}
@@ -1780,14 +1737,11 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
             className="bg-overlay text-brand-red border border-brand-red/50 rounded-lg px-4 py-2 text-sm font-semibold hover:bg-brand-red/10 disabled:opacity-40"
           >🗑 破棄する（削除）</button>
         </div>
-        <p className="text-[11px] text-ink-muted leading-relaxed">
-          「破棄する」はデータの保存場所も含めて削除する場合があります。
-        </p>
         {/* D-13 F（2026-09-16）: 公開する**前に**読める位置（保存場所の注意のすぐ下・公開ボタンの近く）に、
             データが残らないことを出す。文言は専有型の手順8と同じ関数から出し、複製しない（掟10）。
             体裁は専有型の手順8と同じ（本文と同じ大きさ・太字。いちばん取り返しがつかない注意を、
             いちばん小さく薄い字に置かない・2026-09-16 検分）。 */}
-        <p className="text-xs font-semibold text-ink-secondary leading-relaxed">{ephemeralDataNote()}</p>
+        <p className="text-xs font-semibold text-ink-secondary leading-relaxed"><FailureLines text={ephemeralDataNote()} /></p>
         {/* ── 古いイメージの片づけ（2026-08-19 Ryosuke 指摘）──────────────────
             公開のたびに新しいタグを打つので、レジストリに過去のイメージが残る。
             **常に出しておく。** 公開直後の結果カードからしか辿れないと、
@@ -1797,17 +1751,12 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
           <button
             onClick={askCleanupImages}
             disabled={cleaning || blocked || !keyReady}
-            title="レジストリに残っている過去のイメージを調べます（押しただけでは何も消えません）"
+            title="一覧を確認してから削除します。"
             className="text-[11px] text-ink-muted hover:text-sakura hover:underline disabled:opacity-40"
           >{cleaning ? '調べています…' : '🧹 古いイメージを削除する…'}</button>
         )}
-        {needsPrereqs && !prereqsOk && (
-          <p className="text-[11px] text-brand-yellow leading-relaxed">
-            ⚠️ {prereqReason}{prereqNextStep ? `。${prereqNextStep}` : '。'}
-          </p>
-        )}
 
-        {/* 構築中の進捗（最新行＋スピナー）。🚀 を押した直後の「公開前に確かめています…」
+        {/* 構築中の進捗（最新行＋スピナー）。🚀 を押した直後の「公開前に確認しています…」
             （startApply 冒頭の自動 preflight・判断5）も、busy になる前にここへ出る。 */}
         {(busy || planning) && shownProgress && (
           <div className="rounded-lg border border-line bg-overlay px-3 py-2 flex items-center gap-2">
@@ -1830,13 +1779,12 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
             代替名提案ではなく「不要なアプリの削除」への誘導を出す（2026-07-12 ユーザー報告の実例）。 */}
         {limitCardShown && (
           <div className="rounded-lg border border-brand-yellow/70 bg-elevated p-3 text-[11px] text-ink-secondary leading-relaxed space-y-1.5">
-            <p className="font-semibold text-ink">⚠️ アカウントで作成できるAppRunアプリ数が上限に達しています</p>
+            <p className="font-semibold text-ink">アカウントで作成できるAppRunアプリ数が上限に達しています</p>
             <p>
               公開名を変えても解決しません。
               さくらのクラウドのコントロールパネル（AppRun）で<b className="text-ink">使っていないアプリを削除</b>してから、もう一度公開してください。
             </p>
             <p className="text-ink-muted">
-              ※ Koto でプロジェクトを削除しても、公開済みのAppRunアプリはアカウントに残ります。
               上限の緩和はさくらのクラウドのサポートに申請できます。
             </p>
             <a href="https://secure.sakura.ad.jp/cloud/" className="text-sakura hover:underline">さくらのクラウド コントロールパネルを開く ↗</a>
@@ -1862,7 +1810,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
             料金の内訳は、実際に片づけるときの画面（確認ダイアログ）で見せる。 */}
         {opResult?.staleImages && shouldNoticeStale(opResult.staleImages.removable) && (
           <div className="rounded-xl border border-line bg-surface p-3 space-y-1.5">
-            <p className="text-xs font-semibold text-ink">🧹 古いイメージが残っています</p>
+            <p className="text-xs font-semibold text-ink">古いイメージが残っています</p>
             <p className="text-[11px] text-ink-secondary leading-relaxed">
               {retentionNotice({ removable: opResult.staleImages.removable, keep: opResult.staleImages.keep })}
             </p>
@@ -1871,10 +1819,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
               disabled={cleaning || blocked}
               className="border border-line rounded-lg px-3 py-1.5 text-xs text-ink-secondary hover:border-sakura hover:text-sakura disabled:opacity-40"
             >{cleaning ? '調べています…' : '🧹 古いイメージを削除する'}</button>
-            <p className="text-[11px] text-ink-muted leading-relaxed">
-              押すと、消えるものの一覧が出ます。
-              いま公開しているものと、直近{opResult.staleImages.keep}件は残ります。
-            </p>
           </div>
         )}
         {opResult && !opResult.ok && opResult.hint === 'app-unhealthy' && (
@@ -1886,29 +1830,27 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
                 **確かめたいだけの人に払わせる代償として大きすぎる**。
                 ここでは状態を聞き直すだけにする（何も作らず、何も変えない）。 */}
             <div className="flex items-start justify-between gap-2">
-              <p className="text-xs font-semibold text-ink">
-                {recheck?.healthy
-                  ? '✅ アプリが動いています'
-                  : opResult.pending ? 'アプリの起動をまだ確認できていません' : 'アプリが起動しませんでした'}
-              </p>
+              {recheck?.healthy ? <p className="text-xs font-semibold text-brand-green">アプリが動いています</p> : <span />}
               <button
                 onClick={recheckHealth}
                 disabled={recheckBusy}
-                title="いま動いているかを、もう一度確かめます（何も作りません・何も変えません）"
+                title="もう一度確かめます。"
                 className="flex-none text-xs text-ink-muted hover:underline disabled:opacity-50"
-              >{recheckBusy ? '確かめています…' : '↻ 更新'}</button>
+              >{recheckBusy ? '確認しています…' : '↻ 更新'}</button>
             </div>
             {recheck?.healthy ? (
               <p className="text-[11px] text-ink-secondary leading-relaxed">
-                起動に時間がかかっていただけのようです。公開URLを開いて確かめてください。
+                公開URLを開いて確認してください。
               </p>
             ) : (
               <>
-                <p className="text-[11px] text-ink-secondary leading-relaxed">
-                  {opResult.pending
-                    ? '公開そのものは終わっています。少し待ってから「↻ 更新」を押してください。それでも変わらないときは、AIに相談してください。'
-                    : '公開そのものは終わっています。プログラムが起動の途中で止まっている可能性が高いので、まずはAIに相談してみてください。'}
-                </p>
+                {(opResult.pending || !opResult.logUrl) && (
+                  <p className="text-[11px] text-ink-secondary leading-relaxed">
+                    {opResult.pending
+                      ? '公開は完了しています。少し待って「↻ 更新」を押してください。'
+                      : 'AIに確認してください。'}
+                  </p>
+                )}
                 {recheck && (
                   <p className="text-[11px] text-ink select-text break-words">
                     <FailureLines text={wrapFailureText(recheck.note, t => `${t}${recheck.detail ? `（${recheck.detail}）` : ''}`)} />
@@ -1921,19 +1863,20 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
                         window.dispatchEvent(new CustomEvent('sakura:ask-ai', { detail: { text: opResult.askAi } }))
                       }}
                       className="bg-sakura text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:opacity-90"
-                    >AIに調べてもらう</button>
-                  )}
-                  {opResult.logUrl && (
-                    <a
-                      href={opResult.logUrl}
-                      className="border border-line rounded-lg px-3 py-1.5 text-xs text-ink-secondary hover:border-sakura hover:text-sakura"
-                    >さくらのコントロールパネルでログを見る ↗</a>
+                    >AIに確認</button>
                   )}
                 </div>
-                <p className="text-[11px] text-ink-muted leading-relaxed">
-                  チャットに文面が入ります。<span className="font-semibold">ログをコピーして貼り付けてから</span>送信すると、
-                  原因がはっきりします。ログは右のボタンから、コントロールパネルで確認してください。
-                </p>
+                {opResult.logUrl && (
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-ink-muted leading-relaxed">
+                      右のボタンでログを開き、コピーして AI に確認できます。
+                    </p>
+                    <a
+                      href={opResult.logUrl}
+                      className="flex-none border border-line rounded-lg px-3 py-1.5 text-xs text-ink-secondary hover:border-sakura hover:text-sakura"
+                    >さくらのコントロールパネルでログを見る ↗</a>
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -1944,9 +1887,9 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
                 何度も押させる（2026-08-14 Ryosuke 指摘）。次にやることだけを示す */}
             {registryFixed ? (
               <>
-                <p className="text-xs font-semibold text-ink">✅ レジストリが整いました</p>
+                <p className="text-xs font-semibold text-brand-green">レジストリが整いました</p>
                 <p className="text-[11px] text-ink-secondary leading-relaxed">
-                  上の「{publishButtonLabel(published)}」をもう一度押してください。
+                  再度「{publishButtonLabel(published)}」を押してください。
                 </p>
               </>
             ) : (
@@ -1957,7 +1900,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
                   className="bg-sakura text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-40"
                 >{regCreating ? '設定し直しています…' : '↻ レジストリを設定し直す'}</button>
                 <p className="text-[11px] text-ink-secondary leading-relaxed">
-                  このプロジェクトのコンテナレジストリを探し直し、push 用のパスワードを作り直します。
                   {registryNotFoundCostNote()}
                 </p>
               </>
@@ -1972,7 +1914,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
           （番号付きの節の見た目は変えない）。 */}
       <section className="rounded-xl border border-line-soft bg-surface p-4 space-y-2">
         <div className="flex items-center justify-between">
-          <p className="text-sm font-semibold text-ink-secondary">🌐 公開URL</p>
+          <p className="text-sm font-semibold text-ink-secondary">公開URL</p>
           <button onClick={refreshUrl} disabled={urlLoading || !spec} className="text-xs text-ink-muted hover:underline disabled:opacity-50">
             {urlLoading ? '取得中…' : '↻ 更新'}
           </button>
@@ -1981,19 +1923,10 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
           <div className="flex items-center gap-2 flex-wrap">
             <a href={appUrl} className="text-sakura hover:underline break-all">{appUrl}</a>
             <a href={appUrl} className="px-2 py-0.5 rounded bg-sakura/10 text-sakura hover:bg-sakura/20 text-xs flex-none">🌐 開く</a>
-            <CopyButton text={appUrl} title="公開URLをコピー" />
+            <CopyButton text={appUrl} />
           </div>
         ) : (
-          <p className="text-xs text-ink-muted">{urlLoading ? '取得中…' : 'まだ公開URLはありません。'}</p>
-        )}
-        {/* 公開したら必ず目に入る場所に、費用の案内を書く。破棄画面まで来ない人が大半のため
-            （2026-08-06 ユーザー指摘: アプリを消してもレジストリが残ると月額課金が続く）。
-            一般的な内訳（レジストリ・保存場所の金額）は「💰 想定される費用」に集約した
-            （判断4・2026-09-11）。ここは**リンクだけ**にし、重複した説明を持たない。 */}
-        {appUrl && (
-          <p className="text-[11px] text-ink-secondary leading-relaxed bg-overlay rounded-lg px-3 py-2">
-            💰 費用の全体は「💰 想定される費用」を見てください。
-          </p>
+          <p className="text-xs text-ink-muted">{urlLoading ? '取得中…' : '公開URLはありません。'}</p>
         )}
       </section>
 
@@ -2041,7 +1974,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
               {/* 空リスト警告（「許可IPがまだありません」と合わせて1行） */}
               {limitIps.length === 0 && (
                 <p className="text-[11px] text-brand-red leading-relaxed font-semibold">
-                  ⚠️ 許可IPがまだありません。このまま有効にすると、誰もアクセスできなくなります。
+                  許可IPがありません。このまま有効にすると、誰もアクセスできません。
                 </p>
               )}
 
@@ -2094,7 +2027,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
                 setLimitSaving(true); setLimitMsg('')
                 try {
                   const r = await window.electronAPI.cloud.setAccessLimit(projectDir, { isEnabled: limitEnabled, ips: limitIps })
-                  setLimitMsg(r.ok ? '✅ 保存しました' : (r.message ?? '保存に失敗しました'))
+                  setLimitMsg(r.ok ? '保存しました' : (r.message ?? '保存に失敗しました'))
                 } catch (e: any) {
                   setLimitMsg(failureText(e))
                 } finally { setLimitSaving(false) }
@@ -2106,7 +2039,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
           </div>
 
           <p className="text-[11px] text-ink-muted leading-relaxed">
-            公開URLは変わりません。回線のIPが変わるとアクセスできなくなることがあります。
+            回線のIPが変わると、アクセスできなくなることがあります。
           </p>
         </section>
       )}
@@ -2117,10 +2050,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
       {appUrl && (
         <section className="rounded-xl border border-line bg-surface p-4 space-y-3">
           <p className="text-sm font-semibold text-ink">手順8 ログ・メトリクス</p>
-          <p className="text-[11px] text-ink-muted leading-relaxed">
-            動かなかったときの原因調査（ログ）や、負荷状況の確認（メトリクス）に使えます。
-            さくらのモニタリングスイートに保存されます。
-          </p>
           <div className="grid gap-3 sm:grid-cols-2">
             <TelemetryNotice projectDir={projectDir} kind="logs" />
             <TelemetryNotice projectDir={projectDir} kind="metrics" />
@@ -2146,7 +2075,6 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
             ? <p className="text-xs text-ink">直近の確定請求額{cost.asOf ? `（${cost.asOf}分）` : ''}: <span className="font-semibold">¥{cost.amountYen.toLocaleString()}</span></p>
             : <p className="text-[11px] text-ink-muted">実額を取得できませんでした: <FailureLines text={cost.message ?? ''} /></p>
         )}
-        {!cost && <p className="text-[11px] text-ink-muted">「実額を取得」で直近に確定したクラウドの請求額を確認できます。</p>}
       </section>
       {confirmElement}
       {sharedTeardown.confirmElement}
@@ -2247,9 +2175,9 @@ function SpecSummary({ spec, onEdit, onSetTtl, savingTtl, onSetScale, savingScal
               >✏️</button>
             </span>
           )}
-          {!editingName && (
+          {!editingName && !published && (
             <span className="block text-[11px] text-ink-muted mt-0.5 font-normal">
-              {published ? '変更すると次回公開時に新しいアプリになり、公開URLが変わります。' : '半角英数字とハイフン・3〜40文字。'}
+              半角英数字とハイフン・3〜40文字。
             </span>
           )}
         </dd>
@@ -2281,15 +2209,15 @@ function SpecSummary({ spec, onEdit, onSetTtl, savingTtl, onSetScale, savingScal
                 </div>
                 <p className="text-[11px] text-ink-muted leading-relaxed">
                   {display === 'warm'
-                    ? <>アクセスが無い間もインスタンスが動き続けるため、<b className="text-ink">その分の料金がかかります</b>。{getTargetProfile('sakura-apprun').serviceUrl && (
+                    ? <>アクセスが無くても動き続け、<b className="text-ink">その分の料金がかかります</b>。{getTargetProfile('sakura-apprun').serviceUrl && (
                         <> <a href={getTargetProfile('sakura-apprun').serviceUrl} className="text-sakura hover:underline">公式サイトを見る ↗</a></>
                       )}</>
                     : display === 'cold'
                       // 料金がかからないとは言い切らない（判断4・2026-09-11）——止まっている間の
                       // 実額を確かめたわけではないため。「安く済む」と「既定」はこの説明が言う
                       // （2026-10-12: ボタンは名前だけにした。「最初のアクセスが遅くてもよい」という名前の言い直しは説明に書かない）。
-                      ? 'アクセスが無い間は止まるので、安く済みます（既定）。'
-                      : 'いまの設定を判断できません。上のどちらかを選び直してください。'}
+                      ? 'アクセスが無い間は止まるので、安く済みます。'
+                      : '設定を判断できません。どちらかを選び直してください。'}
                 </p>
               </div>
             )
@@ -2314,7 +2242,7 @@ function SpecSummary({ spec, onEdit, onSetTtl, savingTtl, onSetScale, savingScal
           {savingTtl && <span className="ml-2 text-ink-muted">保存中…</span>}
           <span className="block text-[11px] text-ink-muted mt-1">
             {ttl > 0
-              ? '作成からこの時間を過ぎると、次に開いた時に破棄を促します（自動削除はしません）。'
+              ? '期限を過ぎると、開いたときに破棄をすすめます。自動では削除しません。'
               : '破棄するまで動き続け、課金も続きます。'}
           </span>
         </dd>
@@ -2325,13 +2253,6 @@ function SpecSummary({ spec, onEdit, onSetTtl, savingTtl, onSetScale, savingScal
         <summary className="cursor-pointer select-none text-xs font-medium text-sakura hover:underline">詳細を見る</summary>
         <dl className="mt-2 grid grid-cols-[7rem_1fr] gap-x-3 gap-y-1.5 text-xs">
           <dt className="text-ink-muted">実行環境</dt><dd className="text-ink">{spec.backend}</dd>
-          <dt className="text-ink-muted">地域</dt>
-          <dd className="text-ink">
-            {spec.region}
-            <span className="block text-[11px] text-ink-muted mt-1 leading-relaxed">
-              ※ どのゾーン経由でも同じ結果になります（コンテナレジストリは全ゾーン共通のため。2026-09-08 に4ゾーンで実測）。ここで選ぶ必要はありません。
-            </span>
-          </dd>
           <dt className="text-ink-muted">サービス設定</dt>
           <dd className="text-ink break-all">
             port {spec.service.port} ／ <span className="font-mono">{sourceText}</span>
@@ -2352,13 +2273,13 @@ function SpecSummary({ spec, onEdit, onSetTtl, savingTtl, onSetScale, savingScal
 // ── プラン一覧表示（type で色分け・stateful バッジ・stateful delete 警告） ──
 function PlanView({ plan }: { plan: CloudPlan }) {
   if (plan.actions.length === 0) {
-    return <p className="text-sm text-ink-muted py-1">変更はありません（環境は最新の状態です）。</p>
+    return null
   }
   return (
     <div className="space-y-2">
       {plan.hasStatefulDelete && (
         <p className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2 leading-relaxed font-semibold">
-          ⚠️ データが消える削除を含みます（保存場所の削除）。
+          保存場所のデータが消えます。
         </p>
       )}
       <ul className="divide-y divide-line">
@@ -2380,7 +2301,9 @@ function PlanView({ plan }: { plan: CloudPlan }) {
                     <span className="text-[10px] text-white bg-brand-red-fill rounded px-1.5 py-0.5">データ削除</span>
                   )}
                 </div>
-                <p className="text-[11px] text-ink-muted leading-relaxed mt-0.5 break-all">{a.description}</p>
+                {a.type !== 'noop' && (
+                  <p className="text-[11px] text-ink-muted leading-relaxed mt-0.5 break-all">{a.description}</p>
+                )}
               </div>
             </li>
           )
@@ -2420,7 +2343,7 @@ function StoppedResultView({ result }: { result: PanelOpResult }) {
   return (
     <div className="rounded-xl border border-brand-yellow/60 bg-overlay p-3 space-y-1.5">
       <CaptionLine caption={result.caption} />
-      <p className="text-xs font-semibold text-brand-yellow">⏸ 最小スケールを選ぶ段階で止まりました</p>
+      <p className="text-xs font-semibold text-brand-yellow">最小スケールを選ぶ段階で止まりました</p>
       <WarningsBlock warnings={result.warnings} />
       {result.message && (
         <p className="text-xs text-ink-secondary leading-relaxed break-all select-text whitespace-pre-wrap">{result.message}</p>
@@ -2453,14 +2376,14 @@ function OpResultView({ result, demoted = false, kind, target }: { result: Panel
     <div className={`rounded-xl border p-3 ${result.ok ? 'border-brand-green/60' : pending ? 'border-brand-yellow/60' : 'border-brand-red/60'} bg-overlay space-y-1.5`}>
       {!demoted && <CaptionLine caption={result.caption} />}
       <p className={`text-xs font-semibold ${result.ok ? 'text-brand-green' : pending ? 'text-brand-yellow' : 'text-brand-red'}`}>
-        {result.ok ? '✅ 完了しました' : pending ? '⏳ 起動を確認できていません' : '⚠️ 失敗しました'}
+        {result.ok ? '完了しました' : pending ? '起動を確認できていません' : '失敗しました'}
       </p>
       {!demoted && <WarningsBlock warnings={result.warnings} />}
       {/* ── 中身が新しくなったかの確認（2026-08-19 Ryosuke 提案）──────────────
           「✅ 完了しました」だけでは、**古い中身が配られていても分からない**。
           実際にそうなっていた（公開は成功・配信は画像を入れる前の版）。 */}
       {result.verifyNote && (
-        <p className="text-xs leading-relaxed select-text whitespace-pre-wrap text-ink-secondary">{result.verifyNote}</p>
+        <p className={`text-xs leading-relaxed select-text whitespace-pre-wrap ${toneTextClass(splitMark(result.verifyNote).tone, 'text-ink-secondary')}`}><FailureLines text={result.verifyNote} /></p>
       )}
       {result.message && (
         <div className="flex items-start gap-1.5">
@@ -2488,7 +2411,7 @@ function OpResultView({ result, demoted = false, kind, target }: { result: Panel
         <div>
           <p className="text-[11px] text-ink-muted">スキップ</p>
           <ul className="text-[11px] text-ink-secondary font-mono list-disc pl-4 break-all">
-            {result.skipped.map((s, i) => <li key={i}>{s}</li>)}
+            {result.skipped.map((s, i) => <li key={i}><FailureLines text={s} /></li>)}
           </ul>
         </div>
       )}
@@ -2524,7 +2447,7 @@ function NameConflictRetry({ currentName, maxLen, onRetry }: { currentName: stri
   const suggested = useMemo(() => suggestAlternativeName(currentName, maxLen), [currentName, maxLen])
   return (
     <div className="rounded-lg border border-brand-yellow/70 bg-overlay p-3 space-y-2">
-      <p className="text-xs text-ink font-semibold">⚠️ この公開名（{currentName}）は既に使われています。</p>
+      <p className="text-xs text-ink font-semibold">公開名『{currentName}』は使われています。</p>
       <button
         onClick={() => onRetry(suggested)}
         className="text-xs text-sakura border border-sakura/50 rounded-md px-2.5 py-1.5 hover:bg-overlay"
@@ -2534,7 +2457,7 @@ function NameConflictRetry({ currentName, maxLen, onRetry }: { currentName: stri
 }
 
 // ── 破壊操作の確認ダイアログ（キャンセル／実行 の2ボタン） ──
-function ConfirmDialog({
+export function ConfirmDialog({
   confirm, busy, onCancel, onApply, onRename, onCleanupImages, progress,
 }: {
   confirm: Exclude<Confirm, null>
@@ -2566,12 +2489,7 @@ function ConfirmDialog({
       <div className="space-y-3">
         <div className={`rounded-xl border ${destructive ? 'border-brand-red/70' : 'border-brand-yellow/70'} bg-surface p-4 space-y-2`}>
           <p className="text-sm font-semibold text-ink">
-            {destructive ? '⚠️ 破壊的な変更を含む公開を実行します' : '🚀 公開します'}
-          </p>
-          <p className="text-sm text-ink-secondary leading-relaxed">
-            {noChange
-              ? '変更はありません。このまま実行しても影響はありません。'
-              : '以下の内容で さくらのAppRun に公開します。'}
+            {destructive ? '削除を含む公開です' : '公開します'}
           </p>
           {!noChange && plan.actions.some(a => a.type === 'create' || a.type === 'update') && (
             <ul className="text-xs text-ink list-disc pl-4 space-y-0.5">
@@ -2587,7 +2505,7 @@ function ConfirmDialog({
                 {deletes.map((a, i) => (
                   <li key={i} className="break-all">
                     <span className="font-mono">{a.name}</span>（{kindLabel(a.kind)}）
-                    {a.stateful && <span className="text-brand-red font-semibold"> ※データが消えます</span>}
+                    {a.stateful && <span className="text-brand-red font-semibold"> ※ データが消えます</span>}
                   </li>
                 ))}
               </ul>
@@ -2635,20 +2553,20 @@ function ConfirmDialog({
     return (
       <div className="space-y-3">
         <div className="rounded-xl border border-brand-red/70 bg-surface p-4 space-y-2">
-          <p className="text-sm font-semibold text-ink">⚠️ 古いイメージを {plan.remove.length} 件消します</p>
+          <p className="text-sm font-semibold text-ink">古いイメージを {plan.remove.length} 件消します</p>
           <p className="text-sm text-ink-secondary leading-relaxed">
-            コンテナレジストリから消します。元に戻せません。
+            元に戻せません。
             {/* 料金の内訳は**実際に片づけるこの場面**で見せる（公開のたびに言わない・2026-08-20） */}
             <span className="block mt-1 text-[11px] text-ink-muted leading-relaxed">
-              コンテナレジストリは月額{REGISTRY_MONTHLY_YEN}円（税込）に{REGISTRY_INCLUDED_STORAGE_GIB}GiB分が含まれ、
-              超えると1GiBごとに{REGISTRY_EXTRA_GIB_YEN}円（税込）が加算されます。
+              コンテナレジストリは月額{REGISTRY_MONTHLY_YEN}円（税込）に{REGISTRY_INCLUDED_STORAGE_GIB}GiBが含まれ、
+              超えると1GiBごとに{REGISTRY_EXTRA_GIB_YEN}円（税込）かかります。
             </span>
 
             {/* 専有型の稼働タグを Koto が把握できていないときは、影響が無いと言い切らない
                 （2026-09-17 の穴・A: 断定したまま専有型の稼働イメージを消しうる状態を直す）。 */}
             {dedicatedTagUnknown
-              ? '専有型で公開しているアプリが、いまどのイメージを使っているか確認できませんでした。そちらに影響しないとは言い切れません。下の「残るもの」を確かめてから進めてください。'
-              : 'いま公開しているアプリ（共用型・専有型とも）には影響しません。'}
+              ? '専有型のアプリが使っているイメージを確認できませんでした。影響がないとは言い切れません。「残るもの」を確認してください。'
+              : '公開中のアプリには影響しません。'}
           </p>
           <div className="rounded-lg border border-brand-red/50 bg-overlay p-2 space-y-1">
             <p className="text-xs font-semibold text-brand-red">消えるもの：</p>
@@ -2701,9 +2619,9 @@ function ConfirmDialog({
     return (
       <div className="space-y-3">
         <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-2">
-          <p className="text-sm font-semibold text-ink">⚠️ 公開名を変更しますか？</p>
+          <p className="text-sm font-semibold text-ink">公開名を変更しますか？</p>
           <p className="text-sm text-ink-secondary leading-relaxed">
-            次回公開時に新しいアプリとして作成され、公開URLが変わります。
+            次回の公開で新しいアプリになり、公開URLが変わります。
           </p>
           <p className="text-xs text-ink-muted">
             新しい公開名: <span className="font-mono text-ink">{confirm.name}</span>

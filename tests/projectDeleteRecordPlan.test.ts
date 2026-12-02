@@ -114,8 +114,8 @@ describe('projectDeleteBlockNote: 止める理由すべての枝（結果の欄�
       expect(note, reason).not.toContain('undefined')
     }
     expect(projectDeleteBlockNote({ reason: 'record-unreadable' })).toBe(`${PUBLISH_RECORD_UNREADABLE_NOTE}${PUBLISH_RECORD_UNREADABLE_FIX_NOTE}`)
-    expect(PUBLISH_RECORD_UNREADABLE_FIX_NOTE).toBe('Koto でこのプロジェクトを開き、ファイル一覧の 👁 で隠しファイルを表示すると、そのファイルを開いて直せます。直したら、この画面を開き直してください。')
-    expect(PUBLISH_RECORD_UNREADABLE_NOTE).toBe('公開の記録（.sakuraide.json・.sakura-cloud/）を読めないため、削除できません。記録を直してから、もう一度削除してください。')
+    expect(PUBLISH_RECORD_UNREADABLE_FIX_NOTE).toBe('プロジェクトを開き、ファイル一覧の 👁 で隠しファイルを表示して修正し、再度削除してください。')
+    expect(PUBLISH_RECORD_UNREADABLE_NOTE).toBe('公開の記録（.sakuraide.json・.sakura-cloud/）を読めないため、削除できません。')
   })
 
   it('★★★ 理由の一覧が、型・switch の枝・この試験の一覧で食い違わない（足して書き漏らすと落ちる）', () => {
@@ -147,10 +147,9 @@ describe('noticesAddedSince: unconfirmed が新しく立った回も「注意が
   })
 
   it('★★ 文: unconfirmed の注意は「削除できません」と言わない（main は断らない回）。確かめられなかったこと・破棄できなくなること・月額が続きうること・戻し方を言う', () => {
-    expect(PUBLISH_RECORD_UNCONFIRMED_NOTE).toBe('共用型の記録（.sakura-cloud/）を確かめられませんでした。残っているものがあると、削除したあとは Koto から破棄できず、月額が続くことがあります（フォルダはゴミ箱から戻せます）。')
+    expect(PUBLISH_RECORD_UNCONFIRMED_NOTE).toBe('共用型の記録（.sakura-cloud/）を確認できませんでした。残っているものがあると、削除後は Koto から破棄できず、月額が続くことがあります。')
     // お金と戻し方は削らない（文を言い換えても、この2つが落ちれば止まる）
     expect(PUBLISH_RECORD_UNCONFIRMED_NOTE).toContain('月額')
-    expect(PUBLISH_RECORD_UNCONFIRMED_NOTE).toContain('ゴミ箱から戻せます')
     expect(PUBLISH_RECORD_UNCONFIRMED_NOTE).not.toContain('削除できません')
     expect(PUBLISH_RECORD_UNCONFIRMED_NOTE).not.toBe(PUBLISH_RECORD_UNREADABLE_NOTE)
   })

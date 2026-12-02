@@ -54,11 +54,12 @@ describe('HANAMII への配線', () => {
     // 0.6.21: 画面の見出しは「💾 データの保存を持っていく」から「💾 このプロジェクトの保存場所を使う」に変わった。
     // 旧い見出しの文字はコメント（HanamiiPanel.tsx の「── データの保存を持っていく…」）にだけ残るので、
     // 画面側の形（<span …>見出し</span>）で見る（コメントの文字だけで通る空振りにしない）。
-    expect(panel).toContain('<span className="text-ink font-medium">💾 このプロジェクトの保存場所を使う</span>')
+    expect(panel).toContain('<span className="text-ink font-medium">既存の保存場所を利用します</span>')
+    expect(panel).not.toContain('<span className="text-ink font-medium">💾 このプロジェクトの保存場所を使う</span>')
     expect(panel).not.toContain('<span className="text-ink font-medium">💾 データの保存を持っていく</span>')
     // W-34（2026-09-27 決定・案1）: 「AppRun と同じデータを見る」を
     // 「このプロジェクトのほかの公開先と同じデータを使います」に言い換えた
-    expect(panel).toContain('このプロジェクトのほかの公開先（AppRun など）')
-    expect(panel).toContain('もう一方からも消えます')  // 同じデータを見ることを隠さない
+    expect(panel).toContain('他の公開先と共用です。消すと両方から消えます。')  // 同じデータを見ることと、消えるものを隠さない
+    expect(panel).toContain('sharedWithOtherTarget &&')  // 共用のときだけ出す
   })
 })

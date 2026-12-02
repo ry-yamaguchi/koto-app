@@ -31,7 +31,7 @@ const SHARED = 'sakura-apprun' as const
 const REG = 'scheduleapp'
 const KEEP = { confirmed: true, deleteRegistry: false, registryName: REG } // 利用者がチェックを入れずに（残して）破棄した回
 const LATER = '後で消す場合は'
-const PANEL = 'さくらのクラウドのコントロールパネル'
+const PANEL = 'コントロールパネル'
 /** 作者の手元の実例の形（scheduleapp を使うプロジェクト）。文字コード順では Tsukaisute が先頭。 */
 const FIVE = ['Tsukaisute', 'landingTEST', 'landingtest-2', 'reminder', 'tsukaisute2']
 
@@ -75,18 +75,18 @@ describe('★★★ 本物の main: 残したレジストリの由来と借り�
     expect(h.calls.filter(c => c.includes('ContainerRegistr'))).toEqual([])
   })
 
-  it('★★★ 借りた（adopted）が、ほかに使うプロジェクトが無い → 「このプロジェクトのために作ったものではなく…」。後で消す場合は、を言わない', async () => {
+  it('★★★ 借りた（adopted）が、ほかに使うプロジェクトが無い → 「このプロジェクト用に作ったものではなく…」。後で消す場合は、を言わない', async () => {
     const { reply, live } = await run({ registryAdopted: true })
     expect(reply).toMatchObject({ keptRegistryName: REG, keptRegistryOrigin: 'adopted', keptRegistryUsers: [] })
-    expect(live.warnings).toEqual([`⚠️ コンテナレジストリ『${REG}』は残しました。このプロジェクトのために作ったものではありません。`])
+    expect(live.warnings).toEqual([`⚠️ コンテナレジストリ『${REG}』は残しました。このプロジェクト用に作ったものではありません。`])
     expect(live.warnings.join('')).not.toContain('月額') // 借りたもの。月額が続くのはこのプロジェクトの話ではない
   })
 
   // 0.3.43 より前に Koto が作ったレジストリも、記録に印が無いのでここに入る＝このプロジェクト自身のものかもしれない。月額は言う（お金は削らない）
-  it('★★★ 印が無い（unknown。作者の手元の実例の形）→ 「このプロジェクトのために作ったか分かりません」。月額は続くと言い、「後で消す場合は」は言わない', async () => {
+  it('★★★ 印が無い（unknown。作者の手元の実例の形）→ 「このプロジェクト用に作ったか分かりません」。月額は続くと言い、「後で消す場合は」は言わない', async () => {
     const { reply, live } = await run({})
     expect(reply).toMatchObject({ keptRegistryName: REG, keptRegistryOrigin: 'unknown', keptRegistryUsers: [] })
-    expect(live.warnings).toEqual([`⚠️ コンテナレジストリ『${REG}』は残しました（月額220円・税込は続きます）。このプロジェクトのために作ったか分かりません。ほかのアプリも使っていることがあります。`])
+    expect(live.warnings).toEqual([`⚠️ コンテナレジストリ『${REG}』は残しました（月額220円・税込は続きます）。このプロジェクト用に作ったか分かりません。ほかのアプリも使っていることがあります。`])
     expect(live.warnings.join('')).not.toContain(LATER)
   })
 
@@ -126,7 +126,7 @@ describe('★★★ 本物の main: 残したレジストリの由来と借り�
     expect(reply.keptRegistryUsers, '調べられなかったのに、借り手なしを返している').toBeUndefined()
     const w = toTeardownView(SHARED, reply).warnings
     // 利用者が自分で外した回でも、「確かめられなかったため残した」とは言わない（残したのは利用者の選択）。月額は続くので言う
-    expect(w).toEqual([`⚠️ コンテナレジストリ『${REG}』は残しました（月額220円・税込は続きます）。ほかのプロジェクトが使っていないか確かめられませんでした。`])
+    expect(w).toEqual([`⚠️ コンテナレジストリ『${REG}』は残しました（月額220円・税込は続きます）。ほかのプロジェクトが使っていないか確認できませんでした。`])
   })
 
   it('★★ アプリの削除に失敗した回（ok:false）にも、由来と借り手を返す。確認のあとで記録のレジストリが変わった回（名前が違う）も同じ', async () => {
@@ -139,10 +139,10 @@ describe('★★★ 本物の main: 残したレジストリの由来と借り�
     resetProjectOpsForTests(); resetHarness()
     const changed = await run({ registryAdopted: true }, { confirmed: true, deleteRegistry: true, registryName: 'other-name' })
     expect(changed.reply).toMatchObject({ keptRegistryName: REG, keptRegistryOrigin: 'adopted', keptRegistryUsers: ['reminder'] })
-    // ※ の行（確認のあとで記録が変わったため、削除していません）は起きたことから警告へ移る。そのあとに、残したレジストリの1文
+    // ※ の行（確認後に記録が変わったため、削除していません）は起きたことから警告へ移る。そのあとに、残したレジストリの1文
     expect(changed.live.warnings).toHaveLength(2)
-    expect(changed.live.warnings[0]).toMatch(/^※ 確認のあとで、記録にあるコンテナレジストリが変わったため/)
-    // 残した理由は、上の※の行（確認のあとで記録が変わった）。次の1文は事実だけを言い、「ほかのプロジェクトも使っているため残しました」と、実際の理由とは別の理由を言わない
+    expect(changed.live.warnings[0]).toMatch(/^※ 確認後にレジストリの記録が変わったため/)
+    // 残した理由は、上の※の行（確認後に記録が変わった）。次の1文は事実だけを言い、「ほかのプロジェクトも使っているため残しました」と、実際の理由とは別の理由を言わない
     expect(changed.live.warnings[1]).toBe(USERS_SENTENCE('reminder'))
     expect(changed.live.warnings[1]).not.toContain('ため')
     expect(h.calls.filter(c => c.includes('deleteContainerRegistry'))).toEqual([])
@@ -195,12 +195,12 @@ describe('★★★ 本物の main: 残した保存場所の理由が返り値�
     expect(live.executed.join('')).not.toContain('削除してください')
   })
 
-  it('★★★ 利用者のファイルがある保存場所 → keptBucketsWithOwnFiles。「Koto が作ったのではないファイルがあります。消す前に、中身を確かめてください」', async () => {
+  it('★★★ 利用者のファイルがある保存場所 → keptBucketsWithOwnFiles。「Koto が作ったのではないファイルがあります。消す前に、中身を確認してください」', async () => {
     PUT([OWN_FILE])
     const { reply, live } = await go()
     expect(reply).toMatchObject({ ok: true, keptBucketName: A, keptBucketsWithOwnFiles: [A] })
     expect(reply.keptBucketsUsedByOthers).toBeUndefined()
-    expect(live.warnings).toEqual([`⚠️ データの保存場所『${A}』は残るため、${money}Koto が作ったのではないファイルがあります。消す前に、${PANEL}で中身を確かめてください。`])
+    expect(live.warnings).toEqual([`⚠️ データの保存場所『${A}』は残るため、${money}Koto が作ったのではないファイルがあります。消す前に、${PANEL}で中身を確認してください。`])
     expect(live.warnings[0]).not.toContain(LATER)
     expect(live.executed.join('')).toContain(`保存場所『${A}』のデータを削除しました — 保存場所は残します。`)
     expect(live.executed.join('')).not.toContain('削除してください')
@@ -234,7 +234,7 @@ describe('★★★ 本物の main: 残した保存場所の理由が返り値�
     expect(live.warnings).toEqual([
       `⚠️ データの保存場所『${A}』『${B}』は残るため、月額990円（税込）の課金は続きます。`
       + `データの保存場所『${A}』は、ほかのプロジェクトも使っています。消すと、そのプロジェクトのデータも消えます。`
-      + `データの保存場所『${B}』には、Koto が作ったのではないファイルがあります。消す前に、${PANEL}で中身を確かめてください。`,
+      + `データの保存場所『${B}』には、Koto が作ったのではないファイルがあります。消す前に、${PANEL}で中身を確認してください。`,
     ])
   })
 })

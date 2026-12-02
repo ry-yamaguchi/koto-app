@@ -31,6 +31,7 @@ import { progressReporter, stageReporter } from '../projectOps'
 import { hasPublishRecordFs } from '../publishMetaFs'
 import type { PublishTargetKind } from '../../shared/publishMeta'
 import { twinsRefusedMessage, TWINS_UNKNOWN_MESSAGE } from '../../shared/twinsRefusal'
+import { foldFailureIntoDetail } from '../../shared/failureDetail'
 import type { StageMark, StageTimings } from '../../shared/stageTiming'
 
 /** run と forgetRecord が受け取るもの。 */
@@ -98,7 +99,7 @@ export { twinsRefusedMessage, TWINS_UNKNOWN_MESSAGE }
 
 /** 公開の記録を消せなかったときの、結果の起きたことへ足す1行（hanamii.ts:799-807 の文と同じ）。 */
 function forgetFailedLine(message: string): string {
-  return `⚠️ 公開の記録を削除できませんでした。📡 公開したもの一覧に、もう無い公開が残っているときは「一覧から削除」で消してください: ${message}`
+  return foldFailureIntoDetail(message, '⚠️ 公開の記録を削除できませんでした。📡 公開したもの一覧の「一覧から削除」で記録を消去してください。')
 }
 
 function messageOf(e: unknown): string {
@@ -161,7 +162,7 @@ export async function runTeardownShell<A, R extends TeardownShellResultBase>(
       const forgot = spec.forgetRecord(ctx, result)
       if (forgot?.ok === true) return result
       const why = (forgot as { message?: unknown } | null | undefined)?.message
-      return withForgetFailure(result, typeof why === 'string' && why ? why : '理由は分かりませんでした')
+      return withForgetFailure(result, typeof why === 'string' ? why : '') // 理由が無い回は詳細を付けない（開いても何も分からない「詳細を表示」を出さない）
     } catch (e) {
       return withForgetFailure(result, messageOf(e))
     }

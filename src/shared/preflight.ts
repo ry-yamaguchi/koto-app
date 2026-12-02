@@ -80,7 +80,7 @@ export function summarizePreflight(checks: readonly PreflightCheck[]): Preflight
   if (warn.length > 0) {
     return {
       canPublish: true,
-      summary: `公開できます（気になる点が${warn.length}件あります）`,
+      summary: `公開できます（気になる点${warn.length}件）`,
       checks: list,
     }
   }

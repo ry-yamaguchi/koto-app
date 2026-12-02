@@ -115,7 +115,7 @@ describe('目印を置けなかった知らせ（markerNote）を、画面まで
 
 describe('koto-data を差し替えた／触れなかったの1行は、画面を閉じても残る', () => {
   it('★★★ 覚えた1行は、③公開を開き直した最初の描画に出る（閉じられて消えない）', () => {
-    const line = 'ℹ️ koto-data.cjs は Koto が置いた版か分からなかったので、そのままにしました。'
+    const line = 'koto-data.cjs は Koto が置いた版か分からなかったので、そのままにしました。'
     rememberDataLayerLine(PROJECT, line)
     // 画面を作り直す＝新しく描く。state は空から始まるので、覚えてある分だけが頼り
     const html = renderToStaticMarkup(
@@ -125,7 +125,7 @@ describe('koto-data を差し替えた／触れなかったの1行は、画面�
   })
 
   it('★★★ 覚えていないプロジェクトでは、何も出さない（前のプロジェクトの話を持ち越さない）', () => {
-    rememberDataLayerLine(PROJECT, 'ℹ️ 覚えた行')
+    rememberDataLayerLine(PROJECT, '覚えた行')
     const html = renderToStaticMarkup(
       createElement(StorageNotice, { projectDir: '/tmp/another-project', target: 'sakura-apprun' as const }),
     )
@@ -205,17 +205,17 @@ describe('ensureLayer を呼ぶ経路は、どちらも「覚える側」を通�
   })
 
   it('★★★ 通るたびに上書きする（古い断定を残さない・言うことが無ければ消す）', () => {
-    // ① 「そのままにしました」を覚える（書き直しを頼んだとき）
+    // ① 「古い可能性があります」を覚える（書き直しを頼んだとき）
     const untouched = rememberLayerLine(PROJECT, { ok: true, placed: false, file: 'koto-data.cjs', needsUpdate: true } as any)
-    expect(untouched).toContain('そのままにしました')
-    expect(readDataLayerLine(PROJECT)).toContain('そのままにしました')
+    expect(untouched).toContain('古い可能性があります')
+    expect(readDataLayerLine(PROJECT)).toContain('古い可能性があります')
 
     // ② そのあと「一緒に移してもらう」で実際に差し替わったら、その場で書き換わる
     const replaced = rememberLayerLine(PROJECT, { ok: true, placed: true, file: 'koto-data.cjs', replaced: true } as any)
-    expect(replaced).toContain('新しいバージョンに差し替えました')
-    expect(readDataLayerLine(PROJECT)).toContain('新しいバージョンに差し替えました')
+    expect(replaced).toContain('更新しました')
+    expect(readDataLayerLine(PROJECT)).toContain('更新しました')
     expect(replaced).not.toContain('新しい版に') // 0.6.21（作者の決定 2026-10-01）: 「版」（バージョンの意味）は「バージョン」に揃えた。直す前の言い方は戻さない
-    expect(readDataLayerLine(PROJECT)).not.toContain('そのままにしました')
+    expect(readDataLayerLine(PROJECT)).not.toContain('古い可能性があります')
 
     // ③ 言うことが無くなったら消す（古い話を出し続けない）
     expect(rememberLayerLine(PROJECT, { ok: true, placed: false, file: 'koto-data.cjs' } as any)).toBe('')
@@ -233,8 +233,8 @@ describe('ensureLayer を呼ぶ経路は、どちらも「覚える側」を通�
       removeItem: () => { throw new Error('使えません') },
     }
     const line = rememberLayerLine(PROJECT, { ok: true, placed: false, file: 'koto-data.js', needsUpdate: true } as any)
-    expect(line).toContain('そのままにしました')
-    expect(line).toContain('に調べたときの記録です') // いつの話かは落とさない
+    expect(line).toContain('古い可能性があります')
+    expect(line).toContain('時点') // いつの話かは落とさない
   })
 })
 
@@ -250,7 +250,7 @@ describe('ensureLayer を呼ぶ経路は、どちらも「覚える側」を通�
 //   ・`if (now - at > DATA_LAYER_LINE_MAX_AGE_MS) return null` を消す → 期限のテストが落ちる
 //   ・dataLayerNoteText から時点の括弧を消す → 「いつ調べた話か」のテストが落ちる
 describe('覚えた1行は「いつの話か」を持つ（古くなったら黙る）', () => {
-  const LINE = 'ℹ️ koto-data.cjs は Koto が置いた版か分からなかったので、そのままにしました。'
+  const LINE = 'koto-data.cjs は Koto が置いた版か分からなかったので、そのままにしました。'
   /** 2026-09-25 14:05（手元の時計） */
   const AT = new Date(2026, 8, 25, 14, 5).getTime()
 
@@ -258,9 +258,8 @@ describe('覚えた1行は「いつの話か」を持つ（古くなったら黙
     const text = dataLayerNoteText({ line: LINE, at: AT })
     expect(text).toContain(LINE)
     expect(text).toContain('9月25日 14:05')
-    expect(text).toContain('に調べたときの記録です')
-    // そのあと変わりうることまで言う（過去の記録を、いまの断定として読ませない）
-    expect(text).toContain('そのあとに公開すると')
+    // いつの話かは「時点」で言う（過去の記録を、いまの断定として読ませない）
+    expect(text).toContain('時点')
     expect(text).not.toContain('**')
     expect(text).not.toContain('`')
   })
@@ -309,7 +308,7 @@ describe('覚えた1行は「いつの話か」を持つ（古くなったら黙
 //   ・useEffect の `setMarkerNote('')` を消す → 落ちる
 describe('need が転んでも、⚠️ と koto-data の1行と確かめた結果は消えない', () => {
   it('★★★ 3つの枠が、どれも同じ3行を同じ部品で出す', () => {
-    const use = '<KeptLines markerNote={markerNote} dataLayerLine={dataLayerLine} checkLine={checkLine} />'
+    const use = '<KeptLines markerNote={markerNote} dataLayerLine={dataLayerLine} checkLine={checkLine} askBeside={askBeside} />'
     // 枠は3つ（need が none の早期 return・target-provides・本体）
     expect(src.split(use).length - 1).toBe(3)
     // 早期 return の枠が出る条件から markerNote が落ちていない（落ちると枠ごと出ない）
@@ -321,13 +320,13 @@ describe('need が転んでも、⚠️ と koto-data の1行と確かめた結�
   it('★★★ その部品は、渡された3行をそのまま素のテキストで出す', () => {
     const html = renderToStaticMarkup(createElement(KeptLines, {
       markerNote: '目印を置けませんでした',
-      dataLayerLine: 'ℹ️ そのままにしました',
-      checkLine: '✅ 書き直せています',
+      dataLayerLine: 'そのままにしました',
+      checkLine: '書き直せています',
     }))
     expect(html).toContain('目印を置けませんでした')
-    expect(html).toContain('ℹ️ そのままにしました')
-    expect(html).toContain('✅ 書き直せています')
-    expect(html).toContain('⚠️') // 警告は警告として見える
+    expect(html).toContain('そのままにしました')
+    expect(html).toContain('書き直せています')
+    expect(html).toContain('text-brand-yellow') // 警告は色で見える（印は付けない）
     expect(html).not.toContain('**')
   })
 

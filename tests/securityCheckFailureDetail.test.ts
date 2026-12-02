@@ -40,13 +40,13 @@ function setupWindow(chat: (args: ChatArgs) => Promise<any>, unreadable: string[
 beforeEach(() => { store.clear() })
 
 describe('セキュリティチェックの失敗の report に、原文が最後の行で付く', () => {
-  it('回線断: 括弧の中は日本語の文だけで、詳細は最後の行', async () => {
+  it('回線断: 日本語の文だけで、詳細は最後の行', async () => {
     setupWindow(async () => { throw new Error("Error invoking remote method 'sakura:chat': Error: getaddrinfo ENOTFOUND api.ai.sakura.ad.jp") })
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', 'key-1')
     expect(r.verdict).toBe('skip')
     const { text, detail } = splitFailureDetail(r.report)
-    expect(text).toBe('チェックに失敗しました（インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください）。')
+    expect(text).toBe('インターネットに接続できませんでした。接続を確認し、再度お試しください。')
     expect(detail).toBe('getaddrinfo ENOTFOUND api.ai.sakura.ad.jp')
     expect(r.report.endsWith('\n詳細: getaddrinfo ENOTFOUND api.ai.sakura.ad.jp')).toBe(true)
   })
@@ -58,10 +58,10 @@ describe('セキュリティチェックの失敗の report に、原文が最�
     expect(r.verdict).toBe('skip')
     const lines = r.report.split('\n')
     expect(lines[lines.length - 1]).toBe('詳細: getaddrinfo ENOTFOUND api.ai.sakura.ad.jp')
-    expect(r.report).toContain('※ 読み込めなかったため、次のファイルは確認していません')
+    expect(r.report).toContain('※ 読み込めなかったため確認していません')
     expect(r.report.indexOf('※ 読み込めなかった')).toBeLessThan(r.report.indexOf('詳細:'))
-    // 括弧の中に詳細が入り込んでいない
-    expect(splitFailureDetail(r.report).text).toMatch(/^チェックに失敗しました（[^\n]*）。\n※ /)
+    // 文のあとに注記が続き、詳細は文の中に入り込んでいない
+    expect(splitFailureDetail(r.report).text).toMatch(/^インターネットに接続できませんでした。[^\n]*\n※ /)
     // 画面に出す parts も同じ文（最後の part の最後の行が詳細）
     expect(r.parts?.map(p => p.text).join('\n')).toBe(r.report)
   })

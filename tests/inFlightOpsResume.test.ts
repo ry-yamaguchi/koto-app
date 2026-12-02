@@ -121,7 +121,7 @@ describe('U1 止まった削除が、そのプロジェクトの getOps().last �
       op: '削除', target: 'sakura-apprun-dedicated', handler: 'apprunDedicated:teardown',
       startedAt: T0, running: false, seen: false,
       progress: { label: '', detail: '', at: QUIT_AT }, finishedAt: QUIT_AT,
-      result: { ok: false, message: 'もう一度削除を押すと、続きから進みます。', lines: [], warnings: [], extra: { stoppedByQuit: true } },
+      result: { ok: false, message: '再度削除すると、続きから進みます。', lines: [], warnings: [], extra: { stoppedByQuit: true } },
     })
     expect(ops.last!.result!.extra.stageTimings).toBeUndefined()
   })
@@ -138,7 +138,7 @@ describe('U1 止まった削除が、そのプロジェクトの getOps().last �
     stuckDeletion(A, HAN)
     quitAndBoot(QUIT_AT, REBOOT_AT)
     expect(getOps(A).last!.target).toBe('hanamii')
-    expect(getOps(A).last!.result!.message).toBe('HANAMII が削除を受け付けていれば、Koto が自動で続きの削除を進めます。終わらないときは、管理画面で確かめてから、もう一度破棄を押してください。')
+    expect(getOps(A).last!.result!.message).toBe('HANAMII が削除を受け付けていれば、Koto が自動で続けます。終わらないときは、管理画面で確認し、再度破棄してください。')
   })
 
   it('★ 作成・公開が止まっても知らせは出ない（表のとおり捨てる）。止まった削除があるプロジェクトの知らせも置き換えない', () => {

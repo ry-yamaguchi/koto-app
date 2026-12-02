@@ -77,7 +77,7 @@ function publishScript(over: Over = {}) {
     return jsonRes(404, { error: { code: 'not_found', message: `想定外: ${method} ${url}` } })
   }
 }
-const NOT_CONFIRMED = 'HANAMII のプロジェクト『myapp』が作られたか確かめられませんでした。HANAMII の管理画面で『myapp』があるか確かめてください。'
+const NOT_CONFIRMED = 'プロジェクト『myapp』が作られたか確認できませんでした。HANAMII の管理画面で確認してください。'
 
 describe('★★★ 初回の作成: 鍵を取り消すのは HTTP 4xx（ストリームが始まる前の断り）の回だけ', () => {
   for (const status of [400, 401, 403, 409, 413, 415, 429]) {

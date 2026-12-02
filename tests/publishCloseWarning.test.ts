@@ -69,14 +69,14 @@ describe('activity.ts: PUBLISH_CLOSE_WARNING の文言（事実と合ってい�
     expect(d).not.toContain('処理が進行中です。')
     // 2026-09-30 検分: 結果は main の処理の記録（projectOps）が持つので、窓を開き直して公開の画面を開けば出る。
     // 以前の「結果（成功か失敗か）は画面に出なくなります」は事実と逆になった
-    expect(d).toContain('開き直して公開の画面を開くと、進み具合と結果が出ます')
+    expect(d).toContain('公開の画面を開くと、進み具合と結果が出ます')
     expect(d).not.toContain('画面に出なくなります')
     // 課金の歯止め: 終了すると記録が残らないことがある＝⑥で破棄できなくなりうる、という一文を落とさない
-    expect(d).toContain('Koto 自体を終了すると、処理は途中で止まり、作られたものが記録に残らないことがあります')
+    expect(d).toContain('Koto を終了すると処理は途中で止まり、作られたものが記録に残らないことがあります')
     // 2026-10-15 作者決定: 「よろしいですか？」は付けない（ボタン〔ウィンドウを閉じる／キャンセル〕が答える）
     expect(d).not.toContain('よろしいですか')
     // 本文は、この2文だけ（足したら、ボタン名や見出しとの言い直しが紛れていないかをここで見直す）
-    expect(d).toBe(`開き直して公開の画面を開くと、進み具合と結果が出ます。${PUBLISH_QUIT_STOPS}`)
+    expect(d).toBe(`公開の画面を開くと、進み具合と結果が出ます。${PUBLISH_QUIT_STOPS}`)
   })
 
   it('★ 「終了すると止まる」の一文は、窓を閉じる警告と⑧の画面の一文で同じ定義（PUBLISH_QUIT_STOPS）から引く', () => {
@@ -129,12 +129,10 @@ describe('activity.ts: PUBLISH_CLOSE_WARNING の文言（事実と合ってい�
     expect(main).toContain("app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })")
   })
 
-  it('⑧の画面の一文は、画面を閉じても進むこと・⑥で破棄できることを言う（専有型だけの案内）', () => {
-    expect(PUBLISH_STOP_NOTE_MAIN_RECORD).toContain('この公開の画面を閉じても、公開は最後まで進みます')
-    expect(PUBLISH_STOP_NOTE_MAIN_RECORD).toContain('公開の記録は Koto が残す')
+  it('⑧の画面の一文は、画面を閉じても進み、開き直すと結果が出ることを言う（専有型だけの案内）', () => {
+    expect(PUBLISH_STOP_NOTE_MAIN_RECORD).toContain('画面を閉じても公開は進み、開き直すと結果が出ます')
     // 開き直すと結果が出る（以前の「見られなくなるのは結果…の表示だけです」は、事実と逆になった・2026-09-30 検分）
     // 2026-10-09 画面の文を短くする（T024）: 結果の中身の例（アプリが応答したか・ロードバランサの IP）は外した。
-    expect(PUBLISH_STOP_NOTE_MAIN_RECORD).toContain('開き直すと、ここに進み具合と結果が出ます')
     expect(PUBLISH_STOP_NOTE_MAIN_RECORD).not.toContain('アプリが応答したか')
     expect(PUBLISH_STOP_NOTE_MAIN_RECORD).not.toContain('見られなくなる')
   })
@@ -189,7 +187,11 @@ describe('警告文は1つだけ: closeWarning を渡す呼び出しは、すべ
     const spec = stripped('src/renderer/teardown/targets/dedicated.ts')
     expect(spec).toContain("activityLabel: '専有型クラスタの削除'")
     const flow = stripped('src/renderer/teardown/flow.ts')
-    expect(flow).toContain('deps.beginActivity(spec.words.activityLabel, { closeWarning: PUBLISH_CLOSE_WARNING })')
+    // 名前は仕様書の activityLabelOf（保存場所だけを消す回の言い換え）→ 無ければ words.activityLabel。警告の付け方は1か所のまま。
+    expect(flow).toContain('deps.beginActivity(activityLabel, { closeWarning: PUBLISH_CLOSE_WARNING })')
+    expect(flow).toContain('(teardownConfirmDestroysNothing(spec, facts) || (markRemoval !== null && markRemoval.length > 0)) ? NOTHING_DESTROYED_ACTIVITY_LABEL : (spec.activityLabelOf?.(facts.record, facts.placements) ?? spec.words.activityLabel)')
+    expect(flow).not.toContain('deps.beginActivity(spec.activityLabelOf')
+    expect(flow).not.toContain('deps.beginActivity(spec.words.activityLabel, { closeWarning: PUBLISH_CLOSE_WARNING })')
     // ⑧の画面の一文も同じ定義から引く（2か所で別々に書かない・掟10）
     expect(src).toContain('export const PUBLISH_STOP_NOTE = PUBLISH_STOP_NOTE_MAIN_RECORD')
   })

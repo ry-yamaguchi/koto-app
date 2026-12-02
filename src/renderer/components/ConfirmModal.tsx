@@ -20,6 +20,15 @@
 // 最初にフォーカスするボタンは resolveInitialFocus が決める（赤い確認は常にキャンセル）。
 
 import Modal from '../ui/Modal'
+import { emphasizeNames } from '../ui/emphasizeNames'
+import ConfirmTarget from './ConfirmTarget'
+
+/** 確認の窓で「何を」対象にするかの表示（見出しと本文の間）。 */
+export interface ConfirmTargetInfo {
+  label: string
+  name: string
+  note?: string
+}
 
 /**
  * 確認の中に出すチェック欄の1件（任意。段階2・2b-1 で足した）。例: 「コンテナレジストリも削除する」。
@@ -59,6 +68,8 @@ export interface ConfirmModalProps {
   body: string
   confirmLabel?: string
   cancelLabel?: string
+  /** 見出しと本文の間に大きく出す、対象の名前（任意）。danger のときは左に赤い線。 */
+  target?: ConfirmTargetInfo
   /** true なら赤枠・赤いボタン（元に戻せない／課金が続く等の強い確認）。既定 false。 */
   danger?: boolean
   /** 本文とボタンの間に出すチェック欄。無い・空なら何も描かない（今までの確認と同じ）。 */
@@ -79,6 +90,7 @@ export default function ConfirmModal({
   confirmLabel = '実行する',
   cancelLabel = 'キャンセル',
   danger = false,
+  target,
   choices,
   choiceValues,
   onToggleChoice,
@@ -92,13 +104,16 @@ export default function ConfirmModal({
     <Modal
       role="alertdialog"
       labelledBy={CONFIRM_TITLE_ID}
-      describedBy={CONFIRM_BODY_ID}
+      describedBy={body !== '' ? CONFIRM_BODY_ID : undefined}
       backdropClassName="bg-black/30 p-4"
       panelClassName={`w-full max-w-md rounded-xl border ${danger ? 'border-brand-red/70' : 'border-line'} bg-surface p-4 space-y-3`}
       onRequestClose={() => onCancel()}
     >
-      <p id={CONFIRM_TITLE_ID} className="text-sm font-semibold text-ink">{danger ? '⚠️ ' : ''}{title}</p>
-      <p id={CONFIRM_BODY_ID} className="text-sm text-ink-secondary leading-relaxed select-text whitespace-pre-wrap">{body}</p>
+      <p id={CONFIRM_TITLE_ID} className="text-sm font-semibold text-ink">{title}</p>
+      {target && <ConfirmTarget label={target.label} name={target.name} note={target.note} danger={danger} />}
+      {body !== '' && (
+        <p id={CONFIRM_BODY_ID} className="text-sm text-ink-secondary leading-relaxed select-text whitespace-pre-wrap">{emphasizeNames(body)}</p>
+      )}
       {choices && choices.length > 0 && (
         <div className="space-y-2">
           {choices.map(c => {
@@ -112,13 +127,13 @@ export default function ConfirmModal({
                     onChange={e => onToggleChoice?.(c.id, e.target.checked)}
                     className="mt-0.5 accent-[rgb(var(--sakura-rgb))]"
                   />
-                  <span className="text-sm text-ink font-medium">{c.label}</span>
+                  <span className="text-sm text-ink font-medium">{emphasizeNames(c.label)}</span>
                 </label>
-                {c.note && <p className="text-xs text-brand-red leading-relaxed pl-6 select-text">⚠️ {c.note}</p>}
+                {c.note && <p className="text-xs text-brand-red leading-relaxed pl-6 select-text">{emphasizeNames(c.note)}</p>}
                 {/* 空の説明は出さない（チェックの名前の言い直しになる説明は、呼び手が空にする） */}
                 {c.help && (checked ? c.help.checked : c.help.unchecked) !== '' && (
                   <p className={`text-xs leading-relaxed pl-6 select-text ${checked ? 'text-ink-secondary' : 'text-brand-red'}`}>
-                    {checked ? c.help.checked : c.help.unchecked}
+                    {emphasizeNames(checked ? c.help.checked : c.help.unchecked)}
                   </p>
                 )}
               </div>

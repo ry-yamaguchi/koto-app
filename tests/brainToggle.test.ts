@@ -87,8 +87,8 @@ describe('BrainToggle: chatMode は、Claude のキーにかかわらず押せ�
     })
   }
 
-  it('★ ツールチップの文: Claude は、プロジェクトを開いた画面（IDEモード）で使えます', () => {
-    expect(CHAT_MODE_TITLE).toBe('Claude は、プロジェクトを開いた画面（IDEモード）で使えます')
+  it('★ ツールチップの文: Claude は IDEモードで使えます', () => {
+    expect(CHAT_MODE_TITLE).toBe('Claude は IDEモードで使えます')
   })
 
   it('★ 直す前の文（「AI Engine（Claude は IDE で）」「ここで切り替えると…変わります」「クリックで…切り替え」）が戻っていない', () => {
@@ -131,11 +131,11 @@ describe('BrainToggle: chatMode でないとき（IDE の右下・AIチャット
     expect(on).toContain('hover:text-ink')
     expect(on).toContain('ml-auto')
     expect(text(on)).toBe('Claude⇄')
-    expect(on).toContain('title="このプロジェクトで使う AI: Claude（クリックで さくらのAI Engine に切り替え）"')
+    expect(on).toContain('title="使う AI: Claude（押すと さくらのAI Engine に切り替え）"')
     const off = render({ apiKey: AI_KEY, className: 'ml-auto', projectDir: '/p' }, BOTH_OFF)
     expect(off.startsWith('<button')).toBe(true)
     expect(text(off)).toBe('さくらのAI Engine⇄')
-    expect(off).toContain('title="このプロジェクトで使う AI: さくらのAI Engine（クリックで Claude に切り替え）"')
+    expect(off).toContain('title="使う AI: さくらのAI Engine（押すと Claude に切り替え）"')
   })
 
   it('モデル選択の横（compact）・両方のキー: button で ⇄ 付き。「🧠 Claude」「🧠 AI Engine」', () => {

@@ -21,10 +21,11 @@ import { readPublishedAtFs } from '../publishMetaFs'
 import { withProjectLock, projectBusyMessage } from '../projectLock'
 // 進捗の送り口は1つ（記録の更新を兼ねる）。公開のあと（動いたと確かめる）は hanamii/aftercare.ts。2026-09-29
 import { progressReporter } from '../projectOps'
-import { failureText, failureDetailOf, withFailureDetail } from '../../shared/failureText'
+import { failureText, failureDetailOf, withFailureDetail, withHttpDetail } from '../../shared/failureText'
 import { maskSecretShapes } from '../../shared/secretShapes'
+import { publishButtonLabel } from '../../shared/publishLabels'
 import { describeErrorCode } from '../../shared/hanamiiErrorCode'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { wrapFailureText, joinFailureDetail } from '../../shared/failureDetail'
 import { commandFailureOf } from './commandFailure'
 import { waitForNewVersion, acceptedPublishRecord, confirmedPublishRecord, type NewVersionOutcome } from '../hanamii/aftercare'
 // 破棄（hanamii:teardown）は hanamiiTeardown.ts に切り出した（共通の骨 teardownShell の上）。テストが registerHanamiiHandlers 経由でハンドラを取り出すので、
@@ -109,7 +110,7 @@ function zipProjectToBuffer(
     const tmp = path.join(app.getPath('temp'), `hanamii-${randomUUID()}.zip`)
     const args = ['-r', '-q', '-X', tmp, '.', '-x', ...zipExcludePatterns(dropBuildConfig ? [...BUILD_CONFIG_FILES] : [])]
     execFile('zip', args, { cwd: projectDir, timeout: 60000, maxBuffer: 8 * 1024 * 1024 }, (err) => {
-      if (err) { try { fs.rmSync(tmp) } catch {}; reject(new Error(withFailureDetail('ZIP化に失敗しました（zip コマンドが必要です）。', commandFailureOf(err)))); return }
+      if (err) { try { fs.rmSync(tmp) } catch {}; reject(new Error(withFailureDetail('ZIP化に失敗しました。zip コマンドが必要です。', commandFailureOf(err)))); return }
       if (!extraFiles?.length) {
         try { const buf = fs.readFileSync(tmp); resolve(buf) } catch (e: any) { reject(e) } finally { try { fs.rmSync(tmp) } catch {} }
         return
@@ -159,10 +160,11 @@ type HanamiiPublishReply = {
  * 画面が持っている HANAMII の projectId が、このプロジェクトの記録（.sakuraide.json）が指すものと違うとき、
  * **何もせずに断る**文（2026-09-30 検分・掟11）。画面が別のプロジェクトの projectId を持ち越したまま呼ぶと、
  * 別のプロジェクトの稼働中のアプリを上書き（公開）・削除（破棄）してしまう。最後の砦は main の側に置く。
+ * この断りが出るのは、画面が projectId を持っていた（＝公開済みと見ていた）回だけなので、ボタン名は公開済みの名前（publishButtonLabel(true)）。
  */
 export const PROJECT_MISMATCH_PUBLISH =
-  '公開しようとした HANAMII のプロジェクトが、このプロジェクトの記録と一致しません。'
-  + '何も公開していません。公開のダイアログを閉じて開き直してから、もう一度お試しください。'
+  'HANAMII のプロジェクトが記録と一致しません。何も公開していません。'
+  + `【公開】を開き直し、再度「${publishButtonLabel(true)}」を押してください。`
 
 /**
  * 失敗の応答の原文（画面の「詳細」）。JSON を短く（400 字）して、failureDetailOf（秘密の形とホームのパスを伏せ、1 行にして切る）を通す。
@@ -180,7 +182,7 @@ function dbg(x: unknown): string {
  * 200＋本文 error で返る（公式文書: 作成・発行の結果は不明のことがある）。この回は記録を書かないので 📡 には出ない。
  */
 function projectNotConfirmedMessage(name: string): string {
-  return `HANAMII のプロジェクト『${name}』が作られたか確かめられませんでした。HANAMII の管理画面で『${name}』があるか確かめてください。`
+  return `プロジェクト『${name}』が作られたか確認できませんでした。HANAMII の管理画面で確認してください。`
 }
 
 /** errorCode の説明（表にある値だけ。表に無い値は上の文の括弧に出ているので重ねない）。無ければ ''。 */
@@ -229,11 +231,11 @@ async function finishHanamiiPublish(args: {
   const { storagePermissionId, storageProjectName, warnings: carriedWarnings, ...rest } = requested
   const carried = carriedWarnings ?? []
   const hasKey = !!(storagePermissionId && storageProjectName)
-  const keepNote = hasKey ? '保存場所の古いアクセスキーは、新しいバージョンの起動を確認できるまで削除せずに残しています。' : ''
+  const keepNote = hasKey ? '保存場所の古いアクセスキーは残っています。' : ''
   const keepKeys = hasKey ? { storagePermissionId, storageProjectName } : {}
   const client = new HanamiiClient({ token: args.token })
 
-  progress('⏳ HANAMII が新しいバージョンを起動するのを待っています…')
+  progress('新しいバージョンの起動を待っています…')
   const outcome: NewVersionOutcome = await waitForNewVersion({
     getProject: () => client.getProject(String(requested.projectId)),
     deploymentId: typeof requested.deploymentId === 'string' ? requested.deploymentId : null,
@@ -253,12 +255,12 @@ async function finishHanamiiPublish(args: {
     const warnings: string[] = [...carried]
     let keysDone = !hasKey
     if (hasKey) {
-      progress('🧹 保存場所の古いアクセスキーを削除しています…')
+      progress('保存場所の古いアクセスキーを削除しています…')
       try {
         await cleanUpOldKeysFor({ projectName: storageProjectName!, target: 'hanamii', keepId: storagePermissionId! })
         keysDone = true
       } catch {
-        warnings.push('保存場所の古いアクセスキーを削除できませんでした（新しいバージョンの起動は確認できています）。次に起動を確認できた公開のときに、もう一度削除します。')
+        warnings.push('保存場所の古いアクセスキーを削除できませんでした。次回の公開で再度削除します。')
       }
     }
     return {
@@ -273,11 +275,13 @@ async function finishHanamiiPublish(args: {
     return {
       ...rest, deployState: 'error', readyState: 'ERROR',
       ...(outcome.errorCode ? { errorCode: outcome.errorCode } : {}),
-      message: `HANAMII が新しいバージョンを起動できませんでした${outcome.errorCode ? `（エラーコード: ${outcome.errorCode}）` : ''}。`
-        + errorCodeSentence(outcome.errorCode, args.healthCheckEnabled)
-        + (args.redeployed ? '前のバージョンが動き続けている場合があります。' : '')
-        + `HANAMII の管理画面でログを確かめてください。${keepNote}`,
-      ...(carried.length > 0 ? { warnings: carried } : {}),
+      // エラーコードの説明（直し方の案内を含む）は詳細へ。古いアクセスキーが残る件は、お金・安全に関わるので警告の行に分けて残す。
+      message: joinFailureDetail(
+        '新しいバージョンを起動できませんでした。'
+          + (args.redeployed ? '前のバージョンが動き続けている場合があります。' : ''),
+        [errorCodeSentence(outcome.errorCode, args.healthCheckEnabled), outcome.errorCode ? `エラーコード: ${outcome.errorCode}` : ''].filter(Boolean).join(' '),
+      ),
+      ...(keepNote || carried.length > 0 ? { warnings: [...(keepNote ? [keepNote] : []), ...carried] } : {}),
       ...keepKeys,
     }
   }
@@ -289,8 +293,8 @@ async function finishHanamiiPublish(args: {
       ...(outcome.readyState ? { readyState: outcome.readyState } : {}),
       warnings: [
         outcome.readyState
-          ? `HANAMII の新しいバージョンが、待った時間（${waited}）のうちには起動しませんでした（状態: ${outcome.readyState}）。まだ起動していません。HANAMII の管理画面で状態を確かめてください。${keepNote}`
-          : `新しいバージョンが起動したかを、待った時間（${waited}）のうちには確かめられませんでした。HANAMII の管理画面で状態を確かめてください。${keepNote}`,
+          ? `新しいバージョンが${waited}待っても起動しませんでした（状態: ${outcome.readyState}）。「↻ 状態を更新」で確認してください。${keepNote}`
+          : `${waited}待っても、起動を確認できませんでした。「↻ 状態を更新」で確認してください。${keepNote}`,
         ...carried,
       ],
       ...keepKeys,
@@ -299,7 +303,7 @@ async function finishHanamiiPublish(args: {
 
   return {
     ...rest, deployState: 'unknown',
-    warnings: [`新しいバージョンが起動したかを確かめられませんでした（${outcome.message}）。HANAMII の管理画面で状態を確かめてください。${keepNote}`, ...carried],
+    warnings: [joinFailureDetail(`起動を確認できませんでした。HANAMII の管理画面で状態を確認してください。${keepNote}`, outcome.message), ...carried],
     ...keepKeys,
   }
 }
@@ -307,14 +311,14 @@ async function finishHanamiiPublish(args: {
 export function registerHanamiiHandlers(_deps: IpcDeps) {
   // 方式B（中央ストア一元・都度参照）: トークンは renderer が引数で渡す。main には保存しない。
   ipcMain.handle('hanamii:testConnection', async (_, token: string) => {
-    if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です' }
+    if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です。「認証情報」で登録してください。' }
     return new HanamiiClient({ token }).testConnection()
   })
   ipcMain.handle('hanamii:listWorkspaces', async (_, token: string) => {
-    if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です' }
+    if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です。「認証情報」で登録してください。' }
     try {
       const r = await new HanamiiClient({ token }).listWorkspaces()
-      if (!r.ok) return { ok: false, message: (r.status === 401 || r.status === 403) ? '認証に失敗しました（HANAMII のトークンを確認してください）' : hanamiiFailureMessage('取得', r) }
+      if (!r.ok) return { ok: false, message: (r.status === 401 || r.status === 403) ? withHttpDetail('認証に失敗しました。トークンを確認してください。', { status: r.status, body: r.data }) : hanamiiFailureMessage('取得', r) }
       const raw = (r.data as any)?.workspaces
       const workspaces = Array.isArray(raw) ? raw.map((w: any) => ({ id: String(w.id), name: String(w.name ?? w.id), role: String(w.role ?? '') })) : []
       return { ok: true, workspaces }
@@ -369,7 +373,7 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
     const requested = await (async (): Promise<HanamiiPublishReply> => {
     try {
       const token = opts?.token
-      if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です' }
+      if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です。「認証情報」で登録してください。' }
       if (!opts?.workspaceId) return { ok: false, message: 'ワークスペースが選択されていません' }
       const client = new HanamiiClient({ token })
       // **プロジェクトが既にあるなら、必ずそれへ再公開する**（新しく作らない）。
@@ -408,15 +412,15 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
       const hasIndex = fs.existsSync(path.join(root, 'index.html'))
       const extra = (!hasManifest && hasIndex) ? staticServerFiles(opts.name || 'app') : undefined
       // extra が付く＝Koto が Dockerfile を同梱する＝プロジェクト側のものは外す（上記）。
-      progress('📦 公開するファイルをまとめています…')
+      progress('公開するファイルをまとめています…')
       packedAt = new Date().toISOString()
       const zip = await zipProjectToBuffer(root, extra, !!extra)
-      if (!zip.length) return withDataLayerNote({ ok: false, message: 'ZIPが空です（公開できるファイルが見つかりません）' })
+      if (!zip.length) return withDataLayerNote({ ok: false, message: '公開できるファイルが見つかりません。' })
       // マニフェストも index.html も無い＝HANAMIIが公開形態を判定できない。分かりやすく案内する。
       if (!hasManifest && !hasIndex) {
-        return withDataLayerNote({ ok: false, message: 'HANAMII で公開できる形になっていません。静的サイトなら index.html を、アプリなら package.json・requirements.txt・pyproject.toml・composer.json のいずれかを用意してください。' })
+        return withDataLayerNote({ ok: false, message: '公開できる形になっていません。静的サイトは index.html、アプリは package.json などが必要です。' })
       }
-      progress('☁️ HANAMII へアップロードしています…')
+      progress('アップロードしています…')
       const up = await client.createUpload(opts.workspaceId, `${opts.name || 'app'}.zip`)
       if (!up.ok) return withDataLayerNote({ ok: false, message: hanamiiFailureMessage('アップロードの準備', up), detail: dbg(up.data) })
       // 応答形の揺れに強く: { upload: {...} } でも {...} 直下でも拾う。
@@ -425,8 +429,8 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
       const uploadId = upload?.id
       if (!uploadUrl || !uploadId) return withDataLayerNote({ ok: false, message: 'アップロードURLを取得できませんでした。', detail: dbg(up.data) })
       const put = await client.uploadZip(uploadUrl, zip)
-      if (!put.ok) return withDataLayerNote({ ok: false, message: `ZIP(${zip.length}バイト)のアップロードに失敗しました（HTTP ${put.status}）` })
-      progress('🔎 アップロードした内容を HANAMII が検証しています…')
+      if (!put.ok) return withDataLayerNote({ ok: false, message: `アップロードに失敗しました（HTTP ${put.status}）` })
+      progress('内容を検証しています…')
       const chk = await client.checkUpload(uploadId)
       if (!chk.ok) return withDataLayerNote({ ok: false, message: hanamiiFailureMessage('アップロードの検証', chk), detail: dbg(chk.data) })
       // 応答の揺れに強く: result は直下/トップレベル どちらでも拾う。
@@ -440,12 +444,12 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
           : ''
         return withDataLayerNote({
           ok: false,
-          message: `HANAMII が公開を受け付けませんでした:\n${errs || `${result.errorCount ?? 0}件のエラー`}`,
+          message: `公開を受け付けられませんでした:\n${errs || `${result.errorCount ?? 0}件のエラー`}`,
           detail: dbg(result.errors ?? chk.data),
         })
       }
       const checkId = result?.checkId ?? (chk.data as any)?.checkId
-      if (!checkId) return withDataLayerNote({ ok: false, message: '検証結果(checkId)を取得できませんでした。', detail: dbg(chk.data) })
+      if (!checkId) return withDataLayerNote({ ok: false, message: '検証結果を取得できませんでした。', detail: dbg(chk.data) })
       let envs = Array.isArray(opts.envs)
         ? opts.envs.filter(e => e && typeof e.key === 'string' && e.key.trim()).map(e => ({ key: e.key.trim(), value: e.value ?? '', type: e.type ?? 'plain' as const }))
         : undefined
@@ -478,7 +482,7 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
         storagePermissionId = null
       }
       if (opts.withStorage) {
-        progress('🔑 保存場所のアクセスキーを用意しています…')
+        progress('保存場所のアクセスキーを用意しています…')
         const st = await issueStorageEnvFor({ projectDir, target: 'hanamii' })
         if (!st.ok) {
           // 「保存場所が無い」だけなら黙って続ける（使っていないアプリもある）
@@ -495,7 +499,7 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
         }
       }
       const healthCheck = opts.healthCheck ? normalizeHealthCheck(opts.healthCheck) : undefined
-      progress('🚀 HANAMII へ公開を依頼しています…')
+      progress('公開を依頼しています…')
       let dep: HanamiiResult
       // 再公開で、新しい鍵を載せた環境変数を HANAMII へ保存し終えたか。保存し終えたあとは、保存された env がこの鍵を指すので取り消さない。
       let envSaved = false
@@ -564,7 +568,8 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
       // 初回の公開の URL は READY まで分からないため null（動いたと確かめたあとに finishHanamiiPublish が書く）。
       // **再公開（更新）は、いま動いている版の URL を消さない**: 新しい版が起動しなかったとき HANAMII は前の版を動かし続けるので、
       // ここで null にすると 📡 と【公開】が動いているサイトの URL を失う（2026-11-11 実機）。新しい URL は READY の確認後に上書きされる。
-      writeHanamiiProjectIdFs(projectDir, projectId ?? null)
+      // 作った回だけ、同じ書き込みで name も残す（公開し直しの回は、HANAMII 側の名前が変わらないので記録の name に触らない・P-154）。
+      writeHanamiiProjectIdFs(projectDir, projectId ?? null, knownProjectId ? undefined : projectName)
       writePublishRecordFs(projectDir, 'hanamii', acceptedPublishRecord({ redeployed: !!knownProjectId, previousUrl: readPublishedUrlFs(projectDir, 'hanamii'), previousPublishedAt: readPublishedAtFs(projectDir, 'hanamii'), now: new Date() }))
       return withDataLayerNote({
         ok: true,
@@ -586,7 +591,7 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
     return locked.busy ? { ok: false, message: projectBusyMessage(locked.running, locked.runningTarget) } : locked.value
   })
   ipcMain.handle('hanamii:status', async (_, projectId: string, token: string) => {
-    if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です' }
+    if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です。「認証情報」で登録してください。' }
     if (!projectId) return { ok: false, message: 'プロジェクトIDがありません' }
     try {
       const r = await new HanamiiClient({ token }).getProject(projectId)
@@ -617,7 +622,7 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
   })
 
   ipcMain.handle('hanamii:logs', async (_, token: string, projectId: string, opts?: { limit?: number; since?: string }) => {
-    if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です' }
+    if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です。「認証情報」で登録してください。' }
     if (!projectId) return { ok: false, message: 'プロジェクトIDがありません' }
     try {
       const r = await new HanamiiClient({ token }).getLogs(projectId, opts)
@@ -639,7 +644,7 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
     const savedFlags = () => ({ ...(envsSaved ? { envsSaved: true } : {}), ...(healthCheckSaved ? { healthCheckSaved: true } : {}) })
     try {
       const token = opts?.token
-      if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です' }
+      if (!token) return { ok: false, message: 'HANAMII のトークンが未登録です。「認証情報」で登録してください。' }
       if (!projectId) return { ok: false, message: 'プロジェクトIDがありません（先に公開してください）' }
       const client = new HanamiiClient({ token })
       const envs = Array.isArray(opts?.envs)
@@ -662,7 +667,7 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
       // 成功は「反映する変更はない（noop）」か「新しい版が READY と応答が言う」ときだけ。文書が言わない形は成功と言わない。
       const reading = readRestartReply(r.data)
       if (reading === 'unconfirmed') {
-        return { ok: true, noop: false, unconfirmed: true, message: '⚠️ 再起動の結果を確かめられませんでした。HANAMII の管理画面で状態を確かめてください。', detail: dbg(r.data) }
+        return { ok: true, noop: false, unconfirmed: true, message: '再起動の結果を確認できませんでした。HANAMII の管理画面で状態を確認してください。', detail: dbg(r.data) }
       }
       return { ok: true, noop: reading === 'noop' }
     } catch (e: any) { return { ok: false, message: failureText(e, { checkAt: 'HANAMII の管理画面' }), ...savedFlags() } }

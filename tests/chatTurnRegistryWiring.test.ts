@@ -160,12 +160,12 @@ describe('Sidebar.tsx の配線（B-1b: ⏳ の印）', () => {
   })
 
   it('現在のプロジェクト名の行に ⏳ を出す条件がある', () => {
-    expect(src).toContain('{loadingProjects.has(currentDir) && <span className="flex-none text-[11px]" title="AIが作業中です">⏳</span>}')
+    expect(src).toContain('{loadingProjects.has(currentDir) && <span className="flex-none text-[11px]" title="AIが作業中です"><StatusIcon kind="wait" /></span>}')
   })
 
   it('プロジェクト切替メニューの行（ワークスペース一覧・最近開いた場所）は ⚠️ 優先で ⏳ を出す', () => {
     // B-2 で ⏳ 単独の条件が「⚠️ 優先の三項」に置き換わったため、その末尾（else 側）として数える
-    const count = src.split(': loadingProjects.has(p) && <span className="flex-none text-[11px]" title="AIが作業中です">⏳</span>}').length - 1
+    const count = src.split(': loadingProjects.has(p) && <span className="flex-none text-[11px]" title="AIが作業中です"><StatusIcon kind="wait" /></span>}').length - 1
     expect(count).toBe(2) // workspaceProjects.map と recents.map の2か所
   })
 })
@@ -314,7 +314,7 @@ describe('ChatApp.tsx の配線（改善2: セッション別の実行状態・�
 
   it('履歴一覧（セッション一覧）の各行は ⚠️ 優先で ⏳ を出し、鍵は turnKey(null, s.id)', () => {
     // B-2 で ⏳ 単独の条件が「⚠️ 優先の三項」に置き換わったため、その末尾（else 側）として数える
-    expect(src).toContain(': loadingSessionKeys.has(turnKey(null, s.id)) && <span className="flex-none text-[11px]" title="AIが作業中です">⏳</span>}')
+    expect(src).toContain(': loadingSessionKeys.has(turnKey(null, s.id)) && <span className="flex-none text-[11px]" title="AIが作業中です"><StatusIcon kind="wait" /></span>}')
   })
 })
 

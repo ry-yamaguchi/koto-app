@@ -75,16 +75,16 @@ describe('配線: 各コンポーネントは appRunFolding.ts の純関数を�
     const s = securitySection()
     expect(s).toContain("import { foldSecurity } from '../appRunFolding'")
     expect(s).toContain('foldSecurity(result)')
-    expect(s).toContain('✅ 問題なし（内訳を見る）')
+    expect(s).toContain('問題なし（内訳を見る）')
     // 要確認（warn）のときは <details> に畳まず、生の判定文言をそのまま出す（従来どおり）。
-    expect(s).toContain("result.verdict === 'warn' ? '⚠️ 要確認'")
+    expect(s).toContain("result.verdict === 'warn' ? '要確認'")
   })
 
   it('UnusedFilesSection.tsx は foldUnused を import して使い、0件のときだけ <details> に畳む', () => {
     const s = unusedSection()
     expect(s).toContain("import { foldUnused } from '../appRunFolding'")
     expect(s).toContain('foldUnused({ supported, unused })')
-    expect(s).toContain('✅ 問題なし（内訳を見る）')
+    expect(s).toContain('問題なし（内訳を見る）')
   })
 
   it('AppRunPanel.tsx は foldBuildMode / specSummaryPrimaryKeys を import して使う', () => {
@@ -104,7 +104,7 @@ describe('配線: 各コンポーネントは appRunFolding.ts の純関数を�
     expect(block).toContain('詳細: ビルド方式（標準）')
   })
 
-  it('手順2 公開の設定（SpecSummary）: 常時表示は4項目、残り（実行環境・地域・サービス設定）は「詳細を見る」の <details> に入れる', () => {
+  it('手順2 公開の設定（SpecSummary）: 常時表示は4項目、残り（実行環境・サービス設定）は「詳細を見る」の <details> に入れる', () => {
     const p = panel()
     const fnAt = p.indexOf('function SpecSummary(')
     expect(fnAt).toBeGreaterThan(0)
@@ -135,13 +135,13 @@ describe('配線: 各コンポーネントは appRunFolding.ts の純関数を�
     // 詳細を見る、の中に3項目がある。
     expect(rest).toContain('詳細を見る')
     expect(rest).toContain('実行環境')
-    expect(rest).toContain('>地域<')
+    expect(rest).not.toContain('>地域<') // 地域は選べない項目なので、行ごと消した（作者 2026-12-01）
     expect(rest).toContain('サービス設定')
   })
 
   it('番号外の節（🌐 公開URL・💰 コスト）は、見出しの色を text-ink-secondary・枠を border-line-soft にする（番号付きの節の見た目は変えない）', () => {
     const p = panel()
-    const urlAt = p.indexOf('🌐 公開URL')
+    const urlAt = p.indexOf('>公開URL</p>')
     expect(urlAt).toBeGreaterThan(0)
     const urlSectionAt = p.lastIndexOf('<section', urlAt)
     expect(p.slice(urlSectionAt, urlAt)).toContain('border-line-soft')

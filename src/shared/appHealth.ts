@@ -19,6 +19,8 @@
 // モニタリングスイート連携でコントロールパネルからのみ。だから Koto ができるのは
 // 「失敗したことと、その一言を伝え、ログの場所へ案内する」ところまで。
 
+import { joinFailureDetail } from './failureDetail'
+
 /** さくらが返すアプリの状態。 */
 export type AppRunStatus = 'Healthy' | 'UnHealthy' | 'Deploying' | 'Unknown'
 
@@ -58,8 +60,7 @@ export function judgeAppHealth(opts: { status: AppRunStatus; message?: string; t
       return {
         ok: false,
         pending: false,
-        note: '公開はできましたが、アプリを起動できませんでした。'
-          + 'プログラムが起動の途中で止まっている可能性があります。',
+        note: joinFailureDetail('公開しましたが、アプリが起動しませんでした。', 'プログラムが起動の途中で止まっている可能性があります。'),
         ...(detail ? { detail } : {}),
       }
     case 'Deploying':
@@ -67,15 +68,14 @@ export function judgeAppHealth(opts: { status: AppRunStatus; message?: string; t
         ? {
             ok: false,
             pending: true,
-            note: 'まだ準備中です。しばらくしてから公開URLを開いてみてください。'
-              + '数分待っても開けないときは、もう一度公開するか、下の案内をご覧ください。',
+            note: 'まだ準備中です。',
           }
         : { ok: false, pending: true, note: '準備しています…' }
     default:
       return {
         ok: false,
         pending: false,
-        note: 'アプリの状態を確認できませんでした。公開URLを開いて動いているか確かめてください。',
+        note: 'アプリの状態を確認できませんでした。公開URLを開いて確認してください。',
         ...(detail ? { detail } : {}),
       }
   }
@@ -83,7 +83,7 @@ export function judgeAppHealth(opts: { status: AppRunStatus; message?: string; t
 
 /** さくらのコントロールパネルで、このアプリのログを見るためのURL。 */
 export function appLogUrl(appId: string): string {
-  return `https://secure.sakura.ad.jp/cloud/apprun/#/apps/${encodeURIComponent(appId)}/logs`
+  return 'https://secure.sakura.ad.jp/apprun/shared/applications/' + encodeURIComponent(appId) + '/logs'
 }
 
 /**
@@ -133,7 +133,7 @@ export function judgeRecheck(opts: { status: AppRunStatus; message?: string }): 
     return {
       ok: false,
       pending: true,
-      note: 'まだ準備中です。少し待ってから、もう一度お試しください。',
+      note: 'まだ準備中です。',
     }
   }
   return judgeAppHealth({ status: opts.status, ...(opts.message !== undefined ? { message: opts.message } : {}) })

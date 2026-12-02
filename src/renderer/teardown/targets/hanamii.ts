@@ -17,7 +17,8 @@
 import type { TargetSpec, TeardownWords } from '../types'
 import { toTeardownView } from '../../../shared/teardownResult'
 import { readKeptOnly } from '../../../shared/keptOnly'
-import { bucketNamesText } from '../../../shared/teardownSupport'
+import { bucketNamesText, markAbsentFact } from '../../../shared/teardownSupport'
+import { namedPlacementsOf } from '../confirm'
 import { bucketsNotKept, storageOnlyLeftoverNote } from '../../../shared/keptDataNote'
 import { metaPath } from '../../publishRecord'
 import { getHanamiiToken, getHanamiiTokenById } from '../../components/CredentialsModal'
@@ -53,11 +54,11 @@ function bucketList(x: unknown): string[] | null {
  */
 export async function readHanamiiTeardownRecord(projectDir: string): Promise<HanamiiTeardownRecord> {
   const meta: unknown = JSON.parse(await window.electronAPI.fs.readFile(metaPath(projectDir)))
-  if (!isObj(meta)) throw new Error('公開の記録の形を読めませんでした')
+  if (!isObj(meta)) throw new Error('公開の記録を読めませんでした')
   const publish = meta.publish
-  if (publish !== undefined && publish !== null && !isObj(publish)) throw new Error('公開の記録の形を読めませんでした')
+  if (publish !== undefined && publish !== null && !isObj(publish)) throw new Error('公開の記録を読めませんでした')
   const h = isObj(publish) ? publish.hanamii : undefined
-  if (h !== undefined && h !== null && !isObj(h)) throw new Error('公開の記録の形を読めませんでした')
+  if (h !== undefined && h !== null && !isObj(h)) throw new Error('公開の記録を読めませんでした')
   const rec = isObj(h) ? h : {}
   return {
     projectId: nonEmptyString(rec.projectId),
@@ -74,8 +75,8 @@ export async function readHanamiiTeardownRecord(projectDir: string): Promise<Han
  * 通る道は2つだけ: (1) 同じ登録にトークンを入れ直す（登録は残っているが鍵が空のとき）、(2) 登録を消したなら HANAMII の管理画面で削除する。
  * 旧い記録（tokenId が無く、使用中のトークンも無いとき）は、同じ文で足りる（「公開に使った登録」を確かめ、無ければ登録する）。
  */
-export const HANAMII_KEY_MISSING_MESSAGE = 'HANAMII のトークンが見つかりません。公開に使った登録を「認証情報」で確かめ、トークンを入れ直してから、もう一度お試しください。'
-  + 'その登録を消した場合は、足し直しても使えません。HANAMII の管理画面でプロジェクトを削除し、保存場所が残っていないかコントロールパネルで確かめてください。'
+export const HANAMII_KEY_MISSING_MESSAGE = 'HANAMII のトークンが見つかりません。「認証情報」で入れ直してください。'
+  + '登録を消した場合は、HANAMII の管理画面でプロジェクトを削除し、保存場所が残っていないかコントロールパネルで確認してください。'
 
 /**
  * 破棄に使う HANAMII のトークンを、使う瞬間に読む（D8。流れの loadAuth と、自動の続き〔teardown/hanamiiResume.ts〕が同じこれを通る）。
@@ -93,12 +94,12 @@ export const HANAMII_TEARDOWN_WORDS: TeardownWords = {
   activityLabel: 'HANAMII の破棄',
   rowButton: '🗑 破棄',
   running: '破棄しています…',
-  doneHeadline: '✅ 破棄しました',
-  keptHeadline: '⚠️ 破棄していません',
-  inProgressHeadline: '⏳ 破棄の途中です',
-  failedHeadline: '⚠️ 破棄できませんでした',
+  doneHeadline: '破棄しました',
+  keptHeadline: '破棄していません',
+  inProgressHeadline: '破棄の途中です',
+  failedHeadline: '破棄できませんでした',
   factsUnreadable: '破棄するものの記録を読めませんでした',
-  nothingToDo: 'HANAMII のプロジェクトIDが記録に無いため、ここからは削除できません。HANAMII の管理画面から削除してください。',
+  nothingToDo: 'HANAMII のプロジェクトIDが記録に無いため、削除できません。管理画面から削除してください。',
   askAiTarget: 'HANAMII',
 }
 
@@ -124,7 +125,13 @@ export const hanamiiTeardownSpec: TargetSpec<HanamiiTeardownRecord, { token: str
     const removing = bucketsNotKept(left, placements)
     if (left.length > 0 && removing.length === 0) return storageOnlyLeftoverNote(HANAMII_TEARDOWN_WORDS.verb)
     // 印は 404 でも書かれる（原本の 404 は「存在しない、または参照できない」）。「すでに削除されています」とは言い切らない。
-    return `前回の破棄で、HANAMII のプロジェクトは削除済みか見つからない状態でした。残っている保存場所${bucketNamesText(removing)}を削除します。`
+    // 設定（env.json）に名前が無い印は、Koto からは削除できない。「削除します」と言わず、事実を言う（専有型と同じ文）。
+    const named = new Set(namedPlacementsOf(placements).map(p => p.bucket))
+    const absent = left.length > 0 && Array.isArray(placements) ? removing.filter(n => !named.has(n)) : []
+    const deletable = left.length > 0 && Array.isArray(placements) ? removing.filter(n => named.has(n)) : removing
+    const gone = '前回の破棄で、HANAMII のプロジェクトは削除済みか見つからなくなっています。'
+    if (absent.length === 0) return `${gone}残っている保存場所${bucketNamesText(removing)}を削除します。`
+    return gone + (deletable.length > 0 ? `残っている保存場所${bucketNamesText(deletable)}を削除します。` : '') + markAbsentFact(absent)
   },
   loadAuth: async record => {
     const token = await loadHanamiiToken(record.tokenId)

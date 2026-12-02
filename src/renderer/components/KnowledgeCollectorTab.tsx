@@ -40,6 +40,13 @@ export function joinUploadErrors(errors: string[]): string {
   return joinFailureDetail(`アップロードに失敗しました。${parts.map(p => p.text).join(' / ')}`, details.join(' / '))
 }
 
+/** 一部だけ追加できたときの知らせ。失敗したページの名前と理由は捨てず、最後の1行（詳細）へ送る。 */
+export function uploadedNotice(successCount: number, errors: string[]): string {
+  const sentence = `${successCount}件の資料を追加しました。${errors.length > 0 ? `${errors.length}件は失敗しました。` : ''}完了までしばらくかかります。`
+  const parts = errors.map(splitFailureDetail)
+  return joinFailureDetail(sentence, parts.map(p => (p.detail ? `${p.text} ${p.detail}` : p.text)).join(' / '))
+}
+
 export default function KnowledgeCollectorTab({ apiKey, onOpenCredentials, onUploaded }: Props) {
   const [searchConfig, setSearchConfig] = useState<{ provider: 'tavily' | 'brave'; key: string } | null | undefined>(undefined)
 
@@ -76,7 +83,7 @@ export default function KnowledgeCollectorTab({ apiKey, onOpenCredentials, onUpl
       const fullQuery = sakuraOnly ? `${q}${SAKURA_KNOWLEDGE_SITE}` : q
       const r = await window.electronAPI.web.search(searchConfig.provider, searchConfig.key, fullQuery)
       setResults(r.slice(0, 10))
-      if (r.length === 0) setSearchError('検索結果が見つかりませんでした。')
+      if (r.length === 0) setSearchError('検索結果はありません。')
     } catch (e: any) {
       setSearchError(failureText(e, { readOnly: true }))
     } finally {
@@ -168,10 +175,7 @@ export default function KnowledgeCollectorTab({ apiKey, onOpenCredentials, onUpl
     }
     setUploading(false)
     if (successCount > 0) {
-      setUploadNotice(
-        `${successCount}件の資料を追加しました。${errors.length > 0 ? ` (失敗: ${errors.length}件)` : ''}` +
-        '取り込みが完了するまでしばらくお待ちください。'
-      )
+      setUploadNotice(uploadedNotice(successCount, errors))
       setResults([]); setSelected(new Set()); setPages([]); setTagsInput(''); setQuery('')
       onUploaded()
     } else {
@@ -197,7 +201,7 @@ export default function KnowledgeCollectorTab({ apiKey, onOpenCredentials, onUpl
         ) : searchConfig === null ? (
           <div className="space-y-3">
             <p className="text-sm text-ink leading-relaxed">
-              Web検索のAPIキーが未登録です。メニュー「Koto」→「認証情報（APIキー）…」（⇧⌘,）の「Web検索」で Tavily または Brave の無料APIキーを登録してください。
+              Web検索のAPIキーが未登録です。Tavily か Brave のキーを登録してください。
             </p>
             <button
               onClick={onOpenCredentials}
@@ -269,7 +273,7 @@ export default function KnowledgeCollectorTab({ apiKey, onOpenCredentials, onUpl
                 <div className="flex items-center gap-2">
                   <span className="flex-1 text-sm text-ink truncate" title={p.title}>{p.title}</span>
                   {p.error ? (
-                    <span className="flex-none text-[11px] font-medium text-brand-red">⚠️ 除外</span>
+                    <span className="flex-none text-[11px] font-medium text-brand-red">除外</span>
                   ) : (
                     <button
                       onClick={() => toggleExpanded(p.url)}
@@ -323,7 +327,7 @@ export default function KnowledgeCollectorTab({ apiKey, onOpenCredentials, onUpl
 
       {/* 注記 */}
       <p className="text-[11px] text-ink-muted leading-relaxed">
-        取得したページは私的利用の範囲でご利用ください。資料には出典URLが記録されます。取り込んだ資料は、さくらのAI Engine（さくらインターネットのサーバー）に保存されます。
+        取得したページは私的利用の範囲で使ってください。資料と出典URLは、さくらのAI Engine（さくらインターネットのサーバー）に保存されます。
       </p>
     </div>
   )

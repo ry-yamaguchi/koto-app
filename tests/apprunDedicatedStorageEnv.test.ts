@@ -327,9 +327,9 @@ describe('AppRun 専有型: 保存場所が無いとき・鍵を渡せないと�
     const { result } = await runPublish()
 
     expect(result.message).toBe(
-      'このアプリはデータの保存を使いますが、さくらのクラウドのAPIキーが未登録のため保存場所の設定を渡せません。'
-      + '「認証情報」でAPIキーを登録してください。\n'
-      + 'このまま公開すると、アプリに入力されたデータが公開のたびに消えてしまうため、公開を中止しました。',
+      'さくらのクラウドのAPIキーが未登録のため、保存場所の設定を渡せません。'
+      + '「認証情報」で登録してください。\n'
+      + 'データが公開のたびに消えるため、公開を中止しました。',
     )
     expect(result.message).not.toContain('KOTO_STORAGE')
     expect(result.message).not.toContain('permission')
@@ -342,10 +342,9 @@ describe('AppRun 専有型: 保存場所が無いとき・鍵を渡せないと�
 
     expect(result.ok).toBe(false)
     expect(calls).toEqual([])
-    expect(result.message).toContain('51件')
     expect(result.message).toContain('50件')
-    expect(result.message).toContain('1件減らして')
-    expect(result.message).toContain('データの保存に使う設定（6件）')
+    expect(result.message).toContain('1件減らし')
+    expect(result.message).toContain('保存場所用の6件を含めると')
   })
 
   // ── 検分の指摘4・10: 件数の確認は**鍵を発行する前**に ───────────────────────
@@ -371,10 +370,10 @@ describe('AppRun 専有型: 保存場所が無いとき・鍵を渡せないと�
     expect(result.ok).toBe(false)
     expect(calls).toEqual([])
     expect(result.message).toBe(
-      '環境変数が多すぎます。51件あり、この公開先で指定できる上限（50件）を超えます。'
-      + '公開の設定の環境変数を1件減らしてから、もう一度お試しください',
+      '環境変数が上限（50件）を超えます。'
+      + '公開の設定の環境変数を1件減らし、やり直してください。',
     )
-    expect(result.message).not.toContain('データの保存に使う設定')
+    expect(result.message).not.toContain('保存場所用の')
   })
 
   // ── 検分の指摘12: 見出しを「入力の検証」にしない ───────────────────────────
@@ -539,22 +538,22 @@ describe('AppRun 専有型: アクセスキーの用意と削除を画面に伝�
     h.permissions = [{ id: 'perm-old-dedicated', displayName: 'koto-myapp_apprun-dedicated' }]
     await runPublish()
 
-    expect(progressMsgs).toContain('🔑 保存場所のアクセスキーを用意しています…')
-    expect(progressMsgs).toContain('🧹 保存場所の古いアクセスキーを削除しています…')
+    expect(progressMsgs).toContain('保存場所のアクセスキーを用意しています…')
+    expect(progressMsgs).toContain('保存場所の古いアクセスキーを削除しています…')
     // 0.6.21（作者の決定 2026-10-01）: 「鍵」は「アクセスキー」、「片づける」は「削除」に揃えた。直す前の言い方は戻さない
     expect(progressMsgs.join('\n')).not.toContain('保存場所の鍵')
     expect(progressMsgs.join('\n')).not.toContain('古い鍵')
     // アクセスキーの用意は「イメージのビルド」より前（渡せないと分かったら push の前に止める）
-    expect(progressMsgs.indexOf('🔑 保存場所のアクセスキーを用意しています…'))
-      .toBeLessThan(progressMsgs.indexOf('🧹 保存場所の古いアクセスキーを削除しています…'))
+    expect(progressMsgs.indexOf('保存場所のアクセスキーを用意しています…'))
+      .toBeLessThan(progressMsgs.indexOf('保存場所の古いアクセスキーを削除しています…'))
   })
 
   it('保存場所を使っていないときは、アクセスキーの話を出さない', async () => {
     setupProject({ storage: false })
     await runPublish()
 
-    expect(progressMsgs).not.toContain('🔑 保存場所のアクセスキーを用意しています…')
-    expect(progressMsgs).not.toContain('🧹 保存場所の古いアクセスキーを削除しています…')
+    expect(progressMsgs).not.toContain('保存場所のアクセスキーを用意しています…')
+    expect(progressMsgs).not.toContain('保存場所の古いアクセスキーを削除しています…')
   })
 
   it('アプリが応答していないときは、削除の進捗も出ない（そもそも削除しない）', async () => {
@@ -562,8 +561,8 @@ describe('AppRun 専有型: アクセスキーの用意と削除を画面に伝�
     h.probeStatus = 503
     await runPublish()
 
-    expect(progressMsgs).toContain('🔑 保存場所のアクセスキーを用意しています…')
-    expect(progressMsgs).not.toContain('🧹 保存場所の古いアクセスキーを削除しています…')
+    expect(progressMsgs).toContain('保存場所のアクセスキーを用意しています…')
+    expect(progressMsgs).not.toContain('保存場所の古いアクセスキーを削除しています…')
   })
 })
 
@@ -659,7 +658,7 @@ describe('★★★ AppRun 専有型の公開: 同意済みの保存場所に目
     const notes = (result.warnings ?? []).filter((w: string) => w.includes('.koto-keep'))
     expect(notes).toHaveLength(1)
     expect(notes[0]).toContain('保存場所に書けませんでした（テスト）')
-    expect(notes[0]).toContain('公開は続けました')
+    expect(notes[0]).toContain('再度公開すると置き直します')
   })
 
   it('★★★ 目印を置けなかった知らせは、公開がもともと出す警告を消さない。あとに足される（置き換えない・同じ知らせを2回出さない）', async () => {
@@ -672,7 +671,7 @@ describe('★★★ AppRun 専有型の公開: 同意済みの保存場所に目
     const base = await runPublish(routes)
     expect(base.result.ok).toBe(true)
     const baseWarnings: string[] = base.result.warnings ?? []
-    expect(baseWarnings.some(w => w.includes('古いバージョンの一覧を取得できませんでした'))).toBe(true)
+    expect(baseWarnings.some(w => w.includes('古いバージョンの一覧を取得できなかったため'))).toBe(true)
     expect(baseWarnings.some(w => w.includes('.koto-keep'))).toBe(false)
 
     // 目印を置けなかった回: もともとの警告がそのまま先に並び、目印の知らせが最後に1行足される

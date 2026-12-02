@@ -1,7 +1,7 @@
 // targetCheck.ts — 公開先を変えたあとの「この公開先で動くか」の確認。
 //
 // 公開先を変えただけでは AI へ何も送らない。変えたあとにチャットへ出すのは吹き出し1つで、
-// 必要なときだけ「この公開先で動くか AI に確かめる」ボタンを添える。AI へ送るのは、そのボタンを
+// 必要なときだけ「AIに確認」ボタンを添える。AI へ送るのは、そのボタンを
 // 押したときの1回だけ（runTargetCheck）。
 //
 // 外との出入り（ファイルの読み書き・吹き出し・送信）はすべて ports で受けるので、
@@ -12,13 +12,13 @@ import { isChatUsable } from './claudeMode'
 import { buildPublishStatusRows, parseApprunLegacy, formatPublishedAt, isStale, type PublishMeta, type PublishStatusRow } from './publishStatus'
 
 /** 吹き出しのボタンに出す文。ボタンは、その場で今の公開先を確かめるときだけ使う。 */
-export const TARGET_CHECK_BUTTON_LABEL = 'この公開先で動くか AI に確かめる'
+export const TARGET_CHECK_BUTTON_LABEL = 'AIに確認'
 
 /** 公開後にコードが変わっているときに、実績ありの吹き出しへ添える一言。 */
 export const TARGET_CHECK_STALE_NOTE = '※ 公開後にコードが変更されています。'
 
 /** ほかのプロジェクトで AI が作業中のため、ボタンを押しても送らなかったときの一言。 */
-export const TARGET_CHECK_OTHER_BUSY_NOTE = 'ℹ️ ほかのプロジェクトで AI が作業中です。終わってから、もう一度押してください。'
+export const TARGET_CHECK_OTHER_BUSY_NOTE = 'ほかのプロジェクトで AI が作業中です。終わってから再度押してください。'
 
 /** 公開先を変えたことを知らせる吹き出し。`offerTargetCheck` が付いたものだけがボタンを持つ。 */
 export interface TargetCheckBubble {
@@ -60,8 +60,8 @@ export function buildTargetCheckPrompt(label: string): string {
   return (
     `公開先を「${label}」に変更しました。今のコードがこの公開先でそのまま動くか確認してください。` +
     '結論を先に一言で述べてください: ' +
-    '「✅ そのまま動きます」／「✅ そのまま動きます（任意の改善あり）」／「⚠️ このままでは動きません」。' +
-    '⚠️ は動かない確実な根拠（必須ファイルの欠落・この環境が対応しない言語など）がある場合だけにし、' +
+    '「そのまま動きます」／「そのまま動きます（任意の改善あり）」／「このままでは動きません」。' +
+    '「このままでは動きません」は動かない確実な根拠（必須ファイルの欠落・この環境が対応しない言語など）がある場合だけにし、' +
     '動くけれど理想形でない点は「任意の改善」として1〜2行で簡潔に添えるだけにしてください。' +
     '公開先の設定で吸収できる事柄は「動かない根拠」にしないでください。' +
     '対応が必要な場合は、既存ファイルの書き換えではなく不足ファイルの追加を優先した最小の提案をし、私の承認を待ってから実行してください。'
@@ -70,14 +70,14 @@ export function buildTargetCheckPrompt(label: string): string {
 
 /** 公開の実績がない公開先へ変えたときの案内。 */
 export function targetChangedNote(label: string): string {
-  return `ℹ️ 公開先を「${label}」に変えました。公開先によっては、作り直しが要ることがあります。`
+  return `公開先を「${label}」に変更しました。作り直しが要ることがあります。`
 }
 
 /** 公開の実績がある公開先へ変えたときの案内。`stale` は公開後にコードが変わっているか。 */
 export function targetChangedPublishedNote(label: string, publishedAt: string | null, stale: boolean): string {
   const when = formatPublishedAt(publishedAt) ?? ''
   return (
-    `✅ 公開先を「${label}」に変更しました。この公開先には${when ? `${when} に` : ''}公開した実績があります。今のコードのまま【公開】から再公開できます。` +
+    `公開先を「${label}」に変更しました。${when ? `${when} に` : ''}公開した実績があり、【公開】から再公開できます。` +
     (stale ? `\n${TARGET_CHECK_STALE_NOTE}` : '')
   )
 }

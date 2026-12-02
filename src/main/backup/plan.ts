@@ -110,7 +110,7 @@ export function nextFreeSnapshotId(iso: string, exists: (id: string) => boolean)
     const id = isoToSnapshotId(new Date(t + i).toISOString())
     if (!exists(id)) return id
   }
-  throw new Error('履歴の保存先を確保できませんでした（短時間に多すぎる操作が行われました）')
+  throw new Error('履歴の保存先を確保できませんでした。短時間に操作が多すぎます。')
 }
 
 /** マニフェストの中身が最低限の形を満たしているか（壊れたJSON・旧形式の取りこぼし対策）。

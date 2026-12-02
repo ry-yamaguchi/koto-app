@@ -144,17 +144,17 @@ describe('画面に出す文言（pinnedNotice・pinnedAfterApplyNotice）', () 
   it('pinnedNotice: 訪問者に固定した版が見えていることと、公開し直せば最新に戻ることを必ず含む', () => {
     const msg = pinnedNotice('v2')
     expect(msg).toContain('v2')
-    expect(msg).toContain('訪問者にはこのバージョンが見えています')
+    expect(msg).toContain('に固定されています')
     expect(msg).toContain('公開し直すと')
-    expect(msg).toContain('最新のバージョンに戻ります')
+    expect(msg).toContain('最新に戻ります')
     // ★事故の再現防止: 「公開しても反映されない」という誤った断定を書かない
     expect(msg).not.toContain('公開しても反映されません')
   })
 
-  it('pinnedAfterApplyNotice: 「想定と違う状態」であることと、最新に戻すボタンを押す案内を必ず含む', () => {
+  it('pinnedAfterApplyNotice: 固定されたままであることと、最新に戻すボタンを押す案内を必ず含む', () => {
     const msg = pinnedAfterApplyNotice('v2')
     expect(msg).toContain('v2')
-    expect(msg).toContain('想定と違う状態')
+    expect(msg).toContain('固定されたまま')
     expect(msg).toContain('最新に戻す')
     // ★事故の再現防止: あたかも通常運転であるかのような文言を書かない
     expect(msg).not.toContain('いま公開したものは反映されていません')
@@ -271,7 +271,7 @@ describe('RollbackSection.tsx: 固定の警告・解除ボタン・確認ダイ�
   })
 
   it('split の見出しは断定せず「判断できませんでした」と伝える（4【低】）', () => {
-    expect(rollbackSection).toContain('いまどのバージョンが見えているか判断できませんでした（複数のバージョンに分かれている可能性があります）。')
+    expect(rollbackSection).toContain('判断できませんでした。複数のバージョンに分かれている可能性があります。')
     // ★事故の再現防止: 「A/Bテスト中」と断定する旧文言、「この機能では変更しません」という
     // 実際の挙動（行の「このバージョンに戻す」は押せる）と食い違う旧文言を書かない
     expect(rollbackSection).not.toContain('複数のバージョンに分かれています（A/Bテスト中など）')

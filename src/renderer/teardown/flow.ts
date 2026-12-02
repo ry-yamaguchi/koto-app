@@ -14,17 +14,18 @@
 // 掟5: 確認は ConfirmModal（useConfirm）。window.confirm は使わない。
 
 import { failureText } from '../../shared/failureText'
+import { foldFailureIntoDetail } from '../../shared/failureDetail'
 import type { ConfirmOptions } from '../useConfirm'
 import type { ConfirmWithChoicesAnswer, ConfirmWithChoicesOptions } from '../useConfirmChoices'
 import { PUBLISH_CLOSE_WARNING, beginActivity } from '../activity'
 import { twinsRefusalMessage } from '../../shared/twinsRefusal'
 import { isKeptPlacement } from '../../shared/keptDataNote'
 import { keptNothingReplyOf } from '../../shared/keptNothingReply'
-import { buildTeardownConfirm } from './confirm'
+import { buildTeardownConfirm, teardownConfirmDestroysNothing, NOTHING_DESTROYED_ACTIVITY_LABEL } from './confirm'
 import { keptNothingPlacements } from './keptNothing'
 import { opProgressText } from '../projectOpsView'
 import { electronTeardownFactsApi, loadTeardownFacts } from './facts'
-import type { ShownPlacement, TargetSpec, TeardownFacts, TeardownInvokeOpts, TeardownOutcome } from './types'
+import type { ShownPlacement, TargetSpec, TeardownFacts, TeardownInvokeOpts, TeardownOutcome, TeardownWords } from './types'
 
 /** 実行に要る口（テストでは偽物を渡す）。 */
 export interface RunTeardownFlowDeps<R, A, Res> {
@@ -75,6 +76,15 @@ export function shownPlacementsOf(facts: Pick<TeardownFacts<unknown>, 'placement
 }
 
 /**
+ * 確認の材料を読めなかった回の文（「破棄するものの記録を読めませんでした。何も破棄していません。」）。原因は「: 」でつなげず、詳細へ移す。
+ * 原因が本文と同じことしか言わない回は、詳細を付けない（開いても何も分からない「詳細を表示」を出さない）。
+ */
+function factsUnreadableText(words: Pick<TeardownWords, 'factsUnreadable' | 'verb'>, why: string): string {
+  const body = `${words.factsUnreadable}。何も${words.verb}していません。`
+  return why === words.factsUnreadable ? body : foldFailureIntoDetail(why, body)
+}
+
+/**
  * 確認 → 実行。**入口は、これを通ることにする**（段階0の時点では、どの入口もまだこれを呼んでいない。最初の利用者は段階1の HANAMII。
  * 入口が迂回しないことは、`tests/teardownCommonWiring.test.ts` の「仕様書の invoke を呼ぶのは flow.ts だけ」が見張る）。
  *
@@ -104,7 +114,7 @@ export async function runTeardownFlow<R, A, Res>(
   try {
     facts = await deps.loadFacts()
   } catch (e: any) {
-    return { cancelled: false, result: spec.failure(`${spec.words.factsUnreadable}: ${failureText(e, { readOnly: true })}`) }
+    return { cancelled: false, result: spec.failure(factsUnreadableText(spec.words, failureText(e, { readOnly: true }))) }
   }
   // 消すものが記録に無い（幽霊の行）。「次を…します: 」と何も名前を出さないまま実行を押させない。IPC も呼ばない。
   // 共用型だけ、これを失敗でなく成功の知らせにする（`nothingToDo` の印。印の無い仕様書の結果の形は今のまま）。
@@ -117,6 +127,10 @@ export async function runTeardownFlow<R, A, Res>(
   // 断ると分かっている確認を出さず、IPC も活動レジストリもキーの読み出しも呼ばずに、main の断りと同じ文の結果を返す。確認より前（確認のあとで読まない）。
   // 上の「消すものが無い」が先（両方なら「消すものが無い」）。読めなかった回（`refusal` が付かない）は、ここでは何もしない（確認へ進み、main が同じ判断を下す）。
   if (facts.refusal) return { cancelled: false, result: spec.failure(twinsRefusalMessage(facts.refusal)) }
+  // 確認のあとでも何も消せない・消さないと分かっている回（専有型の、保存場所の設定を読めない・名前のある保存場所が無い回。P-156）。
+  // 確認・IPC・活動レジストリ・キーの読み出しを出さず、断りの文の結果を返す。複製の断りの次（main も複製の断りが先）。
+  const refusalText = spec.refusalBeforeConfirm?.(facts) ?? null
+  if (typeof refusalText === 'string' && refusalText !== '') return { cancelled: false, result: spec.failure(refusalText) }
   // 何も消さないと分かっている回。確認を出さず、IPC・活動レジストリ・キーの読み出しも呼ばない（確認より前。main の骨も走らないので、公開の記録〔📡 の行〕は消えない）。
   // 3つの仕様書が同じ門（keptNothingPlacements）を通る。結果の形だけ仕様書が持つ（keptNothingResult）。持たない仕様書は門を通らず、確認へ進む（安全側）。
   const keptNothing = spec.keptNothingResult ? keptNothingPlacements(spec, facts) : null
@@ -127,7 +141,9 @@ export async function runTeardownFlow<R, A, Res>(
   const list = spec.choices?.(facts.record) ?? []
   // 確認で見せた保存場所（名前と prefix の組）。選択の有る無しによらず、両方の opts に同じ値を載せる（1か所で作る）。
   const shownPlacements = shownPlacementsOf(facts)
-  let invokeOpts: TeardownInvokeOpts = { confirmed: true, shownPlacements }
+  // 「記録を外す」確認を出す回（専有型の、設定に名前のある保存場所が無い回。P-156）。確認で名前を挙げた印を、main へ運ぶ（main は一致を確かめてから外す）。
+  const markRemoval = spec.markRemovalMarks?.(facts) ?? null
+  let invokeOpts: TeardownInvokeOpts = { confirmed: true, shownPlacements, ...(markRemoval && markRemoval.length > 0 ? { shownLeftoverMarks: [...markRemoval] } : {}) }
   if (list.length === 0) {
     const ok = await deps.confirm(buildTeardownConfirm(spec, facts))
     // true のときだけ進める（不明な値を肯定に戻さない。V15）。
@@ -143,7 +159,9 @@ export async function runTeardownFlow<R, A, Res>(
     for (const c of list) chosen[c.id] = answer.choices?.[c.id] === true
     invokeOpts = { confirmed: true, shownPlacements, choices: chosen }
   }
-  const end = deps.beginActivity(spec.words.activityLabel, { closeWarning: PUBLISH_CLOSE_WARNING })
+  // 確認が「何も消さない」（保存場所は残ります・続ける）と言う回は、窓を閉じる警告の名前も「削除」と言わない（同じ判断 teardownConfirmDestroysNothing）
+  const activityLabel = (teardownConfirmDestroysNothing(spec, facts) || (markRemoval !== null && markRemoval.length > 0)) ? NOTHING_DESTROYED_ACTIVITY_LABEL : (spec.activityLabelOf?.(facts.record, facts.placements) ?? spec.words.activityLabel)
+  const end = deps.beginActivity(activityLabel, { closeWarning: PUBLISH_CLOSE_WARNING })
   try {
     deps.onStart?.()
     const auth = await deps.loadAuth(facts.record)

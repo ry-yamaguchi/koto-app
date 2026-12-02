@@ -28,6 +28,19 @@ describe('ErrorBand の描画', () => {
     expect(h).toContain('>📋 コピー</button>')
   })
 
+  it('黄色の文字だけ（tone=warn）も select-text・改行を保つ・コピーのボタンがある。赤にはならない', () => {
+    const h = renderToStaticMarkup(React.createElement(ErrorBand, { text: '⚠️ 注意', tone: 'warn' }))
+    expect(h).toContain('text-brand-yellow')
+    expect(h).not.toContain('text-brand-red')
+    expect(h).toContain('select-text whitespace-pre-wrap')
+    expect(h).toContain('>📋 コピー</button>')
+  })
+
+  it('whitespace-pre-wrap は文字だけの帯（text・warn）にだけ付き、赤い塗りの帯の見た目は変わらない', () => {
+    expect(renderToStaticMarkup(React.createElement(ErrorBand, { text: 'a', tone: 'text' }))).toContain('select-text whitespace-pre-wrap')
+    expect(renderToStaticMarkup(React.createElement(ErrorBand, { text: 'a' }))).not.toContain('whitespace-pre-wrap')
+  })
+
   it('className で帯の余白を差し替えられ、文のあとに children が続く', () => {
     const h = renderToStaticMarkup(
       React.createElement(ErrorBand, { text: '本文', className: 'px-3 py-1.5 text-[11px] text-white bg-brand-red-fill' },
@@ -65,7 +78,7 @@ describe('詳細の行（置き換えた文の原文）', () => {
 
   it('tone=text（接続テストの結果）でも詳細の行が出る', () => {
     const h = renderToStaticMarkup(React.createElement(ErrorBand, { text: `❌ ${shown}`, tone: 'text' }))
-    expect(h).toContain('❌ ' + SENTENCE)
+    expect(h).toContain('' + SENTENCE)
     expect(h).toContain('>詳細: getaddrinfo ENOTFOUND api.ai.sakura.ad.jp</span>')
   })
 })
@@ -80,10 +93,10 @@ describe('コピー', () => {
     expect(src).not.toContain('<button')
   })
 
-  it('ほかの画面のコピーと同じ言い方（題は「このメッセージをコピー」）', () => {
+  it('ボタン名が言っているので、題（title）は付けない', () => {
     const h = renderToStaticMarkup(React.createElement(ErrorBand, { text: '失敗の文' }))
-    expect(h).toContain('title="このメッセージをコピー"')
-    expect(h).not.toContain('title="メッセージをコピー"')
+    expect(h).toContain('📋 コピー')
+    expect(h).not.toContain('title=')
   })
 })
 
@@ -98,7 +111,6 @@ describe('12か所が ErrorBand を使う', () => {
     ['AppRunPanel.tsx', '<ErrorBand text={envError} className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2 leading-relaxed break-all" />', 2],
     ['AppRunPanel.tsx', '<ErrorBand text={planError} className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2 leading-relaxed break-all" />', 1],
     ['AiMessage.tsx', '<ErrorBand text={err} className="px-3 py-1.5 text-[11px] text-white bg-brand-red-fill" />', 1],
-    ['CredentialsTestButtons.tsx', '{state === \'ng\' && <ErrorBand tone="text" text={`❌ ${detail}`} />}', 2],
     ['OnboardingModal.tsx', '<ErrorBand tone="text" className="text-xs mt-3 text-brand-red" text={result.msg} />', 1],
   ]
   it.each(SITES)('%s は %s を使う', (file, shape, count) => {
@@ -118,6 +130,10 @@ describe('12か所が ErrorBand を使う', () => {
     expect(app).not.toMatch(/<p className="[^"]*bg-brand-red-fill[^"]*">\{(envError|planError)\}/)
     expect(app).not.toContain('{envError}</p>')
     expect(app).not.toContain('{planError}</p>')
-    expect(read('CredentialsTestButtons.tsx')).not.toContain('<span className="text-[11px] text-brand-red">❌ {detail}</span>')
+    // 2026-12-01: 接続テストの失敗は共通の部品（ConnectionTestButton.tsx）の ErrorBand 1か所だけが描く
+    const part = read('ConnectionTestButton.tsx')
+    expect(part.split('<ErrorBand tone="text" text={shown.text} />').length - 1).toBe(1)
+    expect(part.split('<ErrorBand tone="warn" text={shown.text} />').length - 1).toBe(1)
+    expect(part).not.toContain('<span className="text-[11px] text-brand-red">❌ {detail}</span>')
   })
 })

@@ -131,3 +131,8 @@ export function groupPublishedByTarget(entries: PublishedEntry[]): PublishedGrou
   }
   return [...map.values()].sort((a, b) => newestOf(b) - newestOf(a))
 }
+
+/** その行（プロジェクト×公開先）が、いまの一覧にまだあるか。結果欄の「一覧から削除で消せます」を出すかの判断に使う。 */
+export function isRowListed(groups: ReadonlyArray<PublishedGroup> | null, entry: Pick<PublishedEntry, 'dir' | 'target'>): boolean {
+  return (groups ?? []).some(g => g.entries.some(e => e.dir === entry.dir && e.target === entry.target))
+}

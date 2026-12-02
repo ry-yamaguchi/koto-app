@@ -211,7 +211,7 @@ describe('opResultFromRecord: 記録を画面の結果へ', () => {
     expect(r.message).toBe('削除しました')
     expect(r.executed).toEqual(['アプリを削除'])
     expect(r.kind).toBe('破棄')
-    expect(r.caption).toMatch(/^破棄の結果（\d{2}:\d{2}に終わりました）$/)
+    expect(r.caption).toMatch(/^破棄の結果（\d{2}:\d{2}終了）$/)
   })
 
   it('★★ N5 「Koto の終了で止まりました」の知らせ: 見出しは「破棄の結果（HH:MM ごろ、Koto の終了で止まりました）」で「に終わりました」と言わない。結果欄の材料は途中の知らせ（失敗でない）', () => {
@@ -226,7 +226,7 @@ describe('opResultFromRecord: 記録を画面の結果へ', () => {
 
   it('N5 知らせでない削除の記録の見出しは今までのまま（stoppedByQuit が true でなければ知らせにしない）', () => {
     const fake = run('削除', 'sakura-apprun', 'cloud:teardown', { ok: false, message: '失敗', stoppedByQuit: true }).last!
-    expect(opResultFromRecord(fake).caption).toMatch(/^破棄の結果（\d{2}:\d{2}に終わりました）$/)
+    expect(opResultFromRecord(fake).caption).toMatch(/^破棄の結果（\d{2}:\d{2}終了）$/)
     expect('stoppedByQuit' in (opResultFromRecord(fake).teardownView ?? {})).toBe(false)
   })
 
@@ -273,7 +273,7 @@ describe('opResultFromRecord: 記録を画面の結果へ', () => {
     delete rec.result
     const r = opResultFromRecord(rec)
     expect(r.ok).toBe(false)
-    expect(r.message).toContain('読み取れません')
+    expect(r.message).toContain('確認できません')
   })
 
   it('★ 起動のしかたを聞く段階で止まったものは needsChoice。失敗とは言わず、押し直す案内を添える', () => {
@@ -284,7 +284,7 @@ describe('opResultFromRecord: 記録を画面の結果へ', () => {
     expect(r.needsChoice).toBe(true)
     expect(r.ok).toBe(false)
     expect(r.message).toContain('起動のしかたが違います。')
-    expect(r.message).toContain('もう一度「公開する」を押してください')
+    expect(r.message).toContain('「🚀 公開する（更新）」を押すと、再設定できます。')
   })
 
   it('needsScaleDecision があっても、うまくいった結果（ok）なら needsChoice にしない', () => {
@@ -307,10 +307,10 @@ describe('opResultFromRecord: 記録を画面の結果へ', () => {
 })
 
 describe('warningLine・foreignBusyNote・progressTextOf', () => {
-  it('warningLine: ⚠️・※ で始まればそのまま、無ければ ⚠️ を添える（二重にしない）', () => {
-    expect(warningLine('⚠️ 月額が続きます')).toBe('⚠️ 月額が続きます')
-    expect(warningLine('※ 確かめていません')).toBe('※ 確かめていません')
-    expect(warningLine('まだ動いていません')).toBe('⚠️ まだ動いていません')
+  it('warningLine: 印は付けない（⚠️・※ で始まれば外す）', () => {
+    expect(warningLine('月額が続きます')).toBe('月額が続きます')
+    expect(warningLine('※ 確かめていません')).toBe('確かめていません')
+    expect(warningLine('まだ動いていません')).toBe('まだ動いていません')
   })
 
   it('foreignBusyNote: 何の操作が走っているかと、押せない理由を1行で言う（詳細は出さない）', () => {

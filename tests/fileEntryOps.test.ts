@@ -48,7 +48,7 @@ describe('fileEntryDeleteAction（純関数）: main の答えから、画面の
 })
 
 describe('deleteFileEntry: 先に聞く → 振り分け → ふつうのものだけ 確認 → 移す', () => {
-  it('★★★ ふつうのファイル: 聞く → 確認 → 移す → タブへ知らせる（この順）。確認の文は今までどおり', async () => {
+  it('★★★ ふつうのファイル: 聞く → 確認 → 移す → タブへ知らせる（この順）。確認の対象は target（何を移すかを大きく出す。本文では重ねない）', async () => {
     const { calls, log, deps } = setup({ ok: true })
     await deleteFileEntry({ name: 'a.html', path: '/Users/me/SAKURAIDE/p/a.html' }, deps)
     expect(calls).toEqual(['trashCheck', 'confirm', 'trash', 'announce'])
@@ -56,7 +56,7 @@ describe('deleteFileEntry: 先に聞く → 振り分け → ふつうのもの�
     expect(log.trashed).toEqual(['/Users/me/SAKURAIDE/p/a.html'])
     expect(log.announced).toEqual(['/Users/me/SAKURAIDE/p/a.html'])
     expect(log.confirms).toEqual([{
-      title: 'ファイルをゴミ箱へ移します', body: '「a.html」をゴミ箱に移動します。よろしいですか？', confirmLabel: 'ゴミ箱へ移す', danger: true,
+      title: 'ゴミ箱へ移します', body: '', target: { label: '項目', name: 'a.html' }, confirmLabel: 'ゴミ箱へ移す', danger: true,
     }])
     expect(log.alerts).toEqual([])
   })
@@ -82,7 +82,7 @@ describe('deleteFileEntry: 先に聞く → 振り分け → ふつうのもの�
     ['record', 'Koto の記録のファイルなので、ここからは削除できません。'],
     ['workspace', '中にプロジェクトがあるフォルダは、まとめて削除できません。プロジェクトごとに削除してください。'],
     ['unknown', 'フォルダの中を確かめられないため、削除していません。'],
-    ['denied', 'ホームフォルダの直下は、まとめてゴミ箱へ送れません（中のファイルやプロジェクトを選んでください）'],
+    ['denied', 'ホームフォルダの直下は、まとめてゴミ箱へ送れません。中のファイルやプロジェクトを選んでください。'],
   ] as const)('★★★ %s: main の文だけを出す。確認も fs.trash も 0 回', async (kind, message) => {
     const { calls, log, deps } = setup({ ok: false, kind, message })
     await deleteFileEntry(ENTRY, deps)
@@ -143,10 +143,10 @@ describe('createNewFile: 同名があれば作らない（writeFile は既存の
     expect(f.written).toEqual([['/Users/me/SAKURAIDE/p/index.html', '']])
   })
 
-  it('★★★ 同名があれば作らない（writeFile 0 回）。文は「同名のファイルが既にあります」', async () => {
+  it('★★★ 同名があれば作らない（writeFile 0 回）。文は「同名のファイルがあります」', async () => {
     const f = files(true)
     await expect(createNewFile('/Users/me/SAKURAIDE/p/.sakura-cloud', 'state.json', f.deps)).rejects.toThrow(NEW_FILE_EXISTS_MESSAGE)
-    expect(NEW_FILE_EXISTS_MESSAGE).toBe('同名のファイルが既にあります')
+    expect(NEW_FILE_EXISTS_MESSAGE).toBe('同名のファイルがあります')
     expect(f.written).toEqual([])
   })
 

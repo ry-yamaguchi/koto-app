@@ -114,7 +114,7 @@ export function priceFor(model: string): Price {
  * 「実際より高い」とは言わない（上の限界のとおり、断定できない）。何で数えるかだけを言う。
  */
 export function priceLabel(model: string): string {
-  if (!isPriceKnown(model)) return '（Koto の料金表に無いモデル・利用額は表でいちばん高い単価で見積もります）'
+  if (!isPriceKnown(model)) return '（料金表になし・見積もり）'
   const p = PRICING[model]
   return `（入力¥${p.in} / 出力¥${p.out} ・100万トークン）`
 }
@@ -129,7 +129,7 @@ export function priceLabel(model: string): string {
  * いつの記録にも正しい「そのモデルの料金で数えた額ではない」だけを言う。
  */
 export function usageCostNote(model: string): string {
-  return isPriceKnown(model) ? '' : '料金表に無いモデルのため、このモデルの料金で数えた額ではありません（見積もり）'
+  return isPriceKnown(model) ? '' : '料金表に無いモデルのため、見積もりです。'
 }
 
 /**
@@ -137,8 +137,8 @@ export function usageCostNote(model: string): string {
  * ここで数字を出すのは「見積もりに使う単価」としてであって、どれかのモデルの料金としてではない。
  */
 export function unknownPriceRuleText(): string {
-  return `料金表に無いモデルは、入力・出力それぞれ表でいちばん高い単価（入力 ¥${DEFAULT_PRICE.in} / 出力 ¥${DEFAULT_PRICE.out}）で見積もります。` +
-    'それより高いモデルだと、実際より少なく数えることがあります。'
+  return `料金表に無いモデルは、表でいちばん高い単価（入力 ¥${DEFAULT_PRICE.in} / 出力 ¥${DEFAULT_PRICE.out}）で見積もります。` +
+    '実際より少なく数えることがあります。'
 }
 
 // ── 予算設定 ────────────────────────────────────────────────────
@@ -384,15 +384,15 @@ export function checkBeforeRequestOf(settings: BudgetSettings, months: UsageStor
     return {
       allowed: false,
       message:
-        `このAPIキーの今月の利用額（推定 ¥${cost.toFixed(1)}）が上限 ¥${limit} に達しました。` +
-        `認証情報（⇧⌘,）でこのキーの上限を変更するか、別のキーに切り替えてください。`,
+        `このキーの今月の利用額（推定 ¥${cost.toFixed(1)}）が上限 ¥${limit} に達しました。` +
+        `認証情報で上限を変更するか、別のキーに切り替えてください。`,
     }
   }
   return {
     allowed: true,
     warning:
-      `⚠️ このAPIキーの今月の利用額（推定 ¥${cost.toFixed(1)}）が上限 ¥${limit} を超えています。` +
-      `止める設定ではないため、このまま続けられます。止めたいときは、設定（⌘,）の「上限に達したら さくらのAI Engine を止める」をオンにしてください。`,
+      `このキーの今月の利用額（推定 ¥${cost.toFixed(1)}）が上限 ¥${limit} を超えています。` +
+      `止めずに続けます。止めたいときは、設定の「上限に達したら さくらのAI Engine を止める」をオンにしてください。`,
   }
 }
 
@@ -424,8 +424,8 @@ export function isClaudeCostOverWarnUsd(costUsd: number, warnUsd: number | null)
 export function claudeChatWarningText(costUsd: number, warnUsd: number | null): string | null {
   if (!isClaudeCostOverWarnUsd(costUsd, warnUsd)) return null
   return (
-    `⚠️ Claude の今月の利用額（$${costUsd.toFixed(4)}）が、設定した目安額（$${warnUsd}）を超えています。` +
-    `送信は止めていません。金額は 設定（⌘,）で確認できます。`
+    `Claude の今月の利用額（$${costUsd.toFixed(4)}）が、目安額（$${warnUsd}）を超えています。` +
+    `送信は止めていません。`
   )
 }
 

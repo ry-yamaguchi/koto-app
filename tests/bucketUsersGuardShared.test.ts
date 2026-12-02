@@ -70,7 +70,7 @@ describe('★★★ cloud:teardown: 実機の再現（S のキーには自分の
     expect(reply.keptBucketsUsedByOthers).toEqual([S])
     const warning = teardownRemainingWarnings(reply).join('\n')
     expect(warning).toContain('ほかのプロジェクトも使っています')
-    expect(warning).not.toContain('使っているプロジェクトが無いか確かめてください') // 「わからない」の文ではない（使っていると確かめた）
+    expect(warning).not.toContain('使っているプロジェクトが無いか確認してください') // 「わからない」の文ではない（使っていると確かめた）
     // 緑の行は「保存場所は残します。」だけ（バケットを消したとは言わない）
     expect(reply.executed.find((l: string) => l.includes(S))).toBe(`保存場所『${S}』のデータを削除しました — 保存場所は残します。`)
     // 消していないバケットの記録は、このプロジェクトに残る（押し直しで、もう一度同じ判断をする）
@@ -94,11 +94,11 @@ describe('★★★ cloud:teardown: 実機の再現（S のキーには自分の
     expect(sawDeleteBucket(S)).toBe(false)
     // 0.6.24 R1-b: 読めない兄弟は複製かもしれない。バケットだけでなく、このプロジェクトのデータ（キー）にも手を付けない
     expect(requestsOn(S)).toEqual([`listAllKeys ${S}`])
-    expect(reply.executed.find((l: string) => l.includes(S))).toBe(`保存場所『${S}』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確かめられませんでした。`)
+    expect(reply.executed.find((l: string) => l.includes(S))).toBe(`保存場所『${S}』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確認できませんでした。`)
     expect(reply.keptBucketName).toBe(S)
     expect(reply.keptBucketsUsedByOthers).toBeUndefined()
     const warning = teardownRemainingWarnings(reply).join('\n')
-    expect(warning).toContain('使っているプロジェクトが無いか確かめてください')
+    expect(warning).toContain('使っているプロジェクトが無いか確認してください')
     expect(warning).not.toContain('ほかのプロジェクトも使っています')
   })
 
@@ -110,7 +110,7 @@ describe('★★★ cloud:teardown: 実機の再現（S のキーには自分の
     expect(requestsOn(S)).toEqual([`listAllKeys ${S}`, `deleteKeys ${S}`, `deleteBucket ${S}`])
     expect(reply.keptBucketName).toBeNull()
     // 緑の行は、消したことを事実で言う（以前は「…あわせて削除できます」と、実際は消したのに提案の形で言っていた）
-    expect(reply.executed.find((l: string) => l.includes(S))).toBe(`保存場所『${S}』のデータを削除しました — 保存場所ごと削除しました。月額の課金も止まります。`)
+    expect(reply.executed.find((l: string) => l.includes(S))).toBe(`保存場所『${S}』のデータを削除しました — 保存場所も削除しました。月額の課金も止まります。`)
     expect(envBuckets(dir)).toEqual([])
   })
 
@@ -176,7 +176,7 @@ describe('★★★ cloud:teardown: 回帰 — 同じ S を使う A・B を順�
     expect(h.calls.filter(c => c === `deleteBucket ${S}`), '最後の破棄で S が消えない（月額が続く・回帰）').toEqual([`deleteBucket ${S}`])
     expect(second.keptBucketName).toBeNull()
     expect(second.keptBucketsUsedByOthers).toBeUndefined()
-    expect(second.executed.find((l: string) => l.includes(S))).toBe(`保存場所『${S}』のデータを削除しました — 保存場所ごと削除しました。月額の課金も止まります。`)
+    expect(second.executed.find((l: string) => l.includes(S))).toBe(`保存場所『${S}』のデータを削除しました — 保存場所も削除しました。月額の課金も止まります。`)
     expect(envBuckets(dirB)).toEqual([])
   })
 })
@@ -223,7 +223,7 @@ describe('★★ cloud:teardown: 兄弟の公開の記録と、バケットの�
     expect(reply.keptBucketName).toBe(S)
     expect(reply.keptBucketsUsedByOthers).toBeUndefined()
     const warning = teardownRemainingWarnings(reply).join('\n')
-    expect(warning).toContain('使っているプロジェクトが無いか確かめてください')
+    expect(warning).toContain('使っているプロジェクトが無いか確認してください')
     expect(warning).not.toContain('ほかのプロジェクトも使っています')
   })
 })

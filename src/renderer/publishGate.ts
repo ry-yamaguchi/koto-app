@@ -31,7 +31,7 @@ export function shouldBlockPublish(preflight: PublishGatePreflight): { block: bo
   if (preflight.ok === false) {
     return {
       block: false,
-      reason: preflight.message || preflight.summary || '公開前の確認ができませんでした。確認できないまま公開を進めます。',
+      reason: preflight.message || preflight.summary || '公開前の確認ができないまま公開します。',
     }
   }
   // ng が1つでもあれば（canPublish===false）止める。理由は summary をそのまま使う

@@ -50,7 +50,7 @@ describe('quitGuardDecision: 走っている操作があるときだけ止める
     expect(d).toEqual({
       block: true,
       message: '処理を実行中です',
-      detail: '「newname」の削除が進行中です。いま Koto を終了すると、処理は途中で止まります。',
+      detail: '「newname」の削除が進行中です。終了すると途中で止まります。',
       buttons: ['キャンセル', '終了する（処理は途中で止まります）'],
       defaultId: 0,
       cancelId: 2,
@@ -90,7 +90,7 @@ describe('quitGuardDecision: 走っている操作があるときだけ止める
       { projectDir: '/Users/a/Projects/landingTEST', op: '作成' },
     ])
     if (!d.block) throw new Error('block のはず')
-    expect(d.detail).toBe('「newname」の削除、「Tsukaisute」の公開、「landingTEST」の作成が進行中です。いま Koto を終了すると、処理は途中で止まります。')
+    expect(d.detail).toBe('「newname」の削除、「Tsukaisute」の公開、「landingTEST」の作成が進行中です。終了すると途中で止まります。')
     expect(d.detail).not.toContain('/Users/a')
   })
 
@@ -214,7 +214,7 @@ describe('createQuitGuard: 走っている処理があれば、聞いてから�
     t.beforeQuit()
     await flush()
     expect(t.log.prevented).toBe(1)
-    expect(t.log.asked).toEqual(['「newname」の削除が進行中です。いま Koto を終了すると、処理は途中で止まります。'])
+    expect(t.log.asked).toEqual(['「newname」の削除が進行中です。終了すると途中で止まります。'])
     expect(t.log.quit).toBe(0)
     g.open(); await p
   })
@@ -338,7 +338,7 @@ describe('ダイアログへ渡す設定と、押されたボタンの扱い', (
     expect(quitGuardDialogOptions(blocked())).toEqual({
       type: 'warning',
       message: '処理を実行中です',
-      detail: '「newname」の削除が進行中です。いま Koto を終了すると、処理は途中で止まります。',
+      detail: '「newname」の削除が進行中です。終了すると途中で止まります。',
       buttons: ['キャンセル', '終了する（処理は途中で止まります）'],
       defaultId: 0,
       cancelId: 2,

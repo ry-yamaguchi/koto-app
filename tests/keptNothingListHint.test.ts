@@ -79,7 +79,7 @@ import PublishedListModal from '../src/renderer/components/PublishedListModal'
 import TeardownRow from '../src/renderer/components/teardown/TeardownRow'
 import TeardownResultView from '../src/renderer/components/teardown/TeardownResultView'
 import ManualTeardownNote from '../src/renderer/components/teardown/ManualTeardownNote'
-import KeptNothingHint, { LIST_ROW_FORGET_HINT } from '../src/renderer/components/teardown/KeptNothingHint'
+import KeptNothingHint, { LIST_ROW_FORGET_HINT, keepsListRow } from '../src/renderer/components/teardown/KeptNothingHint'
 import { hanamiiTeardownSpec } from '../src/renderer/teardown/targets/hanamii'
 import { dedicatedTeardownSpec } from '../src/renderer/teardown/targets/dedicated'
 import { sharedTeardownSpec, SHARED_KEY_MISSING_MESSAGE } from '../src/renderer/teardown/targets/shared'
@@ -202,15 +202,37 @@ describe('★★★ 📡 一覧: 何も消さないと分かっていた回の�
     expect(hintsOf()[0].props.outcome).toBe(outcome)
   })
 
-  it('★★ 共用型の「消すものが記録に無かった」回（nothingToDo）の一言は、同じ文（LIST_ROW_FORGET_HINT）。一言の部品は keptNothing の回だけが使う', async () => {
+  it('★★ 共用型の「消すものが記録に無かった」回（nothingToDo）: 見出しは文だけ。一言（LIST_ROW_FORGET_HINT）は一言の部品が1回だけ出す', async () => {
     await openList()
     const row = rowOf('alpha')
-    row.props.onOutcome(row.props.entry, outcomeOf(toTeardownView('sakura-apprun', { ok: false, message: sharedTeardownSpec.words.nothingToDo }), { nothingToDo: true }))
+    const outcome = outcomeOf(toTeardownView('sakura-apprun', { ok: false, message: sharedTeardownSpec.words.nothingToDo }), { nothingToDo: true })
+    row.props.onOutcome(row.props.entry, outcome)
     rerender()
     const note = hooks.rendered.find(el => el.props?.['data-shared-nothing-to-do'])
-    expect(textOf(note!.props)).toBe(`${sharedTeardownSpec.words.nothingToDo} この行は「一覧から削除」で消せます。`)
-    // この回の outcome に keptNothing は無いので、一言の部品が出す一言は無い（部品は keptNothing:true のときだけ描く）
-    for (const el of hintsOf()) expect(el.props.outcome.keptNothing).toBeUndefined()
+    expect(textOf(note!.props)).toBe('破棄するものはありません')
+    expect(textOf(note!.props)).not.toContain(LIST_ROW_FORGET_HINT)
+    expect(hintsOf()).toHaveLength(1)
+    expect(hintsOf()[0].props.outcome).toBe(outcome)
+    hooks.rendered = []
+    KeptNothingHint({ outcome } as any)
+    const shown = hooks.rendered.filter(el => el.props?.['data-kept-nothing-hint'] !== undefined)
+    expect(shown.map(el => String(textOf(el.props)))).toEqual([LIST_ROW_FORGET_HINT])
+  })
+
+  it('★★ keepsListRow: nothingToDo は真偽値の true だけ真。文字列は偽。markRemoved が先', () => {
+    expect(keepsListRow({ nothingToDo: true })).toBe(true)
+    expect(keepsListRow({ nothingToDo: 'true' })).toBe(false)
+    expect(keepsListRow({ nothingToDo: 1 })).toBe(false)
+    expect(keepsListRow({ nothingToDo: true, view: { markRemoved: true } })).toBe(false)
+    expect(keepsListRow({})).toBe(false)
+  })
+
+  it('★★ 専有型・HANAMII の帯の一言の出方は変わらない（nothingToDo が付かない outcome では、keptNothing・keptOnly のときだけ）', () => {
+    const shown = (outcome: unknown) => { hooks.rendered = []; KeptNothingHint({ outcome } as any); return hooks.rendered.some(el => el.props?.['data-kept-nothing-hint'] !== undefined) }
+    expect(shown({ view: { keptOnly: false } })).toBe(false)
+    expect(shown({ keptNothing: true })).toBe(true)
+    expect(shown({ view: { keptOnly: true } })).toBe(true)
+    expect(shown({ nothingToDo: undefined, view: {} })).toBe(false)
   })
 })
 

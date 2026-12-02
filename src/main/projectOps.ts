@@ -44,7 +44,7 @@
 import * as path from 'path'
 import { redactSecrets } from '../shared/updateLog'
 import { failureText } from '../shared/failureText'
-import { wrapFailureText } from '../shared/failureDetail'
+import { foldFailureIntoDetail } from '../shared/failureDetail'
 import { looksSecretKeyName } from '../shared/secretShapes'
 // 結果から警告・起きたことの文を作るのは shared/teardownResult.ts の2つの関数だけ（その場の画面も同じ2つを通る）。
 // ⚠️・※ で始まる行を「知らせ」として warnings へ移す印の定義は、そこから呼ぶ shared/opsText.ts の1か所。
@@ -635,11 +635,12 @@ const EXTRA_KEYS = [
   'stage', 'hint', 'pending', 'logUrl', 'askAi',
   'needsScaleDecision', 'adoptedScaleMin', 'staleImages', 'skipped',
   'keptBucketName', 'keptBucketNames', 'keptBucketsUsedByOthers', 'keptBucketsWithOwnFiles',
-  'keptRegistryName', 'keptRegistryOrigin', 'keptRegistryUsers', 'keptRegistryUnnamed', 'keptOnly',
+  'keptRegistryName', 'keptRegistryOrigin', 'keptRegistryUsers', 'keptRegistryUnnamed', 'keptOnly', 'keptRegistry',
   'remaining', 'inProgress', 'appDeleted', 'remainingBucket', 'remainingBuckets', 'deletionAccepted', 'deletionReview',
   'projectId', 'deploymentId', 'deployState', 'readyState', 'errorCode',
   'applicationID', 'version', 'lbAddresses', 'verify', 'containerStates',
   'clusterID', 'asgID', 'loadBalancerID',
+  'markRemoved', 'markRemoval',
 ] as const
 
 const asStr = (x: unknown): string => (typeof x === 'string' ? x : '')
@@ -693,6 +694,6 @@ export function summarizeResult(value: unknown, secrets: readonly string[] = [])
 /** 例外で終わったとき（IPC 自体は例外を投げ続ける）。何が起きたかを、秘密を伏せて残す。 */
 function failedResult(error: unknown, secrets: readonly string[]): OpResult {
   // 原文のまま埋めると回線断などが英語で出る。日本語の文にして、詳細は最後の行に残す
-  const msg = wrapFailureText(failureText(error), t => `予期しない失敗で止まりました: ${t}`)
+  const msg = foldFailureIntoDetail(failureText(error), '失敗しました。')
   return { ok: false, message: scrub(msg, secrets), lines: [], warnings: [], extra: {} }
 }

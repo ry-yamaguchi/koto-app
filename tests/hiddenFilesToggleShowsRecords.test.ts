@@ -78,11 +78,11 @@ describe('★★★ 常に隠す一覧に、公開の記録の名前が入って
     expect(button).toContain('const next = !v')
     // 切り替えた値を返す（`return v` だと、押しても表示が変わらず、案内が嘘になる）
     expect(button.replace(/\s+/g, ' ')).toContain("const next = !v localStorage.setItem(SHOW_HIDDEN_KEY, next ? '1' : '0') return next })")
-    expect(button).toContain("title={showHidden ? '隠しファイルを表示中（クリックで隠す）' : '隠しファイルを表示（.htaccess・.gitignore など）'}")
+    expect(button).toContain("title={showHidden ? '隠しファイルを隠す' : '隠しファイルを表示（.htaccess など）'}")
   })
 
   it('★★ 案内の文は、👁 とファイル一覧を名指しする（Finder に誘導しない）', () => {
-    expect(PUBLISH_RECORD_UNREADABLE_FIX_NOTE).toBe('Koto でこのプロジェクトを開き、ファイル一覧の 👁 で隠しファイルを表示すると、そのファイルを開いて直せます。直したら、この画面を開き直してください。')
+    expect(PUBLISH_RECORD_UNREADABLE_FIX_NOTE).toBe('プロジェクトを開き、ファイル一覧の 👁 で隠しファイルを表示して修正し、再度削除してください。')
     expect(PUBLISH_RECORD_UNREADABLE_FIX_NOTE).toContain('👁')
     expect(PUBLISH_RECORD_UNREADABLE_FIX_NOTE).not.toContain('Finder')
   })

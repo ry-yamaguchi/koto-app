@@ -185,7 +185,7 @@ describe('twinsRefusalMessage / 再エクスポート: 文の作り手は shared
     expect(shellRefused).toBe(twinsRefusedMessage)
     expect(shellUnknown).toBe(TWINS_UNKNOWN_MESSAGE)
     expect(twinsRefusedMessage(['C'])).toBe('フォルダ『C』にも同じ公開の記録があるため、何も破棄していません。要らないほうのフォルダを削除すると、残ったほうから破棄できます。')
-    expect(TWINS_UNKNOWN_MESSAGE).toBe('同じ公開の記録を持つフォルダがあるか確かめられなかったため、何も破棄していません。')
+    expect(TWINS_UNKNOWN_MESSAGE).toBe('同じ公開の記録を持つフォルダがあるか確認できなかったため、何も破棄していません。')
   })
 })
 
@@ -281,7 +281,9 @@ describe('loadTeardownFacts: cloud:twinFacts を1回読んで、読めた回だ�
       // 確認: keep を付けないので今までどおり「消す」側の文のまま、失敗の注意が1つ付く
       const confirm = buildTeardownConfirm(hanamiiTeardownSpec, facts)
       expect(count(confirm.body, CAUTION), name).toBe(1)
-      expect(confirm.body, name).toContain('にある、このプロジェクトのデータも削除します。')
+      // 消す側の文のまま（名前は先頭の段落が言い、💾 は「ほかのプロジェクトのデータと…」から始まる）
+      expect(confirm.body, name).toContain('・保存場所『')
+      expect(confirm.body, name).toContain('ほかのプロジェクトのデータと自分で置いたファイルは残します。')
       expect(confirm.body, name).not.toContain('は残ります')
       // 手順6の 💾 の行の読み: 読めなかった回は、渡した一覧をそのまま返す
       const row = apiOf({ placements: list, twinFacts })
@@ -345,7 +347,7 @@ describe('loadTeardownFacts: cloud:twinFacts を1回読んで、読めた回だ�
 })
 
 // ── 確認の文: 読めなかった回の注意の1行 ─────────────────────────────────────────────────────────────────────────
-const CAUTION = '⚠️ 同じデータを使うフォルダがあるか確かめられませんでした。使っていれば、データは消さずに残します（月額が続きます）。'
+const CAUTION = '同じデータを使うフォルダがあるか確認できませんでした。使っていると、データは残り、月額が続きます。'
 const count = (s: string, sub: string) => s.split(sub).length - 1
 
 describe('確認の注意: 同じデータを使うフォルダがあるか読めなかった回に、1行だけ付く', () => {
@@ -354,7 +356,7 @@ describe('確認の注意: 同じデータを使うフォルダがあるか読�
       const plain = buildTeardownConfirm(c.spec, factsOf(c.record, { placements: [A, B] }))
       const unread = buildTeardownConfirm(c.spec, factsOf(c.record, { placements: [A, B], twinFactsUnreadable: true }))
       expect(count(unread.body, CAUTION), c.name).toBe(1)
-      expect(unread.body.replace(`\n\n${CAUTION}`, ''), c.name).toBe(plain.body)
+      expect(unread.body.replace(`${CAUTION}\n\n`, ''), c.name).toBe(plain.body)
     }
   })
 

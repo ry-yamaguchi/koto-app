@@ -286,7 +286,7 @@ describe('公開（手順8）の段: publishAppFlow が渡す区間（準備・�
     firstTextOf(STAGE.publishApp, 'アプリケーションを確認しています…')
     firstTextOf(STAGE.publishCleanup, '古いバージョンを削除しています…')
     firstTextOf(STAGE.publishLbAddress, 'ロードバランサのアドレスを取得しています…')
-    firstTextOf(STAGE.publishVerify, '🩺 アプリが応答するか確かめています…')
+    firstTextOf(STAGE.publishVerify, 'アプリが応答するか確認しています…')
     // 文は全部そろっていて、「完了しました」で終わる（段の追加で文が増減していない）
     const texts = t.events.filter(e => e.startsWith('P:')).map(e => e.slice(2))
     expect(texts[0]).toBe('クラスタの記録を確認しています…')
@@ -351,7 +351,7 @@ describe('★★ 公開（手順8）: ok:true でも測れていない段に印�
     const baseUrl = await listen(routed(publishRoutes(LB_NODES_EMPTY)))
     const r = await publishAppFlow(AUTH, projectDir, APP_INPUT, { ...fast, onStage: t.onStage }, baseUrl)
     expect(r.ok).toBe(true)
-    expect(r.warnings?.join('\n')).toContain('見つかりませんでした')
+    expect(r.warnings?.join('\n')).toContain('まだ付いていません')
     expect(t.unmeasured()).toEqual([STAGE.publishLbAddress])
   })
 
@@ -408,7 +408,7 @@ describe('★★ 公開（手順8）: ok:true でも測れていない段に印�
     const baseUrl = await listen(routed({ ...publishRoutes([LB_NODES_EMPTY, LB_NODES_ONE]), 'GET /applications/app-1/versions?maxItems=20': { status: 500, body: { title: 'x' } } }))
     const r = await publishAppFlow(AUTH, projectDir, APP_INPUT, { ...fast, probeMarker: respondingProbe, onStage: t.onStage }, baseUrl)
     expect(r.ok).toBe(true)
-    expect(r.warnings?.join('\n')).toContain('古いバージョンの一覧を取得できませんでした')
+    expect(r.warnings?.join('\n')).toContain('古いバージョンの一覧を取得できなかった')
     expect(t.unmeasured()).toEqual([STAGE.publishCleanup])
   })
 })
@@ -447,7 +447,7 @@ describe('★★ 削除（手順6）: 前回の続き・既に消えていた・
       'GET /clusters/c1/asg/a1/load_balancers?maxItems=20': lbGone,
     })
     expect(r.ok).toBe(true)
-    expect(r.executed.join('\n')).toContain('既に存在しませんでした')
+    expect(r.executed.join('\n')).toContain('既にありませんでした')
     expect(t.unmeasured()).toEqual([STAGE.teardownLb])
   })
 
@@ -528,7 +528,7 @@ describe('★★ 削除（手順6）: 前回の続き・既に消えていた・
     })))
     const r = await appStageOnly(AUTH, projectDir, { confirmed: true, sleep: async () => {}, intervalMs: 1000, timeoutMs: 2000, onStage: t.onStage }, baseUrl)
     expect(r.ok).toBe(true)
-    expect(r.executed.join('\n')).toContain('時間切れ')
+    expect(r.executed.join('\n')).toContain('コンテナが止まらないまま')
     expect(t.unmeasured()).toEqual([STAGE.teardownApp])
   })
 
@@ -574,7 +574,7 @@ describe('★★ 削除（手順6）: 前回の続き・既に消えていた・
     })
     expect(r.ok).toBe(true)
     expect(sleeps).toEqual([15000])
-    expect(r.executed.join('\n')).toContain('既に存在しませんでした')
+    expect(r.executed.join('\n')).toContain('既にありませんでした')
     expect(t.unmeasured()).toEqual([STAGE.teardownApp])
   })
 

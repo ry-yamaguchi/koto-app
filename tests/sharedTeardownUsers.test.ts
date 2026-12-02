@@ -52,16 +52,16 @@ function sibling(name: string, state: unknown | null): string {
 /** 公開したアプリ1件と、このレジストリの名前を記録しているプロジェクト（借りている側。印は無い）。 */
 const borrower = (name: string, registry = REG) => sibling(name, { name, backend: 'apprun', resources: [APP_OF(name)], meta: { registryName: registry } })
 
-/** 作った側（Koto がこのプロジェクトのために作ったと記録にある）の破棄の確認が見せる、レジストリの選択の欄と、main が返した借り手。 */
+/** 作った側（Koto がこのプロジェクト用に作ったと記録にある）の破棄の確認が見せる、レジストリの選択の欄と、main が返した借り手。 */
 async function ownerChoice(meta: Record<string, unknown> = { registryName: REG, registryAdopted: false }, resources: Parameters<typeof setup>[1]['resources'] = []) {
   setup(dir, { env: [], resources, meta: meta as any })
   const rec = await sharedTeardownSpec.readRecord(dir)
   return { rec, choice: sharedTeardownSpec.choices!(rec)[0] }
 }
 
-const NOTE_OF = (who: string) => `ほかのプロジェクト（${who}）も、このコンテナレジストリ『${REG}』を使っています。`
+const NOTE_OF = (who: string) => `ほかのプロジェクト（${who}）も、コンテナレジストリ『${REG}』を使っています。`
   + '消すと、それらのアプリが動かなくなります。'
-  + '消してよいと分かっているときだけ、チェックを入れてください（月額220円・税込が止まります）。'
+  + '消してよいときだけ、チェックを入れてください（月額220円・税込が止まります）。'
 
 describe('作った側（owned）の破棄: ほかのプロジェクトが借りていれば、既定でレジストリを消さない', () => {
   it('★★★ 借りているプロジェクトが2つ → 既定オフ。名前を出して、消すとそれらのアプリが動かなくなると言う（全文）', async () => {
@@ -161,13 +161,13 @@ describe('借りた側・作ったか分からない側: 借り手が分かっ�
     fs.rmSync(path.join(ws(), 'landingTEST'), { recursive: true, force: true })
     const alone = await ownerChoice({ registryName: REG })
     expect(alone.choice.defaultChecked).toBe(false)
-    expect(alone.choice.note).toContain('このプロジェクトのために作ったか分かりません')
+    expect(alone.choice.note).toContain('このプロジェクト用に作ったか分かりません')
   })
 
-  it('★ 借りた側で、ほかに借り手がいなければ、借り物の断り（このプロジェクトのために作ったものではありません）のまま', async () => {
+  it('★ 借りた側で、ほかに借り手がいなければ、借り物の断り（このプロジェクト用に作ったものではありません）のまま', async () => {
     const { choice } = await ownerChoice({ registryName: REG, registryAdopted: true })
     expect(choice.defaultChecked).toBe(false)
-    expect(choice.note).toContain('このプロジェクトのために作ったものではありません')
+    expect(choice.note).toContain('このプロジェクト用に作ったものではありません')
   })
 })
 
@@ -189,8 +189,8 @@ describe('読むだけ・読めなければ確認を出さない', () => {
     try {
       const r = await mainRecord(EVENT, dir)
       expect(r.ok).toBe(false)
-      expect(r.message).toContain('ほかのプロジェクトが同じコンテナレジストリを使っていないか、確かめられませんでした')
-      await expect(sharedTeardownSpec.readRecord(dir)).rejects.toThrow('確かめられませんでした')
+      expect(r.message).toContain('ほかのプロジェクトが同じレジストリを使っているか確認できませんでした')
+      await expect(sharedTeardownSpec.readRecord(dir)).rejects.toThrow('確認できませんでした')
     } finally {
       fs.chmodSync(ws(), 0o700)
     }
@@ -218,6 +218,6 @@ describe('形の守り（画面が受け取る記録）', () => {
     ;(globalThis as any).window = {
       electronAPI: { cloud: { teardownRecord: async () => ({ ok: true, record: { appNames: ['myapp'], registryName: REG, registryOrigin: 'owned', registryUsers: bad, placements: [], stateOnlyBuckets: [] } }) } },
     }
-    await expect(sharedTeardownSpec.readRecord(dir)).rejects.toThrow('破棄するものの記録の形を読めませんでした')
+    await expect(sharedTeardownSpec.readRecord(dir)).rejects.toThrow('破棄するものの記録を読めませんでした')
   })
 })

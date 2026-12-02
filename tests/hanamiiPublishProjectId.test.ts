@@ -10,7 +10,7 @@ import path from 'node:path'
 //
 //   ① 初回の公開が走っている最中に、公開ダイアログを閉じて開き直す
 //   ② 新しい HanamiiPanel は、マウント時に読んだ記録にまだ projectId が無いので projectId=null
-//   ③ 「公開」を押す → 鍵が断る（「いま別の操作（公開）を実行中です。終わってからもう一度お試しください。」）
+//   ③ 「公開」を押す → 鍵が断る（「いま別の操作（公開）を実行中です。終わってから再度お試しください。」）
 //   ④ 言われたとおり、終わってからもう一度押す → **projectId 無しで createProject がもう一度走る**
 //      （プロジェクトが二重に作られ、記録の projectId が上書きされて、1つ目は Koto から辿れなくなる）
 //
@@ -216,5 +216,33 @@ describe('★★★ HANAMII: 1回目が終わったあと、古い画面（proje
     const r = await publish(dir)
     expect(r.ok).toBe(true)
     expect(createCalls()).toHaveLength(1)
+  })
+})
+
+// P-154: 作った回の name は、返り値を受けた画面だけでなく main も、projectId と同じ書き込みで記録へ残す
+// （画面が返り値を受けるまで来なかった回——再読み込み・終了——でも、記録に name が残る）。
+describe('HANAMII: 作った回は記録に name も残る・公開し直しの回は name に触らない（P-154）', () => {
+  it('新しく作った回: projectId と一緒に、渡した name が記録へ入る', async () => {
+    const dir = newProject()
+    const r = await publish(dir, { name: 'my-created-name' })
+    expect(r.ok).toBe(true)
+    expect(createCalls()).toHaveLength(1)
+    expect(readMeta(dir).publish.hanamii.projectId).toBe('proj-1')
+    expect(readMeta(dir).publish.hanamii.name).toBe('my-created-name')
+  })
+
+  it('公開し直した回: 記録の name を、渡された name で書き換えない', async () => {
+    const dir = newProject({ publish: { hanamii: { projectId: 'proj-existing', name: 'recorded-name' } } })
+    const r = await publish(dir, { name: 'folder-name' })
+    expect(r.ok).toBe(true)
+    expect(createCalls()).toHaveLength(0)
+    expect(readMeta(dir).publish.hanamii.name).toBe('recorded-name')
+  })
+})
+
+describe('PROJECT_MISMATCH_PUBLISH のボタン名は、この断りが出る回の実物（公開済み）の名前', () => {
+  it('「再度「🚀 公開する（更新）」を押してください」と言う。「公開する」だけとは言わない', () => {
+    expect(PROJECT_MISMATCH_PUBLISH).toContain('再度「🚀 公開する（更新）」を押してください。')
+    expect(PROJECT_MISMATCH_PUBLISH).not.toContain('再度「公開する」')
   })
 })

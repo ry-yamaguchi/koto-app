@@ -19,12 +19,12 @@ const B = { bucket: 'koto-b', prefix: 'p/', shared: true, keep: UNREAD }
 const PLAIN = { bucket: 'koto-c', prefix: 'p/', shared: true }
 const MARK_A = { storageLeftoverBucket: 'koto-a', storageLeftoverBuckets: ['koto-a'] }
 const facts = (over: Partial<ProjectDeleteFacts> = {}): ProjectDeleteFacts => ({
-  targets: ['sakura-apprun-dedicated'], unreadable: false, unconfirmed: false, dedicated: MARK_A, placements: [A], running: null,
+  targets: ['sakura-apprun-dedicated'], unreadable: false, unconfirmed: false, dedicated: MARK_A, placements: [A], placementsRead: true, running: null,
   sharedLeftover: null, sharedRegistry: null, twins: null, ...over,
 })
 const left = (placements: SharedLeftover['placements']): SharedLeftover =>
   ({ appNames: [], registryName: null, registryOrigin: 'unknown', registryUsers: [], placements })
-const KEPT_A = '保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『copy』も同じデータを使っています。'
+const KEPT_A = '保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『copy』も同じデータを使っています。'
 
 describe('★★★ plan: 印の保存場所が全部 keep なら止めず、残す保存場所を plan に載せる', () => {
   it('専有型の行つき・ID なし・印の保存場所が keep（twin）→ block null。dedicatedKept に、その保存場所（keep 付き）だけが入る。ほかのキーは増えない', () => {
@@ -53,7 +53,10 @@ describe('★★★ plan: 印の保存場所が全部 keep なら止めず、残
   it('★★★ keep の無い保存場所が1件でも混ざれば、今までどおり dedicated-storage-leftover で止まる。キーは付かない', () => {
     for (const placements of [[{ ...A, keep: undefined }], [PLAIN], [], [A, { ...PLAIN, bucket: 'koto-a' }]]) {
       const p = planProjectDeleteTeardown(facts({ placements: placements as any }))
-      expect(p.block, JSON.stringify(placements)).toEqual({ reason: 'dedicated-storage-leftover', buckets: ['koto-a'] })
+      // 印『koto-a』の名前が設定（placements）に見つからない回（[PLAIN]・[]）は、Koto から削除できないものとして notInSettings に載る（P-156）
+      // 設定に名前のある保存場所が1件も無い回（[]）は、手順6の「記録を外す」で止めを外せる（recordRemovable）。[PLAIN] は名前のある保存場所があるので外せない
+      const unlisted = placements.some(x => x.bucket === 'koto-a') ? {} : placements.length === 0 ? { notInSettings: ['koto-a'], recordRemovable: true } : { notInSettings: ['koto-a'] }
+      expect(p.block, JSON.stringify(placements)).toEqual({ reason: 'dedicated-storage-leftover', buckets: ['koto-a'], ...unlisted })
       expect('dedicatedKept' in p).toBe(false)
     }
     const two = planProjectDeleteTeardown(facts({ dedicated: { storageLeftoverBuckets: ['koto-a', 'koto-c'], storageLeftoverBucket: 'koto-a' }, placements: [A, PLAIN] }))
@@ -139,7 +142,7 @@ describe('★★★ projectDeleteBlockOf の leftoverAllKept 引数: 真偽値�
     expect(projectDeleteBlockOf(['sakura-apprun-dedicated'], MARK_A, false, null, true, true)).toEqual({ reason: 'record-unreadable' })
   })
   it('止める文は今までどおり（保存場所だけが残っている文）', () => {
-    expect(projectDeleteBlockNote({ reason: 'dedicated-storage-leftover', buckets: ['koto-a'] })).toContain('保存場所『koto-a』だけが残っています（消すまで月額が続きます）。')
+    expect(projectDeleteBlockNote({ reason: 'dedicated-storage-leftover', buckets: ['koto-a'] })).toContain('保存場所『koto-a』が残っています。月額が続くため、')
   })
 })
 

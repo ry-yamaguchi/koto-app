@@ -234,7 +234,7 @@ describe('⑥の破棄: 保存場所を消す前に、必ず一覧して確か�
     const { result } = await runTeardown()
 
     expect(result.ok).toBe(false)
-    expect(result.message).toContain('中身を確認できないため、削除を中止しました')
+    expect(result.message).toContain('中身を確認できないため、削除していません')
     // **削除の要求は1件も出ていない**（鍵の無効化も含めて）。
     expect(touched()).toEqual([`listAllKeys ${BUCKET}`])
     expect(h.deletedKeys).toEqual([])
@@ -250,7 +250,7 @@ describe('⑥の破棄: 保存場所を消す前に、必ず一覧して確か�
     const { result } = await runTeardown()
 
     expect(result.ok).toBe(false)
-    expect(result.message).toContain('削除を中止しました')
+    expect(result.message).toContain('接続できないため、削除していません')
     expect(h.storageCalls).toEqual([])
   })
 })
@@ -506,7 +506,7 @@ describe('幽霊の行（資源の記録が空・公開記録だけ残ってい�
     const { result, calls } = await runTeardown({})
 
     expect(result.ok).toBe(true)
-    expect(result.message).toContain('記録がありません')
+    expect(result.message).toContain('削除するものはありません')
     expect(calls).toEqual([])
     expect(h.storageCalls).toEqual([]) // connect も listAllKeys も deleteKeys も deleteBucket も無い
     expect(h.deletedKeys).toEqual([])
@@ -691,7 +691,7 @@ describe('⑥の破棄: 同意済みの保存場所が2つあるとき', () => {
     const kept = warnings.find((w: string) => w.includes(`『${BUCKET}』`) && w.includes('月額'))!
     expect(kept, '残した保存場所の月額の警告が無い').toBeTruthy()
     expect(kept).toContain('ほかのプロジェクトも使っています。消すと、そのプロジェクトのデータも消えます。')
-    expect(kept).not.toContain('使っているプロジェクトが無いか確かめてください') // 理由が分からない側の文に倒れていない
+    expect(kept).not.toContain('使っているプロジェクトが無いか確認してください') // 理由が分からない側の文に倒れていない
   })
 })
 
@@ -734,7 +734,7 @@ describe('⑥の破棄: 古い鍵も含めてまとめて無効にする', () =>
     const { result } = await runTeardown()
 
     expect(result.ok).toBe(true) // 保存場所そのものは片づいている
-    expect(result.executed.some((e: string) => e.includes('アクセスキーを1件、無効にできませんでした'))).toBe(true)
+    expect(result.executed.some((e: string) => e.includes('アクセスキー1件を無効にできませんでした'))).toBe(true)
     expect(result.executed.some((e: string) => e.includes('鍵を1件'))).toBe(false) // 0.6.21: 直す前の言い方は戻さない
   })
 
@@ -744,7 +744,7 @@ describe('⑥の破棄: 古い鍵も含めてまとめて無効にする', () =>
     const { result } = await runTeardown()
 
     expect(result.ok).toBe(true)
-    expect(result.executed.some((e: string) => e.includes('パーミッション（アクセスキー）の一覧を取得できなかった'))).toBe(true)
+    expect(result.executed.some((e: string) => e.includes('アクセスキーの一覧を確認できませんでした'))).toBe(true)
     expect(result.executed.some((e: string) => e.includes('保存場所の鍵の一覧'))).toBe(false) // 0.6.21: 直す前の言い方は戻さない
     // 記録の鍵（perm-live）は実際に無効にできた（permissionRevoked）ので、記録から外す（0.6.24 R1-c。以前は「一括の無効化の一覧が引けない＝警告が出た」を理由に、
     // 無効にできた鍵の ID まで残していた。外す判断は「記録の鍵を実際に無効にできたか」だけ）。一括の無効化の一覧が引けないことは、上の警告が別に言う。
@@ -813,11 +813,11 @@ describe('★★★ ⑥の破棄: ほかのプロジェクトの記録に同じ�
     expect(result.ok).toBe(true)
     expect(h.deletedBuckets).toEqual([])
     expect(h.deletedKeys, '0.6.24 R1-b: 読めない兄弟は複製かもしれない。データ（キー）にも手を付けない').toEqual([])
-    expect(result.executed).toContain(`保存場所『${BUCKET}』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確かめられませんでした。`)
+    expect(result.executed).toContain(`保存場所『${BUCKET}』のデータは残しました — フォルダ『broken』の記録を読めないため、同じデータを使っているか確認できませんでした。`)
     expect(result.keptBucketName).toBe(BUCKET)
     expect(result.keptBucketsUsedByOthers).toBeUndefined()
     const warning = teardownRemainingWarnings(result).join('\n')
-    expect(warning).toContain('使っているプロジェクトが無いか確かめてください')
+    expect(warning).toContain('使っているプロジェクトが無いか確認してください')
     expect(warning).not.toContain('ほかのプロジェクトも使っています')
   })
 
@@ -829,7 +829,7 @@ describe('★★★ ⑥の破棄: ほかのプロジェクトの記録に同じ�
 
     expect(result.ok).toBe(true)
     expect(h.deletedBuckets).toEqual([BUCKET])
-    expect(result.executed).toContain(`保存場所『${BUCKET}』のデータを削除しました — 保存場所ごと削除しました。月額の課金も止まります。`)
+    expect(result.executed).toContain(`保存場所『${BUCKET}』のデータを削除しました — 保存場所も削除しました。月額の課金も止まります。`)
   })
 })
 
@@ -882,7 +882,7 @@ describe('★★★ ⑥の破棄: 回帰 — 同じ保存場所を使う A・B �
     expect(h.storageCalls.filter(c => c === `deleteBucket ${BUCKET}`)).toHaveLength(1)
     expect(second.keptBucketName).toBeUndefined()
     expect(second.keptBucketsUsedByOthers).toBeUndefined()
-    expect(second.executed).toContain(`保存場所『${BUCKET}』のデータを削除しました — 保存場所ごと削除しました。月額の課金も止まります。`)
+    expect(second.executed).toContain(`保存場所『${BUCKET}』のデータを削除しました — 保存場所も削除しました。月額の課金も止まります。`)
   })
 })
 
@@ -902,7 +902,7 @@ describe('⑥の破棄: 保存場所の失敗が英語の原文のまま出な�
 
     expect(result.ok).toBe(false)
     const { text, detail } = splitFailureDetail(result.message)
-    expect(text).toContain('インターネットに接続できませんでした')
+    expect(text).toContain('接続できないため、削除していません')
     expect(text).not.toContain('fetch failed')
     expect(detail).toContain('s3.isk01.sakurastorage.jp')
     // 詳細は文の最後の1行（残りの保存場所の行より後ろ）
@@ -916,8 +916,7 @@ describe('⑥の破棄: 保存場所の失敗が英語の原文のまま出な�
 
     expect(result.ok).toBe(false)
     const { text, detail } = splitFailureDetail(result.message)
-    expect(text).toContain('保存場所を削除できませんでした: インターネットに接続できませんでした')
-    expect(text).toContain('が残っています')
+    expect(text).toContain('保存場所を削除できませんでした。インターネットに接続できませんでした')
     expect(text).not.toContain('fetch failed')
     expect(detail).toContain('s3.isk01.sakurastorage.jp')
   })
@@ -930,7 +929,8 @@ describe('⑥の破棄: 保存場所の失敗が英語の原文のまま出な�
       const { result } = await runTeardown()
       expect(result.ok).toBe(false)
       const { text, detail } = splitFailureDetail(result.message)
-      expect(text).toContain('保存場所の設定を読めないため、保存場所は削除していません（消すまで月額が続きます）')
+      expect(text).toContain('保存場所の設定を読めないため、保存場所は削除していません')
+      expect(text).toContain('残っていると月額が続く')
       expect(text).toContain('コントロールパネル')
       expect(text).not.toContain('EACCES')
       expect(detail).toContain('EACCES')

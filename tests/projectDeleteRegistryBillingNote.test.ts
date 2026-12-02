@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { ownRegistryBillingNote, sharedLeftoverNote, remainingPlacementsNote, type ProjectDeleteFacts, type SharedLeftover } from '../src/renderer/teardown/projectDeletePlan'
 import type { PublishTargetKind } from '../src/renderer/publishStatus'
 
-// ── 「公開も一緒に破棄する」を外したときの、コンテナレジストリの月額の文（2026-10-19、0.6.22-rc.1 の実機）──────────────────
+// ── 「公開を停止し削除する」を外したときの、コンテナレジストリの月額の文（2026-10-19、0.6.22-rc.1 の実機）──────────────────
 // 言うのは、先に破棄する公開先に共用型があり、その記録のレジストリが「このプロジェクトのために Koto が作った（owned）もので、ほかのプロジェクトが
 // 使っていない」ときだけ。共用型の行があるだけでは言わない（記録が無いプロジェクトにも「月額220円が続きます」と言っていた）。
 // 文の期待は、関数を通さず書き下す。
@@ -47,7 +47,7 @@ describe('sharedLeftoverNote: コンテナレジストリの月額は、owned �
   const placements = [{ bucket: 'koto-a', prefix: 'projects/a/', shared: true }]
   const left = (registryOrigin: SharedLeftover['registryOrigin'], registryUsers: string[] = [], registryName: string | null = 'reg', pl = placements): SharedLeftover =>
     ({ registryName, registryOrigin, registryUsers, placements: pl })
-  const WITH_COST = 'コンテナレジストリ『reg』も残ります（消すまで月額220円・税込が続きます）。'
+  const WITH_COST = 'コンテナレジストリ『reg』も残ります。消すまで月額220円・税込が続きます。'
   const WITHOUT_COST = 'コンテナレジストリ『reg』も残ります。'
 
   it('★★★ owned で借り手がいない → 名前と月額220円。保存場所があれば、保存場所 → レジストリの順', () => {

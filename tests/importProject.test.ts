@@ -152,9 +152,9 @@ describe('インポートする前に見せる「このあと起きること」'
       target: 'vercel', publishDirLabel: '公開されるもの', fileCount: 18,
       publishName: 'landingtest', intent: 'fork', projectName: 'landingtest-2',
     })
-    const line = notes.find(n => n.includes('別の新しい Vercel プロジェクト'))
+    const line = notes.find(n => n.includes('新しい Vercel プロジェクト'))
     expect(line).toContain('「landingtest-2」')
-    expect(line).toContain('「landingtest」は、そのまま公開され続けます')
+    expect(line).toContain('「landingtest」はそのまま公開され続けます')
     // 上書きを匂わせない
     expect(notes.some(n => n.includes('置き換わります'))).toBe(false)
   })
@@ -164,14 +164,14 @@ describe('インポートする前に見せる「このあと起きること」'
       target: 'vercel', publishDirLabel: '公開されるもの', fileCount: 1,
       publishName: 'landingtest', intent: 'undecided',
     })
-    expect(notes.some(n => n.includes('【公開】の画面で決めます'))).toBe(true)
+    expect(notes.some(n => n.includes('【公開】で決めます'))).toBe(true)
     expect(notes.some(n => n.includes('③公開の画面で決めます')), '旧い丸数字の呼び方が戻っている').toBe(false)
-    expect(notes.some(n => n.includes('そのまま残ります'))).toBe(true)
+    expect(notes.some(n => n.includes('「landingtest」は残ります'))).toBe(true)
   })
 
   it('目的を選ぶまでは、公開したときの話をしない', () => {
     const notes = importPlanNotes({ target: 'vercel', publishDirLabel: '公開されるもの', fileCount: 1 })
-    expect(notes.some(n => n.includes('置き換わります') || n.includes('別の新しい'))).toBe(false)
+    expect(notes.some(n => n.includes('置き換わります') || n.includes('新しい Vercel プロジェクト'))).toBe(false)
   })
 
   it('Vercel: 包みが無ければ、剥がすとは言わない', () => {
@@ -202,7 +202,7 @@ describe('インポートする前に見せる「このあと起きること」'
   // **言わなければならないのは、アドレスが変わることと費用が増えること。**
   it('AppRun: 手を入れて公開していけると言う（できない話にしない）', () => {
     const notes = importPlanNotes({ target: 'sakura-apprun', publishDirLabel: '公開されるもの', intent: 'fork' })
-    expect(notes.some(n => n.includes('手を入れて公開していけます'))).toBe(true)
+    expect(notes.some(n => n.includes('公開すると**アドレス（URL）が変わります**'))).toBe(true)
     expect(notes.some(n => n.includes('できません'))).toBe(false)
   })
 
@@ -284,14 +284,14 @@ describe('インポートする前に見せる「このあと起きること」'
     const notes = importPlanNotes({
       target: 'sakura-apprun', publishDirLabel: '公開されるもの', intent: 'update', adopt: ADOPT,
     })
-    expect(notes.some(n => n.includes('ヘルスチェックのパス') && n.includes('そのまま引き継ぎます'))).toBe(true)
+    expect(notes.some(n => n.includes('ヘルスチェックの設定') && n.includes('そのまま引き継ぎます'))).toBe(true)
     expect(notes.some(n => n.includes('健康診断'))).toBe(false) // 0.6.21: 直す前の言い方は戻さない
   })
 
-  it('どちらでも「公開先には何も作らず、何も消さない」を言う', () => {
+  it('「公開先には何も作らず、何も消しません。」は言わない（直前の行が公開時の話をしていて、読み違える。2026-12-01 作者の指摘）', () => {
     for (const target of ['vercel', 'sakura-apprun'] as const) {
       const notes = importPlanNotes({ target, publishDirLabel: '公開されるもの' })
-      expect(notes.some(n => n.includes('何も作らず') && n.includes('何も消しません'))).toBe(true)
+      expect(notes.some(n => n.includes('何も作らず') || n.includes('何も消しません'))).toBe(false)
     }
   })
 })
@@ -300,7 +300,7 @@ describe('インポートしたあとの知らせ', () => {
   it('戻れる起点ができたことを伝える', () => {
     const notes = importDoneNotes({ fileCount: 18, historySnapshotId: '2026-08-24T01-00-00-000Z' })
     expect(notes[0]).toContain('18 個')
-    expect(notes.some(n => n.includes('インポートした時点') && n.includes('戻せます'))).toBe(true)
+    expect(notes.some(n => n.includes('インポートした時点') && n.includes('保存しました'))).toBe(true)
   })
 
   // ── 8/21 の失敗（黙って先頭8ファイルしか見ていなかった）を繰り返さない ──
@@ -569,19 +569,18 @@ describe('強調の配線', () => {
 describe('見つからなかったときの案内', () => {
   it('キーが1つなら、そのキー特有の理由を言う', () => {
     expect(noCandidatesHint('vercel', 1)).toContain('範囲を絞ったトークン')
-    expect(noCandidatesHint('sakura-apprun', 1)).toContain('このアカウントに AppRun のアプリがありません')
+    expect(noCandidatesHint('sakura-apprun', 1)).toContain('インポートできるものがありません')
   })
 
   it('キーが複数あるなら、ほかのキーを試せることを、残りの数つきで言う', () => {
     const h = noCandidatesHint('vercel', 3)
-    expect(h).toContain('2 個あります')
-    expect(h).toContain('切り替えると見つかるかもしれません')
+    expect(h).toContain('ほかのキーに切り替えると見つかる場合があります')
     // キーの問題かもしれないのに、「無い」と決めつけない
     expect(h).not.toContain('公開したものがありません')
   })
 
   it('キーが無いときも落ちない', () => {
-    expect(noCandidatesHint('vercel', 0)).toContain('見つかりませんでした')
+    expect(noCandidatesHint('vercel', 0)).toContain('インポートできるものがありません')
   })
 })
 

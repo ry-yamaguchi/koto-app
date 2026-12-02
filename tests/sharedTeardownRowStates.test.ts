@@ -94,8 +94,8 @@ describe('保存場所だけ残った回 → 押し直し', () => {
     // 2回目: 押し直す。確認は、アプリを挙げず、残った保存場所だけを言う。
     delete h.fail[LIST_A]; h.calls = []
     const props = await H.pressAndWaitConfirm(m)
-    expect(paragraphs(props.body)[1]).toBe(`次を破棄します: 保存場所『${A}』にある、このプロジェクトのデータ`)
-    expect(props.body).not.toContain('🔗') // アプリが無いので、URL の話はしない
+    expect(paragraphs(props.body)[0]).toBe(`次を破棄します:\n・保存場所『${A}』のデータ`)
+    expect(props.body).not.toContain('公開URLは元に戻せません') // アプリが無いので、URL の話はしない
     expect(props.body).not.toContain(registryUnknownNotice()) // 押し直しの回に、ありもしない月額の話をしない
     expect(props.body).not.toContain('月額220円')
     expect(props.choices).toEqual([])
@@ -129,7 +129,7 @@ describe('E-5 閉じて開き直したとき: 記録から結果を出す', () =
     expect(m.outcomes[0].entry).toBe(m.entry)
     expect(m.outcomes[0].outcome.view.state).toBe('done')
     expect(m.outcomes[0].outcome.notes).toHaveLength(1)
-    expect(m.outcomes[0].outcome.notes[0].headline).toMatch(/^🔔 破棄の結果(（.+）)?$/) // T162: 「です」と句点が無い
+    expect(m.outcomes[0].outcome.notes[0].headline).toMatch(/^破棄の結果(（.+）)?$/) // T162: 「です」と句点が無い
     expect(m.finished).toEqual([1])
     await tick()
     expect(H.win.acks.map(a => a[0]), '画面に出したのに「見た」と伝えていない').toEqual([H.dir])
@@ -197,7 +197,7 @@ describe('E-5 閉じて開き直したとき: 記録から結果を出す', () =
 // ═══════════════════════════════════════════════════════════════════════════════
 
 describe('P2: 同じ保存場所を使うほかの公開先があるプロジェクトの共用型の行（M1 の広がり・親の判断 8）', () => {
-  const P2_ONE = '⚠️ この保存場所は 🌸 HANAMII でも使っているため、そちらで公開中のアプリのデータも消えます'
+  const P2_ONE = '保存場所は 🌸 HANAMII でも使っているため、そのアプリのデータも消えます'
 
   it('★★★ HANAMII が公開中で、共用型は幽霊の行（アプリが記録に無く、保存場所だけ env.json にある）: 確認が保存場所を言い、P2 の段落で HANAMII のデータも消えることを言う', async () => {
     H.writeProject({
@@ -206,7 +206,7 @@ describe('P2: 同じ保存場所を使うほかの公開先があるプロジェ
     })
     const m = H.mountRow()
     const props = await H.pressAndWaitConfirm(m)
-    expect(paragraphs(props.body)[1]).toBe(`次を破棄します: 保存場所『${A}』にある、このプロジェクトのデータ`)
+    expect(paragraphs(props.body)[0]).toBe(`次を破棄します:\n・保存場所『${A}』のデータ`)
     expect(props.body).toContain(P2_ONE)
     props.onCancel()
     await tick()
@@ -311,7 +311,7 @@ describe('消すものが無い／記録が読めない／キー未登録', () =
     expect(m.confirm.props.open).toBe(false)
     expect(h.calls).toEqual([])
     expect(m.outcomes[0].outcome.view.ok).toBe(false)
-    expect(m.outcomes[0].outcome.view.message).toMatch(/^破棄するものの記録を読めませんでした: /)
+    expect(m.outcomes[0].outcome.view.message).toMatch(/^破棄するものの記録を読めませんでした。何も破棄していません。\n詳細: ./)
     expect('nothingToDo' in m.outcomes[0].outcome).toBe(false)
     expect(H.win.busy).toEqual([])
     m.unmount()
@@ -324,7 +324,7 @@ describe('消すものが無い／記録が読めない／キー未登録', () =
     await until(() => m.outcomes.length === 1, '結果が届かない')
     expect(h.calls).toEqual([])
     expect(m.outcomes[0].outcome.view.ok).toBe(false)
-    expect(m.outcomes[0].outcome.view.message).toContain('APIキー未登録')
+    expect(m.outcomes[0].outcome.view.message).toContain('APIキーが未登録です')
     expect(H.win.busy[H.win.busy.length - 1][0]).toBe(false)
     expect(H.publishedTargets()).toEqual(['sakura-apprun'])
     expect(stateKinds(H.dir)).toContain('apprun-app')

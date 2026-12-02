@@ -106,12 +106,12 @@ export const RT = (() => {
     for (const s of inst.slots) if (s && s.kind === 'effect' && s.cleanup) { const c = s.cleanup; s.cleanup = undefined; try { c() } catch { /* 解除の失敗は無視 */ } }
   }
 
-  /** フックを持たない自作の部品だけ展開する。ほかの部品（ConfirmModal など）は箱のまま（props を読む）。 */
+  /** フックを持たない（FailureLines だけは useState を持つので使い捨ての入れ物で回す）自作の部品を展開する。ほかの部品（ConfirmModal など）は箱のまま（props を読む）。 */
   const EXPAND = new Set([
     'OpResultView', 'StoppedResultView', 'WarningsBlock', 'CaptionLine', 'ConfirmDialog',
     // 破棄の結果欄（共通の部品。フックを持たない）。段階2の2c で、破棄の結果は SharedTeardownResultView が描く。
     'SharedTeardownResultView', 'TeardownResultView', 'ResumedNotesView', 'ErrorBlock',
-    // 失敗の文と詳細の行を描く部品（フックを持たない）。
+    // 失敗の文と「詳細を表示」・詳細の行を描く部品（useState は使い捨ての入れ物で回す。閉じた状態の1回分）。
     'FailureLines',
   ])
   function expand(node: any): any {
@@ -121,7 +121,13 @@ export const RT = (() => {
     if (node.$$ === 'el') {
       const { type, props } = node
       if (type === Fragment) return expand(props.children)
-      if (typeof type === 'function' && EXPAND.has(type.name)) return expand(type(props))
+      if (typeof type === 'function' && EXPAND.has(type.name)) {
+        // 展開する部品が useState を使えるように、使い捨ての入れ物の中で呼ぶ（FailureLines の開閉。閉じた状態の1回分を読むだけ）
+        const prev = current
+        const tmp = new Inst(type as (p: any) => any, props)
+        current = tmp
+        try { return expand(type(props)) } finally { current = prev }
+      }
       return { type: typeof type === 'string' ? type : (type?.name || 'Component'), props, kids: expand(props.children) }
     }
     return null

@@ -126,8 +126,8 @@ describe('見張りの付け外し', () => {
     expect(metaChanged, '記録が変わったことを開いている画面へ知らせていない').toBe(1)
     const notes = v.now().resumedNotes
     expect(notes.teardown.length).toBe(1)
-    // V8（3B-6b）: パネルの知らせの見出しは、共通の「🔔 削除の結果」。入口の名前（手順6）は言わない
-    expect(notes.teardown[0].headline).toMatch(/^🔔 削除の結果/)
+    // V8（3B-6b）: パネルの知らせの見出しは、共通の「削除の結果」。入口の名前（手順6）は言わない
+    expect(notes.teardown[0].headline).toMatch(/^削除の結果/)
     expect(notes.teardown[0].headline).not.toContain('手順6')
     expect(notes.create).toEqual([])
     expect(notes.publish).toEqual([])

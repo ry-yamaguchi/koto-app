@@ -74,8 +74,8 @@ export function permissionNameFor(projectName: string, target: StorageTarget = '
  * パーミッションの ID の末尾は添えない（コントロールパネルのパーミッション一覧に ID の列が無い。設計書 10.16）。名前だけで案内する。
  */
 export function keyRevokeGuide(projectName: string | null, target: StorageTarget): string {
-  if (!projectName) return 'さくらのクラウドのコントロールパネル（オブジェクトストレージのパーミッション）で確かめてください。'
-  return `さくらのクラウドのコントロールパネルで、オブジェクトストレージのパーミッション「${permissionNameFor(projectName, target)}」を削除してください（アクセスキーも一緒に無効になります）。`
+  if (!projectName) return 'コントロールパネルのオブジェクトストレージの権限で確認してください。'
+  return `コントロールパネルのオブジェクトストレージで、パーミッション「${permissionNameFor(projectName, target)}」を削除してください。`
 }
 
 /**

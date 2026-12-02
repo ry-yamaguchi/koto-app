@@ -21,6 +21,7 @@ import GithubSaveModal from './components/GithubSaveModal'
 import ErrorBoundary from './components/ErrorBoundary'
 import { createRetryableLazy } from './retryableLazy'
 import PublishedListModal from './components/PublishedListModal'
+import CostModal from './components/CostModal'
 import { useFileDrag } from './hooks/useFileDrag'
 import { resolvePublishRoot } from './publishRootRenderer'
 import { cleanAiRelPath } from '../shared/publishRoot'
@@ -100,6 +101,11 @@ export default function App() {
   const [showPublish, setShowPublish] = useState(false)
   // 「表示 → 公開したもの一覧…」（メニューから開く。プロジェクト未オープンでも見られる）
   const [showPublishedList, setShowPublishedList] = useState(false)
+  // 「表示 → 費用と上限…」（メニュー・サイドバー・📡 の窓の下のボタンから開く。プロジェクト未オープンでも見られる）
+  const [showCost, setShowCost] = useState(false)
+  // 📡 と 💰 は同時に開かない。どの入口（サイドバー・メニュー・窓内のリンク）からも相手を閉じて開く
+  const openPublishedList = useCallback(() => { setShowCost(false); setShowPublishedList(true) }, [])
+  const openCost = useCallback(() => { setShowPublishedList(false); setShowCost(true) }, [])
   const [showServer, setShowServer] = useState(false)
   const [showOnboarding, setShowOnboarding] = useState(false)
   const [showKnowledge, setShowKnowledge] = useState(false)
@@ -190,7 +196,12 @@ export default function App() {
 
   // メニューバー「表示 → 公開したもの一覧…」から開く
   useEffect(() => {
-    return window.electronAPI.app.onOpenPublished(() => setShowPublishedList(true))
+    return window.electronAPI.app.onOpenPublished(openPublishedList)
+  }, [])
+
+  // メニューバー「表示 → 費用と上限…」から開く
+  useEffect(() => {
+    return window.electronAPI.app.onOpenCost(openCost)
   }, [])
 
   // メニューバー「Koto → 設定…」（⌘,）から開く。
@@ -719,8 +730,8 @@ export default function App() {
               <div className="absolute inset-0 z-30 flex items-center justify-center bg-base/60 pointer-events-none">
                 <span className="text-sm font-semibold text-sakura bg-surface border border-sakura rounded-xl px-4 py-2">
                   {overTree
-                    ? '📥 ここにドロップすると、プロジェクトに取り込みます'
-                    : '🖼 ここにドロップすると、チャットに添付します（そのあと「📁 画像を使う」でプロジェクトにも入れられます）'}
+                    ? 'ここにドロップすると、プロジェクトに取り込みます'
+                    : 'ここにドロップすると、チャットに添付します'}
                 </span>
               </div>
             )}
@@ -734,7 +745,8 @@ export default function App() {
                   onOpenFile={openFile}
                   onNewProject={() => setShowNewProject(true)}
                   onOpenHistory={() => setShowHistory(true)}
-                  onOpenPublishedList={() => setShowPublishedList(true)}
+                  onOpenPublishedList={openPublishedList}
+                  onOpenCost={openCost}
                   refreshKey={treeRefresh}
                 />
                 </ErrorBoundary>
@@ -818,7 +830,7 @@ export default function App() {
       {showSettings && <SettingsModal apiKey={sakuraApiKey} updateRequest={updateRequest} onClose={() => { setShowSettings(false); setUpdateRequest(0) }} onOpenCredentials={() => setShowCredentials(true)} />}
 
       {showPublish && currentDir && (
-        <PublishModal projectDir={currentDir} apiKey={sakuraApiKey} onClose={() => setShowPublish(false)} onRun={runInTerminal} onOpenCredentials={() => setShowCredentials(true)} onOpenPublishedList={() => setShowPublishedList(true)} />
+        <PublishModal projectDir={currentDir} apiKey={sakuraApiKey} onClose={() => setShowPublish(false)} onRun={runInTerminal} onOpenCredentials={() => setShowCredentials(true)} onOpenPublishedList={openPublishedList} />
       )}
 
       {/* 公開したもの一覧（プロジェクト未オープンでも開ける＝currentDir を条件にしない） */}
@@ -826,6 +838,14 @@ export default function App() {
         <PublishedListModal
           onClose={() => setShowPublishedList(false)}
           onOpenProject={dir => { void changeDir(dir) }}
+          onOpenCost={openCost}
+        />
+      )}
+
+      {/* 費用と上限（プロジェクト未オープンでも開ける＝currentDir を条件にしない） */}
+      {showCost && (
+        <CostModal
+          onClose={() => setShowCost(false)}
         />
       )}
 

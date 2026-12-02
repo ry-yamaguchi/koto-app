@@ -20,7 +20,7 @@
 // ・レジストリを消すのは `deleteRegistry === true` で、確認のときの名前が記録と一致するときだけ（P7・掟11）
 // ・保存場所の判断は cloud/storageTeardown.ts → shared/objectStorage.ts の1つ。ここに条件を書かない（掟10）
 import { failureText, withFailureDetail } from '../../shared/failureText'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { wrapFailureText, joinFailureDetail, moveFailureToDetail } from '../../shared/failureDetail'
 import * as fs from 'fs'
 import { ipcMain } from 'electron'
 import { applyPlan } from '../cloud/apply'
@@ -38,7 +38,7 @@ import { forgetPublishTargetFs } from '../publishMetaFs'
 import { consentedPlacementsOf, type StoragePlacement } from '../../shared/objectStorage'
 import { keyRevokeGuide } from '../../shared/storageKeys'
 import { keptOnlyField, readKeptOnly } from '../../shared/keptOnly'
-import { registryOriginOf, registryCheckInPanelNote, type RegistryOrigin } from '../../shared/cloudCost'
+import { registryOriginOf, registryCheckInPanelNote, registryDeleteFailedNote, type RegistryOrigin } from '../../shared/cloudCost'
 import { otherProjectsUsingRegistry, keptRegistryFacts } from '../cloud/registryUsers'
 import { runStorageStage, storageFailureFields, SAVE_FAILED_NOTE, keyRecordedOf } from './cloudTeardownStorage'
 
@@ -178,10 +178,10 @@ export async function teardownRegistry(
   region: string,
   name: string,
 ): Promise<TeardownRegistryOutcome> {
-  // reason は詳細つきの文でもよい。原文（詳細）は括弧の外・最後の行に移す
+  // reason は詳細つきの文でもよい。文でなければ（HTTP の番号など）、そのまま詳細へ移す
   const cannotConfirm = (reason: string): TeardownRegistryOutcome => ({
     registryDeleted: false,
-    note: wrapFailureText(reason, t => `※ レジストリ『${name}』を削除できたか確認できませんでした（${t.replace(/。$/, '')}）。` + registryCheckInPanelNote()),
+    note: moveFailureToDetail(reason, `※ レジストリ『${name}』の削除を確認できませんでした。` + registryCheckInPanelNote()),
   })
   let deleteIssued = false
   try {
@@ -189,13 +189,13 @@ export async function teardownRegistry(
     if (listed.dryRun !== false) return { registryDeleted: false, note: null } // dry-run は従来どおり何もしない
     if (!listed.ok) return cannotConfirm(`一覧の取得に失敗・HTTP ${listed.status}`)
     const rows = readContainerRegistryList(listed.data)
-    if (rows === null) return cannotConfirm('一覧の応答を読み取れませんでした')
+    if (rows === null) return cannotConfirm('一覧の応答を確認できませんでした')
     const found = rows.find(r => r.subdomainLabel === name)
     if (!found) return { registryDeleted: true, note: null } // 一覧に無い＝既に削除済み（読めたうえでの判断）
     deleteIssued = true
     const del = await client.deleteContainerRegistry(region, found.id)
     if (del.dryRun === false && del.ok) return { registryDeleted: true, note: `コンテナレジストリ『${name}』を削除（ユーザー・イメージごと）` }
-    if (del.dryRun === false) return { registryDeleted: false, note: `※ レジストリ『${name}』の削除に失敗（HTTP ${del.status}）。コンパネで削除してください` }
+    if (del.dryRun === false) return { registryDeleted: false, note: joinFailureDetail(`※ ${registryDeleteFailedNote(name)}`, `HTTP ${del.status}`) }
     return { registryDeleted: false, note: null }
   } catch (e: any) {
     return { ...cannotConfirm(withFailureDetail('一覧の取得または削除でエラーが発生', e)), ...(deleteIssued ? { deleteUnknown: true as const } : {}) }
@@ -204,9 +204,9 @@ export async function teardownRegistry(
 
 // ── run ──────────────────────────────────────────────────────────────────────
 
-const NO_KEY_MESSAGE = 'APIキー未登録（先にアクセストークン/シークレットを登録してください）'
-const REGISTRY_UNKNOWN_NOTE = '※ このプロジェクトがどのコンテナレジストリを使っていたかの記録がないため、レジストリは削除していません。' + registryCheckInPanelNote()
-const REGISTRY_CHANGED_NOTE = '※ 確認のあとで、記録にあるコンテナレジストリが変わったため、レジストリは削除していません。もう一度破棄を押して確かめてください。'
+const NO_KEY_MESSAGE = 'さくらのクラウドのAPIキーが未登録です。「認証情報」で登録してください。'
+const REGISTRY_UNKNOWN_NOTE = '※ 使っていたレジストリの記録が無いため、レジストリは削除していません。' + registryCheckInPanelNote()
+const REGISTRY_CHANGED_NOTE = '※ 確認後にレジストリの記録が変わったため、レジストリは削除していません。'
 
 /** state の apprun-app など、バケット以外を削除するプラン。保存場所は applyPlan に渡さず、あとで teardownStorageForProject が消す。実行内容の言い方は planner の deleteDescription（種類名を画面に出さない）。 */
 function deletePlanWithoutBuckets(state: EnvState): Plan {
@@ -269,12 +269,12 @@ async function runStages(ctx: TeardownShellCtx<{ heldByMain: true }>): Promise<S
     : hadApp ? { keptRegistryUnnamed: true } : {}
 
   // 1. アプリ。0件でも空のプランで applyPlan を呼ぶ。保存場所は渡さない（消すのは3で、env.json と state の和）
-  progress('🗑 公開したものを破棄しています…')
+  progress('公開したものを破棄しています…')
   let result: Awaited<ReturnType<typeof applyPlan>>
   try {
     result = await applyPlan({ plan: deletePlanWithoutBuckets(state), spec, state, client: new SakuraCloudClient({ credentials: creds, dryRun: false }), confirmed: true, projectDir })
   } catch (e) {
-    return { ok: false, message: `公開したものを削除できませんでした: ${failureText(e, { checkAt: '📡 公開したもの一覧' })}` } // 記録は読んだまま。消せていれば押し直しの 404 を「無い」として進む
+    return { ok: false, message: failureText(e, { checkAt: '📡 公開したもの一覧' }) } // 記録は読んだまま。消せていれば押し直しの 404 を「無い」として進む
   }
   let cur = result.state
   if (!result.ok) {
@@ -298,7 +298,7 @@ async function runStages(ctx: TeardownShellCtx<{ heldByMain: true }>): Promise<S
         executed.push(REGISTRY_CHANGED_NOTE)
         keepsRegistry = true
       } else {
-        progress('🗑 コンテナレジストリを削除しています…')
+        progress('コンテナレジストリを削除しています…')
         const outcome = await teardownRegistry(new SakuraCloudClient({ credentials: creds, dryRun: false }), spec.region || 'is1a', target.name)
         registryDeleted = outcome.registryDeleted
         registryUnknown = outcome.deleteUnknown === true
@@ -317,10 +317,10 @@ async function runStages(ctx: TeardownShellCtx<{ heldByMain: true }>): Promise<S
   })
   cur = stage.cur
   executed.push(...stage.lines)
-  const { kept, keptWhy, dataDeleted, done, keyKept, failure } = stage
+  const { kept, keptWhy, done, keyKept, failure } = stage
 
   // 4. 記録を保存して返す
-  progress('📝 記録を更新しています…')
+  progress('記録を更新しています…')
   const saveError = persist(projectDir, cur, { ok: failure === null, registryDeleted, keyKept })
   const base = {
     appDeleted: true, executed, skipped: result.skipped,
@@ -331,7 +331,7 @@ async function runStages(ctx: TeardownShellCtx<{ heldByMain: true }>): Promise<S
   }
   if (saveError) return { ok: false, ...base, message: SAVE_FAILED_NOTE }
   return {
-    ok: true, ...base, ...(dataDeleted ? { message: '保存場所にあった、このプロジェクトのデータを削除しました。' } : {}),
+    ok: true, ...base, // 成功の回は message を付けない（起きたことの行が、どの保存場所のデータを削除したかを言っている。HANAMII・専有型と同じ）
     ...keptOnlyField({ ok: true, removedApp: hadApp, removedRegistry: registryDeleted || registryUnknown, storage: done }),
   }
 }

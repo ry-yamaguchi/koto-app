@@ -205,7 +205,7 @@ describe('画面に出す言葉', () => {
     const m = siteCheckSummary(only)
     expect(m).toContain('使っていない画像などが 1 件')
     expect(m).toContain('公開はできます')
-    expect(m).not.toContain('問題があります')
+    expect(m).not.toContain('問題が')
     expect(m).not.toContain('直してから')
   })
 
@@ -216,14 +216,14 @@ describe('画面に出す言葉', () => {
       { kind: 'heavy', file: 'images/b.png', detail: '2.0MB', note: '' },
     ]
     const m = siteCheckSummary(mixed)
-    expect(m).toContain('問題があります（1件）')
+    expect(m).toContain('問題が 1 件あります')
     expect(m).toContain('ほかに、使っていない画像などが 2 件')
   })
 
   it('★★ 「AIに修正させてから公開」をすすめる', () => {
     const issues: SiteIssue[] = [{ kind: 'background', file: 'index.html', detail: '.hero', note: 'x' }]
     // 項目名がすでに「見た目」なので、本文の頭は重ねない（2026-08-19 実機）
-    expect(siteCheckSummary(issues)).toContain('作ったページに問題があります（1件）')
+    expect(siteCheckSummary(issues)).toContain('問題が 1 件あります')
     expect(siteCheckSummary(issues)).not.toContain('ほかに、')
     expect(siteCheckSummary(issues)).not.toContain('見た目に問題があります')
     expect(siteCheckSummary(issues)).toContain('AIに修正させてから公開する')
@@ -282,7 +282,7 @@ describe('公開前チェックが、実際にこれを通っている', () => {
   })
 
   it('★ 見つからなければ、その旨も出す（黙らない）', () => {
-    expect(cloud).toContain('よくある問題（背景画像・リンク切れ・スマホ対応・画像の大きさ）は見つかりませんでした')
+    expect(cloud).toContain('問題は見つかりませんでした')
     expect(cloud).not.toContain('よくある落とし穴') // 0.6.21: 直す前の言い方は戻さない
   })
 
@@ -537,7 +537,7 @@ describe('「AIに修正させる」を押したあと', () => {
 
   // 「修正提案であることが分かりにくい。一つの問題毎に改行を」
   it('★★ 1件ずつ改行して見せる', () => {
-    expect(panel).toContain("String(c.note ?? '').split('\\n')")
+    expect(panel).toContain("noteParts.text.split('\\n')")
     expect(panel).toContain('details.map((d, i) =>')
   })
 
@@ -548,10 +548,9 @@ describe('「AIに修正させる」を押したあと', () => {
     expect(block).not.toContain('ml-2 align-middle')
   })
 
-  // W-104（2026-09-27 決定・案2）: 「AIが直します」だと、AIが応答中でも直ると思い込み
-  // 直らないまま公開してしまう。応答中は依頼が入力欄に入るだけであることも添える。
-  it('★ 押すと何が起きるかを添える', () => {
-    expect(panel).toContain('押すとチャットに移り、AIに直すよう頼みます（AIが応答中のときは入力欄に入るので、終わってから送信してください）')
+  // 2026-12-01 作者決定: ボタンの横の説明は出さない（ボタンの名前が言っている）。
+  it('★ 「AIに修正させる」の横に説明を出さない', () => {
+    expect(panel).not.toContain('押すとチャットに移ります')
   })
 })
 
@@ -642,7 +641,7 @@ describe('使っていない画像の片づけ', () => {
     const note = imageTrashNote(8, ['a.png', 'b.png'])
     expect(note).toContain('6件をゴミ箱へ移しました')
     expect(note).toContain('2 件はゴミ箱へ移せませんでした:\n・a.png\n・b.png')
-    expect(imageTrashNote(2, ['a.png', 'b.png'])).toBe('⚠️ ゴミ箱へ移せませんでした。\n⚠️ 2 件はゴミ箱へ移せませんでした:\n・a.png\n・b.png')
+    expect(imageTrashNote(2, ['a.png', 'b.png'])).toBe('ゴミ箱へ移せませんでした。\n2 件はゴミ箱へ移せませんでした:\n・a.png\n・b.png')
     const many = imageTrashNote(9, Array.from({ length: 7 }, (_, i) => `f${i}.png`))
     expect(many).toContain('・f4.png\n・ほか 2 件')
     expect(many).not.toContain('f5.png')
@@ -653,7 +652,7 @@ describe('使っていない画像の片づけ', () => {
 describe('重い画像の案内', () => {
   it('★★ どうすればよいかまで書く', () => {
     const n = siteIssueNote('heavy', 'a.jpg（3.3MB）')
-    expect(n).toContain('小さい画像を用意して')
+    expect(n).toContain('小さい画像をチャットに')
     expect(n).toContain('📁 画像を使う')
   })
 })

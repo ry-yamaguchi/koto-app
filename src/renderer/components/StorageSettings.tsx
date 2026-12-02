@@ -73,7 +73,7 @@ export default function StorageSettings() {
         <p className="text-xs text-ink-secondary leading-relaxed select-text"><FailureLines text={status.message ?? ''} /></p>
       ) : !status.siteReady ? (
         <p className="text-xs text-ink-secondary leading-relaxed">
-          まだ保存場所を使っていません。データを保存するアプリを公開するときに、費用の確認をしてから用意します。
+          データを保存するアプリを公開するとき、費用を確認してから用意します。
         </p>
       ) : (
         <>
@@ -112,8 +112,7 @@ export default function StorageSettings() {
           <summary className="text-[11px] text-ink-muted cursor-pointer hover:text-ink">保存場所を新しく作る…</summary>
           <div className="mt-2 space-y-2">
             <p className="text-[11px] text-brand-yellow leading-relaxed">
-              作ると月額{BUCKET_MONTHLY_YEN}円（税込）が新たにかかります。日割はありません。
-              すでにある保存場所を使えば、費用は増えません。
+              月額{BUCKET_MONTHLY_YEN}円（税込）が新たにかかります。日割はありません。
             </p>
             <div className="flex gap-2">
               <input
@@ -125,11 +124,11 @@ export default function StorageSettings() {
               <button
                 onClick={create}
                 disabled={creating || !newName.trim()}
-                className="text-[11px] border border-line rounded-lg px-3 py-1 text-ink-secondary hover:border-sakura hover:text-sakura disabled:opacity-40"
+                className="bg-sakura text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-40"
               >{creating ? '作成中…' : '作る'}</button>
             </div>
             <p className="text-[11px] text-ink-muted">英字で始まる小文字の英数字とハイフン（3〜63文字）</p>
-            {error && <p className="text-[11px] text-brand-red leading-relaxed select-text">⚠️ <FailureLines text={error} /></p>}
+            {error && <p className="text-[11px] text-brand-red leading-relaxed select-text"><FailureLines text={error} /></p>}
           </div>
         </details>
       )}

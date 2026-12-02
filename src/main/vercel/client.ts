@@ -56,7 +56,8 @@ export function vercelProjectEnvPath(idOrName: string): string {
 // dist/build 等のビルド成果物は除外しない（Vercel が自身でビルドするため。
 // 静的サイトを事前ビルドしてコミットしている構成でも取りこぼさないようにする）。
 import { publishExcludedDirNames, servedExcludedFileNames, isSecretFile } from '../../shared/publishExclude'
-import { failureText } from '../../shared/failureText'
+import { publishButtonLabel } from '../../shared/publishLabels'
+import { failureText, withHttpDetail } from '../../shared/failureText'
 
 const EXCLUDE_DIRS = publishExcludedDirNames()
 // .sakuraide.json は Koto 自身のメタ情報（公開設定等）で公開物ではないため、HANAMII と同様に除外する。
@@ -179,23 +180,33 @@ export function buildEnvVarsBody(
  * **Vercel の生のエラーを出さない。** 応答の本文には作ろうとした環境変数が載りうるので、
  * そのまま画面やログへ流すと秘密が漏れる（掟4）。ここは HTTP の状態だけを見て文を決める。
  */
-export function vercelEnvErrorMessage(status: number, opts: { alreadyPublished?: boolean } = {}): string {
-  const head = 'データの保存に使う環境変数を Vercel に登録できませんでした'
+export function vercelEnvErrorMessage(status: number, opts: { alreadyPublished?: boolean; body?: unknown } = {}): string {
+  const head = 'データ保存用の環境変数を登録できませんでした'
+  // 押すボタンの名前は画面と同じ（公開済みの回は「公開する（更新）」）。
+  const publishLabel = publishButtonLabel(opts.alreadyPublished === true)
   // **初回の公開では「中止しました」が嘘になる**（2026-09-24 検分の指摘14）。
   // 初回は Vercel 側にプロジェクトが無く、公開のあとに置き直す。その置き直しが失敗しても
   // 公開そのものは済んでいるので、末尾だけを差し替える（理由と直し方は共通で出す）。
   const tail = opts.alreadyPublished
-    ? 'いまの公開ではデータを読み書きできません。上のとおり直してから、もう一度「公開する」を押してください。'
-    : 'このまま公開すると、アプリに入力されたデータを読み書きできないため、公開を中止しました。'
+    ? `データの保存はまだ使えません。上の内容を修正し、再度「${publishLabel}」を押してください。`
+    : 'データの保存を使えないため、公開を中止しました。'
+  // 混み合い・一時的な失敗は、結びの「再度「公開する」を押してください。」（公開済みの回はボタン名が違う）を本文が言う（同じ案内を2回言わない）
+  const tailTransient = opts.alreadyPublished ? 'データの保存はまだ使えません。' : tail
   if (status === 401 || status === 403) {
-    return `${head}——このトークンでは、公開先の設定を変更できないようです（HTTP ${status}）。`
-      + '「認証情報」で、公開先が含まれるトークンか、チームIDが正しいかをご確認ください。\n' + tail
+    // 詳細は理由の1文だけ（呼び手が vercelReasonOf で本文から取り出して渡す）。応答の本文そのものは載せない（作ろうとした環境変数が載りうる）
+    return withHttpDetail(`${head}。このトークンでは公開先の設定を変更できないようです。`
+      + '「認証情報」でトークンの範囲とチームIDを確認してください。\n' + tail, { status, body: opts.body })
   }
   if (status === 429) {
-    return `${head}——Vercel が混み合っています（HTTP ${status}）。少し時間をおいてから、もう一度お試しください。\n${tail}`
+    return withHttpDetail(`${head}。Vercel が混み合っています。しばらくしてから、再度「${publishLabel}」を押してください。\n${tailTransient}`, { status, body: opts.body })
   }
-  return `${head}（HTTP ${status}）。少し時間をおいてから、もう一度お試しください。`
-    + '何度も続くときは、Vercel の管理画面で同じ名前の環境変数が編集できるかをご確認ください。\n' + tail
+  return withHttpDetail(`${head}。しばらくしてから、再度「${publishLabel}」を押してください。\n${tailTransient}`, { status, body: opts.body })
+}
+
+/** Vercel の応答の本文から、相手が言った理由（error.message）だけを取り出す。環境変数の応答に使う（本文の全体は載せない）。無ければ ''。 */
+export function vercelReasonOf(data: unknown): string {
+  const err = data && typeof data === 'object' && !Array.isArray(data) ? (data as { error?: { message?: unknown } }).error : undefined
+  return typeof err?.message === 'string' ? err.message : ''
 }
 
 /** デプロイ作成/取得応答から抽出した情報。 */
@@ -227,6 +238,8 @@ export function extractDeployment(data: unknown): VercelDeploymentInfo {
  * - さらに code/message に "team" を含む場合は、チームIDの指定漏れ・誤りの可能性を案内する。
  * - それ以外は message をそのまま（無ければJSON全文にフォールバック）。
  */
+// 401/403 の詳細は**理由の1文だけ**（vercelReasonOf）。本文の全体は渡さない——upload・deploy の応答が想定外の形で
+// 環境変数や files を含んでも、画面とコピーへ流れない（掟4。vercelEnvErrorMessage と同じ）。
 export function vercelErrorMessage(data: unknown, status?: number): string {
   const d = data as any
   const err = d && typeof d === 'object' && !Array.isArray(d) ? d.error : undefined
@@ -236,9 +249,9 @@ export function vercelErrorMessage(data: unknown, status?: number): string {
 
   if (status === 401 || status === 403) {
     if (mentionsTeam) {
-      return `チームIDの指定が必要、または誤っている可能性があります。認証情報の「チームID」を確認してください${message ? `（${message}）` : ''}`
+      return withHttpDetail('チームIDが必要か、誤っている可能性があります。「認証情報」の「チームID」を確認してください。', { status, body: vercelReasonOf(data) })
     }
-    return `認証に失敗しました。Vercel のトークンを確認してください${message ? `（${message}）` : ''}`
+    return withHttpDetail('認証に失敗しました。トークンを確認してください。', { status, body: vercelReasonOf(data) })
   }
   if (message) return message.slice(0, 400)
   if (typeof d === 'string') return d.slice(0, 300)

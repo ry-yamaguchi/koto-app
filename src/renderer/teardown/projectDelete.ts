@@ -49,7 +49,7 @@
 // runProjectDelete・moveProjectToTrash・pressProjectDelete は React を持たない。口（材料・破棄・走っている操作・フォルダの有無・ゴミ箱）は deps で渡す。
 // どの経路を通るかは pressProjectDelete の1つ（前回の phase で決まる）。画面に分岐を書かない。
 
-import { classifyFailure, failureText, stripRemoteHead, withFailureDetail } from '../../shared/failureText'
+import { classifyFailure, failureTextOr, stripRemoteHead, withFailureDetail } from '../../shared/failureText'
 import { wrapFailureText, splitFailureDetail } from '../../shared/failureDetail'
 import { teardownFailureText } from './failureNote'
 import { PUBLISH_TARGET_LABEL, type PublishTargetKind } from '../publishStatus'
@@ -74,6 +74,8 @@ export interface ProjectDeleteTeardownCtx {
    * 置き場を消すかどうかの既定は、押した時点の main の記録から決まる（この画面が開いたときの写しは使わない）。
    */
   confirmWithChoices: (opts: ConfirmWithChoicesOptions) => Promise<ConfirmWithChoicesAnswer>
+  /** 確認で「破棄する」が選ばれ、破棄が始まる直前（共通の流れの onStart）。画面はここで初めて「破棄しています…」と言う。やめたときは呼ばれない。 */
+  onStart?: () => void
 }
 
 /** teardownPublished の任意の引数。 */
@@ -117,7 +119,9 @@ export async function teardownPublished(dir: string, targets: PublishTargetKind[
         const outcome = await runTeardownFlow(dir, sharedTeardownSpec, electronFlowDeps(dir, sharedTeardownSpec, {
           confirm: ctx.confirm,
           confirmWithChoices: ctx.confirmWithChoices,
+          ...(ctx.onStart ? { onStart: ctx.onStart } : {}),
           keyMissingMessage: SHARED_KEY_MISSING_MESSAGE,
+          reportShown: true, // 確認で見せた保存場所の組を結果の段に持たせる（結果の重なりを、同じ prefix の回に限って除くため）
           // 残りの段だけ、流れが読み直した記録に、plan と同じ門（sharedLeftoverGateOf）をかけ直す（0.6.24 R4-e）。HANAMII が保存場所を消し切ったあと、借り手のいる
           // コンテナレジストリだけが残った回は、門を通らない＝確認を出さず nothingToDo（何も消さない確認を、公開の見出しで出さない）。
           // 同じ押しで HANAMII が済ませた保存場所だけが残りの回も、同じく通らない（handled と、読み直した記録の鍵・設定から外した保存場所を門へ渡す）。
@@ -150,7 +154,10 @@ export async function teardownPublished(dir: string, targets: PublishTargetKind[
           })
         } else {
           // 済んだが知らせがある回（残した保存場所・残したレジストリ・鍵の ⚠️）は view.warnings に入る。呼び手が移す前に見せる。
-          steps.push({ target: t, kind: 'done', view: sharedTeardownSpec.toView(outcome.result), words: sharedTeardownSpec.words, ...markOf(t) })
+          steps.push({
+            target: t, kind: 'done', view: sharedTeardownSpec.toView(outcome.result), words: sharedTeardownSpec.words, ...markOf(t),
+            ...(outcome.shownPlacements ? { shown: outcome.shownPlacements } : {}),
+          })
         }
       } else if (t === 'sakura-apprun-dedicated') {
         // ── 専有型（D-3・2026-09-11 Ryosuke 決定／2026-10-08 に文を直した）─────────────
@@ -162,14 +169,15 @@ export async function teardownPublished(dir: string, targets: PublishTargetKind[
         // ここからは分からず、推測で呼ぶと違うものを消しかねない（掟1）。
         steps.push({
           target: t, kind: 'failed',
-          line: `${PUBLISH_TARGET_LABEL[t]}: 専有型は、この画面からは削除できません。`
-            + '専有型タブの「手順6 作ったものを削除する」（または 📡 公開したもの一覧の「🗑 削除」）で削除してから、もう一度お試しください',
+          line: `${PUBLISH_TARGET_LABEL[t]}: 削除できません。`
+            + '専有型タブの手順6「すべて削除する」で削除し、再度お試しください。',
           view: null, words: null,
         })
       } else if (t === 'hanamii') {
         // 共通の破棄の流れ（確認 → 実行）。確認の文・窓を閉じる警告・キーなしの失敗・projectDir の受け渡しは流れと仕様書が受け持つ。
         const outcome = await runTeardownFlow(dir, hanamiiTeardownSpec, electronFlowDeps(dir, hanamiiTeardownSpec, {
           confirm: ctx.confirm,
+          ...(ctx.onStart ? { onStart: ctx.onStart } : {}),
           keyMissingMessage: HANAMII_KEY_MISSING_MESSAGE,
           reportShown: true, // 確認で見せた保存場所の組を結果に付けてもらう（済んだ回に、残りの段の門へ渡す）
         }))
@@ -204,7 +212,10 @@ export async function teardownPublished(dir: string, targets: PublishTargetKind[
         // ok:true は、確認で見せた保存場所の全部を処理したことを言う（見せていないものが残れば main は ok:false）。その組を、残りの段の門へ渡す。
         // 渡すのは ok が厳密に true の回だけ（"yes"・1 など、真に読めるだけの値は渡さない＝残りの段は走る側）。
         handled = outcome.result.ok === true ? (outcome.shownPlacements ?? []) : []
-        steps.push({ target: t, kind: 'done', view: hanamiiTeardownSpec.toView(outcome.result), words: hanamiiTeardownSpec.words })
+        steps.push({
+          target: t, kind: 'done', view: hanamiiTeardownSpec.toView(outcome.result), words: hanamiiTeardownSpec.words,
+          ...(outcome.shownPlacements ? { shown: outcome.shownPlacements } : {}),
+        })
       } else {
         // teardownSupport が 'supported' と言うのに、ここに破棄の枝が無い種類。
         // 以前は「sakura-apprun でなければ HANAMII」の二値前提で、新しい種類が HANAMII の
@@ -241,7 +252,7 @@ export type ProjectDeletePhase =
   | { phase: 'twinsGone'; steps: ProjectDeleteStep[]; message: string } // 破棄を外した公開先の覆う複製が見つからなくなった（main の断り）。フォルダは移していない。材料を読み直して、押し直すと破棄から始める
   | { phase: 'stopped'; steps: ProjectDeleteStep[] }   // 破棄が済まなかった。フォルダは移していない
   | { phase: 'review'; steps: ProjectDeleteStep[] }    // 済んだが残ったものがある。フォルダはまだ移していない
-  | { phase: 'trashed'; steps: ProjectDeleteStep[] }
+  | { phase: 'trashed'; steps: ProjectDeleteStep[]; alreadyGone?: true } // alreadyGone: もうフォルダが無く（一覧が古い）、何も移していない成功扱い。知らせの文を変える（P-164）
   | { phase: 'trashFailed'; steps: ProjectDeleteStep[]; message: string }
 
 /**
@@ -270,14 +281,18 @@ export const skippedForTwinsOf = (plan: ProjectDeletePlan): PublishTargetKind[] 
 /** 「Finder のゴミ箱」: 移す途中で切れたとき、移したかを確かめる場所。 */
 export const TRASH_CHECK_AT = 'Finder のゴミ箱'
 
-/** ゴミ箱へ移す失敗の文。権限の失敗は、選び直す場所が無いので Finder で権限を確かめる旨だけにする（0.6.26）。
+/** ゴミ箱へ移せなかった理由が、日本語の文で分からない回の文。 */
+const TRASH_FAILED_FALLBACK = '削除できませんでした。'
+
+/** ゴミ箱へ移す失敗の文。**前に「削除できませんでした: 」を付けない**（どの文も自分で、削除できない・移せなかったと言う）。権限の失敗は、選び直す場所が無いので Finder で権限を確かめる旨だけにする（0.6.26）。
  *  切れた場合は、フォルダを移したかを確かめる先を Finder のゴミ箱にする。 */
 export function trashFailureText(e: unknown): string {
   // main が「文＋詳細: 原文」に直して返した失敗（shell.trashItem の失敗。P-138）は、詳細を落とさずそのまま出す。
   if (splitFailureDetail(stripRemoteHead(e)).detail !== '') return stripRemoteHead(e)
   // 自前の固定文に置き換えるので、捨てる原文を詳細として添える。
-  if (classifyFailure(e).kind === 'fs-denied') return withFailureDetail('フォルダをゴミ箱へ移せません。Finder で権限を確かめてください。', e)
-  return failureText(e, { checkAt: TRASH_CHECK_AT })
+  if (classifyFailure(e).kind === 'fs-denied') return withFailureDetail('フォルダをゴミ箱へ移せません。Finder で権限を確認してください。', e)
+  // 見分けられた失敗（回線の切断など）は failureText の文。見分けられない失敗は、原文が日本語を含んでいても（パスに日本語が入る英語の失敗など）、固定の文に原文を詳細として添える。
+  return failureTextOr(e, TRASH_FAILED_FALLBACK, { checkAt: TRASH_CHECK_AT })
 }
 
 /**
@@ -291,14 +306,16 @@ export async function moveProjectToTrash(
   let running: RunningOpEntry | null = null
   try { running = await deps.runningOp(dir) } catch { running = null }
   if (running) return { phase: 'blocked', block: { reason: 'running', op: running.op, target: running.target }, steps }
+  let alreadyGone = false
   try {
     if (await deps.exists(dir)) await deps.trash(dir, skippedForTwins)
+    else alreadyGone = true
   } catch (e: any) {
     // 覆う複製が見つからなくなった断り: 材料を読み直して plan を作り直す道へ（走っている操作の聞き直しと同じ形。pressProjectDelete が読み直す）
     if (e instanceof TwinsGoneError) return { phase: 'twinsGone', steps, message: e.message }
-    return { phase: 'trashFailed', steps, message: `プロジェクトを削除できませんでした: ${trashFailureText(e)}` }
+    return { phase: 'trashFailed', steps, message: trashFailureText(e) } // 文はどれも自分で「削除できません・移せませんでした」と言うので、前置きを付けない
   }
-  return { phase: 'trashed', steps }
+  return alreadyGone ? { phase: 'trashed', steps, alreadyGone: true } : { phase: 'trashed', steps }
 }
 
 /**

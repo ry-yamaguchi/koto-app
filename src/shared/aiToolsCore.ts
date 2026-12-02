@@ -15,9 +15,6 @@ import { PUBLISH_DIR_LABEL } from './publishRoot'
 import { isConnectionFailureMessage } from './connectionFailure'
 import { classifyFailure, failureText, stripRemoteHead, withFailureDetail } from './failureText'
 import { joinFailureDetail, splitFailureDetail } from './failureDetail'
-// W-47: 「別のモデル（Kimi K2.7 Code など）に切り替えて」は、既定モデルと同じ名前なので
-// 既にそれを使っている人には「もう選んでいるのに」と読める。既定モデルのIDと一元定義から比べる。
-import { DEFAULT_MODEL } from './modelInfo'
 
 const FETCH_URL_TOOL = {
   type: 'function',
@@ -298,7 +295,7 @@ export function isToolUnsupportedError(message?: string): boolean {
 }
 
 /** チャットの失敗の文のうち、「もう一度」の言い方（共通の層 shared/failureText.ts の tail に渡す）。 */
-const CHAT_RETRY = 'もう一度送信してください'
+const CHAT_RETRY = '再度送信してください'
 /** 回線断の文を得るために共通の層へ渡す、openai SDK の回線断の文面（'Connection error.'）。 */
 const OFFLINE_SAMPLE = 'Connection error.'
 
@@ -350,34 +347,28 @@ export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' 
   if (/\b401\b|invalid token|unauthorized|authentication|invalid api key|invalid_api_key/.test(m)) {
     if (engine === 'claude') {
       return withDetail(
-        'Claude のAPIキーが認証されませんでした（401）。キーが期限切れ・失効した可能性があります。\n\n' +
-        '🔑 メニュー「Koto」→「認証情報（APIキー）…」（⇧⌘,）で「Claude」のキーを確認し、\n' +
-        'うまくいかない場合は Claude Console（platform.claude.com）でキーを再発行して入れ直してください。\n' +
-        '（「🔌 接続テスト」で有効かどうか確認できます）'
+        'Claude のAPIキーが認証されませんでした（401）。認証情報で「Claude」のキーを確認し、「🔌 接続テスト」を押してください。' +
+        '直らなければ、Claude Console（platform.claude.com）でキーを再発行して入れ直してください。'
       )
     }
     return withDetail(
-      'APIキーが認証されませんでした（401）。キーが期限切れ・失効した可能性があります。\n\n' +
-      '🔑 メニュー「Koto」→「認証情報（APIキー）…」（⇧⌘,）で「さくらのAI Engine」のキーを確認し、\n' +
-      'うまくいかない場合は さくらのAI Engine でキーを再発行して入れ直してください。\n' +
-      '（「🔌 接続テスト」で有効かどうか確認できます）'
+      'APIキーが認証されませんでした（401）。認証情報で「さくらのAI Engine」のキーを確認し、「🔌 接続テスト」を押してください。' +
+      '直らなければ、さくらのAI Engine でキーを再発行して入れ直してください。'
     )
   }
   // Claude の請求・クレジット不足（402 等）。キーは有効だが利用できない状態への案内。
   if (engine === 'claude' && /\b402\b|billing|credit balance|insufficient|payment|quota/.test(m)) {
     return withDetail(
-      'Claude を利用できませんでした。Anthropic アカウントのクレジット残高・請求設定に問題がある可能性があります。\n\n' +
-      '💳 Claude Console（platform.claude.com）で請求設定を確認してください。\n' +
-      '（さくらのAI Engine のキーも登録していれば、そちらに切り替えて続けることもできます）'
+      'Claude を利用できませんでした。Claude Console（platform.claude.com）でクレジット残高・請求設定を確認してください。'
     )
   }
   // レート制限（429）。両経路共通。
   if (/\b429\b|rate limit|too many requests|overloaded/.test(m)) {
-    return withDetail('混み合っています。少し待ってから、もう一度送信してください。')
+    return withDetail('混み合っています。少し待って、再度送信してください。')
   }
   // コンテキスト（会話）が長くなりすぎた場合。両経路共通。
   if (/context (length|window)|maximum context|too long|token limit|context_length|exceeds? .*token/.test(m)) {
-    return withDetail('会話が長くなりすぎました。チャット上部の 🗑（クリア）で会話をリセットしてから、続きを依頼してください。')
+    return withDetail('会話が長くなりすぎました。🗑 で会話をクリアして、続きを頼んでください。')
   }
   // ここから下は原因ごとの文。どれも engine によらず同じ文（キーの案内は 401 と 403 だけ）。英語の原文・パス・製品名は画面に出さない。
   // 通信の失敗（回線断・時間切れ・安全な接続）を状態番号より先に見る（アドレス・ホスト名の数字〔例 'connect ETIMEDOUT 203.0.113.5:500'〕を状態番号と取り違えないため）。
@@ -386,28 +377,30 @@ export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' 
   if (network) return network
   // 403（キーにその操作の権限が無い。403 はモデルに限らない）。
   if (/\b403\b|forbidden|permission_error/.test(m)) {
-    return withDetail('APIキーに、この操作の権限がありませんでした（403）。認証情報（🔑）でキーを確かめるか、別のモデルを選んでください。')
+    return withDetail('APIキーにこの操作の権限がありません（403）。認証情報（🔑）でキーを確認するか、別のモデルを選んでください。')
   }
   // 404（選んでいるモデルが無い）。
   if (/\b404\b|model_not_found|not_found_error/.test(m)) {
-    return withDetail('選んでいるモデルが見つかりませんでした（404）。モデルを選び直してから、もう一度送信してください。')
+    return withDetail('選んだモデルが見つかりません（404）。モデルを選び直して再度送信してください。')
   }
   // 500 番台（サービス側の一時的な問題）。
   if (/\b(500|502|503|504)\b|internal server error|bad gateway|service unavailable|gateway timeout/.test(m)) {
-    return withDetail('AI のサービス側で一時的な問題が起きています。しばらく待ってから、もう一度送信してください。')
+    return withDetail('AI のサービス側で一時的な問題が起きています。しばらく待って、再度送信してください。')
   }
   // Claude が正常に動かなかった（Agent SDK の例外文）。実行ファイルが無い・起動できないときだけでなく、動いたあとで終わったとき
   // （process exited with code N のあとに stderr の末尾が付く）にも出るので、末尾の原因を上で先に見て、どれでもなければこの文にする。
   if (/claude code (native binary|executable|process)/.test(m)) {
-    return withDetail('Claude が正常に動きませんでした。Koto を再起動してから、もう一度送信してください。')
+    return withDetail('Claude が正常に動きませんでした。Koto を再起動して、再度送信してください。')
   }
   // 見分けられない英語の原文だけの失敗（main が区分名つきの詳細を添えたもの）は、原文を文にせず、一般の日本語の文にする（原文は詳細に残っている）。
   // Claude の経路だけ（さくらのAI Engine の失敗を「Claude の…」と言わない）。
   if (engine === 'claude' && carriedDetail && !/[ぁ-んァ-ヶ一-龠]/.test(message || '')) {
     return joinFailureDetail('Claude の処理が失敗しました。', carriedDetail)
   }
+  // Koto 自身の日本語の文（Claude の失敗の表の文など）は、そのまま出す。「エラー: 」も案内の行も付けない（文に再試行の案内がすでにある）。
+  if (/[ぁ-んァ-ヶ一-龠]/.test(message || '')) return joinFailureDetail(message, carriedDetail)
   const keyHint = engine === 'claude' ? 'Claude のAPIキー' : 'APIキーと利用上限'
-  return joinFailureDetail(`エラー: ${message}\n\n💡 うまくいかないときは: もう一度送信するか、認証情報（🔑）で${keyHint}を確認してください。`, carriedDetail)
+  return joinFailureDetail(`エラー: ${message}\n\nうまくいかないときは: 再度送信するか、認証情報（🔑）で${keyHint}を確認してください。`, carriedDetail)
 }
 
 /**
@@ -421,7 +414,6 @@ export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' 
  * 別々のツール名を並べることになるので、同じ表から両方を作る。
  */
 type ToolPhrase = {
-  icon: string
   /** 実行中の言い方（「…しています」）。見出しに使う。 */
   doing: string
   /** 何の操作だったか（名詞）。実行できなかったときに使う。 */
@@ -433,16 +425,16 @@ type ToolPhrase = {
 }
 
 const TOOL_PHRASES = new Map<string, ToolPhrase>([
-  ['fetch_url', { icon: '🌐', doing: 'ページを取得しています', noun: 'ページの取得', detail: a => `${a.url ?? ''}`, target: a => `${a.url ?? ''}` }],
-  ['search_web', { icon: '🔍', doing: 'Webを検索しています', noun: 'Webの検索', detail: a => `「${a.query ?? ''}」`, target: a => `${a.query ?? ''}` }],
-  ['read_file', { icon: '📄', doing: 'ファイルを読んでいます', noun: 'ファイルの読み取り', detail: a => `${a.path ?? ''}`, target: a => `${a.path ?? ''}` }],
-  ['write_file', { icon: '✏️', doing: 'ファイルを保存しています', noun: 'ファイルの保存', detail: a => `${a.path ?? ''}`, target: a => `${a.path ?? ''}` }],
-  ['edit_file', { icon: '✏️', doing: 'ファイルを編集しています', noun: 'ファイルの編集', detail: a => `${a.path ?? ''}`, target: a => `${a.path ?? ''}` }],
-  ['list_files', { icon: '📁', doing: 'ファイル一覧を確認しています', noun: 'ファイル一覧の確認' }],
-  ['run_command', { icon: '⚡', doing: 'コマンドを実行しています', noun: 'コマンドの実行', detail: a => `${a.command ?? ''}`, target: a => `${a.command ?? ''}` }],
-  ['open_preview', { icon: '🌐', doing: 'プレビューを開いています', noun: 'プレビューを開く操作', detail: a => `${a.path ?? 'index.html'}`, target: a => `${a.path ?? 'index.html'}` }],
-  ['search_docs', { icon: '📚', doing: '資料を検索しています', noun: '資料の検索', detail: a => `「${a.query ?? ''}」`, target: a => `${a.query ?? ''}` }],
-  ['search_in_files', { icon: '🔍', doing: '内容を検索しています', noun: '内容の検索', detail: a => `「${a.query ?? ''}」`, target: a => `${a.query ?? ''}` }],
+  ['fetch_url', { doing: 'ページを取得しています', noun: 'ページの取得', detail: a => `${a.url ?? ''}`, target: a => `${a.url ?? ''}` }],
+  ['search_web', { doing: 'Webを検索しています', noun: 'Webの検索', detail: a => `「${a.query ?? ''}」`, target: a => `${a.query ?? ''}` }],
+  ['read_file', { doing: 'ファイルを読んでいます', noun: 'ファイルの読み取り', detail: a => `${a.path ?? ''}`, target: a => `${a.path ?? ''}` }],
+  ['write_file', { doing: 'ファイルを保存しています', noun: 'ファイルの保存', detail: a => `${a.path ?? ''}`, target: a => `${a.path ?? ''}` }],
+  ['edit_file', { doing: 'ファイルを編集しています', noun: 'ファイルの編集', detail: a => `${a.path ?? ''}`, target: a => `${a.path ?? ''}` }],
+  ['list_files', { doing: 'ファイル一覧を確認しています', noun: 'ファイル一覧の確認' }],
+  ['run_command', { doing: 'コマンドを実行しています', noun: 'コマンドの実行', detail: a => `${a.command ?? ''}`, target: a => `${a.command ?? ''}` }],
+  ['open_preview', { doing: 'プレビューを開いています', noun: 'プレビューを開く操作', detail: a => `${a.path ?? 'index.html'}`, target: a => `${a.path ?? 'index.html'}` }],
+  ['search_docs', { doing: '資料を検索しています', noun: '資料の検索', detail: a => `「${a.query ?? ''}」`, target: a => `${a.query ?? ''}` }],
+  ['search_in_files', { doing: '内容を検索しています', noun: '内容の検索', detail: a => `「${a.query ?? ''}」`, target: a => `${a.query ?? ''}` }],
 ])
 
 /** ツール実行中にUIへ表示する短い説明文 */
@@ -450,18 +442,18 @@ export function toolStatusLabel(name: string, argsJson: string): string {
   try {
     const args = JSON.parse(argsJson || '{}')
     const p = TOOL_PHRASES.get(name)
-    if (p) return `${p.icon} ${p.doing}…${p.detail ? ` ${p.detail(args)}` : ''}`
+    if (p) return `${p.doing}…${p.detail ? ` ${p.detail(args)}` : ''}`
   } catch { /* 引数が壊れていてもラベルは出す */ }
   // W-101: 表に無い道具（例: create_directory）を AI が呼ぶと、英語の内部名がそのまま出ていた。
   // Claude 側（claudeMode.ts の claudeToolLabel 既定枝）と同じ「🔧 作業しています…」に揃える。
-  return '🔧 作業しています…'
+  return '作業しています…'
 }
 
 /** 操作の対象（ファイル名・コマンド等）をこの長さで切る。長いコマンドで画面が流れないように。 */
 export const TOOL_TARGET_MAX = 40
 
 /**
- * 「何の操作だったか」の1行（例: `✏️ ファイルの保存（server.js）`）。
+ * 「何の操作だったか」の1行（例: `ファイルの保存（server.js）`）。
  *
  * 実行できなかった操作を利用者に伝えるために使う。見出し（`toolStatusLabel`）と
  * **同じ表・同じ絵文字**から作るので、成功した行と並べても読み方が変わらない。
@@ -474,14 +466,14 @@ export function toolActionName(name: string, argsJson: string): string {
   // その行がここを通って「⚠️ 実行できなかった操作… ・🔧 create_directory」と出ていた。
   // 仕様は「利用者向けの日本語。内部用語を書かないこと」。claudeMode.ts の
   // 『🔧 作業しています…』と同じ考えで、日本語の汎用文言へ丸める。
-  if (!p) return '🔧 その他の操作'
+  if (!p) return 'その他の操作'
   let target = ''
   try {
     const args = JSON.parse(argsJson || '{}')
     target = p.target ? String(p.target(args) ?? '').trim() : ''
   } catch { /* 引数が壊れていても、何の操作かは伝える */ }
   if (target.length > TOOL_TARGET_MAX) target = target.slice(0, TOOL_TARGET_MAX) + '…'
-  return target ? `${p.icon} ${p.noun}（${target}）` : `${p.icon} ${p.noun}`
+  return target ? `${p.noun}（${target}）` : p.noun
 }
 
 /** 実行できなかった操作を画面に並べる上限。これを超えたぶんは件数だけ伝える。 */
@@ -502,11 +494,11 @@ export const UNEXECUTED_LIST_MAX = 5
  */
 export function unexecutedToolsNote(actions: readonly string[]): string {
   const list = (actions ?? []).map(a => String(a ?? '').trim()).filter(Boolean)
-  if (!list.length) return '⚠️ 実行できなかった操作があります。' // 名前が分からないときも黙らない
+  if (!list.length) return '実行できなかった操作があります。' // 名前が分からないときも黙らない
   const shown = list.slice(0, UNEXECUTED_LIST_MAX)
   const rest = list.length - shown.length
   return [
-    `⚠️ 実行できなかった操作があります（${list.length}件）。`,
+    `実行できなかった操作があります（${list.length}件）。`,
     ...shown.map(a => `　・${a}`),
     ...(rest > 0 ? [`　・ほか ${rest}件は省略しました。`] : []),
   ].join('\n')
@@ -530,7 +522,7 @@ export function condenseReasoning(text: string): string {
   let capped = false
   if (result.length > CAP) { result = result.slice(0, CAP).trim() + '…'; capped = true }
   if (looped || capped) {
-    result = '（モデルが本文ではなく思考過程のみを返しました。同じ内容の繰り返しや長すぎる表示を避けるため、要約して表示します）\n\n' + result
+    result = '（モデルが思考過程だけを返したため、要約を表示します）\n\n' + result
   }
   return result
 }
@@ -599,13 +591,10 @@ export function claimsFileChange(text: string | null | undefined): boolean {
  *
  * **黙って成功に見せない。** 直し方（やり直す・モデルを変える）まで書く。
  *
- * @param currentModel このターンで実際に使ったモデルID（W-47）。既定モデル（Kimi K2.7 Code）を
- *   使っている最中に「Kimi K2.7 Code に切り替えて」と出すと「もう選んでいるのに」と迷わせるので、
- *   そのときは名前を出さず「ツールを使える別のモデル」とだけ言う。
+ * @param currentModel いまは文に使わない（モデル名を出さず「別のモデル」と言うため。呼び出し側の互換のために残す）。
  */
 export function unexecutedChangeWarning(claims: boolean, wrote: boolean, currentModel?: string): string | null {
   if (!claims || wrote) return null
-  const alreadyDefault = currentModel === DEFAULT_MODEL
   // ── 矛盾に見えないように書く（2026-08-19 実機・Ryosuke 報告）──────────
   // AI が「✏️ style.css を保存しました」と書いた直後に「変更されていません」と
   // 出るため、**どちらが本当か分からない**という見え方になっていた。
@@ -615,10 +604,7 @@ export function unexecutedChangeWarning(claims: boolean, wrote: boolean, current
   // 「保存しました」で既に使っている「」を重ねる代わりに、行を分けて強調する。
   // 2026-10-14 実機（0.6.21-rc.2）: AI が書いたのは「作成しました」なのに「保存しました」と引用していた。
   // AI の言葉を決め打ちで引用しない。文の途中の改行もやめた（掟5: 画面の文は短く）。
-  return '⚠️ AI は変更したと書いていますが、ファイルは書き換えられていません（Koto が確かめました）。\n'
-    + 'もう一度「実際に変更して」と伝えるか、上のモデル選択を'
-    + (alreadyDefault ? 'ツールを使える別のモデルに' : '「Kimi K2.7 Code」などに')
-    + '切り替えてからお試しください。'
+  return 'AI は変更したと書いていますが、ファイルは変わっていません。再度「実際に変更して」と伝えるか、別のモデルに切り替えてください。'
 }
 
 /**
@@ -634,18 +620,13 @@ export function unexecutedChangeWarning(claims: boolean, wrote: boolean, current
  *
  * @param sawMarkup 本文にテキスト形式のツール呼び出しがあったか
  * @param usedTools このターンで実際にツールを実行したか
- * @param currentModel このターンで実際に使ったモデルID（W-47。unexecutedChangeWarning と同じ理由）。
+ * @param currentModel いまは文に使わない（unexecutedChangeWarning と同じ）。
  */
 export function unexecutedToolWarning(sawMarkup: boolean, usedTools: boolean, currentModel?: string): string | null {
   if (!sawMarkup || usedTools) return null
-  const alreadyDefault = currentModel === DEFAULT_MODEL
   // W-48: 強調したい文（上の説明どおりには変わっていません。）を「**」で囲んでいたが、
   // 吹き出しはマークダウンを解釈しないため記号がそのまま出ていた。「**」を外し、行を分ける。
-  return '⚠️ このモデルはファイルの書き換えを実行できませんでした。\n'
-    + '上の説明どおりには変わっていません。\n'
-    + 'モデルを'
-    + (alreadyDefault ? 'ツールを使える別のもの' : '「Kimi K2.7 Code」などツールを使えるもの')
-    + 'に切り替えて、もう一度お試しください。'
+  return 'このモデルはファイルを書き換えられませんでした。説明どおりには変わっていません。別のモデルに切り替えてください。'
 }
 
 /**

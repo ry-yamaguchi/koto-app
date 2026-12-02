@@ -15,7 +15,9 @@ export type UiEvent =
   | { kind: 'session'; sessionId: string }
   | { kind: 'text'; text: string }
   | { kind: 'tool'; name: string; detail: string }
-  | { kind: 'result'; costUsd: number; durationMs: number; isError: boolean }
+  // totalCostUsd は会話の合計（SDK の total_cost_usd そのまま。resume すると保存された合計から続く）。その回の額ではない。
+  // sessionId は result の session_id。resumedFrom は、その回で resume に渡した番号（新しい会話・やり直しの回は null。agent.ts が付ける）。
+  | { kind: 'result'; totalCostUsd: number; sessionId: string | null; resumedFrom: string | null; durationMs: number; isError: boolean }
   | { kind: 'error'; message: string }
   // C2b: open_preview ツールの副作用通知。mapSdkMessage からではなく、MCPツールのハンドラ実行時に
   // ipc/claude.ts が発行する（renderer は従来の open_preview ツールと同じ処理で既定ブラウザを開く）
@@ -77,11 +79,11 @@ export function describeAssistantError(code: string): string {
     // W-11: 登録画面の呼び名「Claude Console（platform.claude.com）」に揃える。
     // 判定は「請求設定に問題」の部分文字列で行うため、その部分は変えない。
     billing_error: '請求設定に問題があります。Claude Console（platform.claude.com）を確認してください。',
-    rate_limit: 'リクエストが多すぎます。しばらく待ってからもう一度お試しください。',
-    overloaded: 'Anthropic側が混雑しています。しばらく待ってからもう一度お試しください。',
+    rate_limit: 'リクエストが多すぎます。しばらく待って、再度お試しください。',
+    overloaded: 'Anthropic側が混雑しています。しばらく待って、再度お試しください。',
     invalid_request: 'リクエストが不正です。',
-    model_not_found: '指定したモデルが見つかりません。',
-    server_error: 'Anthropic側でエラーが発生しました。しばらく待ってからもう一度お試しください。',
+    model_not_found: '選んだモデルが見つかりません。',
+    server_error: 'Anthropic側でエラーが発生しました。しばらく待って、再度お試しください。',
     max_output_tokens: '出力の上限に達したため打ち切られました。',
   }
   // 表に無い区分（unknown・account_on_hold・verification_required・cloud_credential_error と、SDK が後から足すもの）は一般の文にする。
@@ -134,7 +136,7 @@ function errorStringsOf(errors: unknown[]): string[] {
 export function resultErrorMessage(subtype: unknown, resultText: unknown): string {
   const original = [typeof subtype === 'string' ? subtype : '', typeof resultText === 'string' ? resultText.trim() : '']
     .filter(Boolean).join(' / ')
-  return withFailureDetail('Claude の処理がエラーで終わりました。', original)
+  return withFailureDetail('Claude の処理が失敗しました。', original)
 }
 
 /**
@@ -198,7 +200,9 @@ export function mapSdkMessage(msg: unknown): UiEvent[] {
       }
       events.push({
         kind: 'result',
-        costUsd: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : 0,
+        totalCostUsd: typeof m.total_cost_usd === 'number' ? m.total_cost_usd : 0,
+        sessionId: typeof m.session_id === 'string' && m.session_id ? m.session_id : null,
+        resumedFrom: null,
         durationMs: typeof m.duration_ms === 'number' ? m.duration_ms : 0,
         isError,
       })

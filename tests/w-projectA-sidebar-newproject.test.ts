@@ -13,7 +13,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 //     直下のファイルは、isInPublishDir だけでは「公開されない側」に誤判定されていた
 //     （すでに「公開されるもの」に並んでいるのに「🌐 公開するものへ移動」が出ていた）。
 //  C. W-69: projectDeleteBlockOf(...) !== null（teardown/projectDeletePlan.ts。段階3A で Sidebar.tsx の「止めるかを返すだけの薄い関数」から移し、3A-5b でその関数を消した）。専有型（sakura-apprun-dedicated）の
-//     資源（公開記録・クラスタ／ASG／LB）が残っている間は、「公開も一緒に破棄する」の
+//     資源（公開記録・クラスタ／ASG／LB）が残っている間は、「公開を停止し削除する」の
 //     チェックの有無に関わらずプロジェクト削除そのものを止める（先に専有型タブの⑥で片づけさせる）。
 //     2026-09-27 の再検分で、公開記録（publish.targets）だけでは (a)📡一覧でアプリだけ
 //     破棄した後 (b)クラスタだけ作ってまだ公開していない、の2つを見落とすと指摘され、
@@ -331,7 +331,7 @@ describe('ProjectDeleteDialog.tsx の配線（W-69・2026-09-27再検分）: 専
 
   it('専有型の記録は、開いたときに材料を読む関数（projectDeleteFacts.ts）が apprunDedicated.state を読んで facts.dedicated に入れ、ダイアログはその材料を 1 回だけ読む', () => {
     expect(factsSrc).toContain('window.electronAPI.apprunDedicated.state(dir)')
-    expect(factsSrc).toMatch(/return \{ targets, unreadable, unconfirmed, dedicated, placements, running, sharedLeftover, sharedRegistry, twins \}/)
+    expect(factsSrc).toMatch(/return \{ targets, unreadable, unconfirmed, dedicated, placements, placementsRead, running, sharedLeftover, sharedRegistry, twins \}/)
     expect(dialogSrc).toContain('readProjectDeleteFacts(projectDir)')
     expect(dialogSrc.match(/readProjectDeleteFacts\(projectDir\)/g)).toHaveLength(1)
     expect(dialogSrc).toContain('.then(f => { if (!cancelled) setFacts(f) })')
@@ -370,7 +370,7 @@ describe('ProjectDeleteDialog.tsx の配線（W-69・2026-09-27再検分）: 専
   // 行き止まりにしないよう、出口（📡 の「一覧から削除」）も、止める文に添える。T094（3A-5b）: その文は 1 か所（projectDeletePlan.ts の projectDeleteBlockNote）にまとまり、
   // alert の写しは無くなった（赤字と警告ダイアログの 2 か所に同じ長文を書いていた）。
   it('★★ T094: 止める文は projectDeleteBlockNote の 1 か所。旧い長い文（括弧の状況説明・「専有型（さくらのAppRun 専有型）」）はどこにも無い', () => {
-    const hint = '手順6の削除ボタンが出ていないときは、📡 公開したもの一覧の「一覧から削除」でその行を消してください。'
+    const hint = 'ボタンが出ていないときは、📡 公開したもの一覧の「一覧から削除」で記録を消去してください。'
     expect(planSrc.split(hint).length - 1, '新しい文は projectDeletePlan.ts に 1 か所').toBe(1)
     expect(dialogSrc, 'ダイアログは文を自分では書かない').not.toContain('一覧から削除')
     expect(sidebarSrc).not.toContain('一覧から削除')
@@ -394,7 +394,7 @@ describe('ProjectDeleteDialog.tsx の配線（W-69・2026-09-27再検分）: 専
 describe('remainingPlacementsNote（W-22）: 保存場所が残ることを伝える文。名前の重複を除く', () => {
   it('保存場所が1つなら、そのまま名前と「月額495円」を出す', () => {
     const note = remainingPlacementsNote([{ bucket: 'koto-data' }])
-    expect(note).toContain('保存場所「koto-data」')
+    expect(note).toContain('保存場所『koto-data』')
     expect(note).toContain('月額495円・税込')
     expect(note).not.toContain('1つにつき')
   })
@@ -402,13 +402,13 @@ describe('remainingPlacementsNote（W-22）: 保存場所が残ることを伝�
   it('同じ保存場所をプレフィックス違いで2件持っていても、名前は1回だけ出す', () => {
     const note = remainingPlacementsNote([{ bucket: 'koto-data' }, { bucket: 'koto-data' }])
     // 名前が2回並ばない（「koto-data・koto-data」にならない）。
-    expect(note).toContain('保存場所「koto-data」')
+    expect(note).toContain('保存場所『koto-data』')
     expect(note.match(/koto-data/g)?.length).toBe(1)
   })
 
   it('別々の保存場所が2つ以上あるときは、名前を並べたうえで「1つにつき」と明記する（合算はしない）', () => {
     const note = remainingPlacementsNote([{ bucket: 'koto-data' }, { bucket: 'other-bucket' }])
-    expect(note).toContain('保存場所「koto-data・other-bucket」')
+    expect(note).toContain('保存場所『koto-data』『other-bucket』')
     expect(note).toContain('1つにつき月額495円・税込')
   })
 })
@@ -433,16 +433,13 @@ describe('cleanRemoteError（W-59・初回案内の接続テストが通る形�
 // ─────────────────────────────────────────────────────────────────
 
 describe('newProjectHeaderNote / newProjectSubmitLabel（W-70・2026-09-27）: まっさらは AI に頼まない', () => {
-  it('まっさらは、キーの有無に関わらず「空で始めます」', () => {
-    // 2026-10-09 画面の文を短くする（T125）: 「あとからチャットで頼めます」は、下の説明（「あとからAIチャットで…頼んでください」）と重なるので外した。
-    expect(newProjectHeaderNote('blank', true)).toBe('空で始めます')
-    expect(newProjectHeaderNote('blank', false)).toBe('空で始めます')
-  })
-
-  it('まっさら以外は、これまでどおりキーの有無で分かれる', () => {
-    expect(newProjectHeaderNote('site', true)).toBe('作成後、チャットでAIが初期ファイルを作ります')
-    expect(newProjectHeaderNote('site', false)).toBe('フォルダと雛形を作成します')
-    expect(newProjectHeaderNote('app', true)).toBe('作成後、チャットでAIが初期ファイルを作ります')
+  it('見出しの下の説明は、まっさらもキーの有無も関わらず出さない（作成ボタンと下の案内が言っている）', () => {
+    // 2026-12-01 画面の文の見直し: ボタンが「✨ AIで作成」「フォルダを作成」と言うので、見出しの下の文は空にした。
+    expect(newProjectHeaderNote('blank', true)).toBe('')
+    expect(newProjectHeaderNote('blank', false)).toBe('')
+    expect(newProjectHeaderNote('site', true)).toBe('')
+    expect(newProjectHeaderNote('site', false)).toBe('')
+    expect(newProjectHeaderNote('app', true)).toBe('')
   })
 
   it('作成ボタン: まっさらはキーがあっても「フォルダを作成」（AIを呼ばない実際の動きと合わせる）', () => {

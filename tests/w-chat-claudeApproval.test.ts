@@ -35,7 +35,7 @@ describe('W-18: makeCanUseTool（Claude経路）は writeMode を見て承認を
     const p = canUseTool('Write', { file_path: `${WRITE_ROOT}/index.html`, content: '<html></html>' }, {} as any)
     // 駐機が実際に積まれている（label は approvalPlan.ts の planApproval の文面・W-41）。
     expect(listPending().length).toBe(1)
-    expect(listPending()[0].label).toBe('✏️ ファイルの保存（index.html）')
+    expect(listPending()[0].label).toBe('ファイルの保存（index.html）')
     expect(listPending()[0].dir).toBe(SCOPE_DIR) // ChatPanel.tsx の pendingApprovals は dir===projectDir で絞り込む
     expect(answerApproval(listPending()[0].id, true)).toBe(true)
     expect(await p).toEqual({ behavior: 'allow' })
@@ -53,7 +53,7 @@ describe('W-18: makeCanUseTool（Claude経路）は writeMode を見て承認を
   it('毎回確認（confirm）の Edit は「✏️ ファイルの編集」の文面で駐機する', async () => {
     const canUseTool = makeCanUseTool(SCOPE_DIR, WRITE_ROOT, 'confirm', 't-4')
     const p = canUseTool('Edit', { file_path: `${WRITE_ROOT}/app.js`, old_string: 'a', new_string: 'b' }, {} as any)
-    expect(listPending()[0].label).toBe('✏️ ファイルの編集（app.js）')
+    expect(listPending()[0].label).toBe('ファイルの編集（app.js）')
     answerApproval(listPending()[0].id, true)
     await p
   })

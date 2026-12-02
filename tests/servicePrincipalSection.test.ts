@@ -39,10 +39,11 @@ const flat = (html: string) => html.replace(/\s+/g, '')
 describe('ServicePrincipalSection: 見た目', () => {
   it('見出し・入力欄のラベル・1行の説明・「詳しい手順を見る」（(A)/(B)・ロール名のコピー）が出る', () => {
     const html = render(fakeState().sp)
-    expect(html).toContain('手順2 サービスプリンシパルの用意（最初の一度だけ手作業）')
+    expect(html).toContain('手順2 サービスプリンシパルの用意')
+    expect(html).not.toContain('最初の一度だけ手作業')
     expect(html, '旧い丸数字の見出しが戻っている').not.toContain('② サービスプリンシパルの用意')
     expect(html).toContain('サービスプリンシパルのリソースID（12桁）')
-    expect(html).toContain('コントロールパネルで一度だけ作ります。作り方は「詳しい手順を見る」。')
+    expect(html).toContain('コントロールパネルで作成します。使い回せます。')
     expect(html).toContain('詳しい手順を見る')
     expect(html).toContain('(A) サービスプリンシパルを作る')
     expect(html).toContain('(B) そのサービスプリンシパルにロールを付ける')
@@ -53,31 +54,31 @@ describe('ServicePrincipalSection: 見た目', () => {
 
   it('★ 使い回せることは、実測の裏づけつきで言い切る（「想定」へ戻さない）', () => {
     const html = flat(render(fakeState().sp))
-    expect(html).toContain(flat('さくら側のサービスプリンシパルは使い回せます（さくらのクラウドの「プロジェクト」のリソースで、Koto のプロジェクトとは別のものです。同じものでクラスタを2回作れたことを確かめています）。前のプロジェクトで使った ID があれば、ここに入れておきます。'))
+    expect(html).toContain(flat('使い回せます。'))
     expect(html).not.toContain('使い回せる想定')
     expect(html).not.toContain('エラーになったときは、コントロールパネルで確かめてください')
   })
 
-  it('欄の値の形の表示: 12桁の数字なら「形は合っています」、そうでなければ「違うようです」、空なら何も出さない', () => {
-    expect(render(fakeState({ resourceId: ID_A }).sp)).toContain('✓ 形は合っています（12桁の数字）')
-    expect(render(fakeState({ resourceId: '12345' }).sp)).toContain('⚠️ 違うようです（12桁の数字ではありません）')
+  it('欄の値の形の表示: 12桁の数字なら「12桁の数字です」、そうでなければ「12桁の数字ではありません」、空なら何も出さない', () => {
+    expect(render(fakeState({ resourceId: ID_A }).sp)).toContain('12桁の数字です')
+    expect(render(fakeState({ resourceId: '12345' }).sp)).toContain('12桁の数字ではありません')
     const empty = render(fakeState({ resourceId: '' }).sp)
-    expect(empty).not.toContain('形は合っています')
-    expect(empty).not.toContain('違うようです')
+    expect(empty).not.toContain('12桁の数字です')
+    expect(empty).not.toContain('12桁の数字ではありません')
   })
 
   it('候補が1つなら、欄にその ID が入り、前のプロジェクト名つきの一文と「新しく作る」リンクが出る', () => {
     const html = render(fakeState({ resourceId: ID_A, spCandidates: [A] }).sp)
     expect(html).toContain(`value="${ID_A}"`)
-    expect(html).toContain('前のプロジェクト（Landingtest）で使った ID を入れました。違うときは書き換えてください。')
+    expect(html).toContain('前のプロジェクト「Landingtest」で使った ID を入れました。')
     expect(html).toContain(`href="${SERVICE_PRINCIPALS_URL}"`)
   })
 
   it('保存に失敗したときの知らせは、渡されたものを手順2の欄の下（詳しい手順の前）に出す。無ければ何も出さない', () => {
-    const warn = createElement('p', null, '⚠️ 残せませんでした')
+    const warn = createElement('p', null, '残せませんでした')
     const html = render(fakeState({ idSaveWarning: warn }).sp)
-    expect(html).toContain('⚠️ 残せませんでした')
-    expect(html.indexOf('⚠️ 残せませんでした')).toBeLessThan(html.indexOf('詳しい手順を見る'))
+    expect(html).toContain('残せませんでした')
+    expect(html.indexOf('残せませんでした')).toBeLessThan(html.indexOf('詳しい手順を見る'))
     expect(render(fakeState().sp)).not.toContain('残せませんでした')
   })
 })

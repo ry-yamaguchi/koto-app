@@ -41,7 +41,7 @@ describe('★★★ 状態欄の deploy_error: 一文は「公開した版の記
   it('記録が「有効」なら一文が出る。フォームのチェックを外しても消えない', async () => {
     const m = await openFailed(true)
     expect(m.count(HEALTH_CHECK_ALSO_SENTENCE)).toBe(1)
-    expect(m.setCheckbox('ヘルスチェックを有効にする', false)).toBe(true)
+    expect(m.setCheckbox('有効にする', false)).toBe(true)
     await settle()
     expect(m.count(HEALTH_CHECK_ALSO_SENTENCE), 'チェックを外したら説明が変わった').toBe(1)
     m.unmount()
@@ -49,7 +49,7 @@ describe('★★★ 状態欄の deploy_error: 一文は「公開した版の記
   it('記録が「無効」なら一文は出ない。フォームのチェックを入れても出ない', async () => {
     const m = await openFailed(false)
     expect(m.has(HEALTH_CHECK_ALSO_SENTENCE)).toBe(false)
-    expect(m.setCheckbox('ヘルスチェックを有効にする', true)).toBe(true)
+    expect(m.setCheckbox('有効にする', true)).toBe(true)
     await settle()
     expect(m.has(HEALTH_CHECK_ALSO_SENTENCE), 'チェックを入れたら説明が変わった').toBe(false)
     m.unmount()
@@ -57,7 +57,7 @@ describe('★★★ 状態欄の deploy_error: 一文は「公開した版の記
   it('公開し直して記録が変わったら、説明もその記録に従う（無効→有効にして公開）', async () => {
     const m = await openFailed(false)
     expect(m.has(HEALTH_CHECK_ALSO_SENTENCE)).toBe(false)
-    expect(m.setCheckbox('ヘルスチェックを有効にする', true)).toBe(true)
+    expect(m.setCheckbox('有効にする', true)).toBe(true)
     await settle()
     expect(m.has(HEALTH_CHECK_ALSO_SENTENCE), '公開する前は記録のまま').toBe(false)
     world.publishReply = { ok: true, projectId: 'prj_test1', deploymentId: 'dpl_x', deployState: 'error', readyState: 'ERROR', errorCode: 'deploy_error' }
@@ -70,7 +70,7 @@ describe('★★★ 状態欄の deploy_error: 一文は「公開した版の記
   })
   it('★ 状態欄は記録の値（recordedHcEnabled）を渡す（フォームの hcEnabled を渡さない）', () => {
     const panel = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components/HanamiiPanel.tsx'), 'utf-8')
-    expect(panel).toContain('describeErrorCode(status.errorCode, { healthCheckEnabled: recordedHcEnabled })')
+    expect(panel).toContain('describeErrorCode(status?.errorCode, { healthCheckEnabled: recordedHcEnabled })')
     expect(panel).not.toContain('{ healthCheckEnabled: hcEnabled }')
   })
 })

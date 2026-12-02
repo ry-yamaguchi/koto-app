@@ -98,14 +98,14 @@ describe('📚 資料の置き場所と文言', () => {
     expect(s).not.toContain('手順4 このプロジェクトで使う')
     expect(s).not.toContain('このプロジェクトのチャットで資料を使う\n')
     // **機能が消えたと思わせない**（W-84・2026-09-27 決定: 実物の場所どおりに言い換え）
-    expect(s).toContain('チャットの入力欄のすぐ上の「📚 資料を使う／使わない」')
+    expect(s).toContain('チャット入力欄の上の「📚 資料を使う／使わない」')
   })
 
   it('切替はチャットに置き、資料が無ければ押しても黙らない', () => {
     const s = read('src/renderer/components/ChatPanel.tsx')
     expect(s).toContain("{ragEnabled ? '📚 資料を使う' : '📚 資料を使わない'}")
     // 0件のときは切り替えずに知らせる（押しても何も起きないボタンにしない）
-    expect(s).toContain('まだ資料が登録されていません')
+    expect(s).toContain('資料がありません。右上の 📚 から登録してください。')
     expect(s).toContain("window.electronAPI.rag.list(apiKey, { pageSize: 1 })")
     // 書き込み口は共通（掟10）
     expect(s).toContain("import { saveRagSettings } from '../ragContext'")
@@ -154,7 +154,7 @@ describe('📚 資料の置き場所と文言', () => {
     expect(s).toContain('番目の区切り')
     expect(a).toContain('h.excerpt')
     // 見つからなかったことも、はっきり言う（回答だけ出すと効いたように見える）
-    expect(a).toContain('当てはまる資料は見つかりませんでした')
+    expect(a).toContain('該当する資料はありません')
     // 応答は前からこれを返していた。追加の呼び出しは増やさない
     expect(s.split('window.electronAPI.rag.chat(').length - 1).toBe(1)
     expect(s).not.toContain('window.electronAPI.rag.query(')

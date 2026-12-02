@@ -177,7 +177,8 @@ describe('設定画面のモデル選択に出す料金（priceLabel）', () => 
       const label = priceLabel(unknown)
       expect(label).not.toMatch(/[0-9０-９]/)
       expect(label).not.toContain('¥')
-      expect(label).toContain('料金表に無い')
+      expect(label).toContain('料金表になし') // 選択肢の中なので短く。くわしい説明は利用額の行と「単価について」が言う
+      expect(label).toContain('見積もり')
     }
   })
 

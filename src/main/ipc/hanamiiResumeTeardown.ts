@@ -34,7 +34,7 @@ async function runHanamiiResume(ctx: TeardownShellCtx<HanamiiAuth>): Promise<Han
   // 受け付けの印。無い・形が違う・別のプロジェクトのものなら、何も出さずに断る。**鍵の中**で読む（最初の破棄が書いている最中を見ない）。
   const mark = readHanamiiAcceptedMarkFs(projectDir)
   if (!mark || mark.projectId !== projectId) return { ok: false, message: HANAMII_RESUME_NO_MARK_MESSAGE }
-  ctx.progress('🗑 HANAMII の削除の続きを確かめています…')
+  ctx.progress('HANAMII の削除の続きを確認しています…')
   return continueAcceptedDeletion({
     ctx, client: new HanamiiClient({ token: auth.token }), projectId, mark,
     deleteJustSent: false, finalConfirm: false, stopOnReview: false, markFailure: null,

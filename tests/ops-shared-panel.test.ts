@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach, afterAll } 
 //   この画面が動かした操作の結果を二重に出さない／閉じている間に終わった公開の結果が、開き直すと出る。
 
 import { RT } from './appRunPanelRt'
+import { stripMarks } from '../src/shared/markText'
 
 vi.mock('react', async () => (await import('./appRunPanelRt')).reactModule())
 vi.mock('react/jsx-runtime', async () => (await import('./appRunPanelRt')).jsxRuntimeModule())
@@ -258,7 +259,7 @@ afterEach(() => {
 
 // 保存場所とレジストリが残った破棄の結果（警告の文は、画面が使う remainingCostWarning そのもの）
 const KEPT = { ok: true, executed: ['アプリを削除'], keptBucketName: 'koto-data-x', keptRegistryName: 'koto-reg', keptRegistryOrigin: 'owned', keptRegistryUsers: [] as string[], message: '保存場所にあった、このプロジェクトのデータを削除しました。' }
-const keptWarning = () => costMod.remainingCostWarning({ deleteRegistry: false, registryName: 'koto-reg', keptBucketName: 'koto-data-x' }) as string
+const keptWarning = () => stripMarks(costMod.remainingCostWarning({ deleteRegistry: false, registryName: 'koto-reg', keptBucketName: 'koto-data-x' }) as string)
 // 警告の無い破棄の結果。**警告つきの結果（KEPT）は、画面が出しても「見た」と伝えない**（上部の「結果を確認しました」まで残す・
 // 2026-09-30 検分）ので、「見たと伝わる／出し直さない」を確かめるテストは、警告の無い結果で行う。
 const PLAIN_DELETED = { ok: true, executed: ['アプリを削除'], keptBucketName: null, message: '破棄が終わりました（テスト用）' }
@@ -409,23 +410,23 @@ describe('開き直したとき: 終わっていれば、結果と警告が出�
     await settle()
     expect(v.text()).toContain('最小スケールを選ぶ段階で止まりました')
     expect(v.text()).not.toContain('起動のしかた') // 0.6.21（作者の決定 2026-10-01）: 「起動のしかた」は「最小スケール」に揃えた。直す前の言い方は戻さない
-    expect(v.text()).toContain('もう一度「公開する」を押してください')
+    expect(v.text()).toContain('「🚀 公開する（更新）」を押すと、再設定できます。')
     expect(v.text(), '失敗と言っている').not.toContain('失敗しました')
     // 選ぶ画面（確認を通らずに公開を呼び直す口）は開き直しでは出さない
     expect(v.text()).not.toContain('Koto の設定で公開する')
     expect(log.cloud).not.toContain('apply')
   })
 
-  it('起動を確認できなかった公開は、回復の導線（↻ 更新・AIに調べてもらう）まで続きから出る', async () => {
+  it('起動を確認できなかった公開は、回復の導線（↻ 更新・AIに確認）まで続きから出る', async () => {
     mainRun(DIR, '公開', 'sakura-apprun', 'cloud:apply', {
       ok: false, message: 'アプリの起動を確認できていません', hint: 'app-unhealthy', pending: true,
       logUrl: 'https://secure.sakura.ad.jp/cloud/logs', askAi: '起動しないので相談',
     })
     const v = mountPanel()
     await settle()
-    expect(v.text()).toContain('アプリの起動をまだ確認できていません')
+    expect(v.text()).toContain('公開は完了しています。少し待って「↻ 更新」を押してください。')
     expect(v.text()).toContain('↻ 更新')
-    expect(v.text()).toContain('AIに調べてもらう')
+    expect(v.text()).toContain('AIに確認')
     expect(v.text()).toContain('さくらのコントロールパネルでログを見る')
   })
 })
@@ -624,7 +625,7 @@ describe('別の公開先・別のプロジェクト（掟11）', () => {
     mainStart(DIR, '公開', 'vercel', 'vercel:publish', '☁ Vercel へアップロードしています（3/10）')
     const v = mountPanel()
     await settle()
-    expect(v.text()).toContain('このプロジェクトでは別の操作（公開）が進んでいます')
+    expect(v.text()).toContain('別の操作（公開）が進んでいます')
     expect(v.text(), '別の公開先の進み具合を出している').not.toContain('Vercel へアップロード')
     expect(v.text(), '別の公開先の操作なのに、この画面の進み具合の枠が出ている').not.toContain('公開が進んでいます')
     expect(v.button('🚀 公開する').props.disabled).toBe(true)
@@ -968,7 +969,7 @@ describe('この画面が動かした操作', () => {
     await pressTeardownAndConfirm(v)
     // 破棄の結果は共通の結果欄（SharedTeardownResultView）で描く。警告（月額が続く）は、本文に混ぜず黄色の知らせの枠に出る。
     const t = v.text()
-    expect(t).toContain('✅ 破棄しました')
+    expect(t).toContain('破棄しました')
     expect(t).toContain('データの保存場所『koto-data-x』')
     expect(t).toContain('課金は続きます')
     expect(t, '返り値で出した結果を前の結果として出し直している').not.toContain('破棄の結果')

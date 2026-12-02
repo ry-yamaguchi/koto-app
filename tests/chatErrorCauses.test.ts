@@ -11,21 +11,19 @@ import { describeSakuraError } from '../src/main/ipc/sakura'
 // チャットの失敗の文を、原因ごとに分ける。回線が切れただけで英語の生文と「キーを確認」の案内が出ていた。
 // 実際に届く形の message で、文を完全一致で固定する。
 
-const CONNECTION = 'インターネットに接続できませんでした。接続を確かめてから、もう一度送信してください。'
-const FORBIDDEN = 'APIキーに、この操作の権限がありませんでした（403）。認証情報（🔑）でキーを確かめるか、別のモデルを選んでください。'
-const NOT_FOUND = '選んでいるモデルが見つかりませんでした（404）。モデルを選び直してから、もう一度送信してください。'
-const SERVER = 'AI のサービス側で一時的な問題が起きています。しばらく待ってから、もう一度送信してください。'
-const CLAUDE = 'Claude が正常に動きませんでした。Koto を再起動してから、もう一度送信してください。'
-// 共通の層（shared/failureText.ts）の文を、チャットの言い方（もう一度送信してください）にしたもの
-const TIMEOUT = '時間内に返事がありませんでした。混み合っているかもしれません。少し待ってから、もう一度送信してください。'
-const TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確かめてください。'
+const CONNECTION = 'インターネットに接続できませんでした。接続を確認し、再度送信してください。'
+const FORBIDDEN = 'APIキーにこの操作の権限がありません（403）。認証情報（🔑）でキーを確認するか、別のモデルを選んでください。'
+const NOT_FOUND = '選んだモデルが見つかりません（404）。モデルを選び直して再度送信してください。'
+const SERVER = 'AI のサービス側で一時的な問題が起きています。しばらく待って、再度送信してください。'
+const CLAUDE = 'Claude が正常に動きませんでした。Koto を再起動して、再度送信してください。'
+// 共通の層（shared/failureText.ts）の文を、チャットの言い方（再度送信してください）にしたもの
+const TIMEOUT = '時間内に返事がありませんでした。少し待って、再度送信してください。'
+const TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確認してください。'
 const CLAUDE_KEY_401 =
-  'Claude のAPIキーが認証されませんでした（401）。キーが期限切れ・失効した可能性があります。\n\n' +
-  '🔑 メニュー「Koto」→「認証情報（APIキー）…」（⇧⌘,）で「Claude」のキーを確認し、\n' +
-  'うまくいかない場合は Claude Console（platform.claude.com）でキーを再発行して入れ直してください。\n' +
-  '（「🔌 接続テスト」で有効かどうか確認できます）'
+  'Claude のAPIキーが認証されませんでした（401）。認証情報で「Claude」のキーを確認し、「🔌 接続テスト」を押してください。' +
+  '直らなければ、Claude Console（platform.claude.com）でキーを再発行して入れ直してください。'
 const FALLBACK_SAKURA = (msg: string): string =>
-  `エラー: ${msg}\n\n💡 うまくいかないときは: もう一度送信するか、認証情報（🔑）でAPIキーと利用上限を確認してください。`
+  `エラー: ${msg}\n\nうまくいかないときは: 再度送信するか、認証情報（🔑）でAPIキーと利用上限を確認してください。`
 const SDK_PATH = '/Applications/Koto.app/Contents/Resources/app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk/cli.js'
 
 const ENGINES = ['sakura', 'claude'] as const
@@ -112,7 +110,7 @@ describe('formatChatError - 時間切れ・安全な接続', () => {
   })
 
   it('★ 文は共通の層（failureText）の文に、チャットの言い方を渡したものと同じ', () => {
-    const chat = { readOnly: true, tail: 'もう一度送信してください' }
+    const chat = { readOnly: true, tail: '再度送信してください' }
     expect(fmt('Request timed out.')).toBe(splitFailureDetail(failureText('Request timed out.', chat)).text)
     expect(fmt('net::ERR_CERT_AUTHORITY_INVALID')).toBe(splitFailureDetail(failureText('net::ERR_CERT_AUTHORITY_INVALID', chat)).text)
     expect(fmt('Connection error.')).toBe(splitFailureDetail(failureText('Connection error.', chat)).text)
@@ -136,13 +134,14 @@ describe('formatChatError - 時間切れ・安全な接続', () => {
   })
 
   it('★ 日本語を含む文は、時間切れの判定にかけない（受け皿のまま）', () => {
+    // 日本語を含む文は、時間切れの文にならず、そのまま出る（「エラー: 」も案内の行も付けない）
     for (const msg of ['時間切れの文: The operation was aborted due to timeout という文', 'Request timed out. をお知らせします']) {
-      expect(fmt(msg)).toBe(FALLBACK_SAKURA(msg))
+      expect(fmt(msg)).toBe(msg)
     }
   })
 
   it('★ 順序: 429・会話が長すぎる・401 は、時間切れより先（既存の文のまま）', () => {
-    expect(fmt('429 Too Many Requests')).toBe('混み合っています。少し待ってから、もう一度送信してください。')
+    expect(fmt('429 Too Many Requests')).toBe('混み合っています。少し待って、再度送信してください。')
     expect(fmt('401 Unauthorized')).toContain('APIキーが認証されませんでした（401）')
   })
 
@@ -198,7 +197,7 @@ describe('formatChatError - 投げられた値（第3引数）の印を見る', 
     const e401 = Object.assign(new Error('401 Unauthorized'), { status: 401 })
     expect(fmt(e401.message, 'sakura', e401)).toContain('APIキーが認証されませんでした（401）')
     const e429 = Object.assign(new Error('429 Too Many Requests'), { status: 429 })
-    expect(fmt(e429.message, 'sakura', e429)).toBe('混み合っています。少し待ってから、もう一度送信してください。')
+    expect(fmt(e429.message, 'sakura', e429)).toBe('混み合っています。少し待って、再度送信してください。')
   })
 
   it('値が文字列でも壊れない（catch で受けたのが文字列のとき）', () => {
@@ -240,7 +239,8 @@ describe('日本語を含む文は、英語の語だけで回線断にしない�
     for (const engine of ENGINES) {
       it(`チャット ${engine}: ${msg}`, () => {
         expect(fmt(msg, engine)).not.toBe(CONNECTION)
-        expect(fmt(msg, engine)).toBe(engine === 'sakura' ? FALLBACK_SAKURA(msg) : `エラー: ${msg}\n\n💡 うまくいかないときは: もう一度送信するか、認証情報（🔑）でClaude のAPIキーを確認してください。`)
+        // 日本語の文は、そのまま出す（「エラー: 」も案内の行も付けない）
+        expect(fmt(msg, engine)).toBe(msg)
       })
     }
 
@@ -252,12 +252,12 @@ describe('日本語を含む文は、英語の語だけで回線断にしない�
   it('構造の印（code）があれば、日本語の文でも回線断（印は文面より先）', () => {
     const err = Object.assign(new Error('ネットワークが切れました network'), { code: 'ECONNREFUSED' })
     expect(fmt(err.message, 'sakura', err)).toBe(CONNECTION)
-    expect(splitFailureDetail(describeSakuraError(err)).text).toBe('インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。')
+    expect(splitFailureDetail(describeSakuraError(err)).text).toBe('インターネットに接続できませんでした。接続を確認し、再度お試しください。')
   })
 
   it('英語だけの同じ語は、従来どおり回線断', () => {
     expect(fmt('Docker network is unreachable')).toBe(CONNECTION)
-    expect(splitFailureDetail(describeSakuraError(new Error('Docker network is unreachable'))).text).toBe('インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。')
+    expect(splitFailureDetail(describeSakuraError(new Error('Docker network is unreachable'))).text).toBe('インターネットに接続できませんでした。接続を確認し、再度お試しください。')
   })
 })
 
@@ -362,15 +362,13 @@ describe('formatChatError - 分岐の順序', () => {
 
   it('401 は既存の文のまま（本文に network があっても）', () => {
     expect(fmt('401 Unauthorized ... network')).toBe(
-      'APIキーが認証されませんでした（401）。キーが期限切れ・失効した可能性があります。\n\n' +
-      '🔑 メニュー「Koto」→「認証情報（APIキー）…」（⇧⌘,）で「さくらのAI Engine」のキーを確認し、\n' +
-      'うまくいかない場合は さくらのAI Engine でキーを再発行して入れ直してください。\n' +
-      '（「🔌 接続テスト」で有効かどうか確認できます）',
+      'APIキーが認証されませんでした（401）。認証情報で「さくらのAI Engine」のキーを確認し、「🔌 接続テスト」を押してください。' +
+      '直らなければ、さくらのAI Engine でキーを再発行して入れ直してください。',
     )
   })
 
   it('429 は既存の文のまま', () => {
-    expect(fmt('429 Too Many Requests')).toBe('混み合っています。少し待ってから、もう一度送信してください。')
+    expect(fmt('429 Too Many Requests')).toBe('混み合っています。少し待って、再度送信してください。')
   })
 
   it('403 と 404 が両方出ていれば 403 を先に見る', () => {
@@ -393,13 +391,13 @@ describe('formatChatError - 状態番号で始まる失敗は、本文に networ
 describe('formatChatError - 受け皿は変わらない', () => {
   it('どれにも当たらない文は、原文＋キー確認の案内のまま（さくら）', () => {
     expect(fmt('something odd happened')).toBe(
-      'エラー: something odd happened\n\n💡 うまくいかないときは: もう一度送信するか、認証情報（🔑）でAPIキーと利用上限を確認してください。',
+      'エラー: something odd happened\n\nうまくいかないときは: 再度送信するか、認証情報（🔑）でAPIキーと利用上限を確認してください。',
     )
   })
 
   it('どれにも当たらない文は、原文＋キー確認の案内のまま（Claude）', () => {
     expect(fmt('something odd happened', 'claude')).toBe(
-      'エラー: something odd happened\n\n💡 うまくいかないときは: もう一度送信するか、認証情報（🔑）でClaude のAPIキーを確認してください。',
+      'エラー: something odd happened\n\nうまくいかないときは: 再度送信するか、認証情報（🔑）でClaude のAPIキーを確認してください。',
     )
   })
 })
@@ -460,20 +458,20 @@ describe('isConnectionFailure - 投げられた値から回線断を見分ける
   })
 })
 
-// 接続テスト（describeSakuraError）も、同じ共通の層（shared/failureText.ts）を通る。読み取りなので「もう一度お試しください」。
+// 接続テスト（describeSakuraError）も、同じ共通の層（shared/failureText.ts）を通る。読み取りなので「再度お試しください」。
 // 本物の例外の形での全部の表は tests/sakuraIpc.test.ts。ここは判定が同じ層を読んでいることを、チャットと並べて固定する。
 describe('describeSakuraError - 接続テストも同じ回線断の判定を使う', () => {
-  const OFFLINE = 'インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。'
-  const TIMEOUT_TEST = '時間内に返事がありませんでした。混み合っているかもしれません。少し待ってから、もう一度お試しください。'
-  const SERVER_TEST = 'さくらのAI Engine 側で一時的な問題が起きています。しばらく待ってから、もう一度お試しください。'
-  const NOT_FOUND_TEST = 'さくらのAI Engine からモデルの一覧を取得できませんでした（404）。しばらく待ってから、もう一度お試しください。'
+  const OFFLINE = 'インターネットに接続できませんでした。接続を確認し、再度お試しください。'
+  const TIMEOUT_TEST = '時間内に返事がありませんでした。少し待って、再度お試しください。'
+  const SERVER_TEST = 'さくらのAI Engine 側で一時的な問題が起きています。しばらく待ってから、再度お試しください。'
+  const NOT_FOUND_TEST = 'さくらのAI Engine からモデルの一覧を取得できませんでした（404）。しばらく待ってから、再度お試しください。'
 
   it('SDK の Connection error. は回線断の文（以前は「接続テストに失敗しました: Connection error.」）', () => {
     expect(splitFailureDetail(describeSakuraError({ message: 'Connection error.' })).text).toBe(OFFLINE)
   })
 
-  it('ECONNRESET は途中で切れた（時間内に返事がなかった）文', () => {
-    expect(splitFailureDetail(describeSakuraError({ code: 'ECONNRESET', message: 'x' })).text).toBe(TIMEOUT_TEST)
+  it('ECONNRESET は途中で切れた文（混み合っているとは言わない）', () => {
+    expect(splitFailureDetail(describeSakuraError({ code: 'ECONNRESET', message: 'x' })).text).toBe('通信が途中で切れました。少し待って、再度お試しください。')
   })
 
   it('401 は既存の文のまま', () => {
@@ -504,18 +502,18 @@ describe('describeSakuraError - 接続テストも同じ回線断の判定を使
 // Claude の文（接続テストの describeClaudeError・SDK の error 区分の describeAssistantError）も、
 // サービス側の問題・混雑には、さくら側・チャットと同じく「待ってから、もう一度」まで言う。
 describe('Claude の文 - サービス側の問題・混雑は次の一手まで言う', () => {
-  const NEXT = 'しばらく待ってから'
+  const NEXT = 'しばらく待って'
   it('describeAssistantError: server_error・overloaded・rate_limit', () => {
-    expect(describeAssistantError('server_error')).toBe('Anthropic側でエラーが発生しました。しばらく待ってからもう一度お試しください。')
+    expect(describeAssistantError('server_error')).toBe('Anthropic側でエラーが発生しました。しばらく待って、再度お試しください。')
     for (const code of ['server_error', 'overloaded', 'rate_limit']) {
       expect(describeAssistantError(code), code).toContain(NEXT)
-      expect(describeAssistantError(code), code).toContain('もう一度お試しください')
+      expect(describeAssistantError(code), code).toMatch(/再度お試しください|もう一度お試しください/)
     }
   })
 
   it('describeClaudeError: 500 番台', () => {
     for (const status of [500, 502, 503, 529]) {
-      expect(describeClaudeError(status), String(status)).toBe(`Anthropic 側で問題が発生しています（HTTP ${status}）。しばらく待ってから、もう一度お試しください。`)
+      expect(describeClaudeError(status), String(status)).toBe(`Anthropic 側で問題が発生しています（HTTP ${status}）。しばらく待って、再度お試しください。`)
     }
   })
 })

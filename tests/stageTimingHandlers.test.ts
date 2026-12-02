@@ -299,7 +299,7 @@ describe('★★ 手順8（apprunDedicated:publishApp）: 準備 → イメー�
     expect(sent[0]).toBe('クラスタの記録を確認しています…')
     expect(sent[sent.length - 1]).toBe('完了しました')
     expect(sent).toContain('ロードバランサのアドレスを取得しています…')
-    expect(sent).toContain('🩺 アプリが応答するか確かめています…')
+    expect(sent).toContain('アプリが応答するか確認しています…')
     for (const m of sent) expect(m).not.toMatch(/publish\.|stage/)
   })
 
@@ -325,7 +325,7 @@ describe('★★ 手順8（apprunDedicated:publishApp）: 準備 → イメー�
     h.routes = { ...PUBLISH_ROUTES, [LB_KEY]: { status: 200, body: { loadBalancerNodes: [] } } }
     const r = await handler('apprunDedicated:publishApp')(EVENT, dir, AUTH, APP_INPUT, { confirmed: true })
     expect(r.ok, JSON.stringify(r)).toBe(true)
-    expect(r.warnings.join('\n')).toContain('見つかりませんでした')
+    expect(r.warnings.join('\n')).toContain('まだ付いていません')
     // 時間は結果と記録には載る（かかった時間を見る）
     expect(r.stageTimings.stages.map((s: any) => s.stage)).toContain('publish.lb-address')
     expect((await getOps(dir)).last.result.extra.stageTimings).toEqual(r.stageTimings)
@@ -454,7 +454,7 @@ describe('★★ 手順6（apprunDedicated:teardown）: ok:true でも測れて�
     h.routes = { ...TEARDOWN_ROUTES, [LB_DELETE]: { status: 404, body: { title: 'not found' } }, [LB_LIST]: { status: 200, body: { loadBalancers: [] } } }
     const r = await handler('apprunDedicated:teardown')(EVENT, dir, AUTH, { confirmed: true })
     expect(r.ok).toBe(true)
-    expect(r.executed.join('\n')).toContain('既に存在しませんでした')
+    expect(r.executed.join('\n')).toContain('既にありませんでした')
     expect(Object.keys(saved().stages)).not.toContain('teardown.lb')
     expect(Object.keys(saved().stages).sort()).toEqual(['teardown.asg', 'teardown.cluster'])
     const est = await handler('stageTiming:estimates')()

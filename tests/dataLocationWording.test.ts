@@ -11,7 +11,7 @@ const countOf = (text: string, needle: string) => text.split(needle).length - 1
 
 const CASES = [
   { file: 'src/renderer/components/PublishModal.tsx', sentence: '公開できます。データは国内です。' },
-  { file: 'src/renderer/components/HanamiiPanel.tsx', sentence: 'まとめてアップロードします。データは国内。' },
+  { file: 'src/renderer/components/HanamiiPanel.tsx', sentence: '公開できます。データは国内です。' },
   { file: 'src/renderer/targetProfiles.ts', sentence: '数十秒で公開でき、データは国内。AppRun' },
 ]
 

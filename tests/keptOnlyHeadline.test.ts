@@ -19,6 +19,7 @@ import type { ProjectDeletePhase } from '../src/renderer/teardown/projectDelete'
 import type { ProjectDeleteStep } from '../src/renderer/teardown/projectDeletePlan'
 import { toTeardownView, resumedTeardownView, type TeardownView } from '../src/shared/teardownResult'
 import { teardownCallLine } from '../src/shared/teardownCall'
+import { warningLine } from '../src/shared/opsText'
 import { teardownRemainingWarnings } from '../src/shared/cloudCost'
 import * as ops from '../src/main/projectOps'
 
@@ -54,22 +55,22 @@ const render = (view: TeardownView | null, words: TeardownWords, extra: Record<s
 
 // ═══════════════════════════════════════════════════════════════════════════════
 describe('3つの公開先の言葉: 見出しの文', () => {
-  it('★★★ keptHeadline は3つとも持つ。共用型・HANAMII は「⚠️ 破棄していません」・専有型は「⚠️ 削除していません」', () => {
-    expect(SHARED_TEARDOWN_WORDS.keptHeadline).toBe('⚠️ 破棄していません')
-    expect(HANAMII_TEARDOWN_WORDS.keptHeadline).toBe('⚠️ 破棄していません')
-    expect(DEDICATED_TEARDOWN_WORDS.keptHeadline).toBe('⚠️ 削除していません')
+  it('★★★ keptHeadline は3つとも持つ。共用型・HANAMII は「破棄していません」・専有型は「削除していません」', () => {
+    expect(SHARED_TEARDOWN_WORDS.keptHeadline).toBe('破棄していません')
+    expect(HANAMII_TEARDOWN_WORDS.keptHeadline).toBe('破棄していません')
+    expect(DEDICATED_TEARDOWN_WORDS.keptHeadline).toBe('削除していません')
   })
 
-  it('★★★ 保存場所を残した回の専用の見出しは専有型だけ（「✅ 削除しました」）。共用型・HANAMII は持たない', () => {
-    expect(DEDICATED_TEARDOWN_WORDS.doneKeptStorageHeadline).toBe('✅ 削除しました')
+  it('★★★ 保存場所を残した回の専用の見出しは専有型だけ（「削除しました」）。共用型・HANAMII は持たない', () => {
+    expect(DEDICATED_TEARDOWN_WORDS.doneKeptStorageHeadline).toBe('削除しました')
     expect(SHARED_TEARDOWN_WORDS.doneKeptStorageHeadline).toBeUndefined()
     expect(HANAMII_TEARDOWN_WORDS.doneKeptStorageHeadline).toBeUndefined()
   })
 
   it('★★ 今までの見出しは変えない', () => {
-    expect(SHARED_TEARDOWN_WORDS.doneHeadline).toBe('✅ 破棄しました')
-    expect(HANAMII_TEARDOWN_WORDS.doneHeadline).toBe('✅ 破棄しました')
-    expect(DEDICATED_TEARDOWN_WORDS.doneHeadline).toBe('✅ すべて削除しました')
+    expect(SHARED_TEARDOWN_WORDS.doneHeadline).toBe('破棄しました')
+    expect(HANAMII_TEARDOWN_WORDS.doneHeadline).toBe('破棄しました')
+    expect(DEDICATED_TEARDOWN_WORDS.doneHeadline).toBe('すべて削除しました')
   })
 })
 
@@ -79,37 +80,37 @@ describe('teardownHeadlineOf: 見出しの選びの全分岐（純関数）', ()
   const WD = DEDICATED_TEARDOWN_WORDS
 
   it('★★★ 済んだ・keptOnly → keptHeadline（黄）。緑にしない', () => {
-    expect(teardownHeadlineOf({ state: 'done', keptOnly: true }, W)).toEqual({ text: '⚠️ 破棄していません', tone: 'yellow' })
-    expect(teardownHeadlineOf({ state: 'done', keptOnly: true }, WD)).toEqual({ text: '⚠️ 削除していません', tone: 'yellow' })
+    expect(teardownHeadlineOf({ state: 'done', keptOnly: true }, W)).toEqual({ text: '破棄していません', tone: 'yellow' })
+    expect(teardownHeadlineOf({ state: 'done', keptOnly: true }, WD)).toEqual({ text: '削除していません', tone: 'yellow' })
   })
 
   it('★★★ 済んだ・keptOnly でない → 今までの見出し（緑）', () => {
-    expect(teardownHeadlineOf({ state: 'done' }, W)).toEqual({ text: '✅ 破棄しました', tone: 'green' })
-    expect(teardownHeadlineOf({ state: 'done' }, WD)).toEqual({ text: '✅ すべて削除しました', tone: 'green' })
+    expect(teardownHeadlineOf({ state: 'done' }, W)).toEqual({ text: '破棄しました', tone: 'green' })
+    expect(teardownHeadlineOf({ state: 'done' }, WD)).toEqual({ text: 'すべて削除しました', tone: 'green' })
   })
 
-  it('★★★ 専有型: 保存場所を残した・keptOnly でない → 「✅ 削除しました」。残した保存場所が無ければ「✅ すべて削除しました」のまま', () => {
-    expect(teardownHeadlineOf({ state: 'done', keptStorage: true }, WD)).toEqual({ text: '✅ 削除しました', tone: 'green' })
-    expect(teardownHeadlineOf({ state: 'done' }, WD)).toEqual({ text: '✅ すべて削除しました', tone: 'green' })
+  it('★★★ 専有型: 保存場所を残した・keptOnly でない → 「削除しました」。残した保存場所が無ければ「すべて削除しました」のまま', () => {
+    expect(teardownHeadlineOf({ state: 'done', keptStorage: true }, WD)).toEqual({ text: '削除しました', tone: 'green' })
+    expect(teardownHeadlineOf({ state: 'done' }, WD)).toEqual({ text: 'すべて削除しました', tone: 'green' })
   })
 
   it('★★★ 専用の見出しを持たない公開先（共用型・HANAMII）は、保存場所を残した回も今までの見出し（データを消したので「破棄しました」は事実）', () => {
-    expect(teardownHeadlineOf({ state: 'done', keptStorage: true }, SHARED_TEARDOWN_WORDS)).toEqual({ text: '✅ 破棄しました', tone: 'green' })
-    expect(teardownHeadlineOf({ state: 'done', keptStorage: true }, HANAMII_TEARDOWN_WORDS)).toEqual({ text: '✅ 破棄しました', tone: 'green' })
+    expect(teardownHeadlineOf({ state: 'done', keptStorage: true }, SHARED_TEARDOWN_WORDS)).toEqual({ text: '破棄しました', tone: 'green' })
+    expect(teardownHeadlineOf({ state: 'done', keptStorage: true }, HANAMII_TEARDOWN_WORDS)).toEqual({ text: '破棄しました', tone: 'green' })
   })
 
   it('★★★ keptOnly が先: 保存場所を残した印と両方あっても、専有型は「削除していません」', () => {
-    expect(teardownHeadlineOf({ state: 'done', keptOnly: true, keptStorage: true }, WD).text).toBe('⚠️ 削除していません')
+    expect(teardownHeadlineOf({ state: 'done', keptOnly: true, keptStorage: true }, WD).text).toBe('削除していません')
   })
 
   it('★★★ 成否が先: 途中・失敗は keptOnly・keptStorage を読まない', () => {
-    expect(teardownHeadlineOf({ state: 'inProgress', keptOnly: true, keptStorage: true }, WD)).toEqual({ text: '⏳ 削除中です', tone: 'yellow' })
-    expect(teardownHeadlineOf({ state: 'failed', keptOnly: true, keptStorage: true }, WD)).toEqual({ text: '⚠️ 削除できませんでした', tone: 'red' })
-    expect(teardownHeadlineOf({ state: 'failed', keptOnly: true }, W)).toEqual({ text: '⚠️ 破棄できませんでした', tone: 'red' })
+    expect(teardownHeadlineOf({ state: 'inProgress', keptOnly: true, keptStorage: true }, WD)).toEqual({ text: '削除中です', tone: 'yellow' })
+    expect(teardownHeadlineOf({ state: 'failed', keptOnly: true, keptStorage: true }, WD)).toEqual({ text: '削除できませんでした', tone: 'red' })
+    expect(teardownHeadlineOf({ state: 'failed', keptOnly: true }, W)).toEqual({ text: '破棄できませんでした', tone: 'red' })
   })
 
   it('★★ 知らない state は失敗の見出し（済んだ側に倒さない）', () => {
-    expect(teardownHeadlineOf({ state: 'weird' as never }, W)).toEqual({ text: '⚠️ 破棄できませんでした', tone: 'red' })
+    expect(teardownHeadlineOf({ state: 'weird' as never }, W)).toEqual({ text: '破棄できませんでした', tone: 'red' })
   })
 })
 
@@ -138,13 +139,13 @@ describe('keptStorage（保存場所を残した成功の回）の読み方: そ
   it('★★ keptOnly の回にも付く（残した保存場所があるので）。見出しの選びは keptOnly が先', () => {
     const view = toTeardownView(DEDICATED, KEPT_REPLY)
     expect(view).toMatchObject({ keptOnly: true, keptStorage: true })
-    expect(teardownHeadlineOf(view, DEDICATED_TEARDOWN_WORDS).text).toBe('⚠️ 削除していません')
+    expect(teardownHeadlineOf(view, DEDICATED_TEARDOWN_WORDS).text).toBe('削除していません')
   })
 })
 
 // ═══════════════════════════════════════════════════════════════════════════════
 describe('TeardownResultView: keptOnly の見出し・警告・相談（T-2d）', () => {
-  it.each([[SHARED, '⚠️ 破棄していません', '✅ 破棄しました'], [DEDICATED, '⚠️ 削除していません', '✅ すべて削除しました']] as const)(
+  it.each([[SHARED, '破棄していません', '破棄しました'], [DEDICATED, '削除していません', 'すべて削除しました']] as const)(
     '★★★ %s: 新しい見出し（黄）・旧い見出しは出ない・月額の警告は出る（お金を削らない）・「AIに相談する」は出ない',
     (target, kept, old) => {
       const view = toTeardownView(target, KEPT_REPLY)
@@ -152,48 +153,48 @@ describe('TeardownResultView: keptOnly の見出し・警告・相談（T-2d）'
       const h = render(view, WORDS_OF[target], { onAskAi: () => {} })
       expect(h).toContain(`<p class="text-xs font-semibold text-brand-yellow">${kept}</p>`)
       expect(text(h)).not.toContain(old)
-      expect(text(h)).not.toContain('✅ 削除しました')
+      expect(text(h)).not.toContain('削除しました')
       expect(h).toContain('data-teardown-warnings')
-      for (const w of teardownRemainingWarnings({ keptBucketName: 'koto-data-a', keptBucketNames: ['koto-data-a'], keptBucketsUsedByOthers: ['koto-data-a'] })) expect(text(h)).toContain(w)
+      for (const w of teardownRemainingWarnings({ keptBucketName: 'koto-data-a', keptBucketNames: ['koto-data-a'], keptBucketsUsedByOthers: ['koto-data-a'] })) expect(text(h)).toContain(warningLine(w))
       expect(text(h)).toContain('月額')
       expect(text(h)).not.toContain('AIに相談する')
-      // 結果の行は変えない（行頭の ✅ も文もそのまま）
-      expect(text(h)).toContain('✅ 保存場所『koto-data-a』のデータは残しました — フォルダ『myapp copy』も同じデータを使っています。')
+      // 結果の行は変えない（文はそのまま。行頭の印は付けない）
+      expect(text(h)).toContain('保存場所『koto-data-a』のデータは残しました — フォルダ『myapp copy』も同じデータを使っています。')
     },
   )
 
-  it('★★★ keptOnly でない済んだ回は今の見出し（緑）。共用型「✅ 破棄しました」・専有型「✅ すべて削除しました」', () => {
-    expect(render(toTeardownView(SHARED, ALL_GONE_REPLY), SHARED_TEARDOWN_WORDS)).toContain('<p class="text-xs font-semibold text-brand-green">✅ 破棄しました</p>')
-    expect(render(toTeardownView(DEDICATED, ALL_GONE_REPLY), DEDICATED_TEARDOWN_WORDS)).toContain('<p class="text-xs font-semibold text-brand-green">✅ すべて削除しました</p>')
+  it('★★★ keptOnly でない済んだ回は今の見出し（緑）。共用型「破棄しました」・専有型「すべて削除しました」', () => {
+    expect(render(toTeardownView(SHARED, ALL_GONE_REPLY), SHARED_TEARDOWN_WORDS)).toContain('<p class="text-xs font-semibold text-brand-green">破棄しました</p>')
+    expect(render(toTeardownView(DEDICATED, ALL_GONE_REPLY), DEDICATED_TEARDOWN_WORDS)).toContain('<p class="text-xs font-semibold text-brand-green">すべて削除しました</p>')
   })
 
-  it('★★★ 専有型: 保存場所を残し、ほかは消した回（keptOnly でない・理由は問わない）→ 「✅ 削除しました」。「すべて」と言わない。緑', () => {
+  it('★★★ 専有型: 保存場所を残し、ほかは消した回（keptOnly でない・理由は問わない）→ 「削除しました」。「すべて」と言わない。緑', () => {
     const view = toTeardownView(DEDICATED, KEPT_BUT_DELETED_REPLY)
     expect(view.keptOnly).toBeUndefined()
     expect(view.keptStorage).toBe(true)
     const h = render(view, DEDICATED_TEARDOWN_WORDS)
-    expect(h).toContain('<p class="text-xs font-semibold text-brand-green">✅ 削除しました</p>')
+    expect(h).toContain('<p class="text-xs font-semibold text-brand-green">削除しました</p>')
     expect(text(h)).not.toContain('すべて削除しました')
     expect(text(h)).not.toContain('削除していません')
   })
 
-  it('★★★ 共用型: 保存場所を残した回（keptOnly でない）は今のまま「✅ 破棄しました」', () => {
+  it('★★★ 共用型: 保存場所を残した回（keptOnly でない）は今のまま「破棄しました」', () => {
     const view = toTeardownView(SHARED, KEPT_BUT_DELETED_REPLY)
-    expect(render(view, SHARED_TEARDOWN_WORDS)).toContain('✅ 破棄しました')
+    expect(render(view, SHARED_TEARDOWN_WORDS)).toContain('破棄しました')
   })
 
   it('★★★ 専有型の失敗の回は、残した保存場所があっても失敗の見出し（成否が先）', () => {
     const view = toTeardownView(DEDICATED, { ...KEPT_REPLY, ok: false, message: '失敗しました', remaining: { storageBucket: 'koto-data-b' } })
     expect(view.state).toBe('failed')
     const h = render(view, DEDICATED_TEARDOWN_WORDS)
-    expect(text(h)).toContain('⚠️ 削除できませんでした')
+    expect(text(h)).toContain('削除できませんでした')
     expect(text(h)).not.toContain('削除していません')
-    expect(text(h)).not.toContain('✅ 削除しました')
+    expect(text(h)).not.toContain('削除しました')
   })
 
-  it('★★★ HANAMII は印を付けない公開先: 印が付いた返り値でも「✅ 破棄しました」（見出しがプロジェクト削除の唯一の知らせ）', () => {
+  it('★★★ HANAMII は印を付けない公開先: 印が付いた返り値でも「破棄しました」（見出しがプロジェクト削除の唯一の知らせ）', () => {
     const view = toTeardownView('hanamii', KEPT_REPLY)
-    expect(render(view, HANAMII_TEARDOWN_WORDS)).toContain('✅ 破棄しました')
+    expect(render(view, HANAMII_TEARDOWN_WORDS)).toContain('破棄しました')
     expect(text(render(view, HANAMII_TEARDOWN_WORDS))).not.toContain('破棄していません')
   })
 
@@ -205,19 +206,19 @@ describe('TeardownResultView: keptOnly の見出し・警告・相談（T-2d）'
 
 // ═══════════════════════════════════════════════════════════════════════════════
 describe('描き口: 結果の入口は、どれも TeardownResultView の選びを通る（T-2d）', () => {
-  it('★★★ 【公開】共用型の結果（SharedTeardownResultView。AppRunPanel も同じ）: keptOnly で「⚠️ 破棄していません」', () => {
+  it('★★★ 【公開】共用型の結果（SharedTeardownResultView。AppRunPanel も同じ）: keptOnly で「破棄していません」', () => {
     const h = html(createElement(SharedTeardownResultView, { view: toTeardownView(SHARED, KEPT_REPLY) }))
-    expect(h).toContain('<p class="text-xs font-semibold text-brand-yellow">⚠️ 破棄していません</p>')
-    expect(text(h)).not.toContain('✅ 破棄しました')
+    expect(h).toContain('<p class="text-xs font-semibold text-brand-yellow">破棄していません</p>')
+    expect(text(h)).not.toContain('破棄しました')
   })
 
-  it('★★★ 【公開】HANAMII の結果（HanamiiTeardownResult。main が書いた記録を開き直した形）: 印は読まず「✅ 破棄しました」', () => {
+  it('★★★ 【公開】HANAMII の結果（HanamiiTeardownResult。main が書いた記録を開き直した形）: 印は読まず「破棄しました」', () => {
     ops.resetProjectOpsForTests()
     ops.beginOp('/tmp/koto-kept-only-headline', '削除', { target: 'hanamii', handler: 'hanamii:teardown' })
     ops.finishOp('/tmp/koto-kept-only-headline', { value: KEPT_REPLY })
     const rec = ops.getOps('/tmp/koto-kept-only-headline').last!
     const h = html(createElement(HanamiiTeardownResult, { rec: rec as never }))
-    expect(text(h)).toContain('✅ 破棄しました')
+    expect(text(h)).toContain('破棄しました')
     expect(text(h)).not.toContain('破棄していません')
   })
 
@@ -225,16 +226,16 @@ describe('描き口: 結果の入口は、どれも TeardownResultView の選び
   const run = (steps: ProjectDeleteStep[], phase: 'review' | 'stopped' = 'review'): ProjectDeletePhase => ({ phase, steps })
   const del = (r: ProjectDeletePhase) => html(createElement(ProjectDeleteResults, { run: r, showBlockNote: true }))
 
-  it('★★★ プロジェクトの削除の段: keptOnly の段は「⚠️ 破棄していません」。旧い見出しは出ない', () => {
+  it('★★★ プロジェクトの削除の段: keptOnly の段は「破棄していません」。旧い見出しは出ない', () => {
     const h = del(run([step(toTeardownView(SHARED, KEPT_REPLY))]))
-    expect(h).toContain('<p class="text-xs font-semibold text-brand-yellow">⚠️ 破棄していません</p>')
-    expect(text(h)).not.toContain('✅ 破棄しました')
+    expect(h).toContain('<p class="text-xs font-semibold text-brand-yellow">破棄していません</p>')
+    expect(text(h)).not.toContain('破棄しました')
   })
 
-  it('★★★ 専有型の段: keptOnly → 「⚠️ 削除していません」。ほかは消した回 → 「✅ 削除しました」。何も残さない回 → 「✅ すべて削除しました」', () => {
-    expect(text(del(run([step(toTeardownView(DEDICATED, KEPT_REPLY), DEDICATED)])))).toContain('⚠️ 削除していません')
-    expect(text(del(run([step(toTeardownView(DEDICATED, KEPT_BUT_DELETED_REPLY), DEDICATED)])))).toContain('✅ 削除しました')
-    expect(text(del(run([step(toTeardownView(DEDICATED, ALL_GONE_REPLY), DEDICATED)])))).toContain('✅ すべて削除しました')
+  it('★★★ 専有型の段: keptOnly → 「削除していません」。ほかは消した回 → 「削除しました」。何も残さない回 → 「すべて削除しました」', () => {
+    expect(text(del(run([step(toTeardownView(DEDICATED, KEPT_REPLY), DEDICATED)])))).toContain('削除していません')
+    expect(text(del(run([step(toTeardownView(DEDICATED, KEPT_BUT_DELETED_REPLY), DEDICATED)])))).toContain('削除しました')
+    expect(text(del(run([step(toTeardownView(DEDICATED, ALL_GONE_REPLY), DEDICATED)])))).toContain('すべて削除しました')
   })
 
   it('★★★ 描き口を数える: <TeardownResultView を描く所は7か所（共用型1・HANAMII1・専有型1・📡 一覧3・プロジェクトの削除1）。ほかに見出しを選ぶ所は無い', () => {
@@ -274,36 +275,36 @@ describe('描き口: 結果の入口は、どれも TeardownResultView の選び
 })
 
 // ═══════════════════════════════════════════════════════════════════════════════
-describe('ProjectDeleteResults: 総括「破棄は済みましたが、残ったものがあります。」（T-2e）', () => {
-  const REVIEW_HEAD = '破棄は済みましたが、残ったものがあります。'
-  const REVIEW_TAIL = '「🗑 ゴミ箱に移動」を押すと、フォルダをゴミ箱へ移します。残ったものは、各サービスの管理画面から削除できます。ほかのプロジェクトも使う保存場所とコンテナレジストリは、消さないでください。消すと、保存場所はそのプロジェクトのデータが消え、コンテナレジストリはそのアプリが止まります。'
+describe('ProjectDeleteResults: 総括「破棄しましたが、残っているものがあります。」（T-2e）', () => {
+  const REVIEW_HEAD = '破棄しましたが、残っているものがあります。'
+  const REVIEW_TAIL = '「🗑 ゴミ箱に移動」を押すと、フォルダをゴミ箱へ移します。残ったものは各サービスの管理画面で削除できます。ほかのプロジェクトも使う保存場所・コンテナレジストリを削除すると、そのデータが消え、アプリが止まります。'
   const kept = (target: ProjectDeleteStep['target'] = SHARED): ProjectDeleteStep => ({ target, kind: 'done', view: toTeardownView(target as never, KEPT_REPLY), words: WORDS_OF[target] })
   const plain = (target: ProjectDeleteStep['target'] = 'hanamii', warnings: string[] = ['保存場所『x』は残るため、月額の課金は続きます。']): ProjectDeleteStep =>
     ({ target, kind: 'done', view: baseView({ warnings }), words: WORDS_OF[target] })
-  const nothing: ProjectDeleteStep = { target: SHARED, kind: 'nothingToDo', message: '公開されていないため、破棄するものはありません。' }
+  const nothing: ProjectDeleteStep = { target: SHARED, kind: 'nothingToDo', message: '破棄するものはありません。' }
   const failedStep: ProjectDeleteStep = { target: SHARED, kind: 'failed', line: 'さくらのAppRun: 失敗（テスト）', view: null, words: null }
   const del = (steps: ProjectDeleteStep[], phase: ProjectDeletePhase['phase'] = 'review') => html(createElement(ProjectDeleteResults, { run: { phase, steps } as ProjectDeletePhase, showBlockNote: true }))
 
   it('★★★ 済んだ段が全部 keptOnly: 総括を出さない。段の見出しと末尾の文は出す', () => {
     const h = del([kept()])
     expect(text(h)).not.toContain(REVIEW_HEAD)
-    expect(text(h)).toContain('⚠️ 破棄していません')
+    expect(text(h)).toContain('破棄していません')
     expect(text(h)).toContain(REVIEW_TAIL)
   })
 
   it('★★★ 2つの段がどちらも keptOnly（共用型・専有型）: 総括なし', () => {
     const h = del([kept(SHARED), kept(DEDICATED)])
     expect(text(h)).not.toContain(REVIEW_HEAD)
-    expect(text(h)).toContain('⚠️ 破棄していません')
-    expect(text(h)).toContain('⚠️ 削除していません')
+    expect(text(h)).toContain('破棄していません')
+    expect(text(h)).toContain('削除していません')
   })
 
   it('★★★ 混在（HANAMII は破棄・保存場所は残した）: 総括を出す。末尾の文も出す', () => {
     const h = del([plain('hanamii'), kept()])
     expect(text(h)).toContain(REVIEW_HEAD)
     expect(text(h)).toContain(REVIEW_TAIL)
-    expect(text(h)).toContain('✅ 破棄しました')
-    expect(text(h)).toContain('⚠️ 破棄していません')
+    expect(text(h)).toContain('破棄しました')
+    expect(text(h)).toContain('破棄していません')
   })
 
   it('★★★ keptOnly が1つも無い回は今まで通り総括を出す', () => {
@@ -331,7 +332,7 @@ describe('ProjectDeleteResults: 総括「破棄は済みましたが、残った
 
   it('★★ stopped の見出しは keptOnly でも変わらない（総括を出さないのは review だけ）', () => {
     const h = del([kept()], 'stopped')
-    expect(text(h)).toContain('破棄を完了できなかったため、プロジェクトの削除を中止しました。')
+    expect(text(h)).toContain('破棄を完了できなかったため、削除を中止しました。')
     expect(text(h)).not.toContain(REVIEW_HEAD)
   })
 })
@@ -339,15 +340,15 @@ describe('ProjectDeleteResults: 総括「破棄は済みましたが、残った
 // ═══════════════════════════════════════════════════════════════════════════════
 describe('開き直した古い記録の一言（teardownCallLine）', () => {
   it('★★★ keptOnly は「⚠️ 何も消していません。」（黄）。「成功しました」と言わない。message は後ろに続く', () => {
-    expect(teardownCallLine('doneKeptOnly', '')).toEqual({ text: '⚠️ 何も消していません。', tone: 'wait' })
-    expect(teardownCallLine('doneKeptOnly', 'メモ')).toEqual({ text: '⚠️ 何も消していません。 メモ', tone: 'wait' })
+    expect(teardownCallLine('doneKeptOnly', '')).toEqual({ text: '何も消していません。', tone: 'wait' })
+    expect(teardownCallLine('doneKeptOnly', 'メモ')).toEqual({ text: '何も消していません。メモ', tone: 'wait' })
   })
 
   it('★★★ ほかの呼び名の一言は変えない', () => {
-    expect(teardownCallLine('done', '')).toEqual({ text: '✅ 成功しました。', tone: 'ok' })
-    expect(teardownCallLine('doneWithWarnings', '')).toEqual({ text: '✅ 成功しました。', tone: 'ok' })
-    expect(teardownCallLine('inProgress', '')).toEqual({ text: '⏳ 途中です。', tone: 'wait' })
-    expect(teardownCallLine('failed', '')).toEqual({ text: '⚠️ 失敗しました。', tone: 'fail' })
+    expect(teardownCallLine('done', '')).toEqual({ text: '成功しました。', tone: 'ok' })
+    expect(teardownCallLine('doneWithWarnings', '')).toEqual({ text: '成功しました。', tone: 'ok' })
+    expect(teardownCallLine('inProgress', '')).toEqual({ text: '途中です。', tone: 'wait' })
+    expect(teardownCallLine('failed', '')).toEqual({ text: '失敗しました。', tone: 'fail' })
     expect(teardownCallLine('stoppedByQuit', '')).toBeNull()
   })
 
@@ -369,12 +370,12 @@ describe('開き直した古い記録の一言（teardownCallLine）', () => {
       const notes = [resumedTeardownNote(words, older), resumedTeardownNote(words, latest)]
       expect(notes[0].call).toBe('doneKeptOnly')
       const h = render(toTeardownView(target, ALL_GONE_REPLY), words, { notes })
-      expect(text(h)).toContain('⚠️ 何も消していません。')
+      expect(text(h)).toContain('何も消していません。')
       expect(text(h)).not.toContain('✅ 成功しました。')
-      expect(h).toContain('text-xs leading-relaxed select-text text-brand-yellow">⚠️ 何も消していません。')
+      expect(h).toContain('text-xs leading-relaxed select-text whitespace-pre-wrap text-brand-yellow">何も消していません。')
       // 専有型の節の知らせ（手順5・8の結果欄の部品）も同じ一言
       const dn = html(createElement(DedicatedNotesView, { notes: [{ ...notes[0], call: notes[0].call } as never, { ...notes[1] } as never] }))
-      expect(text(dn)).toContain('⚠️ 何も消していません。')
+      expect(text(dn)).toContain('何も消していません。')
       expect(text(dn)).not.toContain('✅ 成功しました。')
     },
   )
@@ -387,7 +388,7 @@ describe('開き直した古い記録の一言（teardownCallLine）', () => {
     for (const rec of [plainRec, warnedRec]) {
       const notes = [resumedTeardownNote(SHARED_TEARDOWN_WORDS, rec), resumedTeardownNote(SHARED_TEARDOWN_WORDS, later(rec))]
       const h = render(toTeardownView(SHARED, ALL_GONE_REPLY), SHARED_TEARDOWN_WORDS, { notes })
-      expect(text(h)).toContain('✅ 成功しました。')
+      expect(text(h)).toContain('成功しました。')
       expect(text(h)).not.toContain('何も消していません')
     }
   })

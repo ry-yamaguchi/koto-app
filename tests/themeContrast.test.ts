@@ -71,6 +71,14 @@ const FILLS = ['red-fill', 'yellow-fill'] as const
 /** その色が載る地色。 */
 const BACKGROUNDS = ['bg-base', 'bg-surface', 'bg-elevated', 'bg-overlay'] as const
 
+/**
+ * 📡 公開したもの一覧・💰 費用と上限の「灰の棚」と「白いカード」（0.6.41）。この2つの窓の文字は、ここに挙げた色だけを使う。
+ * --text-muted（ライトの棚の上で 4.23）と --sakura（ライトで 2.58〜3.08）は届かないので、この2つの窓では使わない
+ * （使っていないことは tests/publishedListVisualRules.test.ts が見る）。
+ */
+const SHELF_AND_CARD = ['shelf', 'card'] as const
+const TEXT_ON_SHELF = ['text-primary', 'text-secondary', 'red', 'yellow', 'green'] as const
+
 describe.each(THEMES)('$name', ({ selector }) => {
   const src = block(selector)
 
@@ -107,6 +115,24 @@ describe.each(THEMES)('$name', ({ selector }) => {
       // 塗りは「部品」なので、地との見分けは 3:1 を目安にする
       expect(contrast(fg, hexToRgb(varOf(src, bgName)!)), `--${name} と --${bgName} の見分け`).toBeGreaterThanOrEqual(3)
     }
+  })
+
+  it.each([...TEXT_ON_SHELF])('--%s が、灰の棚（--shelf）と白いカード（--card）の上で読める', (name) => {
+    const fg = hexToRgb(varOf(src, name)!)
+    for (const g of SHELF_AND_CARD) {
+      const bg = triple(varOf(src, `${g}-rgb`)!)
+      const r = contrast(fg, bg)
+      expect(r, `--${name} を --${g} の上に置くと ${r.toFixed(2)}:1（目安 ${MIN}:1）`).toBeGreaterThanOrEqual(MIN)
+    }
+  })
+
+  it('棚とカードの値: 暗は窓の地と bg-overlay、明は灰 235 と白。tailwind の shelf・card は rgb(var(--…-rgb) / <alpha-value>) の形', () => {
+    const dark = selector === ':root {'
+    expect(triple(varOf(src, 'shelf-rgb')!)).toEqual(dark ? [12, 12, 17] : [235, 235, 235])
+    expect(triple(varOf(src, 'card-rgb')!)).toEqual(dark ? [36, 36, 48] : [255, 255, 255])
+    const tw = readFileSync(join(__dirname, '../tailwind.config.js'), 'utf-8')
+    expect(tw).toContain("shelf: 'rgb(var(--shelf-rgb) / <alpha-value>)'")
+    expect(tw).toContain("card: 'rgb(var(--card-rgb) / <alpha-value>)'")
   })
 
   it('--xxx と --xxx-rgb が同じ色を指す（掟5）', () => {

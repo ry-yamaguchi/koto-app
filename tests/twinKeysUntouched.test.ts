@@ -140,7 +140,7 @@ describe('★★★ 共用型の破棄 cloud:teardown: 複製（かもしれな�
 
     expect(reply.ok).toBe(true)
     expect(h.calls).toContain(`deletePermission ${REC}`)
-    expect(reply.executed.join('\n')).toContain('一覧を取得できなかった') // 警告は出る
+    expect(reply.executed.join('\n')).toContain('アクセスキーの一覧を確認できませんでした') // 警告は出る
     expect(stateMeta(dir)?.storagePermissionId).toBeUndefined()
   })
 

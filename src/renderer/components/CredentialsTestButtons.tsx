@@ -1,140 +1,56 @@
-import React, { useState } from 'react'
-import { cleanRemoteError } from '../remoteError'
-import ErrorBand from './ErrorBand'
-import FailureLines from './FailureLines'
+import React from 'react'
+import ConnectionTestButton, { UnsavedTestNote, UNSAVED_TEST_NOTE } from './ConnectionTestButton'
 import { testedKey } from '../credentialsSaved'
+import { cloudCheckItems, CLOUD_CHECK_NOTE, CLOUD_EMPTY_KEY_TEXT } from '../cloudConnectionItems'
+import { okSummary, ngSummary } from '../connectionSummary'
 
-// 認証情報の窓の「🔌 接続テスト」ボタン5つ（さくらのAI Engine・GitHub・Claude・HANAMII・Vercel）。CredentialsModal.tsx から切り出した。
-// さくらのクラウド・専有型の疎通確認は、この窓ではなく各公開パネル（AppRunPanel・AppRunDedicatedPanel）にある。
+// 認証情報の窓の「🔌 接続テスト」ボタン5つ（さくらのAI Engine・GitHub・Claude・HANAMII・Vercel）とさくらのクラウド。CredentialsModal.tsx から切り出した。
+// ボタンと結果の描き方（✅ 緑／⚠️ 黄／❌ 赤・コピーつき）は ConnectionTestButton.tsx の1か所だけが持つ。ここは、押したときに動かす関数・
+// 空欄のときの文・テストにかけた値・保存済みの値を渡すだけの薄い口（掟10）。
+// さくらのクラウドの接続テスト（CloudTestButton）の内訳は、AppRun の手順1と同じ cloudCheckItems を通る。
 //
 // 接続テストが通っても、入力した値はまだ保存されていない（「保存」を押すまで使えない）ことがある。
-// その一言は UnsavedTestNote の1つだけが持つ。各ボタンは「通ったとき」に置くだけで、文を複製しない（掟10）。
+// その一言は UnsavedTestNote の1つだけが持つ（置き場所は ConnectionTestButton.tsx。ここからも取り出せる）。
 
-export const UNSAVED_TEST_NOTE = 'まだ保存していません。下の「保存」を押すと使えます。'
-
-/** 接続テストが通ったとき、結果の隣に出す一言。**テストにかけた値**が保存されている値と違うときだけ。
- *  窓全体の未保存ではなく、そのカード（項目）の値で決める。保存すると保存済みの値が更新され、消える。 */
-export function UnsavedTestNote({ tested, saved }: { tested: string | null; saved: string | null }) {
-  if (tested === null || tested === saved) return null
-  return <span className="text-[11px] text-brand-yellow">{UNSAVED_TEST_NOTE}</span>
-}
+export { UnsavedTestNote, UNSAVED_TEST_NOTE }
 
 export function KeyTestButton({ apiKey, saved }: { apiKey: string; saved: string | null }) {
-  const [state, setState] = useState<'idle' | 'testing' | 'ok' | 'ng'>('idle')
-  const [detail, setDetail] = useState('')
-  // テストにかけた値（メモリの中だけ）。保存済みの値と比べて一言を出すかを決める。
-  const [tested, setTested] = useState<string | null>(null)
-  const test = async () => {
-    if (!apiKey.trim()) { setState('ng'); setDetail('キーが空です'); return }
-    setState('testing'); setTested(testedKey(apiKey))
-    try {
+  return <ConnectionTestButton emptyText={apiKey.trim() ? null : 'キーが空です'} tested={testedKey(apiKey)} saved={saved}
+    run={async () => {
       const models = await window.electronAPI.sakura.models(apiKey.trim())
-      setState('ok'); setDetail(`利用可能なモデル: ${models.length}個`)
-    } catch (e: any) {
-      setState('ng'); setDetail(cleanRemoteError(e))
-    }
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <button onClick={test} disabled={state === 'testing'}
-        className="text-[11px] text-sakura border border-sakura/50 rounded-md px-2 py-1 hover:bg-overlay disabled:opacity-50">
-        {state === 'testing' ? '接続中…' : '🔌 接続テスト'}
-      </button>
-      {state === 'ok' && <span className="text-[11px] text-brand-green">✅ 接続OK（{detail}）</span>}
-      {state === 'ok' && <UnsavedTestNote tested={tested} saved={saved} />}
-      {state === 'ng' && <ErrorBand tone="text" text={`❌ ${detail}`} />}
-    </div>
-  )
+      return { state: 'ok', text: `接続できました（利用可能なモデル: ${models.length}個）` }
+    }} />
 }
 
 // GitHub のトークン疎通テスト（GET /user）。接続OK時はログイン名を表示する。
 export function GithubTestButton({ apiKey, saved }: { apiKey: string; saved: string | null }) {
-  const [state, setState] = useState<'idle' | 'testing' | 'ok' | 'ng'>('idle')
-  const [detail, setDetail] = useState('')
-  // テストにかけた値（メモリの中だけ）。保存済みの値と比べて一言を出すかを決める。
-  const [tested, setTested] = useState<string | null>(null)
-  const test = async () => {
-    if (!apiKey.trim()) { setState('ng'); setDetail('トークンが空です'); return }
-    setState('testing'); setTested(testedKey(apiKey))
-    try {
+  return <ConnectionTestButton emptyText={apiKey.trim() ? null : 'トークンが空です'} tested={testedKey(apiKey)} saved={saved}
+    run={async () => {
       const r = await window.electronAPI.github.test(apiKey.trim())
-      if (r.ok) { setState('ok'); setDetail(r.login ? `ログイン: ${r.login}` : '接続できました') }
-      else { setState('ng'); setDetail(r.message ?? '接続に失敗しました') }
-    } catch (e: any) {
-      setState('ng'); setDetail(cleanRemoteError(e))
-    }
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <button onClick={test} disabled={state === 'testing'}
-        className="text-[11px] text-sakura border border-sakura/50 rounded-md px-2 py-1 hover:bg-overlay disabled:opacity-50">
-        {state === 'testing' ? '接続中…' : '🔌 接続テスト'}
-      </button>
-      {state === 'ok' && <span className="text-[11px] text-brand-green">✅ 接続OK（{detail}）</span>}
-      {state === 'ok' && <UnsavedTestNote tested={tested} saved={saved} />}
-      {state === 'ng' && <ErrorBand tone="text" text={`❌ ${detail}`} />}
-    </div>
-  )
+      return r.ok
+        ? { state: 'ok', text: `接続OK（${r.login ? `ログイン: ${r.login}` : '接続できました'}）` }
+        : { state: 'ng', text: r.message ?? '接続に失敗しました' }
+    }} />
 }
 
 // Claude（Anthropic API）のキー疎通テスト（GET /v1/models）。接続OK時は利用可能なモデル件数を表示する。
 export function AnthropicTestButton({ apiKey, saved }: { apiKey: string; saved: string | null }) {
-  const [state, setState] = useState<'idle' | 'testing' | 'ok' | 'ng'>('idle')
-  const [detail, setDetail] = useState('')
-  // テストにかけた値（メモリの中だけ）。保存済みの値と比べて一言を出すかを決める。
-  const [tested, setTested] = useState<string | null>(null)
-  const test = async () => {
-    if (!apiKey.trim()) { setState('ng'); setDetail('キーが空です'); return }
-    setState('testing'); setTested(testedKey(apiKey))
-    try {
+  return <ConnectionTestButton emptyText={apiKey.trim() ? null : 'キーが空です'} tested={testedKey(apiKey)} saved={saved}
+    run={async () => {
       const r = await window.electronAPI.claude.test(apiKey.trim())
-      if (r.ok) { setState('ok'); setDetail(`利用可能なモデル: ${r.modelCount ?? 0}個`) }
-      else { setState('ng'); setDetail(r.message ?? '接続に失敗しました') }
-    } catch (e: any) {
-      setState('ng'); setDetail(cleanRemoteError(e))
-    }
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <button onClick={test} disabled={state === 'testing'}
-        className="text-[11px] text-sakura border border-sakura/50 rounded-md px-2 py-1 hover:bg-overlay disabled:opacity-50">
-        {state === 'testing' ? '接続中…' : '🔌 接続テスト'}
-      </button>
-      {state === 'ok' && <span className="text-[11px] text-brand-green">✅ 接続OK（{detail}）</span>}
-      {state === 'ok' && <UnsavedTestNote tested={tested} saved={saved} />}
-      {state === 'ng' && <span className="text-[11px] text-brand-red whitespace-pre-wrap select-text">❌ <FailureLines text={detail} /></span>}
-    </div>
-  )
+      return r.ok
+        ? { state: 'ok', text: `接続OK（利用可能なモデル: ${r.modelCount ?? 0}個）` }
+        : { state: 'ng', text: r.message ?? '接続に失敗しました' }
+    }} />
 }
 
 // HANAMII トークンの接続テスト（ワークスペース一覧の取得で有効性を確認・読み取りのみ）。
 export function HanamiiTestButton({ token, saved }: { token: string; saved: string | null }) {
-  const [state, setState] = useState<'idle' | 'testing' | 'ok' | 'ng'>('idle')
-  const [detail, setDetail] = useState('')
-  // テストにかけた値（メモリの中だけ）。保存済みの値と比べて一言を出すかを決める。
-  const [tested, setTested] = useState<string | null>(null)
-  const test = async () => {
-    if (!token.trim()) { setState('ng'); setDetail('トークンが空です'); return }
-    setState('testing'); setTested(testedKey(token))
-    try {
+  return <ConnectionTestButton emptyText={token.trim() ? null : 'トークンが空です'} tested={testedKey(token)} saved={saved}
+    run={async () => {
       const r = await window.electronAPI.hanamii.testConnection(token.trim())
-      if (r.ok) { setState('ok'); setDetail('') }
-      else { setState('ng'); setDetail(r.message ?? '接続に失敗しました') }
-    } catch (e: any) {
-      setState('ng'); setDetail(cleanRemoteError(e))
-    }
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <button onClick={test} disabled={state === 'testing'}
-        className="text-[11px] text-sakura border border-sakura/50 rounded-md px-2 py-1 hover:bg-overlay disabled:opacity-50">
-        {state === 'testing' ? '接続中…' : '🔌 接続テスト'}
-      </button>
-      {state === 'ok' && <span className="text-[11px] text-brand-green">✅ 接続OK</span>}
-      {state === 'ok' && <UnsavedTestNote tested={tested} saved={saved} />}
-      {state === 'ng' && <span className="text-[11px] text-brand-red whitespace-pre-wrap select-text">❌ <FailureLines text={detail} /></span>}
-    </div>
-  )
+      return r.ok ? { state: 'ok', text: '接続OK' } : { state: 'ng', text: r.message ?? '接続に失敗しました' }
+    }} />
 }
 
 // Vercel トークンの接続テスト（読み取りのみ）。teamId は任意。
@@ -142,32 +58,61 @@ export function HanamiiTestButton({ token, saved }: { token: string; saved: stri
 // (2)が通らないときは緑の ✅ にしない（2026-08-22 Ryosuke 指摘。範囲の無いトークンでも
 // (1)は 200 を返すため、「接続OK」と出したのに公開で落ちる形になっていた）。
 export function VercelTestButton({ token, teamId, saved }: { token: string; teamId: string; saved: string | null }) {
-  const [state, setState] = useState<'idle' | 'testing' | 'ok' | 'warn' | 'ng'>('idle')
-  const [detail, setDetail] = useState('')
-  // テストにかけた値（メモリの中だけ）。保存済みの値と比べて一言を出すかを決める。
-  const [tested, setTested] = useState<string | null>(null)
-  const test = async () => {
-    if (!token.trim()) { setState('ng'); setDetail('トークンが空です'); return }
-    setState('testing'); setTested(testedKey(token, teamId))
-    try {
+  return <ConnectionTestButton emptyText={token.trim() ? null : 'トークンが空です'} tested={testedKey(token, teamId)} saved={saved}
+    run={async () => {
       const r = await window.electronAPI.vercel.testConnection(token.trim(), teamId.trim() || undefined)
-      if (r.ok) { setState(r.warn ? 'warn' : 'ok'); setDetail(r.message ?? '') }
-      else { setState('ng'); setDetail(r.message ?? '接続に失敗しました') }
-    } catch (e: any) {
-      setState('ng'); setDetail(cleanRemoteError(e))
-    }
-  }
+      if (!r.ok) return { state: 'ng', text: r.message ?? '接続に失敗しました' }
+      return r.warn ? { state: 'warn', text: r.message ?? '' } : { state: 'ok', text: `${r.message || '接続OK'}` }
+    }} />
+}
+
+// さくらのクラウドの接続テスト（AppRun 参照・コンテナレジストリ・請求・オブジェクトストレージの4点を GET で確かめる）。
+// 入力中の値を、押した瞬間に main へ引数で渡す（main には保存しない・掟4 方式B）。
+export function CloudTestButton({ token, secret, saved }: { token: string; secret: string; saved: string | null }) {
+  return <ConnectionTestButton emptyText={token.trim() && secret.trim() ? null : CLOUD_EMPTY_KEY_TEXT}
+    tested={testedKey(token, secret)} saved={saved} checklistNote={CLOUD_CHECK_NOTE}
+    run={async () => {
+      const r = await window.electronAPI.cloud.testConnection({ token: token.trim(), secret: secret.trim() })
+      const items = r.checks ? cloudCheckItems(r.checks) : undefined
+      return r.ok
+        ? { state: 'ok', text: okSummary(items), items }
+        : { state: 'ng', text: r.message ?? '', fallback: ngSummary(items), items }
+    }} />
+}
+
+// Tavily のキーの接続テスト（利用状況の読み取り。検索は呼ばない）。
+export function TavilyTestButton({ apiKey, saved }: { apiKey: string; saved: string | null }) {
+  return <ConnectionTestButton emptyText={apiKey.trim() ? null : 'キーが空です'} tested={testedKey(apiKey)} saved={saved}
+    run={async () => {
+      const r = await window.electronAPI.web.testTavily(apiKey.trim())
+      return r.ok ? { state: 'ok', text: `${r.message || '接続OK'}` } : { state: 'ng', text: r.message ?? '接続に失敗しました' }
+    }} />
+}
+
+/** Brave のボタンの下に、押す前から出す断り。 */
+export const BRAVE_TEST_NOTE = '検索を1回使います（Brave のクレジットから引かれます）。'
+
+// Brave Search のキーの接続テスト。キーだけを確かめる口が無いので、検索を1回行う。
+export function BraveTestButton({ apiKey, saved }: { apiKey: string; saved: string | null }) {
   return (
-    <div className="flex items-center gap-2">
-      <button onClick={test} disabled={state === 'testing'}
-        className="text-[11px] text-sakura border border-sakura/50 rounded-md px-2 py-1 hover:bg-overlay disabled:opacity-50">
-        {state === 'testing' ? '接続中…' : '🔌 接続テスト'}
-      </button>
-      {state === 'ok' && <span className="text-[11px] text-brand-green">✅ {detail || '接続OK'}</span>}
-      {state === 'ok' && <UnsavedTestNote tested={tested} saved={saved} />}
-      {state === 'warn' && <span className="text-[11px] text-brand-yellow whitespace-pre-wrap select-text">⚠️ <FailureLines text={detail} /></span>}
-      {state === 'ng' && <span className="text-[11px] text-brand-red whitespace-pre-wrap select-text">❌ <FailureLines text={detail} /></span>}
+    <div className="space-y-1">
+      <ConnectionTestButton emptyText={apiKey.trim() ? null : 'キーが空です'} tested={testedKey(apiKey)} saved={saved}
+        run={async () => {
+          const r = await window.electronAPI.web.testBrave(apiKey.trim())
+          return r.ok ? { state: 'ok', text: `${r.message || '接続OK'}` } : { state: 'ng', text: r.message ?? '接続に失敗しました' }
+        }} />
+      <p className="text-[11px] text-ink-muted">{BRAVE_TEST_NOTE}</p>
     </div>
   )
 }
 
+// コンテナレジストリの接続テスト（保存済みの値で GET だけ）。値は保存済みなので、テストにかけた値と保存済みの値は同じ。
+export function RegistryTestButton({ name, user, password }: { name: string; user: string; password: string }) {
+  const key = testedKey(name, user, password)
+  return <ConnectionTestButton emptyText={null} tested={key} saved={key}
+    run={async () => {
+      const r = await window.electronAPI.registry.testLogin(name, user, password)
+      if (!r.ok) return { state: 'ng', text: r.message }
+      return r.warn ? { state: 'warn', text: r.message } : { state: 'ok', text: `${r.message}` }
+    }} />
+}

@@ -47,7 +47,7 @@ const dedicatedTeardown = shownTeardown(h.handlers.get('apprunDedicated:teardown
 const EVENT = { sender: { send: () => {} } }
 const S = A
 const DELETED_LINE_HEAD = `保存場所『${S}』のデータを削除しました`
-const keptLine = (name: string) => `保存場所『${S}』のデータは残しました — フォルダ『${name}』の記録を読めないため、同じデータを使っているか確かめられませんでした。`
+const keptLine = (name: string) => `保存場所『${S}』のデータは残しました — フォルダ『${name}』の記録を読めないため、同じデータを使っているか確認できませんでした。`
 
 let dir = ''
 let server: Server | null = null

@@ -103,9 +103,9 @@ describe('門: 全部 keep なら残りの段を足さない（アプリ無し�
 })
 
 describe('赤い箱の 💾（3つの経路）: keep の保存場所に「データも削除します」を言わず、「残ります」と理由を言う', () => {
-  const KEPT_TWIN_LINE = '保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『copy』も同じデータを使っています。'
-  const KEPT_UNREAD_LINE = '保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『broken』の記録を読めないため、同じデータを使っているか確かめられませんでした。'
-  const REMOVE_B = '保存場所『koto-b』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。この保存場所を使っているプロジェクトがほかに無ければ、保存場所そのものも削除して月額を止めます。'
+  const KEPT_TWIN_LINE = '保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『copy』も同じデータを使っています。'
+  const KEPT_UNREAD_LINE = '保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『broken』の記録を読めないため、同じデータを使っているか確認できませんでした。'
+  const REMOVE_B = '保存場所『koto-b』のデータも削除します。ほかのプロジェクトのデータと自分で置いたファイルは残します。ほかに使うプロジェクトが無ければ、保存場所も削除します。'
 
   it('★★★ leftoverNote（段を足さない回の赤い箱の注意。sharedLeftoverNote の withKeep）: 全部 keep → 理由つきの「残ります」。月額の金額は言わない（確認の費用の行・括弧の月額と同じ形）', () => {
     expect(sharedLeftoverNote(left({ placements: [kept(A)] }), { withKeep: true })).toBe(KEPT_TWIN_LINE)
@@ -114,9 +114,9 @@ describe('赤い箱の 💾（3つの経路）: keep の保存場所に「デー
   })
 
   it('★★★ keep の無い入力の文は、1文字も変わらない（remainingPlacementsNote・sharedLeftoverNote・withKeep でも）', () => {
-    const OLD = '保存場所「koto-a」とその中のデータは残ります（消すまで月額495円・税込が続きます）。'
-    expect(remainingPlacementsNote([{ bucket: 'a' }])).toBe('保存場所「a」とその中のデータは残ります（消すまで月額495円・税込が続きます）。')
-    expect(remainingPlacementsNote([{ bucket: 'a' }, { bucket: 'b' }])).toBe('保存場所「a・b」とその中のデータは残ります（消すまで1つにつき月額495円・税込が続きます）。')
+    const OLD = '保存場所『koto-a』とデータは残ります。消すまで月額495円・税込が続きます。'
+    expect(remainingPlacementsNote([{ bucket: 'a' }])).toBe('保存場所『a』とデータは残ります。消すまで月額495円・税込が続きます。')
+    expect(remainingPlacementsNote([{ bucket: 'a' }, { bucket: 'b' }])).toBe('保存場所『a』『b』とデータは残ります。消すまで1つにつき月額495円・税込が続きます。')
     expect(sharedLeftoverNote(left({ placements: [A] }))).toBe(OLD)
     expect(sharedLeftoverNote(left({ placements: [A] }), { withKeep: true })).toBe(OLD)
     expect(sharedLeftoverNote(left({ placements: [{ ...A, keep: null } as any] }), { withKeep: true })).toBe(OLD)
@@ -124,18 +124,18 @@ describe('赤い箱の 💾（3つの経路）: keep の保存場所に「デー
   })
 
   it('★★★ withKeep を付けない既定は keep を見ない（チェックを外した回の1行は、keep の有無によらず今の文。「残ります」側の文は変えない）', () => {
-    expect(sharedLeftoverNote(left({ placements: [kept(A)] }))).toBe('保存場所「koto-a」とその中のデータは残ります（消すまで月額495円・税込が続きます）。')
+    expect(sharedLeftoverNote(left({ placements: [kept(A)] }))).toBe('保存場所『koto-a』とデータは残ります。消すまで月額495円・税込が続きます。')
   })
 
   it('★★ 混在の leftoverNote: 消す側は今の文、消さない側は理由つき。金額は消す側の数だけ', () => {
     expect(remainingPlacementsNoteWithKeep([kept(A), { bucket: 'koto-b' }])).toBe(
-      '保存場所「koto-b」とその中のデータは残ります（消すまで月額495円・税込が続きます）。' + KEPT_TWIN_LINE)
+      '保存場所『koto-b』とデータは残ります。消すまで月額495円・税込が続きます。' + KEPT_TWIN_LINE)
     expect(remainingPlacementsNoteWithKeep([kept(A), { bucket: 'koto-b' }, { bucket: 'koto-c' }])).toBe(
-      '保存場所「koto-b・koto-c」とその中のデータは残ります（消すまで1つにつき月額495円・税込が続きます）。' + KEPT_TWIN_LINE)
+      '保存場所『koto-b』『koto-c』とデータは残ります。消すまで1つにつき月額495円・税込が続きます。' + KEPT_TWIN_LINE)
   })
 
   it('★★★ keptStorageNoteOf（チェックを外した回の1行）は、keep の有無によらず今の文（keep の理由は言わない）。記録の残りが無い回も同じ', () => {
-    const OLD = '保存場所「koto-a」とその中のデータは残ります（消すまで月額495円・税込が続きます）。'
+    const OLD = '保存場所『koto-a』とデータは残ります。消すまで月額495円・税込が続きます。'
     expect(keptStorageNoteOf(facts({ sharedLeftover: left({ placements: [kept(A)] }), placements: [kept(A)] }))).toBe(OLD)
     expect(keptStorageNoteOf(facts({ targets: ['sakura-apprun'], sharedLeftover: null, placements: [kept(A)] }))).toBe(OLD)
     expect(keptStorageNoteOf(facts({ sharedLeftover: left({ placements: [A] }), placements: [A] }))).toBe(OLD)
@@ -162,15 +162,15 @@ describe('赤い箱の 💾（3つの経路）: keep の保存場所に「デー
     const plan = planProjectDeleteTeardown(f)
     expect(rowStorageNotesOf(plan, f)).toEqual([{ target: 'hanamii', note: KEPT_TWIN_LINE }])
     expect(rowStorageNotesOf(plan, facts({ targets: ['hanamii'], placements: [kept(B, KEEP_UNREAD), A] }))[0].note.startsWith(
-      '保存場所『koto-a』にある、このプロジェクトのデータも削除します。')).toBe(true)
+      '保存場所『koto-a』のデータも削除します。')).toBe(true)
     const none = facts({ targets: ['hanamii'], placements: [A] })
     expect(rowStorageNotesOf(planProjectDeleteTeardown(none), none)[0].note).toBe(
-      '保存場所『koto-a』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。この保存場所を使っているプロジェクトがほかに無ければ、保存場所そのものも削除して月額を止めます。')
+      '保存場所『koto-a』のデータも削除します。ほかのプロジェクトのデータと自分で置いたファイルは残します。ほかに使うプロジェクトが無ければ、保存場所も削除します。')
   })
 })
 
 describe('unsteppedLeftoverNote: 段を足さなかった残りの赤い箱の注意。公開先の行の 💾 が名指しした keep の保存場所は言い直さない', () => {
-  const KEPT = '保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『copy』も同じデータを使っています。'
+  const KEPT = '保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『copy』も同じデータを使っています。'
   const f = (placements: Array<Record<string, unknown>>, over: Partial<ProjectDeleteFacts> = {}) =>
     facts({ sharedLeftover: left({ placements: placements as SharedLeftover['placements'] }), placements: placements as ProjectDeleteFacts['placements'], ...over })
 
@@ -182,7 +182,7 @@ describe('unsteppedLeftoverNote: 段を足さなかった残りの赤い箱の�
   it('★★★ 公開先の行が出ている回（HANAMII の行）は、その行が名指しした keep の保存場所を言い直さない。名指しされていない保存場所は言う', () => {
     expect(unsteppedLeftoverNote(f([kept(A)]), true)).toBe('')
     const both = facts({ sharedLeftover: left({ placements: [kept(A), kept(B, KEEP_UNREAD)] }), placements: [kept(A)] })
-    expect(unsteppedLeftoverNote(both, true)).toBe('保存場所『koto-b』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『broken』の記録を読めないため、同じデータを使っているか確かめられませんでした。')
+    expect(unsteppedLeftoverNote(both, true)).toBe('保存場所『koto-b』とデータは残ります（月額が続きます）。フォルダ『broken』の記録を読めないため、同じデータを使っているか確認できませんでした。')
   })
 
   it('★★★ keep の無い保存場所・レジストリの文は、公開先の行が出ていても今のまま（言い直さないのは keep のあるものだけ）', () => {
@@ -230,7 +230,7 @@ describe('leftoverStorageNoteLine: HANAMII の行が名指しした保存場所�
   const plan = { teardown: ['hanamii', 'sakura-apprun'] as PublishTargetKind[], leftover: { noun: '保存場所' } }
   const P1 = { bucket: 'koto-a', prefix: 'projects/x/', shared: true }
   const P2 = { bucket: 'koto-a', prefix: 'projects/y/', shared: true }
-  const KEPT_A = '保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『copy』も同じデータを使っています。'
+  const KEPT_A = '保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『copy』も同じデータを使っています。'
   const f = (placements: unknown[], row: unknown[]) =>
     facts({ placements: row as ProjectDeleteFacts['placements'], sharedLeftover: left({ placements: placements as SharedLeftover['placements'] }) })
 
@@ -246,7 +246,7 @@ describe('leftoverStorageNoteLine: HANAMII の行が名指しした保存場所�
 
   it('★★ 行が出ていない回（HANAMII の段が箱に無い）は、名指しで除かない', () => {
     expect(leftoverStorageNoteLine(plan, f([P1, kept(P2)], [P1]), ['sakura-apprun'])).toBe(
-      '保存場所『koto-a』にある、このプロジェクトのデータも削除します。ほかのプロジェクトのデータや、あなたが自分で置いたファイルは残します。この保存場所を使っているプロジェクトがほかに無ければ、保存場所そのものも削除して月額を止めます。' + KEPT_A)
+      '保存場所『koto-a』のデータも削除します。ほかのプロジェクトのデータと自分で置いたファイルは残します。ほかに使うプロジェクトが無ければ、保存場所も削除します。' + KEPT_A)
   })
 
   it('★★ keep の無い保存場所は、同じバケット名が名指しされていれば、prefix が違っても除く（今のまま）', () => {

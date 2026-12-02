@@ -40,16 +40,15 @@ describe('SecurityCheckSection の配線', () => {
   })
   it('中止の出し分けは AI の確認が走っている間だけ（点検の間は出さない）', () => {
     expect(count(s, '{aiRunning && mine && (\n            <button')).toBe(1)
-    expect(count(s, '{aiRunning && (\n            <p className="text-[11px] text-ink-muted">')).toBe(1)
-    expect(s).toContain("'中止しています。少しお待ちください。'")
-    expect(s).toContain('時間がかかるときは「⏹ 中止する」で AI の確認を止められます。途中までの結果は「確認した」ことにはしません。')
+    expect(s).not.toContain('中止しています。少しお待ちください。')
+    expect(s).not.toContain('AI の確認を止められます')
     expect(s).not.toContain('AI への問い合わせが終わるまで')
     const st = s.indexOf('function stop() {')
     expect(s.slice(st, s.indexOf('\n  }', st))).toContain('if (!aiRunning) return')
   })
   it('進み具合と中止の口は、走らせたプロジェクトの画面にだけ出す（別のプロジェクトへ替えたら出さない）', () => {
     expect(count(s, 'const mine = checking && runDir === projectDir')).toBe(1)
-    expect(count(s, '{mine && (\n        <>\n          <p className="text-xs text-ink-secondary">⏳ {progress')).toBe(1)
+    expect(count(s, '{mine && (\n        <>\n          <p className="text-xs text-ink-secondary">{progress')).toBe(1)
     expect(s).not.toContain('{checking && (')
     // 走らせたプロジェクトは、始めるときに置き、終わるときに外す（点検と AI の確認の両方）
     expect(count(s, 'setRunDir(projectDir)')).toBe(2)
@@ -102,7 +101,7 @@ describe('SecurityCheckSection の配線', () => {
     expect(s).toContain('{fixPrompt !== null && !checking && (')
     expect(s.indexOf('{fixPrompt !== null && !checking && (')).toBeGreaterThan(s.indexOf('{result && ('))
     expect(s.indexOf('{fixPrompt !== null && !checking && (')).toBeLessThan(s.indexOf('<OsvCheckBlock'))
-    expect(s).toContain('押すとチャットに移り、AIに直すよう頼みます（AIが応答中のときは入力欄に入るので、終わってから送信してください）')
+    expect(s).not.toContain('押すとチャットに移ります')
   })
   it('説明の文は、キーがあるとき・無いときで出し分ける', () => {
     const open = s.indexOf('{apiKey ? (\n          <>')
@@ -116,15 +115,13 @@ describe('SecurityCheckSection の配線', () => {
     expect(withKey).toContain('Koto の点検と AI の確認で調べます。')
     expect(noKey).toContain('Koto が点検します。')
     for (const part of [withKey, noKey]) {
-      expect(part).toContain('公開されるファイルを、原則すべて確認します（確認しきれなかったファイルは、結果に名前を出します）。')
-      expect(part).toContain('簡易的な確認であるため、最終的にはご自身で確認してください。')
+      expect(part).toContain('最終的にはご自身で確認してください。')
+      expect(part).not.toContain('簡易的な確認です。') // 見出しが「簡易セキュリティチェック」なので言い直し（2026-12-01 作者）
     }
     // AI Engine へ送る話は、キーがあるときの側にだけある
-    expect(withKey).toContain('AI の確認では、ファイルの中身をさくらのAI Engine へ送ります。')
-    expect(withKey).toContain('パスワードなどに見えるものは伏せて送ります。')
+    expect(withKey).toContain('パスワードなどに見える値を伏せて、ファイルの中身をさくらのAI Engine へ送ります。')
     expect(noKey).not.toContain('AI Engine')
     expect(noKey).not.toContain('伏せて送ります')
-    expect(withKey).toContain('チェック後、修正するかどうか選択可能です。')
     expect(noKey).not.toContain('修正するかどうか')
     expect(s).not.toContain('AIによる簡易的な確認')
     expect(s).not.toContain('簡易的なセキュリティチェックを実施')
@@ -185,6 +182,6 @@ describe('runPublishScanView', () => {
     const v = await runPublishScanView('/p', 'publish')
     expect(v.verdict).toBe('skip')
     expect(v.lines[0].kind).toBe('failure')
-    expect(v.lines[0].text.startsWith('⏭ ')).toBe(true)
+    expect(v.lines[0].text).not.toMatch(/^[⏭⚠✅]/)
   })
 })

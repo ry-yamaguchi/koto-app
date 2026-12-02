@@ -15,18 +15,20 @@
 // 印は「一括の無効化がまだ残っている」記録で、外せるのは保存場所が1件以上あって一括の無効化に届いた回だけ。保存場所が0件の回は届かないので、印を残すだけで果たさない
 // （失敗した回は結果の ⚠️ の行が、コントロールパネルでパーミッションを削除するよう案内する）。
 import { failureText } from '../../shared/failureText'
-import { wrapFailureText } from '../../shared/failureDetail'
+import { foldFailureIntoDetail, wrapFailureText } from '../../shared/failureDetail'
 import type { CloudCredentials } from '../cloud/auth'
 import { createStorageAdapter } from '../cloud/storageAdapter'
 import { KEY_REVOKE_FAILED_WARNING, keyWarningLines, keyKeptWarning, recordedKeyRisk } from '../cloud/storageTeardown'
 import { forgetDeletedBuckets, keptBucketReasonFields, teardownStorageForProject } from '../cloud/storageForTarget'
 import type { EnvState } from '../cloud/state'
 import type { StoragePlacement } from '../../shared/objectStorage'
-import { STORAGE_TEARDOWN_PROGRESS, STORAGE_PANEL_DELETE_GUIDE, storageTeardownDoneLine, bucketNamesText } from '../../shared/teardownSupport'
+import { RETRY_TEARDOWN } from '../../shared/teardownRetryLine'
+import { STORAGE_TEARDOWN_PROGRESS, storageTeardownDoneLine, bucketNamesText } from '../../shared/teardownSupport'
 
-export const SAVE_FAILED_NOTE = '記録を保存できませんでした。もう一度 🗑 破棄を押すと続きからやり直せます。'
-const ENV_KEPT_NOTE = '⚠️ 保存場所の記録（公開の設定・env.json）は残しています。次に公開する前に、【公開】の「保存場所を用意する」からやり直してください'
-const PANEL_GUIDE = `消えないときは、${STORAGE_PANEL_DELETE_GUIDE}`
+/** 記録を保存できなかったこと（事実だけ）。再度の案内を別に言う回（`storageFailureFields`）は、これだけを足す。 */
+const SAVE_FAILED_FACT = '記録を保存できませんでした。'
+export const SAVE_FAILED_NOTE = `${SAVE_FAILED_FACT}${RETRY_TEARDOWN}`
+const ENV_KEPT_NOTE = '⚠️ 設定に保存場所の記録が残っています。公開前に「保存場所を用意する」をやり直してください。'
 
 /** 保存場所の段が止まったときの事実（`storageFailureFields` が返り値の文にする）。 */
 export type StorageStageFailure = { remaining: string[]; first: string; message: string; skipped?: string[] }
@@ -57,8 +59,6 @@ export type StorageStageOut = {
   lines: string[]
   kept: string[]
   keptWhy: ReturnType<typeof keptBucketReasonFields>
-  /** このプロジェクトのデータを実際に消した保存場所が1件でもあるか（複製が同じ prefix を持つため残した回〔keptData〕は数えない）。 */
-  dataDeleted: boolean
   /** 片づけた保存場所ごとの結果（`keptOnlyOf` の材料。保存場所が無い回は空）。 */
   done: ReadonlyArray<{ keptData?: true }>
   /** 記録に残す鍵の ID（無効にできて外した回は null）。 */
@@ -73,7 +73,7 @@ async function revokeRecordedKey(creds: CloudCredentials, permissionId: string):
     try { await storage.deletePermission(permissionId) } finally { await storage.dispose() }
     return null
   } catch (e) {
-    return `${KEY_REVOKE_FAILED_WARNING}: ${failureText(e)}`
+    return foldFailureIntoDetail(failureText(e), `${KEY_REVOKE_FAILED_WARNING}。`)
   }
 }
 
@@ -98,7 +98,6 @@ export async function runStorageStage(i: StorageStageIn): Promise<StorageStageOu
   let cur = i.cur
   let kept: string[] = []
   let keptWhy: ReturnType<typeof keptBucketReasonFields> = {}
-  let dataDeleted = false
   let done: ReadonlyArray<{ keptData?: true }> = []
   let keyKept: string | null = recordedKey
   let failure: StorageStageFailure | null = null
@@ -112,7 +111,6 @@ export async function runStorageStage(i: StorageStageIn): Promise<StorageStageOu
       // 消すのは、確認で見せた保存場所（名前と prefix の組）だけ。見せていないものは main が消さず、残りに数える（0.6.24 F）。キーごと渡す（値が無くても「見せていない」扱い）
       const st = await teardownStorageForProject({ creds, projectDir, permissionId: recordedKey, sweepKeysFor: owed ? 'apprun' : null, placements, shown: i.shown })
       if (st.reason !== 'none') {
-        dataDeleted = st.done.some(b => !b.keptData)
         done = st.done
         lines.push(...st.done.map(b => storageTeardownDoneLine(b.bucket, b.note, b.keptData)), ...keyWarningLines(st.warnings, keyGuide))
         kept = st.done.filter(b => !b.deletedBucket).map(b => b.bucket)
@@ -134,7 +132,7 @@ export async function runStorageStage(i: StorageStageIn): Promise<StorageStageOu
         sweepSkipped = hadMark
       }
     } catch (e) {
-      failure = { remaining: names, first: names[0], message: `保存場所${bucketNamesText(names)}を削除できませんでした: ${failureText(e, { checkAt: '📡 公開したもの一覧' })}` }
+      failure = { remaining: names, first: names[0], message: wrapFailureText(failureText(e, { checkAt: '📡 公開したもの一覧' }), t => `保存場所${bucketNamesText(names)}を削除できませんでした。${t}`) }
     }
   } else {
     sweepSkipped = hadMark
@@ -159,7 +157,7 @@ export async function runStorageStage(i: StorageStageIn): Promise<StorageStageOu
     const { keySweepPending: _drop, ...meta } = cur.meta ?? {}
     cur = failure || sweepSkipped ? { ...cur, meta: { ...meta, keySweepPending: 'apprun' } } : { ...cur, meta }
   }
-  return { cur, lines, kept, keptWhy, dataDeleted, done, keyKept, failure }
+  return { cur, lines, kept, keptWhy, done, keyKept, failure }
 }
 
 /**
@@ -170,16 +168,13 @@ export function storageFailureFields(
   failure: StorageStageFailure,
   o: { registryRemains: boolean; saveFailed: boolean },
 ): { remainingBucket: string; remainingBuckets: string[]; skippedBuckets?: string[]; message: string } {
-  const retry = o.registryRemains
-    ? 'もう一度 🗑 破棄を押すと、保存場所の削除をやり直せます（コンテナレジストリを消すかどうかの選択も、もう一度出ます）。'
-    : 'もう一度 🗑 破棄を押すと、保存場所の削除だけをやり直します。'
   return {
     remainingBucket: failure.first, remainingBuckets: failure.remaining, ...(failure.skipped ? { skippedBuckets: failure.skipped } : {}),
     // 失敗の原文（詳細の行）は、後ろに足す案内より後ろ＝最後の行に置く
     message: wrapFailureText(
       failure.message,
-      t => `${t}\n保存場所${bucketNamesText(failure.remaining)}が残っています（消すまで月額が続きます）。${retry}${PANEL_GUIDE}`
-        + (o.saveFailed ? `\n${SAVE_FAILED_NOTE}` : ''),
+      t => `${t}\n${RETRY_TEARDOWN}`
+        + (o.saveFailed ? `\n${SAVE_FAILED_FACT}` : ''), // 案内は上の行が言っている（同じ案内を2回続けない）
     ),
   }
 }

@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react'
 import { estimateLineFor } from '../../shared/stageEstimate'
 
-export default function StageEstimate({ stage }: { stage?: string | null }) {
+export default function StageEstimate({ stage, className = 'text-[11px] text-ink-muted' }: { stage?: string | null; className?: string }) {
   const [estimates, setEstimates] = useState<unknown>(null)
   // 段が変わるたびに読み直す（直前の操作で記録が増えて、目安が変わっていることがある）。読み取りだけ・失敗しても画面は動く。
   useEffect(() => {
@@ -24,5 +24,5 @@ export default function StageEstimate({ stage }: { stage?: string | null }) {
   }, [stage])
   const line = estimateLineFor(stage, estimates)
   if (!line) return null
-  return <p className="text-[11px] text-ink-muted leading-relaxed select-text" data-stage-estimate>{line}</p>
+  return <p className={`${className} leading-relaxed select-text`} data-stage-estimate>{line}</p>
 }

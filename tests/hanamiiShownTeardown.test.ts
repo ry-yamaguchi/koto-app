@@ -93,8 +93,8 @@ const B = 'koto-data-b'
 const C = 'koto-data-c'
 const D = 'koto-data-d'
 const pair = (bucket: string, prefix = PREFIX) => ({ bucket, prefix })
-const SKIP_CHANGED = (b: string) => `確認のあとで保存場所の記録が変わったため、保存場所『${b}』は削除していません。`
-const SKIP_UNNAMED = (b: string) => `確認で保存場所の名前を挙げられなかったため、保存場所『${b}』は削除していません。`
+const SKIP_CHANGED = (b: string) => `確認後に記録が変わった保存場所『${b}』は削除していません。`
+const SKIP_UNNAMED = (b: string) => `確認に出なかった保存場所『${b}』は削除していません。`
 
 let projectDir = ''
 const realFetch = globalThis.fetch
@@ -165,8 +165,8 @@ describe('T-F1 HANAMII: 確認で見せていない保存場所への要求は0�
     expect(r.remainingBuckets).toEqual([B])
     expect(r.skippedBuckets, '見せていなくて飛ばした分を、共用型と同じ印で返す（0.6.24 R1-d）').toEqual([B])
     expect(r.message).toContain(SKIP_CHANGED(B))
-    expect(r.message).toContain(`保存場所『${B}』が残っています（消すまで月額が続きます）`)
-    expect(r.message).toContain('保存場所の削除だけをやり直します')
+    expect(r.message, '残っている保存場所は、結果の一覧が言う（message では言い直さない）').not.toContain('が残っています')
+    expect(r.message).toContain('「🗑 破棄」を再度押してください')
     // 押し直しの道: 行も projectId も残り、残っている B が印に書かれる。消した A だけが env.json から外れる
     expect(marker()).toEqual([B])
     expect(readMeta().publish.hanamii.projectId).toBe(P1)
@@ -292,7 +292,7 @@ describe('残りの数え方（remainingBuckets）: 止まった1件・その後
     expect(touching(D)).toEqual([])
     expect(r.message).toContain('一覧を取得できませんでした（テスト）')
     expect(r.message).toContain(SKIP_CHANGED(C))
-    expect(r.message).toContain(`保存場所『${B}』『${D}』『${C}』が残っています`)
+    expect(r.message).not.toContain('が残っています')
     expect(marker()).toEqual([B, D, C])
     expect(envBuckets()).toEqual([B, C, D]) // 消えた A だけが外れる
   })
@@ -304,7 +304,7 @@ describe('残りの数え方（remainingBuckets）: 止まった1件・その後
     const r = await go([pair(A), pair(B)])
     expect(r.ok).toBe(false)
     const { text, detail } = splitFailureDetail(r.message)
-    expect(text).toContain(`保存場所『${B}』が残っています（消すまで月額が続きます）`)
+    expect(text).not.toContain('が残っています')
     expect(detail).toContain('s3.isk01.sakurastorage.jp')
     expect(r.message.endsWith(`詳細: ${detail}`)).toBe(true)
     expect(r.message.split('詳細: ').length).toBe(2)

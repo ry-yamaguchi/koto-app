@@ -52,9 +52,9 @@ describe('AccessKeySection.tsx: JSX は accessKeyView の結果をそのまま�
     expect(section).toContain('認証情報を開く')
   })
 
-  it('見出しは「{stepNo} {keyLabel}」、説明文はサービス名を差し込んだ1文', () => {
+  it('見出しは「{stepNo} {keyLabel}」、手順の説明文は出さない（見出しとボタンが言っている）', () => {
     expect(section).toContain('{stepNo} {keyLabel}')
-    expect(section).toContain('Koto が {serviceTitle} にアクセスするために必要な情報です。')
+    expect(section).not.toContain('Koto が {serviceTitle} にアクセスするために必要な情報です。')
     // 「合言葉」のようなたとえは使わない（2026-10-01 作者「こんないい方は普通しない」）
     expect(section).not.toContain('合言葉')
     expect(section).not.toContain('Koto が、あなたの代わりに {serviceTitle} へアクセスするための合言葉です。')
@@ -72,9 +72,13 @@ describe('AccessKeySection.tsx: JSX は accessKeyView の結果をそのまま�
   })
 
   it('NGの要約は、内訳（checks）が全滅か一部かで文言を変える（言い過ぎない）', () => {
-    expect(section).toContain('function ngSummary(')
-    expect(section).toContain('すべての項目で確認できませんでした')
-    expect(section).toContain('一部の権限が確認できませんでした')
+    // 要約の文は connectionSummary.ts の1か所（認証情報の窓の CloudTestButton も同じものを通る）
+    const summary = readFileSync(join(__dirname, '..', 'src/renderer/connectionSummary.ts'), 'utf-8')
+    expect(section).toContain('ngSummary(test.checks)')
+    expect(section).not.toContain('function ngSummary(')
+    expect(summary).toContain('function ngSummary(')
+    expect(summary).toContain('すべての項目で確認できませんでした')
+    expect(summary).toContain('一部の権限が確認できませんでした')
   })
 
   it('window.confirm は使わない（掟5）', () => {

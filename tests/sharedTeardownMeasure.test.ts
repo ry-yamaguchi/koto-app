@@ -94,12 +94,12 @@ describe('共用型の破棄 cloud:teardown: 確認が言う保存場所と、�
     expect(m.reply.ok).toBe(true)
     expect(m.reply.appDeleted).toBe(true)
     expect(m.reply.keptBucketName).toBeNull()
-    expect(m.reply.message).toBe('保存場所にあった、このプロジェクトのデータを削除しました。')
+    expect('message' in m.reply).toBe(false) // データを削除したことは executed の行が言う
     expect(m.opsRecords).toBe(1)
     expect(m.opsResult).toMatchObject({ ok: true })
     // 警告はレジストリの記録が無いことの1件だけ（保存場所は消えたので、A の名前を出す警告は無い）
     expect(m.opsResult!.warnings).toHaveLength(1)
-    expect(m.opsResult!.warnings[0]).toContain('どのコンテナレジストリを使っているかの記録がない')
+    expect(m.opsResult!.warnings[0]).toContain('使っているコンテナレジストリの記録がない')
     expect(m.opsResult!.warnings.some((w: string) => w.includes(A))).toBe(false)
     expect(envBuckets(dir)).toEqual([])                             // 消したバケットの宛先は env.json からも外れる
     expect(stateKinds(dir)).toEqual([])
@@ -252,7 +252,7 @@ describe('M2（state にだけある保存場所）: 言って消す。鍵・ほ
     const m = await measure(CONFIRMED)
     expect(m.touched).toEqual([B])
     expect(m.reply.ok).toBe(true)
-    expect(m.reply.executed).toContain('⚠️ 保存場所のアクセスキーを無効にできませんでした。さくらのクラウドのコントロールパネルで、オブジェクトストレージのパーミッション「koto-myapp」を削除してください（アクセスキーも一緒に無効になります）。')
+    expect(m.reply.executed).toContain('⚠️ アクセスキーを無効にできませんでした。コントロールパネルのオブジェクトストレージで、パーミッション「koto-myapp」を削除してください。')
     expect(stateKinds(dir)).toEqual([])                             // B はもう無いので、記録から外れる
     expect(stateMeta(dir)).toMatchObject({ storagePermissionId: 'perm-1' })   // 辿れない鍵を作らない
   })

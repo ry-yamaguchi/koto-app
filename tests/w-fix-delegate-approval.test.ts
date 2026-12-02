@@ -123,7 +123,7 @@ describe('W-18: delegate_implementation の書き込みも「✋ 毎回確認」
     expect(exists('index.html')).toBe(false)
     expect(onFileWritten).not.toHaveBeenCalled()
     // makeCanUseTool と同じ文面・同じ持ち場（ChatPanel は dir===projectDir で絞り込む。作業フォルダではない）
-    expect(listPending()[0].label).toBe('✏️ ファイルの保存（index.html）')
+    expect(listPending()[0].label).toBe('ファイルの保存（index.html）')
     expect(listPending()[0].dir).toBe(projectDir)
     expect(answerApproval(listPending()[0].id, true)).toBe(true)
     const r = await p
@@ -186,12 +186,12 @@ describe('W-18: delegate_implementation の書き込みも「✋ 毎回確認」
     ])
     const p = delegateHandler('confirm')({ task: 't' })
     await waitPending(1)
-    expect(listPending()[0].label).toBe('✏️ ファイルの保存（a.html）')
+    expect(listPending()[0].label).toBe('ファイルの保存（a.html）')
     expect(exists('a.html')).toBe(false)
     answerApproval(listPending()[0].id, true)
     // a は許可 → 書かれる。b は次の確認が立つまで書かれない
     await waitPending(1)
-    expect(listPending()[0].label).toBe('✏️ ファイルの保存（b.css）')
+    expect(listPending()[0].label).toBe('ファイルの保存（b.css）')
     expect(exists('a.html')).toBe(true)
     expect(exists('b.css')).toBe(false)
     answerApproval(listPending()[0].id, false) // b を拒否

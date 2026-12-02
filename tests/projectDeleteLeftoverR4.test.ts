@@ -296,7 +296,7 @@ describe('R4-e 走らせる直前に、読み直した記録へ同じ門をか�
     const ask = fakeAsk(true)
     const trashed: string[] = []
     const r = await pressProjectDelete(dir, { plan, run: null, seen: facts }, true, makeDeps(ask, async p => { trashed.push(p) }))
-    expect(ask.titles).toEqual([HANAMII_TEARDOWN_WORDS.confirmTitle, 'コンテナレジストリを破棄します'])
+    expect(ask.titles).toEqual([HANAMII_TEARDOWN_WORDS.confirmTitle, 'コンテナレジストリを破棄するか選んでください']) // 借り物のレジストリ＝チェックは既定オフ
     expect(win.teardownCalls).toHaveLength(1)
     expect(win.teardownCalls[0][2]).toMatchObject({ confirmed: true, deleteRegistry: false, registryName: REG, shownPlacements: [] }) // 借り物は確認の既定がオフ
     expect(h.calls.some(c => c.startsWith('deleteApp') || c.startsWith('deleteBucket'))).toBe(false)
@@ -314,8 +314,8 @@ describe('R4-c 実際の流れ: レジストリだけの残りでやめた回の
     const r = await runProjectDelete(dir, plan, true, makeDeps(fakeAsk(false), async p => { trashed.push(p) }))
     expect(r.phase).toBe('stopped')
     expect(projectDeleteStoppedTail(r.steps)).toBe(
-      'このままフォルダを削除すると、保存場所などの記録も消えて、Koto から破棄できなくなります。'
-      + 'もう一度「🗑 ゴミ箱に移動」を押してください。コンテナレジストリがもう無いことをコントロールパネルで確かめたときだけ、チェックを外して削除できます。')
+      '削除すると、保存場所などの記録も消え、Koto から破棄できなくなります。'
+      + '再度「🗑 ゴミ箱に移動」を押してください。コンテナレジストリが無いことをコントロールパネルで確認したときだけ、チェックを外して削除できます。')
     expect(h.calls).toEqual([])
     expect(trashed).toEqual([])
   })

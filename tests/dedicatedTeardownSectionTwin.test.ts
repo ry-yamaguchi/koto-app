@@ -81,8 +81,8 @@ function mount(projectDir = '/tmp/proj-a') {
   return view
 }
 
-const REMOVE_A = '保存場所『koto-a』にある、このプロジェクトのデータも削除します。'
-const KEPT_A_TWIN = '保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。フォルダ『clone』も同じデータを使っています。'
+const REMOVE_A = '保存場所『koto-a』のデータも削除します。'
+const KEPT_A_TWIN = '保存場所『koto-a』とデータは残ります（月額が続きます）。フォルダ『clone』も同じデータを使っています。'
 
 describe('手順6の 💾 の行: 複製がいれば「残ります」（cloud:twinFacts を1回読む）', () => {
   it('★★★ 複製がいる（keep:twin）→ 行が「残ります」と確認と同じ作り手の文を言う。「データも削除します」と言わない。読む口は1回で、専有型・一覧と同じ組を渡す', async () => {
@@ -90,7 +90,7 @@ describe('手順6の 💾 の行: 複製がいれば「残ります」（cloud:t
     twinImpl = async (_dir, args) => answerWith(args, { 'koto-a': { risk: 'twin', folders: ['clone'] } })
     const v = mount()
     await until(() => v.text().includes(KEPT_A_TWIN), '複製がいる保存場所の行が「残ります」にならない')
-    expect(v.text()).toContain(`💾 ${teardownDataNoteFor({ target: 'sakura-apprun-dedicated', placement: { bucket: 'koto-a', prefix: 'projects/myapp/', keep: { risk: 'twin', folders: ['clone'] } } })}`)
+    expect(v.text()).toContain(`${teardownDataNoteFor({ target: 'sakura-apprun-dedicated', placement: { bucket: 'koto-a', prefix: 'projects/myapp/', keep: { risk: 'twin', folders: ['clone'] } } })}`)
     expect(v.text()).not.toContain(REMOVE_A)
     expect(twinCalls).toEqual([{
       dir: '/tmp/proj-a',
@@ -107,8 +107,8 @@ describe('手順6の 💾 の行: 複製がいれば「残ります」（cloud:t
     const v = mount()
     await until(() => v.text().includes('は残ります'), 'keep:unread の行が「残ります」にならない')
     const t = v.text()
-    expect(t).toContain('💾 保存場所『koto-a』とその中のデータは残ります（消すまで月額が続きます）。ほかのフォルダの記録を読めないため、同じデータを使っているか確かめられませんでした。')
-    expect(t).toContain('💾 保存場所『koto-b』にある、このプロジェクトのデータも削除します。')
+    expect(t).toContain('保存場所『koto-a』とデータは残ります（月額が続きます）。ほかのフォルダの記録を読めないため、同じデータを使っているか確認できませんでした。')
+    expect(t).toContain('保存場所『koto-b』のデータも削除します。')
     expect(t).not.toContain(REMOVE_A)
     expect(twinCalls).toHaveLength(1)
     expect(twinCalls[0].args.placements).toEqual([{ bucket: 'koto-a', prefix: 'projects/myapp/' }, { bucket: 'koto-b', prefix: '' }])
@@ -119,7 +119,7 @@ describe('手順6の 💾 の行: 複製がいれば「残ります」（cloud:t
     const v = mount()
     await until(() => twinCalls.length === 1, 'cloud:twinFacts を読まない')
     await settle()
-    expect(v.text()).toContain(`💾 ${REMOVE_A}`)
+    expect(v.text()).toContain(`${REMOVE_A}`)
     expect(v.text()).not.toContain('は残ります（消すまで月額が続きます）')
   })
 
@@ -135,7 +135,7 @@ describe('手順6の 💾 の行: 複製がいれば「残ります」（cloud:t
 describe('手順6の 💾 の行: 読めなかった・口が無い回は keep を付けない（今までどおり「データも削除します」）', () => {
   const placeA = async () => ({ ok: true, placements: [{ bucket: 'koto-a', prefix: 'projects/myapp/', shared: true }] })
   const SAME_AS_BEFORE = (v: { text(): string }) => {
-    expect(v.text()).toContain(`💾 ${REMOVE_A}`)
+    expect(v.text()).toContain(`${REMOVE_A}`)
     expect(v.text()).not.toContain('は残ります（消すまで月額が続きます）')
     expect(v.text()).toContain('すべて削除する')
   }
@@ -207,12 +207,12 @@ describe('手順6の 💾 の行: 遅れて届いた古い答えを、いまの�
     await until(() => twinCalls.length === 2 && v.text().includes('koto-of-b'), '切り替えた B の保存場所を読み直さない')
     await settle(); await settle()
     expect(twinCalls.map(c => c.dir)).toEqual(['/tmp/proj-a', '/tmp/proj-b'])
-    expect(v.text()).toContain('💾 保存場所『koto-of-b』にある、このプロジェクトのデータも削除します。')
+    expect(v.text()).toContain('保存場所『koto-of-b』のデータも削除します。')
     releaseA() // A の古い答え（複製あり）が、いま届く
     await settle(); await settle(); await settle()
     expect(v.text(), 'A の保存場所が B の画面に出た（消えるものを取り違える）').not.toContain('koto-of-a')
     expect(v.text(), 'A の keep が B に付いた').not.toContain('は残ります')
-    expect(v.text()).toContain('💾 保存場所『koto-of-b』にある、このプロジェクトのデータも削除します。')
+    expect(v.text()).toContain('保存場所『koto-of-b』のデータも削除します。')
   })
 
   it('★★ 保存場所を用意した直後の読み直しの最中に、前の読みの古い答えが届いても、新しい一覧を上書きしない', async () => {
@@ -233,12 +233,12 @@ describe('手順6の 💾 の行: 遅れて届いた古い答えを、いまの�
     await until(() => twinCalls.length === 1, '1回目の cloud:twinFacts を読まない')
     fakeWindow.dispatchEvent(new Event('sakura:storage-prepared')) // 【公開】で保存場所を用意した直後
     await until(() => v.text().includes('koto-b') && v.text().includes('フォルダ『clone-b』'), '読み直した新しい一覧が出ない')
-    expect(v.text()).toContain('💾 保存場所『koto-a』にある、このプロジェクトのデータも削除します。')
+    expect(v.text()).toContain('保存場所『koto-a』のデータも削除します。')
     releaseFirst() // 古い読みの答え（koto-a だけの一覧・複製あり）が、いま届く
     await settle(); await settle(); await settle()
-    expect(v.text(), '古い読みの答えが新しい一覧を上書きした（koto-b が消えた）').toContain('保存場所『koto-b』とその中のデータは残ります')
+    expect(v.text(), '古い読みの答えが新しい一覧を上書きした（koto-b が消えた）').toContain('保存場所『koto-b』とデータは残ります')
     expect(v.text(), '古い読みの keep が付いた').not.toContain('フォルダ『stale』')
-    expect(v.text()).toContain('💾 保存場所『koto-a』にある、このプロジェクトのデータも削除します。')
+    expect(v.text()).toContain('保存場所『koto-a』のデータも削除します。')
   })
 
   it('★★★ 保存場所の一覧の読み（storage.placement）が遅れ、読み直しの一覧が先に届いたあとで届いても、新しい一覧の 💾 の行が残る', async () => {
@@ -253,11 +253,11 @@ describe('手順6の 💾 の行: 遅れて届いた古い答えを、いまの�
     const v = mount()
     await until(() => n === 1, '1回目の storage.placement を読まない')
     fakeWindow.dispatchEvent(new Event('sakura:storage-prepared')) // 【公開】で保存場所を用意した直後の読み直し
-    await until(() => v.text().includes('💾 保存場所『koto-b』'), '読み直した新しい一覧が出ない')
-    expect(v.text()).toContain('💾 保存場所『koto-a』にある、このプロジェクトのデータも削除します。')
+    await until(() => v.text().includes('保存場所『koto-b』'), '読み直した新しい一覧が出ない')
+    expect(v.text()).toContain('保存場所『koto-a』のデータも削除します。')
     releaseFirst() // 1回目の古い一覧が、いま届く
     await settle(); await settle(); await settle()
-    expect(v.text(), '古い一覧が新しい一覧を上書きした（koto-b の 💾 の行が消えた）').toContain('💾 保存場所『koto-b』にある、このプロジェクトのデータも削除します。')
-    expect(v.text()).toContain('💾 保存場所『koto-a』にある、このプロジェクトのデータも削除します。')
+    expect(v.text(), '古い一覧が新しい一覧を上書きした（koto-b の 💾 の行が消えた）').toContain('保存場所『koto-b』のデータも削除します。')
+    expect(v.text()).toContain('保存場所『koto-a』のデータも削除します。')
   })
 })

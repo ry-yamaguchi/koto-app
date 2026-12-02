@@ -31,9 +31,9 @@ const teardown = shownTeardown(h.handlers.get('cloud:teardown')!)
 const teardownRecord = h.handlers.get('cloud:teardownRecord')!
 const EVENT = {}
 const GO = { confirmed: true, deleteRegistry: false, registryName: null }
-const KEY_LINE = '⚠️ 保存場所のアクセスキーを無効にできませんでした'
+const KEY_LINE = '⚠️ アクセスキーを無効にできませんでした'
 /** 案内（段階3A・keyRevokeGuide）。名前はこのテストのプロジェクト（myapp）の共用型の鍵。文言は書き下す（関数を通すと同語反復になる）。 */
-const KEY_GUIDE = 'さくらのクラウドのコントロールパネルで、オブジェクトストレージのパーミッション「koto-myapp」を削除してください（アクセスキーも一緒に無効になります）。'
+const KEY_GUIDE = 'コントロールパネルのオブジェクトストレージで、パーミッション「koto-myapp」を削除してください。'
 const KEY_LINE_WITH_GUIDE = `${KEY_LINE}。${KEY_GUIDE}`
 const FOREIGN = 'projects/other/data.json' // ほかのプロジェクトが同じ保存場所を使っている印
 
@@ -98,7 +98,7 @@ describe('C-10 バケットごと消した保存場所は env.json からも消�
     fs.chmodSync(path.join(dir, '.sakura-cloud', 'env.json'), 0o444)
     const reply = await teardown(EVENT, dir, OK_AUTH, GO)
     expect(reply.ok).toBe(true)
-    expect(reply.executed.some((l: string) => l.startsWith('⚠️ 保存場所の記録（公開の設定・env.json）は残しています'))).toBe(true)
+    expect(reply.executed.some((l: string) => l.startsWith('⚠️ 設定に保存場所の記録が残っています'))).toBe(true)
     expect(envBuckets(dir)).toEqual([A])
     expect(stateKinds(dir)).toEqual([])
   })
@@ -111,8 +111,7 @@ describe('C-11 押し直し: 誤警告を出さない・レジストリの選択
     h.fail[`listAllKeys ${A}`] = 'throw'
     const first = await teardown(EVENT, dir, OK_AUTH, { confirmed: true, deleteRegistry: true, registryName: 'myreg' })
     expect(first).toMatchObject({ ok: false, appDeleted: true, remainingBuckets: [A] })
-    expect(first.message).toContain('もう一度 🗑 破棄を押すと、保存場所の削除だけをやり直します。')
-    expect(first.message).not.toContain('選択も、もう一度出ます')
+    expect(first.message).toContain('再度破棄してください。')
     expect(first.keptRegistryName).toBeUndefined()
     expect(stateMeta(dir)?.registryName).toBeUndefined()              // 消えたレジストリは記録に残らない
 
@@ -132,8 +131,7 @@ describe('C-11 押し直し: 誤警告を出さない・レジストリの選択
     const first = await teardown(EVENT, dir, OK_AUTH, GO)
     expect(first.ok).toBe(false)
     expect(first.keptRegistryName).toBe('myreg')
-    expect(first.message).toContain('もう一度 🗑 破棄を押すと、保存場所の削除をやり直せます（コンテナレジストリを消すかどうかの選択も、もう一度出ます）。')
-    expect(first.message).not.toContain('保存場所の削除だけをやり直します')
+    expect(first.message).toContain('再度破棄してください。')
     expect((await teardownRecord(EVENT, dir)).record).toMatchObject({ appNames: [], registryName: 'myreg' })
   })
 
@@ -168,7 +166,7 @@ describe('C-12 レジストリを残す規則: 消すのは true を選んだと
     expect(reply.ok).toBe(true)
     expect(reply.keptRegistryName).toBeUndefined()
     expect(reply.keptRegistryUnnamed).toBeUndefined()
-    expect(reply.executed.some((l: string) => l.startsWith('※ レジストリ『myreg』を削除できたか確認できませんでした'))).toBe(true)
+    expect(reply.executed.some((l: string) => l.startsWith('※ レジストリ『myreg』の削除を確認できませんでした'))).toBe(true)
     expect(stateMeta(dir)).toMatchObject({ registryName: 'myreg' })     // 消せたと確かめられないので、記録に名前を残す
   })
 })
@@ -229,7 +227,7 @@ describe('C-14 例外: 投げ直さない。アプリを消した分の state �
     expect(applied).toEqual([1])
   })
 
-  it('保存場所の後始末（切断）で投げられても、投げ直さず ok:false・全件が残り・消えたアプリは記録に残らない・公開の記録は残る', async () => {
+  it('保存場所の処理（切断）で投げられても、投げ直さず ok:false・全件が残り・消えたアプリは記録に残らない・公開の記録は残る', async () => {
     setup(dir, { env: [A, B], resources: [APP, bucketRef(A)] })
     writePublishRecord(dir, { 'sakura-apprun': { publishedAt: '2026-10-01T00:00:00.000Z', url: 'https://x.test' } })
     h.fail.dispose = 'throw'
@@ -247,7 +245,7 @@ describe('C-14 例外: 投げ直さない。アプリを消した分の state �
     const reply = await teardown(EVENT, dir, OK_AUTH, GO)
     expect(reply.ok).toBe(false)
     expect(reply.appDeleted).toBe(true)
-    expect(reply.message).toContain('記録を保存できませんでした。もう一度 🗑 破棄を押すと続きからやり直せます。')
+    expect(reply.message).toContain('記録を保存できませんでした。再度破棄してください。')
   })
 
   it('最後の防波堤: 想定外の例外（認証情報の読みが投げる）でも投げ直さず ok:false', async () => {

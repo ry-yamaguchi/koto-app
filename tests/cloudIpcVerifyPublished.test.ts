@@ -78,7 +78,7 @@ describe('cloud.ts: verifyPublished（偽の fetch で振る舞いを固定・A�
     // unreachable は「本当に繋がらなかった」ときの結果。この場合は「接続できなかった」で正しい
     // （直したのは 503・500・502 のような、繋がってはいるのにエラーが返るケースだけ）。
     expect(r.outcome).toBe('unreachable')
-    expect(verifyMessage(r.outcome)).toContain('接続できなかった')
+    expect(verifyMessage(r.outcome)).toContain('確認できません')
   })
 
   it('★★★ 503 でも早く諦めず、9回（初回＋8回の取り直し）くり返す。振る舞いは変えない（A-5）', async () => {

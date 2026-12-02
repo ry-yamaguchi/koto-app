@@ -83,7 +83,7 @@ vi.mock('../src/main/cloud/apply', async (importOriginal) => {
       return {
         ok: h.applyOk,
         state: { name: opts.spec.name, backend: opts.spec.backend, resources: h.applyResources, ...(opts.state?.meta ? { meta: opts.state.meta } : {}) },
-        executed: ['✅ テスト'], skipped: [],
+        executed: ['テスト'], skipped: [],
         ...(h.applyOk ? {} : { message: '保存場所を削除できませんでした（テスト）' }),
       }
     },
@@ -302,7 +302,7 @@ describe('★★★ 8本のハンドラすべてが、同じ道で記録され�
     h.release()
     await first
     const labels = pushedFor(dir).map(e => (e.running ?? e.last)?.progress?.label)
-    expect(labels).toContain('🚀 AppRun に反映しています…')
+    expect(labels).toContain('AppRun に反映しています…')
     expect(labels.some(l => typeof l === 'string' && l.includes('完了'))).toBe(true)
   })
 
@@ -364,7 +364,7 @@ describe('★★★ 別の操作を断る文: 走っている操作の公開先�
         await held
 
         expect(refused.ok).toBe(false)
-        expect(refused.message).toBe(`いま別の操作（${holder.word}）を実行中です。終わってからもう一度お試しください。`)
+        expect(refused.message).toBe(`いま別の操作（${holder.word}）を実行中です。終わってから再度お試しください。`)
         expect(h.calls).toEqual(before)
         // 断られた側は記録を作らない（走っている記録は走らせている側のまま）
         expect(during.running).toMatchObject({ op: holder.op, target: holder.target, handler: 'test:hold' })
@@ -379,12 +379,12 @@ describe('★★ 進み具合: 各ハンドラが送っていた進捗の段は�
   // 専有型の teardown／publishApp は、進捗が待ち（外部の一覧を引く段）の中で出るので、
   // 送り口の配線は tests/projectOpsWiring.test.ts が固定している。
   const STAGES: Array<[string, string]> = [
-    ['cloud:apply', '🚀 AppRun に反映しています…'],
-    ['cloud:teardown', '🗑 公開したものを破棄しています…'],
-    ['hanamii:publish', '☁️ HANAMII へアップロードしています…'],
-    ['hanamii:teardown', '🗑 HANAMII のプロジェクトを破棄しています…'],
+    ['cloud:apply', 'AppRun に反映しています…'],
+    ['cloud:teardown', '公開したものを破棄しています…'],
+    ['hanamii:publish', 'アップロードしています…'],
+    ['hanamii:teardown', 'HANAMII のプロジェクトを破棄しています…'],
     ['vercel:publish', 'ファイルを収集しています…'],
-    ['apprunDedicated:create', '🏗 クラスタ・オートスケーリンググループ・ロードバランサを作っています…'],
+    ['apprunDedicated:create', 'クラスタ・オートスケーリンググループ・ロードバランサを作成しています…'],
   ]
   for (const [channel, label] of STAGES) {
     it(`${channel}: 「${label}」が進み具合として記録される`, async () => {
@@ -461,7 +461,7 @@ describe('★★ 警告を見逃さない: 終わった結果の警告は、開�
     spec.persistence = { objectStorage: [{ bucket: 'koto-data-x', prefix: 'projects/myapp/', shared: true, consentedAt: '2026-08-14T00:00:00.000Z' }] }
     fs.writeFileSync(path.join(dir, '.sakura-cloud', 'env.json'), JSON.stringify(spec, null, 2), 'utf-8')
     const bucketRef = { kind: 'bucket', key: 'bucket:koto-data-x', id: 'koto-data-x', stateful: true, prefix: 'projects/myapp/' }
-    // Koto がこのプロジェクトのために作ったレジストリ（registryAdopted: false）で、ほかに使うプロジェクトは無い＝このプロジェクトだけのもの
+    // Koto がこのプロジェクト用に作ったレジストリ（registryAdopted: false）で、ほかに使うプロジェクトは無い＝このプロジェクトだけのもの
     saveCloudState(dir, { name: 'myapp', backend: 'apprun', resources: [bucketRef as any], meta: { registryName: 'myreg', registryAdopted: false } } as any)
     // ほかのプロジェクトも同じ保存場所を使っている（3段構えで、バケットは残る）
     h.bucketKeys = ['projects/myapp/data.json', 'projects/other/data.json']
@@ -521,7 +521,7 @@ describe('★★ 警告を見逃さない: 終わった結果の警告は、開�
       expect(reply.keptRegistryUnnamed, String(ok)).toBe(true)
       const res = (await getOps(dir)).last.result
       expect(res.warnings, String(ok)).toHaveLength(1)
-      expect(res.warnings[0], String(ok)).toContain('どのコンテナレジストリを使っているかの記録がない')
+      expect(res.warnings[0], String(ok)).toContain('使っているコンテナレジストリの記録がない')
       expect(res.warnings, String(ok)).toEqual(teardownRemainingWarnings(reply))
       ackOps(dir)
     }

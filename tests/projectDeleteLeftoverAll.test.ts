@@ -8,7 +8,7 @@ import { projectDeleteBlockOf, projectDeleteBlockNote, planProjectDeleteTeardown
 // D1=1 で、保存場所だけ残った回は 📡 の行が残るため）。
 
 const facts = (over: Partial<ProjectDeleteFacts>): ProjectDeleteFacts => ({
-  targets: [], unreadable: false, dedicated: null, placements: [], running: null, sharedLeftover: null, sharedRegistry: null, twins: null, ...over,
+  targets: [], unreadable: false, dedicated: null, placements: [], placementsRead: true, running: null, sharedLeftover: null, sharedRegistry: null, twins: null, ...over,
 })
 
 describe('projectDeleteBlockOf: 保存場所の残りの全件（storageLeftoverBuckets）があればその全件、無ければ storageLeftoverBucket の1件（旧い記録）', () => {
@@ -42,24 +42,24 @@ describe('projectDeleteBlockOf: 保存場所の残りの全件（storageLeftover
 
   it('planProjectDeleteTeardown を通しても、全件の名前が block に出る（公開先の行が無くても。専有型の行があっても。teardown には専有型を入れない）', () => {
     expect(planProjectDeleteTeardown(facts({ dedicated: { storageLeftoverBucket: 'a', storageLeftoverBuckets: ['a', 'b'] } })).block)
-      .toEqual({ reason: 'dedicated-storage-leftover', buckets: ['a', 'b'] })
+      .toEqual({ reason: 'dedicated-storage-leftover', buckets: ['a', 'b'], notInSettings: ['a', 'b'], recordRemovable: true })
     const withRow = planProjectDeleteTeardown(facts({ targets: ['sakura-apprun-dedicated'], dedicated: { storageLeftoverBucket: 'a', storageLeftoverBuckets: ['a', 'b'] } }))
-    expect(withRow.block).toEqual({ reason: 'dedicated-storage-leftover', buckets: ['a', 'b'] })
+    expect(withRow.block).toEqual({ reason: 'dedicated-storage-leftover', buckets: ['a', 'b'], notInSettings: ['a', 'b'], recordRemovable: true })
     expect(withRow.teardown).toEqual([])
   })
 })
 
 describe('projectDeleteBlockNote: dedicated-storage-leftover は全部の名前を言う', () => {
-  const TAIL = '先に「📦 さくらのAppRun」の専有型タブ「手順6 作ったものを削除する」で残った保存場所を削除してから、もう一度このプロジェクトを削除してください。'
+  const TAIL = '月額が続くため、専有型タブの手順6で削除し、再度プロジェクトを削除してください。'
 
   it('★★ 残りが2件なら両方の名前を言う。3件でも全部', () => {
     expect(projectDeleteBlockNote({ reason: 'dedicated-storage-leftover', buckets: ['koto-a', 'koto-b'] }))
-      .toBe(`さくらのAppRun 専有型の削除で、保存場所『koto-a』『koto-b』だけが残っています（消すまで月額が続きます）。${TAIL}`)
-    expect(projectDeleteBlockNote({ reason: 'dedicated-storage-leftover', buckets: ['a', 'b', 'c'] })).toContain('保存場所『a』『b』『c』だけが残っています')
+      .toBe(`保存場所『koto-a』『koto-b』が残っています。${TAIL}`)
+    expect(projectDeleteBlockNote({ reason: 'dedicated-storage-leftover', buckets: ['a', 'b', 'c'] })).toContain('保存場所『a』『b』『c』が残っています')
   })
 
   it('1件のときの文は、全件を言う形にしても1文字も変えない', () => {
     expect(projectDeleteBlockNote({ reason: 'dedicated-storage-leftover', buckets: ['koto-data'] }))
-      .toBe(`さくらのAppRun 専有型の削除で、保存場所『koto-data』だけが残っています（消すまで月額が続きます）。${TAIL}`)
+      .toBe(`保存場所『koto-data』が残っています。${TAIL}`)
   })
 })

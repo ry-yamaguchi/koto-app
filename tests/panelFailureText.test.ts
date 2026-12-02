@@ -27,16 +27,16 @@ const SHAPES: Array<[string, string[]]> = [
   ]],
   ['HanamiiPanel.tsx', [
     '保存できませんでした: ${failureText(e)}',
-    `公開処理でエラーが発生しました: \${failureText(e, ${CK})}`,
+    `公開に失敗しました: \${failureText(e, ${CK})}`,
   ]],
   ['VercelPanel.tsx', [
     "message: failureText(e, { readOnly: true }) }) }",
-    '保存できませんでした: ${failureText(e)}',
-    `公開処理でエラーが発生しました: \${failureText(e, ${CK})}`,
+    "withFailureDetail('公開は完了しましたが、設定を保存できませんでした。', e)",
+    `公開に失敗しました: \${failureText(e, ${CK})}`,
   ]],
   ['RollbackSection.tsx', [
     'errMsg = failureText(e, { readOnly: true })',
-    'setActionMsg(wrapFailureText(failureText(e), t => `⚠️ ${t}`))',
+    'setActionMsg(wrapFailureText(failureText(e), t => t))',
   ]],
   ['ImportFromPublishedPanel.tsx', [
     "setError(failureText(e, { readOnly: true }))\n    } finally {",
@@ -50,7 +50,7 @@ describe('公開まわりのパネルの失敗の文', () => {
   for (const [file, shapes] of SHAPES) {
     it(`${file}: 失敗の文は failureText を通し、生の書き方は残さない`, () => {
       const src = read(COMP + file)
-      expect(src).toContain("import { failureText } from '../../shared/failureText'")
+      expect(src).toContain("import { failureText")
       for (const shape of shapes) expect(src).toContain(shape)
       expect(src).not.toContain(OLD)
     })
@@ -60,7 +60,7 @@ describe('公開まわりのパネルの失敗の文', () => {
     const reset = Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' })
     const shown = splitFailureDetail(failureText(reset, { checkAt: '📡 公開したもの一覧' }))
     expect(shown.text).toBe(
-      '通信が途中で切れました。操作が済んだかは確かめられていません。少し待ってから、📡 公開したもの一覧で状態を確かめてください。')
+      '通信が途中で切れました。操作が済んだか確認できていません。少し待ってから、📡 公開したもの一覧で状態を確認してください。')
     expect(shown.detail).toContain('ECONNRESET')
     expect(failureText(reset)).toContain('この画面を開き直して')
   })

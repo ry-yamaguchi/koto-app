@@ -15,7 +15,7 @@ import path from 'node:path'
 // 0.6.22 段階3B-4: A〜D3 は、共通の流れ（teardown/flow.ts）に専有型の仕様書（teardown/targets/dedicated.ts）を載せた形に向け直した
 // （期待は変えない。変えたのは V2〜V6・V13・V15 に当たる所だけ。設計書 10.11.13）。
 // 3B-5: E〜E3（📡 の行のフック・行）も、共通のフック useTeardownFlow と行 TeardownRow に専有型の仕様書を渡す形に向け直した
-// （期待は変えない。変えたのは V1〜V2・V8 に当たる所だけ。結果の形が手本の返り値から TeardownView に、閉じて開き直した知らせの見出しが「🔔 削除の結果（…）」になった）。
+// （期待は変えない。変えたのは V1〜V2・V8 に当たる所だけ。結果の形が手本の返り値から TeardownView に、閉じて開き直した知らせの見出しが「削除の結果（…）」になった）。
 // 3B-7: 手本が消えたので、手本の見張りの引数 kinds を見ていた節は消した（同じことは tests/teardownWatchCommon.test.ts が持つ。
 // パネルの見張り watchDedicatedOps は手順5・6・8の3種類を読む＝tests/ops-dedicated-resume.test.ts）。
 //
@@ -256,18 +256,18 @@ describe('(B) buildTeardownConfirm（専有型の仕様書）: 消えるもの�
     expect(c.title).toBe('専有型クラスタを削除します')
     expect(c.confirmLabel).toBe('削除する')
     expect(c.danger).toBe(true)
-    expect(c.body).toContain("次を削除します: アプリ『myapp』・ロードバランサ『l1』・オートスケーリンググループ『a1』・クラスタ『c1』")
+    expect(c.body).toContain("次を削除します:\n・アプリ『myapp』\n・ロードバランサ『l1』\n・オートスケーリンググループ『a1』\n・クラスタ『c1』")
     // 並び順（main の teardownFlow と同じ）
     const at = ['アプリ『', 'ロードバランサ『', 'オートスケーリンググループ『', 'クラスタ『'].map(k => c.body.indexOf(k))
     expect([...at].sort((x, y) => x - y)).toEqual(at)
     expect(c.body).toContain('アプリ・ロードバランサ・オートスケーリンググループ・クラスタの課金は止まります。')
-    expect(c.body).toContain('この操作は元に戻せません。')
-    expect(c.body).toContain('⏳ ロードバランサの削除には時間がかかります。目安 約9分（開発時の実測・2026-09-10）。')
+    expect(c.body).toContain('元に戻せません。')
+    expect(c.body).toContain('ロードバランサの削除には時間がかかります。目安 約9分（開発時の実測・2026-09-10）。')
     // 時間の予告は最後の問い（元に戻せません…よろしいですか？）の直前
-    expect(c.body.indexOf('⏳')).toBeLessThan(c.body.indexOf('この操作は元に戻せません。'))
+    expect(c.body.indexOf('ロードバランサの削除には時間がかかります')).toBeLessThan(c.body.indexOf('元に戻せません。'))
     // V2（D10）: ロードバランサが記録にあるので DNS の A レコードの1行が出る。時間の予告の前
-    expect(c.body).toContain('🌐 独自ドメインの DNS に、このロードバランサを指す A レコードがあれば、DNS の管理画面で削除してください。')
-    expect(c.body.indexOf('🌐')).toBeLessThan(c.body.indexOf('⏳'))
+    expect(c.body).toContain('DNS に、このロードバランサを指す A レコードがあれば、DNS の管理画面で削除してください。')
+    expect(c.body.indexOf('DNS に')).toBeLessThan(c.body.indexOf('ロードバランサの削除には時間がかかります'))
     // 「アプリだけ」の文・「残ります」の文は戻らない
     for (const gone of ['アプリだけ', 'クラスタ・ロードバランサは残ります', '手順6から', '消さない限り課金が続きます']) expect(c.body).not.toContain(gone)
     expect(c.body, '丸数字').not.toMatch(/[①-⑳]/)
@@ -280,12 +280,12 @@ describe('(B) buildTeardownConfirm（専有型の仕様書）: 消えるもの�
       estimates: async () => estimatesFor(emptyStore()), // この Mac に記録が無い状態＝開発時の実測
     }
     const facts = await loadTeardownFacts('/p', specWith(async () => FULL_RECORD), api)
-    expect(facts.waitNote).toBe('⏳ ロードバランサの削除には時間がかかります。目安 約9分（開発時の実測・2026-09-10）。')
+    expect(facts.waitNote).toBe('ロードバランサの削除には時間がかかります。目安 約9分（開発時の実測・2026-09-10）。')
     expect(confirmOf(facts).body).toContain('目安 約9分（開発時の実測・2026-09-10）')
     // この Mac で測れていれば、その中央値に変わる（文は同じ仕組み）
     const measured = { ...emptyStore(), stages: { 'teardown.lb': [{ ms: 6 * 60_000, at: '2026-10-01T00:00:00.000Z', version: '0', zone: null }] } }
     const facts2 = await loadTeardownFacts('/p', specWith(async () => FULL_RECORD), { ...api, estimates: async () => estimatesFor(measured) })
-    expect(facts2.waitNote).toBe('⏳ ロードバランサの削除には時間がかかります。目安 約6分（この Mac での前回の実測）。')
+    expect(facts2.waitNote).toBe('ロードバランサの削除には時間がかかります。目安 約6分（この Mac での前回の実測）。')
   })
 
   it('ロードバランサが記録に無い・目安が読めないときは、時間の予告を作らない（無い段に目安を作らない）', async () => {
@@ -307,7 +307,7 @@ describe('(B) buildTeardownConfirm（専有型の仕様書）: 消えるもの�
       estimates: async () => ({}),
     }
     const body = confirmOf(await loadTeardownFacts('/p', specWith(async () => FULL_RECORD), api)).body
-    expect(body).toContain("保存場所『koto-data-x』『koto-data-y』にある、このプロジェクトのデータ")
+    expect(body).toContain("保存場所『koto-data-x』『koto-data-y』のデータ")
     expect(body).toContain('も削除します')
     expect(body).toContain('🌸 HANAMII')
   })
@@ -360,9 +360,11 @@ describe('(B2) 確認の中身: 対象のプロジェクト名・読めなかっ
     const facts = await loadTeardownFacts('/Users/x/projects/myapp-copy', specWith(async () => FULL_RECORD), apiOf())
     expect(facts.projectName).toBe('myapp-copy')
     const body = confirmOf(facts).body
-    expect(body.startsWith('対象のプロジェクト: 『myapp-copy』\n\n')).toBe(true)
+    // 0.6.41: 名前は本文の先頭ではなく、窓の target（見出しの下に大きく出す）が言う
+    expect(confirmOf(facts).target).toEqual({ label: 'プロジェクト', name: 'myapp-copy' })
+    expect(body).not.toContain('プロジェクト: 『')
     // 入口ではなく、渡されたプロジェクトで決まる
-    expect(confirmOf({ ...facts, projectName: 'other' }).body).toContain('『other』')
+    expect(confirmOf({ ...facts, projectName: 'other' }).target).toEqual({ label: 'プロジェクト', name: 'other' })
     expect(confirmOf({ ...facts, projectName: 'other' }).body).not.toContain('myapp-copy')
   })
 
@@ -372,9 +374,9 @@ describe('(B2) 確認の中身: 対象のプロジェクト名・読めなかっ
     expect(base).not.toContain('読めなかった')
     expect(cautionsOf({})).toEqual([])
     const body = confirmOf({ ...FACTS, placementsUnreadable: true, placementsUnreadableCause: 'settings' }).body
-    expect(body).toContain('保存場所の設定を読めないため、保存場所の削除は行われません')
-    expect(body).toContain('その保存場所は残り、月額が続きます')
-    expect(body).toContain('設定を直してからやり直してください')
+    expect(body).toContain('保存場所の設定を読めないため、削除されません')
+    expect(body).toContain('月額が続きます')
+    expect(body).toContain('設定を修正し、やり直してください')
     // 直す前の文（事実と逆）は戻さない: 保存場所の設定が読めないとき、main は保存場所に触れない＝データは消えない
     expect(body).not.toContain('その中のこのプロジェクトのデータも削除されます')
     expect(body).not.toContain('ここに保存場所の名前を挙げられません')
@@ -384,26 +386,26 @@ describe('(B2) 確認の中身: 対象のプロジェクト名・読めなかっ
     // main は見せていない保存場所を削除しない（0.6.24 F-6。以前は「削除される場合があります」と言っていた）。原因が省略された回も同じ。
     for (const cause of ['call', undefined, null] as const) {
       const call = confirmOf({ ...FACTS, placementsUnreadable: true, placementsUnreadableCause: cause as 'call' | null }).body
-      expect(call, String(cause)).toContain('保存場所の設定を問い合わせられなかったため、保存場所の名前を挙げられません。名前を挙げられない保存場所は削除しません（使っていれば残り、月額が続きます）。')
+      expect(call, String(cause)).toContain('保存場所を確認できなかったため、削除しません。残っていると月額が続きます。')
       expect(call, String(cause)).not.toContain('その中のこのプロジェクトのデータも削除される場合があります')
       expect(call, String(cause)).not.toContain('ここに保存場所の名前を挙げられません')
-      expect(call, String(cause)).not.toContain('保存場所の削除は行われません')
+      expect(call, String(cause)).not.toContain('保存場所は削除されません')
       expect(call, String(cause)).not.toContain('その保存場所は残り、月額が続きます')
     }
     // 読めた回（原因だけが残っていても、placementsUnreadable が false なら言わない）
     expect(cautionsOf({ placementsUnreadable: false, placementsUnreadableCause: 'settings' })).toEqual([])
     const others = confirmOf({ ...FACTS, otherTargetsUnreadable: true }).body
-    expect(others).toContain('ほかの公開先の記録を読めなかったため')
+    expect(others).toContain('ほかの公開先の記録を読めません')
     expect(others).not.toContain('保存場所の設定を読めない')
   })
 
-  it('★ 消すものの一覧が空でも「次を削除します: 」と空のまま出さない（名指ししないまま「削除する」を押させない・最後の砦）', () => {
+  it('★ 消すものの一覧が空でも「次を削除します:\n・」と空のまま出さない（名指ししないまま「削除する」を押させない\n・最後の砦）', () => {
     const common = { verb: '削除', placements: [], dataNote: '', claimsComputeBillingStops: true, irreversibleNote: 'always' } as const
     const msg = buildTeardownConfirmBody({ ...common, targets: [] })
-    expect(msg).not.toMatch(/次を削除します: \n/)
-    expect(msg).toContain('次を削除します: （記録に名前を挙げられるものがありません）')
+    expect(msg).not.toMatch(/次を削除します:\s*\n・?\s*$/)
+    expect(msg).toContain('次を削除します: （名前が記録にありません）')
     // 一覧があるときの文は変わらない
-    expect(buildTeardownConfirmBody({ ...common, targets: ["クラスタ『c1』"] })).toContain("次を削除します: クラスタ『c1』")
+    expect(buildTeardownConfirmBody({ ...common, targets: ["クラスタ『c1』"] })).toContain("次を削除します:\n・クラスタ『c1』")
   })
 })
 
@@ -470,7 +472,7 @@ describe('(B2) electronTeardownFactsApi（本物の口）: storage:placement の
     expect(facts.placements).toEqual([A, B])
     expect(facts.placementsUnreadable).toBe(false)
     const body = confirmOf(facts).body
-    expect(body).toContain('保存場所『koto-data-a』『koto-data-b』にある、このプロジェクトのデータ')
+    expect(body).toContain('保存場所『koto-data-a』『koto-data-b』のデータ')
   })
 
   it('★★ placements が無い古い応答でも、先頭1件は拾う（黙って空にしない）', async () => {
@@ -486,7 +488,7 @@ describe('(B2) electronTeardownFactsApi（本物の口）: storage:placement の
     expect(facts.placements).toEqual([])
     expect(facts.placementsUnreadable).toBe(true)
     expect(facts.placementsUnreadableCause).toBe('settings')
-    expect(confirmOf(facts).body).toContain('保存場所の設定を読めないため、保存場所の削除は行われません')
+    expect(confirmOf(facts).body).toContain('保存場所の設定を読めないため、削除されません')
     // 例外で読めなかったとき（IPC の失敗）も「読めなかった」事実は残る。ただし理由が違う——設定を読めなかったのではなく、問い合わせそのものが失敗した。
     // 名前を挙げられない保存場所は削除しない、と言う（0.6.24 F-6。「削除は行われません」は設定を読めない回の文）
     ;(globalThis as any).window.electronAPI.storage.placement = async () => { throw new Error('IPC 失敗') }
@@ -494,10 +496,10 @@ describe('(B2) electronTeardownFactsApi（本物の口）: storage:placement の
     expect(facts2.placementsUnreadable).toBe(true)
     expect(facts2.placementsUnreadableCause).toBe('call')
     const body2 = confirmOf(facts2).body
-    expect(body2).toContain('保存場所の設定を問い合わせられなかったため')
-    expect(body2).toContain('名前を挙げられない保存場所は削除しません')
+    expect(body2).toContain('保存場所を確認できなかったため')
+    expect(body2).toContain('削除しません。残っていると月額が続きます')
     expect(body2).not.toContain('削除される場合があります')
-    expect(body2).not.toContain('保存場所の削除は行われません')
+    expect(body2).not.toContain('保存場所は削除されません')
   })
 
   it('読めた回は理由も立たない（placementsUnreadable:false・placementsUnreadableCause:null）', async () => {
@@ -522,7 +524,7 @@ describe('(B2) electronTeardownFactsApi（本物の口）: storage:placement の
 // （確認の文の「ほかの公開先の記録を読めなかったため…」の注意が、実際には出ない）。偽 window の fs.readFile を壊して、本物の口で見る。
 describe('(B3) electronTeardownFactsApi（本物の口）: ほかの公開先の記録を読めなかったら、otherTargetsUnreadable が立ち、確認の文が注意を言う', () => {
   const setReadFile = (fn: (p: string) => Promise<string>) => { (globalThis as any).window.electronAPI.fs.readFile = fn }
-  const CAUTION = 'ほかの公開先の記録を読めなかったため'
+  const CAUTION = 'ほかの公開先の記録を読めません'
 
   it('★★★ fs.readFile が reject すると立つ。ほかの公開先は空に倒すが、「読めなかった」事実は残り、確認の文が言う', async () => {
     setReadFile(async () => { throw new Error('EACCES: permission denied') })
@@ -853,7 +855,7 @@ describe('(D3) 消すものが記録に無い行（幽霊の行）: 破壊の確
     clusterID: null, asgID: null, loadBalancerID: null, applicationID: null, applicationName: null, activeVersion: null,
   })
 
-  it('★★★ 確認ダイアログは出ない（「次を削除します: 」と何も名指ししないまま押させない）。IPC は0回・さくらへの要求は0本。行はそのまま', async () => {
+  it('★★★ 確認ダイアログは出ない（「次を削除します:\n・」と何も名指ししないまま押させない）。IPC は0回\n・さくらへの要求は0本。行はそのまま', async () => {
     emptyResourceRecord()
     const calls: string[] = []
     h.baseUrl = await startServer(allRoutes(), calls)
@@ -867,38 +869,28 @@ describe('(D3) 消すものが記録に無い行（幽霊の行）: 破壊の確
     expect(calls).toEqual([])
     expect(targetsOf(dir)).toEqual(['sakura-apprun-dedicated', 'vercel']) // 行を消すのは「一覧から削除」（案内する）
     expect(DEDICATED_NOTHING_TO_DELETE_MESSAGE).toContain('一覧から削除')
-    expect(DEDICATED_NOTHING_TO_DELETE_MESSAGE).toContain('さくらのクラウドには何も要求していません')
   })
 
   // 2026-10-08 検分 F: 「一覧から削除」は Koto の記録の行を消すだけで、さくら側の実物には触れない。記録が失われただけで実物が残っていることもある。
   // 押す前に、さくら側に残っていないかを確かめてもらう。案内が指す名前は、画面に実在するものだけ（掟9。README・使い方ガイドの引用も同じ）。
-  it('★★ 案内は、「一覧から削除」の前に、さくら側に残っていないかを確かめるよう言う。指す画面の名前は実在し、README・使い方ガイドの引用と一致する', () => {
-    const SENTENCE = 'さくら側に残っていないかは、📡 の「さくら側にあるものと、かかっている費用」で「調べる」を押すか、コントロールパネルで確かめてから、「一覧から削除」してください。'
+  it('★★ 案内は、「一覧から削除」の前に、さくら側に残っていないかを確かめるよう言う。指す画面の名前は実在する', () => {
+    const SENTENCE = '「💰 費用と上限」の「↻ 調べる」かコントロールパネルで確認してから、「一覧から削除」で記録を消去してください。'
     expect(DEDICATED_NOTHING_TO_DELETE_MESSAGE).toContain(SENTENCE)
-    // 順序: 「一覧から削除」で消せる、のあとに、確かめてから、が来る
-    expect(DEDICATED_NOTHING_TO_DELETE_MESSAGE.indexOf('その行の「一覧から削除」で消せます')).toBeLessThan(DEDICATED_NOTHING_TO_DELETE_MESSAGE.indexOf(SENTENCE))
+    // 順序: 削除するものが記録に無いこと、のあとに、確認してから記録を消去する案内が来る
+    expect(DEDICATED_NOTHING_TO_DELETE_MESSAGE.indexOf('削除するものが記録にありません。')).toBeLessThan(DEDICATED_NOTHING_TO_DELETE_MESSAGE.indexOf(SENTENCE))
     // 指している画面の名前が、実際の画面（📡 の一覧）に実在する
     // 棚卸しのカードは 0.6.22 の3B-5 で PublishedInventoryCard.tsx へ移った。「一覧から削除」のボタンは一覧（PublishedListModal.tsx）に残る
     const card = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components/PublishedInventoryCard.tsx'), 'utf-8')
     const modal = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components/PublishedListModal.tsx'), 'utf-8')
-    expect(card).toContain('さくら側にあるものと、かかっている費用</h3>')
+    expect(card).toContain('さくら側にあるものと費用</h3>')
     expect(card).toContain("{checking ? '調べています…' : '↻ 調べる'}")
-    expect(modal).toContain('>一覧から削除</button>')
-    // README・使い方ガイドの引用（掟9）
-    const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf-8')
-    const guide = fs.readFileSync(path.join(__dirname, '..', 'docs/usage-guide.html'), 'utf-8')
-    expect(readme).toContain('さくら側に残っていないかを、📡 の「さくら側にあるものと、かかっている費用」で「調べる」を押すか、コントロールパネルで確かめてください')
-    expect(guide).toContain('さくら側に残っていないかを、一覧の「💰 さくら側にあるものと、かかっている費用」で<b>「調べる」</b>を押すか、コントロールパネルで確かめてください')
+    // 行の見た目は 0.6.41 で PublishedListRow.tsx へ切り出した
+    const rowSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components/PublishedListRow.tsx'), 'utf-8')
+    expect(rowSrc).toContain('>一覧から削除</button>')
+    expect(modal).toContain('<PublishedListRow ')
+    // README も使い方ガイドも、画面の案内を引かない（2026-12-02。案内は 🗑 を押したときに画面が言う）
   })
-
-  it('★ 前回の保存場所の残りの印（storageLeftoverBucket）だけがある行は、消すものがある＝確認を出す（押し直せる）', async () => {
-    emptyResourceRecord()
-    writeApprunDedicatedRecordFs(dir, { storageLeftoverBucket: 'koto-data-x' })
-    const { deps, asked } = entryDeps(false)
-    const out = await runFlow(dir, deps)
-    expect(out).toEqual({ cancelled: true })
-    expect(asked).toHaveLength(1)
-  })
+  // 印（storageLeftoverBucket）だけがある行の確認・断りは、tests/dedicatedRefusalBeforeConfirm.test.ts と tests/dedicatedMarkNotInSettings.test.ts（P-156。この節は 1,000 行を超えるため、切り出した）。
 })
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1012,7 +1004,7 @@ describe('(E) 📡 の行: 🗑 を押す → 確認（手順6と同じ文）→
     expect(props.confirmLabel).toBe('削除する')
     expect(props.body).toContain('目安 約9分（開発時の実測・2026-09-10）')
     // V2: ロードバランサが記録にある削除なので、DNS の A レコードの1行（記録に hosts が無いので名前なしの文）
-    expect(props.body).toContain('🌐 独自ドメインの DNS に、このロードバランサを指す A レコードがあれば、DNS の管理画面で削除してください。')
+    expect(props.body).toContain('DNS に、このロードバランサを指す A レコードがあれば、DNS の管理画面で削除してください。')
     // 材料に、同じ保存場所を使うほかの公開先（Vercel）の記録が入っている
     expect(facts.otherTargets.length).toBeGreaterThan(0)
     props.onCancel()
@@ -1098,8 +1090,8 @@ describe('(E) 📡 の行: 🗑 を押す → 確認（手順6と同じ文）→
     expect(m.outcomes).toHaveLength(1)
     expect(m.outcomes[0].view.ok).toBe(true)
     expect(m.outcomes[0].notes).toHaveLength(1)
-    // V8: 開き直したときの知らせの見出しは「🔔 削除の結果（HH:MM に終わりました）」（入口に関係なく「手順6」とは言わない）
-    expect(m.outcomes[0].notes[0].headline).toMatch(/^🔔 削除の結果（.+ に終わりました）$/)
+    // V8: 開き直したときの知らせの見出しは「削除の結果（HH:MM終了）」（入口に関係なく「手順6」とは言わない）
+    expect(m.outcomes[0].notes[0].headline).toMatch(/^削除の結果（.+終了）$/)
     expect(m.finished).toEqual([1]) // 一覧を読み直す
     // 見た印を返した（警告の無い結果は、二度出ない）
     const m2 = mountHook()
@@ -1216,8 +1208,7 @@ describe('(E3) 📡 の行（TeardownRow＋専有型の仕様書）の配線: �
     h.baseUrl = await startServer(allRoutes(), [])
     const m = mountRow()
     expect(m.parts.button.props.children).toBe('🗑 削除')
-    expect(m.parts.button.props.title).toBe('公開を止めて、作られたものをすべて削除します')
-    expect(m.parts.button.props.title).not.toContain('（')
+    expect(m.parts.button.props.title).toBeUndefined()
     expect(m.parts.below, '削除が走っていないのに進み具合の枠が出ている').toBeNull()
     m.unmount()
     // 実行中は文字が替わる（ロードバランサの削除で止める）
@@ -1242,7 +1233,8 @@ describe('(E3) 📡 の行（TeardownRow＋専有型の仕様書）の配線: �
     for (let k = 0; k < 400 && !m.confirm?.props?.open; k++) await tick()
     expect(m.confirm?.props?.open, '確認ダイアログが行に描かれていない').toBe(true)
     expect(m.confirm.props.title).toBe('専有型クラスタを削除します')
-    expect(m.confirm.props.body).toContain('対象のプロジェクト:')
+    expect(m.confirm.props.target?.label).toBe('プロジェクト')
+    expect(m.confirm.props.body).not.toContain('プロジェクト: 『')
     m.confirm.props.onCancel()
     await tick()
     expect(win.ipcTeardown).toEqual([])

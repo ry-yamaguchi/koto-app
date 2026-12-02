@@ -47,7 +47,7 @@ describe('M: ManualTeardownNote は、破棄できない公開先にだけ案内
       const el = note(t)
       expect(el, t).not.toBeNull()
       expect(el!.type, t).toBe('p')
-      expect(textOf(el!), t).toBe(`ℹ️ ${manualTeardownGuide(t)}`)
+      expect(textOf(el!), t).toBe(manualTeardownGuide(t))
       expect(manualTeardownGuide(t).length, `${t} の案内が空`).toBeGreaterThan(0)
     }
   })
@@ -57,7 +57,7 @@ describe('M: ManualTeardownNote は、破棄できない公開先にだけ案内
       const h = html(t)
       expect(h.startsWith('<p '), t).toBe(true)
       expect(h.endsWith('</p>'), t).toBe(true)
-      expect(h, t).toContain(`ℹ️ ${escapeHtml(manualTeardownGuide(t))}`)
+      expect(h, t).toContain(escapeHtml(manualTeardownGuide(t)))
       expect(h, t).not.toContain('<button')
     }
   })
@@ -66,11 +66,11 @@ describe('M: ManualTeardownNote は、破棄できない公開先にだけ案内
     const elOf = (target: PublishTargetKind, storageTornDown?: boolean) =>
       ManualTeardownNote({ target, storageTornDown }) as ReactElement<{ className: string; children: unknown }>
     const plain = textOf(elOf('vercel'))
-    expect(plain).toBe(`ℹ️ ${manualTeardownGuide('vercel')}`)
+    expect(plain).toBe(manualTeardownGuide('vercel'))
     expect(plain).toContain('残ります')
     expect(textOf(elOf('vercel', false))).toBe(plain)
     const short = textOf(elOf('vercel', true))
-    expect(short).toBe(`ℹ️ ${manualTeardownGuide('vercel', { storageTornDown: true })}`)
+    expect(short).toBe(manualTeardownGuide('vercel', { storageTornDown: true }))
     expect(short).not.toContain('残ります')
     expect(short.length).toBeLessThan(plain.length)
     expect(textOf(elOf('sakura-rental', true))).toBe(textOf(elOf('sakura-rental')))
@@ -101,7 +101,7 @@ describe('配線: 一覧は ManualTeardownNote を通し、案内を自分で描
   const noteSrc = code('src/renderer/components/teardown/ManualTeardownNote.tsx')
 
   it('★ 📡 の群れの見出しの下で、<ManualTeardownNote target={g.target} className="mb-2" /> をちょうど1回描く', () => {
-    expect(list.split('<ManualTeardownNote target={g.target} className="mb-2" />').length - 1).toBe(1)
+    expect(list.split('<ManualTeardownNote target={g.target} className="mb-2" large />').length - 1).toBe(1)
     expect(list).toContain("import ManualTeardownNote from './teardown/ManualTeardownNote'")
   })
 

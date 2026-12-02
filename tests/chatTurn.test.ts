@@ -65,8 +65,8 @@ const h: TurnHelpers = {
 // openai の本物の例外の形: APIConnectionError { cause: TypeError('fetch failed') { cause: Error { code } } }
 const apiConnectionError = (code: string): Error =>
   new OpenAI.APIConnectionError({ cause: new TypeError('fetch failed', { cause: Object.assign(new Error(code), { code }) }) })
-const TLS_TEXT = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確かめてください。'
-const CONNECTION_TEXT = 'インターネットに接続できませんでした。接続を確かめてから、もう一度送信してください。'
+const TLS_TEXT = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確認してください。'
+const CONNECTION_TEXT = 'インターネットに接続できませんでした。接続を確認し、再度送信してください。'
 
 type Log = any[]
 
@@ -385,7 +385,7 @@ describe('runEngineTurn', () => {
     // 直前は「実況」への replaceLast
     expect(log[toolIdx - 1]).toEqual({
       tag: 'emit',
-      ev: { kind: 'replaceLast', msg: { role: 'assistant', content: '📄 ファイルを読んでいます… a.txt', toolNote: true } },
+      ev: { kind: 'replaceLast', msg: { role: 'assistant', content: 'ファイルを読んでいます… a.txt', toolNote: true } },
     })
     // 最終列: 最後の3件は 本文のreplaceLast → setAbort(null) → loading false → status ''
     const last = log[log.length - 1]
@@ -442,7 +442,7 @@ describe('runEngineTurn', () => {
   })
 
   // 7. 暴走検出
-  it('暴走検出: 同じ呼び出しが3回目で「同じ操作を繰り返している」で replaceLast、break', async () => {
+  it('暴走検出: 同じ呼び出しが3回目で「同じ操作を繰り返した」で replaceLast、break', async () => {
     const call = { id: 'c1', function: { name: 'read_file', arguments: '{"path":"a.txt"}' } }
     const { ports, log } = makePorts({
       stream: [
@@ -454,7 +454,7 @@ describe('runEngineTurn', () => {
     })
     await runEngineTurn(makeSpec({ maxRounds: 10 }), ports)
     expect(log.filter((e) => e.tag === 'executeTool').length).toBe(REPEAT_LIMIT)
-    const warn = [...log].reverse().find((e) => e.tag === 'emit' && e.ev.kind === 'replaceLast' && typeof e.ev.msg.content === 'string' && e.ev.msg.content.includes('同じ操作を繰り返している'))
+    const warn = [...log].reverse().find((e) => e.tag === 'emit' && e.ev.kind === 'replaceLast' && typeof e.ev.msg.content === 'string' && e.ev.msg.content.includes('同じ操作を繰り返した'))
     expect(warn).toBeTruthy()
   })
 
@@ -532,7 +532,7 @@ describe('runEngineTurn', () => {
     await runEngineTurn(makeSpec(), ports)
 
     // （0.4.5 作り直し）確認中の印は吹き出しでなく一時ステータス（会話に積まれない）
-    const idxAsked = log.findIndex((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value === '実際に変更が必要か確かめています…')
+    const idxAsked = log.findIndex((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value === '変更が必要か確認しています…')
     expect(idxAsked).toBeGreaterThan(-1)
     // （0.4.5）誤検知でも本物の答えを消さない: 確認より前に removeLast が1度も出ていない
     expect(log.slice(0, idxAsked).some((e) => e.tag === 'emit' && e.ev.kind === 'removeLast')).toBe(false)
@@ -543,7 +543,7 @@ describe('runEngineTurn', () => {
     // 2回目も書かなければ、最終本文に警告が付く
     const finalReplace = [...log].reverse().find((e) => e.tag === 'emit' && e.ev.kind === 'replaceLast' && typeof e.ev.msg.content === 'string' && e.ev.msg.content.startsWith('index.html を修正しました'))
     expect(finalReplace).toBeTruthy()
-    expect(finalReplace.ev.msg.content).toContain('ファイルは書き換えられていません')
+    expect(finalReplace.ev.msg.content).toContain('ファイルは変わっていません')
   })
 
   // 11a'. 単独チャット（toolsProjectDir=null）では、AI はファイルを書けない。「作成しました」は
@@ -553,7 +553,7 @@ describe('runEngineTurn', () => {
     const reply = '紹介文をいくつか作成しました。\n\n### パターン1\n肉の旨味を、心ゆくまで。'
     const { ports, log } = makePorts({ stream: [{ content: reply, toolCalls: null }] })
     await runEngineTurn(makeSpec({ toolsProjectDir: null, convDir: '/conv' }), ports)
-    expect(log.some((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value === '実際に変更が必要か確かめています…')).toBe(false)
+    expect(log.some((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value === '変更が必要か確認しています…')).toBe(false)
     expect(log.filter((e) => e.tag === 'chatStream').length).toBe(1)
     const msgs = replayMessages(log)
     const last = msgs[msgs.length - 1]
@@ -567,7 +567,7 @@ describe('runEngineTurn', () => {
     const { ports, log } = makePorts({ stream: [{ content: reply, toolCalls: null }, { content: reply, toolCalls: null }] })
     await runEngineTurn(makeSpec(), ports)
     const msgs = replayMessages(log)
-    expect(msgs[msgs.length - 1].content).toContain('ファイルは書き換えられていません')
+    expect(msgs[msgs.length - 1].content).toContain('ファイルは変わっていません')
   })
 
   // 11b. 誤検知の発生源対策（2026-08-30 実機・v0.4.5）: 完了表現が**過去のターンの話**
@@ -580,7 +580,7 @@ describe('runEngineTurn', () => {
     })
     await runEngineTurn(makeSpec(), ports)
     expect(log.some((e) => e.tag === 'emit' && e.ev.kind === 'removeLast')).toBe(false)
-    expect(log.some((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value === '実際に変更が必要か確かめています…')).toBe(false)
+    expect(log.some((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value === '変更が必要か確認しています…')).toBe(false)
     expect(log.some((e) => e.tag === 'executeTool')).toBe(false)
     expect(log.filter((e) => e.tag === 'chatStream').length).toBe(1) // 往復が増えていない
     // 返事はそのまま・警告なし
@@ -605,7 +605,7 @@ describe('runEngineTurn', () => {
     expect(log.some((e) => e.tag === 'executeTool')).toBe(false)
     // 2回目の返事はそのまま（警告は付かない）で、ℹ️ の事実が別の吹き出しで続く
     expect(log.some((e) => e.tag === 'emit' && e.ev.kind === 'replaceLast' && e.ev.msg.content === '変更は不要です')).toBe(true)
-    const info = log.find((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg?.content === 'ℹ️ 今回の依頼では、ファイルは変わっていません。')
+    const info = log.find((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg?.content === 'ファイルは変わっていません。')
     expect(info).toBeTruthy()
     expect(info.ev.msg.toolNote).toBe(true)
   })
@@ -727,7 +727,7 @@ describe('runEngineTurn', () => {
     expect(log[idxRouted + 1]).toEqual({ tag: 'emit', ev: { kind: 'removeLast' } })
     expect(log[idxRouted + 2].tag).toBe('emit')
     expect(log[idxRouted + 2].ev.kind).toBe('append')
-    expect(log[idxRouted + 2].ev.msg.content).toContain('🔀')
+    expect(log[idxRouted + 2].ev.msg.content).toContain('ツールが使える「modelB」で実行します。')
     expect(log[idxRouted + 2].ev.msg.content).toContain('modelB')
     const streams = log.filter((e) => e.tag === 'chatStream')
     expect(streams[1].model).toBe('modelB')
@@ -797,7 +797,7 @@ describe('runEngineTurn', () => {
       chatOnce: { content: '## まとめ\nこれまでの要点です。20文字以上の本文が必要なので伸ばしています。', usage: { prompt_tokens: 1, completion_tokens: 1 } },
     })
     await runEngineTurn(makeSpec(), ports)
-    const idxStatus = log.findIndex((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value.includes('🗂'))
+    const idxStatus = log.findIndex((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value.includes('まとめています'))
     expect(idxStatus).toBeGreaterThan(-1)
     const idxChatOnce = log.findIndex((e) => e.tag === 'chatOnce')
     expect(idxChatOnce).toBeGreaterThan(idxStatus)
@@ -849,9 +849,9 @@ describe('runEngineTurn', () => {
       return log
     }
     const logTrue = await runOnce([true])
-    expect(logTrue.some((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg.toolNote && String(e.ev.msg.content).startsWith('⚠️'))).toBe(true)
+    expect(logTrue.some((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg.toolNote && String(e.ev.msg.content).includes('古いやり取りの一部はAIへ送れていません'))).toBe(true)
     const logFalse = await runOnce([false])
-    expect(logFalse.some((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg.toolNote && String(e.ev.msg.content).startsWith('⚠️'))).toBe(false)
+    expect(logFalse.some((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg.toolNote && String(e.ev.msg.content).includes('古いやり取りの一部はAIへ送れていません'))).toBe(false)
   })
 
   // 自動まとめの失敗の警告に、原文（詳細）を足しても「そのため…」の文を割らない（詳細はいつも最後の行）
@@ -865,11 +865,11 @@ describe('runEngineTurn', () => {
       compactWarn: [true],
     })
     await runEngineTurn(makeSpec(), ports)
-    const warn = log.find((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg.toolNote && String(e.ev.msg.content).startsWith('⚠️'))
+    const warn = log.find((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg.toolNote && String(e.ev.msg.content).includes('古いやり取りの一部はAIへ送れていません'))
     expect(warn).toBeTruthy()
     const content = String(warn.ev.msg.content)
     const { text, detail } = splitFailureDetail(content)
-    expect(text).toBe(`⚠️ ${TLS_TEXT}\nそのため、古いやり取りの一部はAIへ送れていません。上の【🗂 まとめる】でやり直せます。`)
+    expect(text).toBe(`${TLS_TEXT}\n古いやり取りの一部はAIへ送れていません。【🗂 まとめる】を押してください。`)
     expect(detail).toContain('SELF_SIGNED_CERT_IN_CHAIN')
     expect(content.endsWith(`\n詳細: ${detail}`)).toBe(true)
   })
@@ -896,9 +896,9 @@ describe('runEngineTurn', () => {
     const streams = log.filter((e) => e.tag === 'chatStream')
     expect(streams[0]).toEqual({ tag: 'chatStream', model: 'vision-model', hasTools: false, maxTokens: 1024 })
     expect(streams[1].model).toBe('modelA')
-    const readingAppend = log.find((e) => e.tag === 'emit' && e.ev.kind === 'append' && typeof e.ev.msg.content === 'string' && e.ev.msg.content.includes('🖼'))
+    const readingAppend = log.find((e) => e.tag === 'emit' && e.ev.kind === 'append' && typeof e.ev.msg.content === 'string' && e.ev.msg.content.includes('画像'))
     expect(readingAppend).toBeTruthy()
-    const readingStatus = log.find((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value.includes('🖼'))
+    const readingStatus = log.find((e) => e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value.includes('画像を読み取っています'))
     expect(readingStatus).toBeTruthy()
     // 2段目（modelA）に渡された最後の user メッセージに、1段目の説明文が合流している
     const secondUserMsg = requests[1][requests[1].length - 1]
@@ -919,7 +919,7 @@ describe('runEngineTurn', () => {
     const streams = log.filter((e) => e.tag === 'chatStream')
     expect(streams.length).toBe(1)
     expect(streams[0].model).toBe('vision-model')
-    const switchAppend = log.find((e) => e.tag === 'emit' && e.ev.kind === 'append' && typeof e.ev.msg.content === 'string' && e.ev.msg.content.includes('🖼'))
+    const switchAppend = log.find((e) => e.tag === 'emit' && e.ev.kind === 'append' && typeof e.ev.msg.content === 'string' && e.ev.msg.content.includes('画像'))
     expect(switchAppend).toBeTruthy()
   })
 
@@ -1066,8 +1066,8 @@ describe('runEngineTurn', () => {
     expect(log.filter((e) => e.tag === 'chatStream').length).toBe(1)
     const messages = replayMessages(log)
     expect(messages[messages.length - 1].content).toBe('本文')
-    // 警告（⚠️ で始まる toolNote）が1度だけ出る
-    const warns = log.filter((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg.toolNote && String(e.ev.msg.content).startsWith('⚠️'))
+    // 警告（toolNote）が1度だけ出る
+    const warns = log.filter((e) => e.tag === 'emit' && e.ev.kind === 'append' && e.ev.msg.toolNote && String(e.ev.msg.content).includes('古いやり取りの一部はAIへ送れていません'))
     expect(warns.length).toBe(1)
   })
 
@@ -1265,7 +1265,7 @@ describe('runCompact', () => {
     const r = await runCompact({ apiKey: 'k', model: 'modelA' }, ports, history, plan)
     expect(r).toEqual({ msg: { role: 'assistant', content: summaryBody, summary: { upTo: 2, mark: 'm' } } })
     expect(log[0]).toEqual({ tag: 'usage.check' })
-    expect(log[1]).toEqual({ tag: 'emit', ev: { kind: 'status', value: '🗂 これまでの内容をまとめています…' } })
+    expect(log[1]).toEqual({ tag: 'emit', ev: { kind: 'status', value: 'これまでの内容をまとめています…' } })
     expect(log[log.length - 1]).toEqual({ tag: 'emit', ev: { kind: 'status', value: '' } })
     expect(log.some((e) => e.tag === 'usage.record' && e.model === 'modelA' && e.promptTokens === 3 && e.completionTokens === 4)).toBe(true)
   })
@@ -1290,7 +1290,7 @@ describe('runCompact', () => {
     const r = await runCompact({ apiKey: 'k', model: 'modelA' }, ports, history, plan)
     expect(r).toEqual({ aborted: true })
     // status は最後まで出し入れされる（まとめの試み自体は普通に始まり、finally で必ず戻す）
-    expect(log[1]).toEqual({ tag: 'emit', ev: { kind: 'status', value: '🗂 これまでの内容をまとめています…' } })
+    expect(log[1]).toEqual({ tag: 'emit', ev: { kind: 'status', value: 'これまでの内容をまとめています…' } })
     expect(log[log.length - 1]).toEqual({ tag: 'emit', ev: { kind: 'status', value: '' } })
   })
 

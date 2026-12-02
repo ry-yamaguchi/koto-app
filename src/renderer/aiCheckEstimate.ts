@@ -4,11 +4,11 @@
 // 画面に出す文と、【AIに確認してもらう】を出すかの判断は、ここの estimateViewOf の1か所を通る。
 
 /** 送る口が返す文と同じもの（定数を1つにして、見積りの枠と送る口の両方が読む）。 */
-export const NOTHING_TO_CHECK_REPORT = 'チェック対象のコードファイルが見つかりませんでした。'
-export const OVER_LIMIT_REPORT = 'AI利用上限に達しているため、セキュリティチェックを省略しました。'
+export const NOTHING_TO_CHECK_REPORT = 'チェックするコードファイルがありません。'
+export const OVER_LIMIT_REPORT = 'AI利用上限に達したため、確認を省略しました。'
 
 export const ESTIMATE_PREPARE_FAILED = 'AI の確認の準備ができませんでした。'
-export const ESTIMATE_NOTHING_TO_SEND = 'AI の確認: 送れるファイルがありません。'
+export const ESTIMATE_NOTHING_TO_SEND = '送れるファイルがありません。'
 
 /** 見積りに使う計画の一部。 */
 export interface EstimatePlan {
@@ -73,8 +73,8 @@ export function estimateViewOf(est: AiEstimate): EstimateView {
     ? `ファイルの名前だけ（約${groupDigits(plan.promptChars)}文字）を、`
     : `${plan.files}個のファイル・約${groupDigits(plan.promptChars)}文字を、`
   const head = plan.requests >= 2
-    ? `AI の確認: ${size}${plan.requests}回に分けて さくらのAI Engine へ送ります。`
-    : `AI の確認: ${size}さくらのAI Engine へ送ります。`
+    ? `${size}${plan.requests}回に分けて さくらのAI Engine へ送ります。`
+    : `${size}さくらのAI Engine へ送ります。`
   const lines: EstimateLine[] = [{ kind: 'text', text: head }]
   if (plan.skipped.length >= 1) lines.push({ kind: 'note', text: `量が多いため、${plan.skipped.length}個のファイルは送りません。` })
   if (plan.partial.length >= 1) lines.push({ kind: 'note', text: `量が多いため、${plan.partial.length}個のファイルは途中までしか送りません。` })

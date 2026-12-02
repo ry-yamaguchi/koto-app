@@ -17,11 +17,11 @@ const root = join(__dirname, '..')
 const read = (rel: string) => readFileSync(join(root, rel), 'utf-8')
 
 // ── 文（完全一致）──
-const T_OFFLINE = 'インターネットに接続できませんでした。接続を確かめてから、もう一度お試しください。'
-const T_TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確かめてください。'
-const T_TIMEOUT_READ = '時間内に返事がありませんでした。混み合っているかもしれません。少し待ってから、もう一度お試しください。'
-const T_CUT_WRITE = (where: string) => `通信が途中で切れました。操作が済んだかは確かめられていません。少し待ってから、${where}状態を確かめてください。`
-const T_FULL = 'ディスクの空きが足りません。空きを作ってから、もう一度お試しください。'
+const T_OFFLINE = 'インターネットに接続できませんでした。接続を確認し、再度お試しください。'
+const T_TLS = '安全な接続を確認できませんでした。社内ネットワークやセキュリティソフトの設定を確認してください。'
+const T_TIMEOUT_READ = '時間内に返事がありませんでした。少し待って、再度お試しください。'
+const T_CUT_WRITE = (where: string) => `通信が途中で切れました。操作が済んだか確認できていません。少し待ってから、${where}状態を確認してください。`
+const T_FULL = 'ディスクの空きが足りません。空きを作ってから、再度お試しください。'
 
 // 文の比べは、詳細の行を外した文で行う（詳細の中身は下の describe で別に固める）
 const failureText = (e: unknown, opts?: FailureTextOptions) => splitFailureDetail(rawFailureText(e, opts)).text
@@ -161,7 +161,7 @@ describe('本物の例外の形を見分ける', () => {
       try { mkdirSync(join(locked, 'child')) } catch (err) { e = err }
       expect(e.code).toBe('EACCES')
       expect(classifyFailure(e)).toMatchObject({ kind: 'fs-denied', sent: 'no', code: 'EACCES', path: join(locked, 'child') })
-      expect(failureText(e)).toBe(`このフォルダには書き込めません（${join(locked, 'child')}）。別の場所を選ぶか、Finder で権限を確かめてください。`)
+      expect(failureText(e)).toBe(`フォルダに書き込めません（${join(locked, 'child')}）。別の場所を選ぶか、Finder で権限を確認してください。`)
     })
   })
 
@@ -176,13 +176,13 @@ describe('IPC を通って文字列だけになった失敗（構造の印が無
   it('fs の errno の文面（先頭が E…:）から、種類とパスを読む', () => {
     const e = new Error(head('fs:createProject', "Error: EACCES: permission denied, mkdir '/work/proj'"))
     expect(classifyFailure(e)).toMatchObject({ kind: 'fs-denied', code: 'EACCES', path: '/work/proj' })
-    expect(failureText(e)).toBe('このフォルダには書き込めません（/work/proj）。別の場所を選ぶか、Finder で権限を確かめてください。')
+    expect(failureText(e)).toBe('フォルダに書き込めません（/work/proj）。別の場所を選ぶか、Finder で権限を確認してください。')
     expect(failureText(head('fs:read', "Error: ENOENT: no such file or directory, open '/work/a.txt'")))
       .toBe('ファイルまたはフォルダが見つかりませんでした（/work/a.txt）。')
   })
 
   it('パスが読めなければ括弧ごと省く', () => {
-    expect(failureText(errno('EACCES', 'EACCES'))).toBe('このフォルダには書き込めません。別の場所を選ぶか、Finder で権限を確かめてください。')
+    expect(failureText(errno('EACCES', 'EACCES'))).toBe('フォルダに書き込めません。別の場所を選ぶか、Finder で権限を確認してください。')
     expect(failureText(errno('ENOENT', 'ENOENT'))).toBe('ファイルまたはフォルダが見つかりませんでした。')
   })
 
@@ -190,7 +190,7 @@ describe('IPC を通って文字列だけになった失敗（構造の印が無
     // Node は引用符の中のパスを逃がさずに出す。切れたパスを「確かめた事実」として画面に出さない
     const denied = new Error(head('fs:createProject', "Error: EACCES: permission denied, mkdir '/work/Taro's Projects/app'"))
     expect(classifyFailure(denied)).toMatchObject({ kind: 'fs-denied', code: 'EACCES', path: "/work/Taro's Projects/app" })
-    expect(failureText(denied)).toBe("このフォルダには書き込めません（/work/Taro's Projects/app）。別の場所を選ぶか、Finder で権限を確かめてください。")
+    expect(failureText(denied)).toBe("フォルダに書き込めません（/work/Taro's Projects/app）。別の場所を選ぶか、Finder で権限を確認してください。")
     expect(failureText("ENOENT: no such file or directory, open '/work/Mom's Files/it's.txt'"))
       .toBe("ファイルまたはフォルダが見つかりませんでした（/work/Mom's Files/it's.txt）。")
   })
@@ -231,7 +231,7 @@ describe('IPC を通って文字列だけになった失敗（構造の印が無
     expect(pathOf("EACCES: something failed for 'x'")).toBeUndefined()
     // 言わない場合は文から括弧ごと省く（誤った事実を言うより省く）
     expect(failureText(new Error("EACCES: permission denied, open '/work/a.txt' (see log 'x')")))
-      .toBe('このフォルダには書き込めません。別の場所を選ぶか、Finder で権限を確かめてください。')
+      .toBe('フォルダに書き込めません。別の場所を選ぶか、Finder で権限を確認してください。')
   })
 
   it('net::ERR_* と、syscall つきの errno の文面', () => {
@@ -259,7 +259,7 @@ describe('IPC を通って文字列だけになった失敗（構造の印が無
 
 describe('「要求が出ていない」と言い切るのは、名前が引けない・つながらない失敗だけ', () => {
   const NO = ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH']
-  const MAYBE = ['ECONNRESET', 'EPIPE', 'ECONNABORTED', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']
+  const MAYBE = ['ECONNRESET', 'EPIPE', 'ECONNABORTED', 'ETIMEDOUT']
   for (const code of NO) {
     it(`${code}（errno の印・文面）→ no`, () => {
       expect(classifyFailure(errno(code, 'x')).sent).toBe('no')
@@ -271,6 +271,59 @@ describe('「要求が出ていない」と言い切るのは、名前が引け�
       expect(classifyFailure(errno(code, 'x')).sent).toBe('maybe')
     })
   }
+  // UND_ERR_CONNECT_TIMEOUT は undici がつなぐ処理（TCP・TLS の握手）の時間切れにだけ出し、HTTP の要求は1バイトも書かれていない。
+  // ETIMEDOUT は read ETIMEDOUT のようにつながったあとにも出るので maybe のまま。
+  it('UND_ERR_CONNECT_TIMEOUT（つなぐ前の時間切れ）→ no。読み取りは「もう一度」、書き込みは最初の文だけ事実に合わせて断りを残す', () => {
+    const fetchFailed = (code: string) => new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code }) })
+    expect(classifyFailure(fetchFailed('UND_ERR_CONNECT_TIMEOUT'))).toMatchObject({ kind: 'timeout', sent: 'no' })
+    const unsure = '操作が済んだか確認できていません'
+    const lead = '時間内につながりませんでした。'
+    // 読み取り: 「再度お試しください」
+    expect(failureText(fetchFailed('UND_ERR_CONNECT_TIMEOUT'), { readOnly: true, detail: false }))
+      .toBe('時間内につながりませんでした。少し待って、再度お試しください。')
+    // 書き込み（この操作ですでに書き込んだかもしれない回）: 断りを残す。checkAt も効く
+    const write = failureText(fetchFailed('UND_ERR_CONNECT_TIMEOUT'), { detail: false, checkAt: 'ファイル一覧' })
+    expect(write).toBe(`${lead}${unsure}。少し待ってから、ファイル一覧で状態を確認してください。`)
+    expect(failureText(fetchFailed('UND_ERR_CONNECT_TIMEOUT'), { detail: false })).toContain('この画面を開き直して')
+    expect(write).not.toContain('再度お試しください')
+    // 書き込みで、呼び出し側が「まだ1本も出していない」と渡した回だけ、断りが無い
+    const first = failureText(fetchFailed('UND_ERR_CONNECT_TIMEOUT'), { detail: false, requestNotSent: true })
+    expect(first).toBe('時間内につながりませんでした。少し待って、再度お試しください。')
+    expect(first).not.toContain(unsure)
+    // ETIMEDOUT・ECONNRESET は、どの回でも書き込みなら断りを言う
+    for (const code of ['ETIMEDOUT', 'ECONNRESET']) {
+      expect(failureText(fetchFailed(code), { detail: false }), code).toContain(unsure)
+    }
+    // 作られていないと言い添える設定は、requestNotSent の回だけに効く（分類が no でも添えない）
+    const note = { notMade: '保存場所は作られていません', detail: false }
+    expect(failureText(fetchFailed('UND_ERR_CONNECT_TIMEOUT'), { ...note, requestNotSent: true }))
+      .toBe('時間内につながりませんでした。保存場所は作られていません。少し待って、再度お試しください。')
+    const noReq = failureText(fetchFailed('UND_ERR_CONNECT_TIMEOUT'), note)
+    expect(noReq).not.toContain('作られていません')
+    expect(noReq).toContain(unsure)
+    expect(failureText(fetchFailed('ETIMEDOUT'), note)).not.toContain('作られていません')
+    expect(failureText(fetchFailed('ECONNRESET'), { ...note, requestNotSent: true })).toContain('保存場所は作られていません')
+  })
+  // 失敗した1本が届いていなくても、前の段がもう書いたなら「まだ済んでいない」とは言えない（priorWrite）。
+  it('priorWrite: つながる前の失敗（ENOTFOUND・UND_ERR_CONNECT_TIMEOUT）でも「済んだか確認できていません」を言い、notMade は添えない', () => {
+    const fetchFailed = (code: string) => new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code }) })
+    const unsure = '操作が済んだか確認できていません'
+    for (const code of ['ENOTFOUND', 'UND_ERR_CONNECT_TIMEOUT', 'ETIMEDOUT', 'ECONNRESET']) {
+      const t = failureText(fetchFailed(code), { detail: false, priorWrite: true, notMade: '保存場所は作られていません', requestNotSent: true })
+      expect(t, code).toContain(unsure)
+      expect(t, code).not.toContain('作られていません')
+      expect(t, code).not.toContain('再度お試しください')
+    }
+  })
+  it('requestNotSent（書き込みより前の段）: 種類によらず notMade を添え、「済んだか」の断りは言わない', () => {
+    const unsure = '操作が済んだか確認できていません'
+    const base = { detail: false, notMade: '保存場所は作られていません', requestNotSent: true }
+    for (const code of ['ECONNRESET', 'ETIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT', 'ENOTFOUND', 'UND_ERR_SOCKET']) {
+      const t = failureText(new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code }) }), base)
+      expect(t, code).toContain('保存場所は作られていません')
+      expect(t, code).not.toContain(unsure)
+    }
+  })
   it('net::ERR_INTERNET_DISCONNECTED・net::ERR_NAME_NOT_RESOLVED → no。印の無い fetch failed・時間切れ → maybe', () => {
     expect(classifyFailure(new Error('net::ERR_INTERNET_DISCONNECTED')).sent).toBe('no')
     expect(classifyFailure(new Error('net::ERR_NAME_NOT_RESOLVED')).sent).toBe('no')
@@ -279,11 +332,18 @@ describe('「要求が出ていない」と言い切るのは、名前が引け�
     expect(classifyFailure(new Error('Request timed out.')).sent).toBe('maybe')
     expect(classifyFailure(new Error('net::ERR_CONNECTION_REFUSED')).sent).toBe('maybe')
   })
-  it('つながる前に止まった時間切れ（dial の i/o timeout）は、書き込みでも「済んだか」を言わない。途中の時間切れは言う', () => {
+  it('つながる前に止まった時間切れ（英語の道具の dial の i/o timeout）は、読み取りでも書き込みでも「済んだか」を言わず「もう一度」（push は送り直しても害が無い）', () => {
     const dial = 'Error: Get "https://r.example.jp/v2/": dial tcp 54.1.2.3:443: i/o timeout'
-    expect(failureText(dial)).not.toContain('操作が済んだかは確かめられていません')
-    expect(failureText(dial)).toContain('時間内に返事がありませんでした')
-    expect(failureText(new Error('Request timed out.'))).toContain('操作が済んだかは確かめられていません')
+    expect(failureText(dial, { readOnly: true })).not.toContain('操作が済んだか確認できていません')
+    // つなぐ前の失敗に「返事がありませんでした」は事実と違うので、つながらなかったと言う（2026-11-27）
+    expect(failureText(dial, { readOnly: true })).toContain('時間内につながりませんでした')
+    expect(failureText(dial)).toBe('時間内につながりませんでした。少し待って、再度お試しください。')
+    expect(failureText(dial, { requestNotSent: true })).not.toContain('操作が済んだか確認できていません')
+    // fetch のつなぐ前の時間切れは、書き込みでは断りを残す（転送の先でも最初の要求は届いている）
+    const fetchConnectTimeout = new TypeError('fetch failed', { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } })
+    expect(failureText(fetchConnectTimeout)).toContain('時間内につながりませんでした')
+    expect(failureText(fetchConnectTimeout)).toContain('操作が済んだか確認できていません')
+    expect(failureText(new Error('Request timed out.'))).toContain('操作が済んだか確認できていません')
   })
   it('cause の奥の errno も読む（cause.code・cause.cause.code・cause.errors[0].code）', () => {
     const fetchFailed = (cause: unknown) => new TypeError('fetch failed', { cause })
@@ -369,7 +429,7 @@ describe('文（完全一致）', () => {
   const cut = errno('ECONNRESET', 'read ECONNRESET')
   const timeout = errno('ETIMEDOUT', 'connect ETIMEDOUT 203.0.113.5:443')
 
-  it('回線断: 読み取りも、要求が出ていないと言い切れる書き込みも、もう一度お試しください', () => {
+  it('回線断: 読み取りも、要求が出ていないと言い切れる書き込みも、再度お試しください', () => {
     expect(failureText(noRequest, { readOnly: true })).toBe(T_OFFLINE)
     expect(failureText(noRequest)).toBe(T_OFFLINE)
     expect(failureText(unsure, { readOnly: true })).toBe(T_OFFLINE)
@@ -389,11 +449,11 @@ describe('文（完全一致）', () => {
     expect(failureText(cut, {})).toBe(where)
     expect(failureText(cut, { checkAt: '' })).toBe(where)
     expect(failureText(cut, { checkAt: '  ' })).toBe(where)
-    expect(where).toBe('通信が途中で切れました。操作が済んだかは確かめられていません。少し待ってから、この画面を開き直して状態を確かめてください。')
+    expect(where).toBe('通信が途中で切れました。操作が済んだか確認できていません。少し待ってから、この画面を開き直して状態を確認してください。')
   })
 
-  it('読み取りの切れ・時間切れは、混み合っているかもしれない（checkAt は使わない）', () => {
-    for (const e of [cut, timeout, new Error('Request timed out.')]) {
+  it('読み取りの時間切れは、混み合っているかもしれない（checkAt は使わない）。切れた回は別（下の P-152 検分）', () => {
+    for (const e of [timeout, new Error('Request timed out.')]) {
       expect(failureText(e, { readOnly: true })).toBe(T_TIMEOUT_READ)
       expect(failureText(e, { readOnly: true, checkAt: 'ファイル一覧' })).toBe(T_TIMEOUT_READ)
     }
@@ -408,11 +468,11 @@ describe('文（完全一致）', () => {
   })
 
   it('tail は再試行の言い方だけを替える（チャットは「もう一度送信してください」）', () => {
-    const CHAT = 'インターネットに接続できませんでした。接続を確かめてから、もう一度送信してください。'
+    const CHAT = 'インターネットに接続できませんでした。接続を確認し、もう一度送信してください。'
     expect(failureText(noRequest, { tail: 'もう一度送信してください' })).toBe(CHAT)
     expect(failureText(noRequest, { tail: 'もう一度送信してください。' })).toBe(CHAT)
     expect(failureText(timeout, { readOnly: true, tail: 'もう一度送信してください' }))
-      .toBe('時間内に返事がありませんでした。混み合っているかもしれません。少し待ってから、もう一度送信してください。')
+      .toBe('時間内に返事がありませんでした。少し待って、もう一度送信してください。')
     expect(failureText(errno('ENOSPC', 'x'), { tail: 'もう一度保存してください' }))
       .toBe('ディスクの空きが足りません。空きを作ってから、もう一度保存してください。')
     // 書き込みの途中で切れた文には再試行の言い方が入らない
@@ -466,5 +526,35 @@ describe('詳細の行（置き換えた文のすぐ下に原文を添える）'
     const e = errno('ENOTFOUND', 'getaddrinfo ENOTFOUND h.example')
     expect(rawFailureText(e, { readOnly: true, detail: false })).toBe(T_OFFLINE)
     expect(rawFailureText(e, { readOnly: true })).toContain('\n詳細: ')
+  })
+})
+
+describe('P-152 検分: 最初の文は失敗の事実に合わせる', () => {
+  const cut = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('x'), { code: 'ECONNRESET' }) })
+  const noHost = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('x'), { code: 'ENOTFOUND' }) })
+  it('要求がまだ出ていない書き込みの切断（ECONNRESET）の最初の文は「通信が途中で切れました」。時間切れと言わない', () => {
+    const t = failureText(cut, { detail: false, requestNotSent: true })
+    expect(t.startsWith('通信が途中で切れました。')).toBe(true)
+    expect(t).not.toContain('時間内に返事がありませんでした')
+    expect(t).toContain('再度お試しください')
+  })
+  it('★★ 切れた回（ECONNRESET）にも時間切れの回にも、理由の推測「混み合っているかもしれません」を付けない', () => {
+    const t = failureText(cut, { detail: false, requestNotSent: true })
+    expect(t).toBe('通信が途中で切れました。少し待って、再度お試しください。')
+    const timeout = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('x'), { code: 'UND_ERR_CONNECT_TIMEOUT' }) })
+    expect(failureText(timeout, { detail: false, requestNotSent: true })).not.toContain('混み合っている')
+  })
+  it('★★ 読み取り（readOnly）の通信が切れた回にも時間切れの回にも、「混み合っているかもしれません」を付けない', () => {
+    const t = failureText(cut, { detail: false, readOnly: true })
+    expect(t).toBe('通信が途中で切れました。少し待って、再度お試しください。')
+    const timeout = Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('x'), { code: 'ETIMEDOUT' }) })
+    expect(failureText(timeout, { detail: false, readOnly: true })).not.toContain('混み合っている')
+  })
+  it('前の段がもう書いた回の ENOTFOUND は「インターネットに接続できませんでした。」に断りを続ける（「途中で切れました」と言わない）', () => {
+    const t = failureText(noHost, { detail: false, priorWrite: true })
+    expect(t.startsWith('インターネットに接続できませんでした。')).toBe(true)
+    expect(t).toContain('操作が済んだか確認できていません')
+    expect(t).not.toContain('通信が途中で切れました')
+    expect(t).not.toContain('再度お試しください')
   })
 })

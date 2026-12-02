@@ -396,20 +396,19 @@ describe('appDeleteExhaustedMessage: 待っても消えないときの文面は�
   it('active version → 「有効なバージョンが解消しません」＋次にすること＋課金は続いている（終わりの条件は言わない）＋生のmessageを含む', () => {
     const msg = appDeleteExhaustedMessage('Cannot delete application because it has active version', 'raw-detail')
     expect(msg).toContain('有効なバージョンが解消しません')
-    expect(msg).toContain('しばらくしてから、もう一度押してください')
-    expect(msg).toContain('クラスタなどの課金は続いています')
+    expect(msg).toContain('しばらくして再度削除してください')
+    expect(msg).toContain('課金が続くため')
     expect(msg).not.toContain('アプリが消えるまで') // アプリを消せば課金が止まるように読めてしまう（確かめていない断定）
     expect(msg).toContain('raw-detail')
     expect(msg).not.toContain('＝') // 新しい文では「＝」のメモ書きを使わない
   })
 
-  it('currently running → 「有効なバージョン」とは書かない（決め打ちの文面は嘘になる）。次にすることと、アプリは無効化済みであることが分かる', () => {
+  it('currently running → 「有効なバージョン」とは書かない（決め打ちの文面は嘘になる）。次にすることが分かる', () => {
     const msg = appDeleteExhaustedMessage('Cannot delete application because it is currently running', 'raw-detail')
     expect(msg).not.toContain('有効なバージョン')
-    expect(msg).toContain('まだコンテナが止まっていません')
-    expect(msg).toContain('しばらくしてから、もう一度押してください')
-    expect(msg).toContain('無効化済み')
-    expect(msg).toContain('クラスタなどの課金は続いています')
+    expect(msg).toContain('コンテナが止まらず')
+    expect(msg).toContain('しばらくして再度削除してください')
+    expect(msg).toContain('課金が続くため')
     expect(msg).not.toContain('アプリが消えるまで')
     expect(msg).toContain('raw-detail')
     expect(msg).not.toContain('＝') // 新しい文では「＝」のメモ書きを使わない
