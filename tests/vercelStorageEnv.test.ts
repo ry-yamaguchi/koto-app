@@ -27,6 +27,8 @@ const h = vi.hoisted(() => ({
   /** 目印を置く要求（`<バケット> <キー>`）と、置けない回を作る印（2026-10-21）。 */
   markers: [] as string[],
   markerThrows: false,
+  /** 有無の確認で返す保存場所の一覧（G-5）。 */
+  bucketNames: ['koto-data-x'] as string[],
 }))
 
 /** 発行される鍵（**実キーは使わない**・掟4）。 */
@@ -54,6 +56,8 @@ vi.mock('../src/main/cloud/storageAdapter', async (importOriginal) => {
     ...real,
     createStorageAdapter: async () => ({
       siteInfo: () => SITE,
+      async isSiteReady() { return true },
+      async listBucketNames() { return h.bucketNames },
       async issueKey(_bucket: string, displayName: string) { h.issuedNames.push(displayName); return ISSUED },
       async putMarker(bucket: string, key: string) {
         h.markers.push(`${bucket} ${key}`)
@@ -106,6 +110,7 @@ beforeEach(() => {
   h.failDelete = new Set()
   h.markers = []
   h.markerThrows = false
+  h.bucketNames = ['koto-data-x']
   sent = []
   envStatuses = [200]
   envCalls = 0
@@ -247,6 +252,32 @@ describe('Vercel: 用意していないものは作らない／渡せないな�
     expect(sent.some(s => s.url.includes('/v13/deployments'))).toBe(false)
     expect(String(r.message)).toContain('公開を中止しました')
     expect(String(r.message)).not.toContain(ISSUED.secretKey)
+  })
+})
+
+describe('Vercel: 記録の保存場所がさくらに無いとき（G-5）', () => {
+  it('★ koto-data を使うアプリ → 前置き無しで「見つかりません」の文のまま止まる（要求は1件も飛ばない・鍵も出ない）', async () => {
+    setupProject({ usesData: true })
+    h.bucketNames = ['別の名前']
+    const r = await publish(EVENT, projectDir, OPTS)
+    expect(r.ok).toBe(false)
+    expect(r.message).toBe('『koto-data-x』が見つかりません。選び直してください。')
+    expect(sent).toHaveLength(0)
+    expect(h.issuedNames).toEqual([])
+  })
+  it('★ ほかの error（キー未登録）には、前置きが付いたまま', async () => {
+    setupProject({ usesData: true })
+    h.creds = null
+    const r = await publish(EVENT, projectDir, OPTS)
+    expect(String(r.message)).toContain('データの保存を使えないため、公開を中止しました。')
+  })
+  it('koto-data を使わないアプリ → 保存場所なしで公開が進む（鍵も環境変数も無し）', async () => {
+    setupProject()
+    h.bucketNames = ['別の名前']
+    const r = await publish(EVENT, projectDir, OPTS)
+    expect(r.ok).toBe(true)
+    expect(h.issuedNames).toEqual([])
+    expect(envRequests()).toHaveLength(0)
   })
 })
 

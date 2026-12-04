@@ -50,7 +50,8 @@ describe('HANAMII への配線', () => {
   })
 
   it('何が持っていかれるかを画面に出す（黙って鍵を配らない）', () => {
-    const panel = read('src/renderer/components/HanamiiPanel.tsx')
+    // G-5: 枠は HanamiiStorageBox へ切り出した（HanamiiPanel は渡すだけ）
+    const panel = read('src/renderer/components/HanamiiStorageBox.tsx')
     // 0.6.21: 画面の見出しは「💾 データの保存を持っていく」から「💾 このプロジェクトの保存場所を使う」に変わった。
     // 旧い見出しの文字はコメント（HanamiiPanel.tsx の「── データの保存を持っていく…」）にだけ残るので、
     // 画面側の形（<span …>見出し</span>）で見る（コメントの文字だけで通る空振りにしない）。

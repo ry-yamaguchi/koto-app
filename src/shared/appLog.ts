@@ -202,6 +202,40 @@ export function pickStorageId(data: unknown): string | null {
 }
 
 /**
+ * 一覧の1行が、**このアプリの**、指定した種類のルーティングか（resource_id・publisher・variant の3つが全部一致）。
+ * 専有型（publisher 'apprun-dedicated'）や、別の variant（logs の一覧にある applicationmetrics など）は偽。
+ * サーバの絞り込みには頼らず、手元で決める。
+ */
+export function isAppRouting(r: unknown, resourceId: string, kind: TelemetryKind): boolean {
+  if (!resourceId || !r || typeof r !== 'object') return false
+  const row = r as any
+  if (row.resource_id === null || row.resource_id === undefined) return false
+  if (String(row.resource_id) !== String(resourceId)) return false
+  if (String(row?.publisher?.code ?? '') !== APPRUN_PUBLISHER) return false
+  return String(row.variant ?? '') === APPRUN_VARIANT[kind]
+}
+
+/**
+ * 一覧の応答から、このアプリの、指定した種類のルーティングの uid を集める（アプリを消すときに、残る経路を消すため）。
+ * 照合は `isAppRouting`。削除は数値の id ではなく **uid（uuid）** で呼ぶ（原本 monitoring-suite-api.json v1.3.0）。
+ * uid の無い行は入らない（数えるのは呼び出し側。`isAppRouting` で数えて、uid の数と比べる）。
+ */
+export function appRoutingUids(data: unknown, resourceId: string, kind: TelemetryKind): string[] {
+  const d = (data ?? {}) as Record<string, unknown>
+  const results = Array.isArray(d.results) ? d.results : []
+  const uids: string[] = []
+  for (const r of results as any[]) {
+    if (!isAppRouting(r, resourceId, kind)) continue
+    if (typeof r.uid !== 'string' || r.uid === '') continue
+    uids.push(r.uid)
+  }
+  return uids
+}
+
+/** アプリを消したあと、ログ／メトリクスを残す設定（ルーティング）を消せなかったときの文。 */
+export const TELEMETRY_ROUTINGS_LEFT = 'ログとメトリクスを残す設定を削除できませんでした。さくらのクラウドのコントロールパネル（モニタリングスイート）で削除できます。'
+
+/**
  * `{logs,metrics}/routings/` の応答に、このアプリの、指定した種類のルーティングが既にあるか。
  *
  * **同じものを二重に作らない。** 作っても害は小さいが、一覧が汚れて

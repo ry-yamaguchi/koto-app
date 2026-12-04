@@ -151,7 +151,13 @@ export class ObjectStorageClient {
           : `保存場所の一覧を取得できませんでした（HTTP ${r.status}）`
       )
     }
-    return (((r.data as any)?.data ?? []) as { name: string }[])
+    // 原本（objectstorage-api v1.7.1）: GET /buckets は { data: [{ name, resource_id }] }（data・name は required）。
+    // 形が違う応答を「0件」と読むと、実在する保存場所を「無い」と判断してしまう。推測で直さず、読めなかったとして投げる
+    const list = (r.data as any)?.data
+    if (!Array.isArray(list) || list.some(b => typeof b?.name !== 'string' || b.name === '')) {
+      throw new Error(withHttpDetail('保存場所の一覧を読み取れませんでした。', { status: r.status, body: r.text.slice(0, 200) }))
+    }
+    return list as { name: string }[]
   }
 
   /**

@@ -111,12 +111,12 @@ export default function AccessKeySection({
           >🔌 接続テスト</button>
           <span className="flex-1 text-xs text-right">
             {test.state === 'ok' && (
-              <span className="text-brand-green font-semibold">
+              <span className="text-brand-green font-semibold select-text">
                 {okSummary(test.checks)}
               </span>
             )}
             {test.state === 'ng' && (
-              <span className="text-brand-yellow font-semibold">{ngSummary(test.checks)}</span>
+              <span className="text-brand-yellow font-semibold select-text">{ngSummary(test.checks)}</span>
             )}
             {test.state === 'testing' && <span className="text-ink-secondary">確認中…</span>}
           </span>

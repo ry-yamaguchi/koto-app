@@ -267,7 +267,7 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
 
           {testResult?.ok && !fpAlert && (
             <div className="rounded-xl border border-brand-green/60 bg-surface p-4">
-              <p className="text-sm font-semibold text-brand-green">
+              <p className="text-sm font-semibold text-brand-green select-text">
                 {hardened ? '鍵認証で接続できます（パスワード認証は無効化しました）' : '鍵認証で接続できます'}
               </p>
             </div>
@@ -355,7 +355,7 @@ export default function VpsPanel({ projectDir, onOpenCredentials }: Props) {
               >{installBusy ? (installMsg || '処理中…') : VPS_INSTALL_BUTTON}</button>
               {!installBusy && installMsg && (
                 installResult.ok
-                  ? <p className="text-xs text-brand-green font-semibold">{installMsg}</p>
+                  ? <p className="text-xs text-brand-green font-semibold select-text">{installMsg}</p>
                   : <ErrorMessageBlock msg={installMsg} />
               )}
             </section>

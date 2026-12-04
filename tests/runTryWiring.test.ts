@@ -20,18 +20,25 @@ const readCode = (rel: string): string =>
     })
     .join('\n')
 
-describe('WorkflowBar.tsx: ① needsInstall のとき npm install を前置する', () => {
+describe('WorkflowBar.tsx: ① needsInstall のとき npm install を前置する（組み立ては runCommand.ts）', () => {
   const src = readCode('src/renderer/components/WorkflowBar.tsx')
+  const rc = readCode('src/renderer/runCommand.ts')
 
   it('node-server: needsInstall で npm install && node server.js、それ以外は従来どおり', () => {
-    expect(src).toContain('`cd "${root}" && npm install && node server.js`')
-    expect(src).toContain('`cd "${root}" && node server.js`')
-    expect(src).toContain('const cmd = plan.needsInstall')
+    expect(rc).toContain('`${cd} && npm install && node server.js`')
+    expect(rc).toContain('`${cd} && node server.js`')
+    expect(rc).toContain('plan.needsInstall ?')
   })
 
   it('npm-start: needsInstall で npm install && npm start、それ以外は従来どおり', () => {
-    expect(src).toContain('`cd "${root}" && npm install && npm start`')
-    expect(src).toContain('`cd "${root}" && npm start`')
+    expect(rc).toContain('`${cd} && npm install && npm start`')
+    expect(rc).toContain('`${cd} && npm start`')
+  })
+
+  it('WorkflowBar は buildRunCommand を通し、null なら実行しない', () => {
+    expect(src).toContain('const cmd = buildRunCommand(plan, root)')
+    expect(src).toContain('if (cmd === null) { openUnsafeHint(); return }')
+    expect(src).not.toContain('cd "${root}"')
   })
 })
 
@@ -127,9 +134,35 @@ describe('開く先・バインド先の 127.0.0.1 固定', () => {
   })
 
   it('★★ php はバインドも開く先も 127.0.0.1（localhost へ戻っていない）', () => {
-    expect(wb).toContain('php -S 127.0.0.1:8000')
+    expect(readCode('src/renderer/runCommand.ts')).toContain('php -S 127.0.0.1:8000')
     expect(wb).toContain("'http://127.0.0.1:8000'")
     expect(wb).not.toContain('php -S localhost:8000')
     expect(wb).not.toContain("'http://localhost:8000'")
+  })
+})
+
+describe('WorkflowBar.tsx: 停止ボタンは送れたあとだけ（検分2巡目）', () => {
+  const src = readCode('src/renderer/components/WorkflowBar.tsx')
+  it('onRunCmd の then の先頭は、回が替わっていないかの確認', () => {
+    expect(src).toContain('void onRunCmd(cmd, root, { server: true }).then(outcome => {\n      if (runSeqRef.current !== run) return\n      setRunPending(false)\n')
+  })
+  it('setServerRunning(true) は、送れたかの判定より後にだけある', () => {
+    const t = src.indexOf('setServerRunning(true)')
+    const g = src.indexOf("if (outcome !== 'sent') { setServerRunning(false); return }")
+    expect(g).toBeGreaterThan(0)
+    expect(t).toBeGreaterThan(g)
+    expect(src.split('setServerRunning(true)').length - 1).toBe(1)
+    expect(src).not.toContain('setServerRunning(true)\n    const run = ++runSeqRef.current')
+  })
+  it('送る前は runPending（試すのボタンを止める・文は確認中）', () => {
+    expect(src).toContain('setServerRunning(false)\n    setRunPending(true)\n    const run = ++runSeqRef.current')
+    expect(src).toContain('disabled={running || runPending}')
+    expect(src).toContain("{running || runPending ? '確認中…'")
+  })
+  it('プロジェクトが替わる effect は runPending も戻す', () => {
+    expect(src).toContain('useEffect(() => { setServerRunning(false); setRunPending(false); runSeqRef.current++ }, [projectDir])')
+  })
+  it('停止ボタンは serverRunning のときだけ', () => {
+    expect(src).toContain('{serverRunning && (')
   })
 })

@@ -379,7 +379,10 @@ export function registerApprunDedicatedHandlers(_deps: IpcDeps) {
         // （勝手にバケットを作らない＝勝手に課金しない）。止めるのは 'error' だけ。
         return {
           ok: false, stage: 'storage',
-          message: wrapFailureText(storage.message, t => `${t}\nデータが公開のたびに消えるため、公開を中止しました。`),
+          // 保存場所が見つからない回は、文がそのまま案内になっている（前置きを足さない）
+          message: storage.bucketMissing
+            ? storage.message
+            : wrapFailureText(storage.message, t => `${t}\nデータが公開のたびに消えるため、公開を中止しました。`),
         }
       }
       const storageEnv = storage.ok ? storage.envs : []

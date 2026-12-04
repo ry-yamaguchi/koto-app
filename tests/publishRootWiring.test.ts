@@ -51,9 +51,11 @@ const CONSUMERS: { name: string; file: string; must: string; mustNot: string; vi
   },
   {
     name: 'レンタルサーバ（rsync）',
-    file: 'src/renderer/components/PublishModal.tsx',
-    must: 'cd "${root}"',
+    file: 'src/renderer/rentalPublish.ts',
+    must: 'quotePathForShell(root)',
     mustNot: 'cd "${projectDir}"',
+    // 根は呼ぶ側（PublishModal の publishRental）が resolvePublishRoot で解決して渡す（tests/rentalPublishWiring.test.ts が見る）
+    viaResolver: false,
   },
   {
     // AI の読み書き・コマンド・プレビューは、ここで渡す基準がすべてを決める。
@@ -95,7 +97,7 @@ const CONSUMERS: { name: string; file: string; must: string; mustNot: string; vi
   {
     name: '② 試す（実行するもの）',
     file: 'src/renderer/components/WorkflowBar.tsx',
-    must: 'cd "${root}"',
+    must: 'buildRunCommand(plan, root)',
     mustNot: 'cd "${projectDir}"',
   },
   {

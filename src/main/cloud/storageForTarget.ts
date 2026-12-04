@@ -21,6 +21,8 @@ import path from 'path'
 import type { CloudCredentials } from './auth'
 import { loadCredentials } from './auth'
 import { createStorageAdapter } from './storageAdapter'
+import { missingBucketVerdict } from './missingBucket'
+import { bucketPresenceOf, bucketMissingMessage } from './bucketPresence'
 import { teardownStorage, placementsHaveTwinRisk, recordedKeyRisk, keyKeptWarning, KEY_KEPT_CONFIRMED_WARNING, type StorageTeardownClientLike } from './storageTeardown'
 import { mustKeepDataOf, parseShownPlacements, selectShown, skippedBucketsMessage, uniqueBuckets } from './storageSelection'
 import { validateSpec } from './spec'
@@ -44,7 +46,11 @@ export type StorageEnvResult =
       markerNote?: string
     }
   /** `reason: 'none'` は「保存場所を使っていない」＝**失敗ではない**。 */
-  | { ok: false; reason: 'none' | 'error'; message: string }
+  | {
+      ok: false; reason: 'none' | 'error'; message: string
+      /** 記録の保存場所が無いと確かめられ、データの保存（koto-data）を使うアプリなので止めた回だけ true。呼び手は前置きを付けずに message を返す。 */
+      bucketMissing?: true
+    }
 
 function readSpec(projectDir: string) {
   const envFile = path.join(projectDir, CLOUD_DIR, CLOUD_ENV_FILE)
@@ -102,6 +108,15 @@ export async function issueStorageEnvFor(opts: {
     const storage = await createStorageAdapter(creds)
     try {
       const site = storage.siteInfo()
+      // 鍵を発行する前に、記録の保存場所が実在するか見る。原本では、無い保存場所への鍵の発行は 404。
+      // 2026-08-14 の実機では、消した直後の名前で鍵が出たように見えた（確かめていない）。どちらでも、無い保存場所の鍵は作らない。
+      // **無いと確かめられたときだけ**止める。確かめられない（利用開始前・一覧の失敗）ときは今までどおり進む
+      const presence = await bucketPresenceOf(storage, bucket.bucket)
+      if (presence.state === 'missing') {
+        // 止めるか続けるか（koto-data を使わないアプリは保存場所なしで続ける）は missingBucketVerdict の1か所
+        if (missingBucketVerdict(opts.projectDir) === 'continue') return { ok: false, reason: 'none', message: '保存場所が用意されていません。' }
+        return { ok: false, reason: 'error', message: bucketMissingMessage(bucket.bucket), bucketMissing: true }
+      }
       const issued = await storage.issueKey(bucket.bucket, permissionNameFor(spec.name, opts.target))
       const publicVars = storageEnvVars({
         bucket: bucket.bucket,
@@ -242,6 +257,8 @@ export type TorndownBucket = {
   keptReasons?: { ownFiles: boolean; usedByOthers: boolean }
   /** このプロジェクトのデータにも手を付けなかった回だけ true（複製が同じバケットの同じ prefix を記録に持つ・`teardownPlanFor` の `keptData`）。結果の行が「データは残しました」と言う。 */
   keptData?: true
+  /** 保存場所がすでに無かった回だけ true（`StorageTeardownOutcome` の `alreadyGone`・G-7）。結果の行は `note`（「すでにありませんでした」）だけを言う。 */
+  alreadyGone?: true
 }
 
 /**
@@ -336,6 +353,8 @@ function forgetDeletedBucketsInState(projectDir: string, gone: ReadonlySet<strin
  * `mustKeepData` が守られていれば呼ばれない。守りが破られても、削除に進まず（一覧の段で）止まる。
  */
 const NO_STORAGE: StorageTeardownClientLike = {
+  async isSiteReady(): Promise<boolean> { throw new Error('保存場所へ要求しない回に、利用開始の確認が呼ばれました') },
+  async listBucketNames(): Promise<string[]> { throw new Error('保存場所へ要求しない回に、名前の一覧が呼ばれました') },
   async listAllKeys() { throw new Error('保存場所へ要求しない回に、一覧が呼ばれました') },
   async deleteKeys() { throw new Error('保存場所へ要求しない回に、データの削除が呼ばれました') },
   async deleteBucket() { throw new Error('保存場所へ要求しない回に、バケットの削除が呼ばれました') },
@@ -444,6 +463,7 @@ export async function teardownStorageForProject(opts: {
         bucket: placement.bucket, deletedBucket: outcome.deletedBucket, note: outcome.note,
         ...(outcome.keptReasons ? { keptReasons: outcome.keptReasons } : {}),
         ...(outcome.keptData ? { keptData: true as const } : {}),
+        ...(outcome.alreadyGone ? { alreadyGone: true as const } : {}),
       })
       warnings.push(...outcome.warnings)
     }

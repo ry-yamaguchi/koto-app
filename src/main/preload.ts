@@ -96,6 +96,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   term: {
     create: (cwd?: string) => ipcRenderer.invoke('term:create', cwd),
     write: (id: number, data: string) => ipcRenderer.invoke('term:write', id, data),
+    shellIdle: (id: number) => ipcRenderer.invoke('term:shellIdle', id),
     resize: (id: number, cols: number, rows: number) => ipcRenderer.invoke('term:resize', id, cols, rows),
     destroy: (id: number) => ipcRenderer.invoke('term:destroy', id),
     onData: (id: number, cb: (data: string) => void) => {

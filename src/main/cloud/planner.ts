@@ -25,6 +25,12 @@ export type PlanAction = {
   destructive: boolean
   /** 人間向けの日本語説明。 */
   description: string
+  /**
+   * registry の create の行で、既存のレジストリを**使う**（新しくは作らない）印（D-3）。
+   * 記録か接続情報からレジストリの名前が分かるときだけ付き、そのとき name はその名前になる。type は create のまま。
+   * 記録と接続情報が食い違う・接続情報が無い回にも記録の名前で付くが、その回は公開の本番が止まり、どのレジストリも使わない。
+   */
+  reuse?: true
 }
 
 /** 実行計画。 */
@@ -102,6 +108,10 @@ function createDescription(kind: ResourceKind, name: string, recordedRegistry?: 
       //
       // インポートの引き継ぎでは、その直前に「**月額は増えません**」と言い切っている。
       // そこで「作成」と出ると、**220円増えるように読める**。
+      //
+      // 使うレジストリは、公開の本番（imagePublish.ts）と**同じ resolvePushRegistry** で決めた名前を
+      // 呼び手が `pushRegistry` として渡す（2026-12-03 D-3）。記録が無くても、接続情報のレジストリを
+      // 借りるなら「使用（新規作成なし）」と出る。この関数は純関数のまま（資格情報は読まない）。
       return recordedRegistry
         ? `コンテナレジストリ『${recordedRegistry}』を使用（新規作成なし）`
         : `コンテナレジストリ『${name}』を用意（同名があれば再利用）`
@@ -110,7 +120,7 @@ function createDescription(kind: ResourceKind, name: string, recordedRegistry?: 
     case 'apprun-app':
       return `AppRunアプリ『${name}』を作成`
     case 'bucket':
-      return `保存場所『${name}』を用意`
+      return `保存場所『${name}』を使用（新規作成なし）`
   }
 }
 
@@ -164,7 +174,7 @@ export function deleteDescription(kind: ResourceKind, name: string, stateful: bo
  *    「要求に無い→delete」の分岐に入らない。よって update/再構成はしても delete は生成されない。
  *  - これにより「specに残っているステートフル資源は決して削除されない」ことがロジックで担保される。
  */
-export function computePlan(spec: EnvSpec, state: EnvState): Plan {
+export function computePlan(spec: EnvSpec, state: EnvState, opts?: { pushRegistry?: string | null }): Plan {
   const desired = desiredResources(spec)
   const desiredByKey = new Map<string, DesiredResource>()
   for (const d of desired) desiredByKey.set(d.key, d)
@@ -180,14 +190,19 @@ export function computePlan(spec: EnvSpec, state: EnvState): Plan {
     const existing = stateByKey.get(d.key)
     if (!existing) {
       // state に無い → create
+      const recordedRegistry = typeof state.meta?.registryName === 'string' && state.meta.registryName ? state.meta.registryName : null
+      const reuseName = d.kind === 'registry' ? opts?.pushRegistry || recordedRegistry : null
       actions.push({
         type: 'create',
         kind: d.kind,
-        name: d.name,
+        // 使うレジストリの名前が分かるときだけ、その名前を出す（分からなければ今まで通り spec の名前）。
+        name: reuseName ?? d.name,
         stateful,
         destructive: false,
         // 置き場は**記録があればそれを使う**ので、名前も「作る／使う」も記録から決める。
-        description: createDescription(d.kind, d.name, d.kind === 'registry' ? state.meta?.registryName ?? null : null),
+        description: createDescription(d.kind, d.name, reuseName),
+        // 公開は保存場所を作らない（G-6）。bucket の create は「あれば使う」なので、レジストリと同じく「使用」と出す
+        ...(reuseName || d.kind === 'bucket' ? { reuse: true as const } : {}),
       })
       continue
     }

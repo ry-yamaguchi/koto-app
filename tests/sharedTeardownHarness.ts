@@ -34,6 +34,8 @@ export const h = {
   keys: [`${PREFIX}data.json`] as string[],
   /** バケットごとに中身を変えたいとき（ここにあるバケットは keys より優先）。 */
   keysByBucket: {} as Record<string, string[]>,
+  /** アカウントの保存場所の名前の一覧（G-7）。null＝一覧を読めない（投げる。今までの偽物と同じ）。listAllKeys が投げた回の「すでに無いか」の確認にだけ使われる。 */
+  bucketNames: null as null | string[],
   /** listContainerRegistries が返す行。 */
   registryRows: [] as any[],
   /** listPermissions が返す権限。 */
@@ -49,6 +51,7 @@ export function resetHarness(): void {
   h.calls = []
   h.keys = [`${PREFIX}data.json`]
   h.keysByBucket = {}
+  h.bucketNames = null
   h.registryRows = []
   h.permissions = []
   h.fail = {}
@@ -84,6 +87,7 @@ export function storageAdapterMock(real: any) {
       return {
         siteInfo: () => ({ s3Endpoint: 's3.isk01.sakurastorage.jp', region: 'jp-north-1' }),
         async isSiteReady() { return true },
+        async listBucketNames() { if (h.bucketNames === null) throw new Error('テスト用: 名前の一覧を読めません'); return [...h.bucketNames] },
         async ensureBucket() { h.calls.push('ensureBucket') },
         async putMarker() { h.calls.push('putMarker') },
         async listAllKeys(bucket: string) { hit(`listAllKeys ${bucket}`); return [...(h.keysByBucket[bucket] ?? h.keys)] },

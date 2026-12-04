@@ -458,7 +458,7 @@ describe('公開する行そのものが、一元定義を通っている（結�
 
   it('★ レンタルサーバ: 公開Webルート（~/www）へ送る rsync は、すべて rsyncExcludeArgs( を通る', () => {
     // public/ がある構成（今回の実機）はここを通っていなかった。
-    const src = read('src/renderer/components/PublishModal.tsx')
+    const src = read('src/renderer/components/PublishModal.tsx') + '\n' + read('src/renderer/rentalPublish.ts')
     const wwwLines = src.split('\n').filter(l => l.includes('/www/"') && l.includes('rsync'))
     expect(wwwLines.length, '~/www へ送る rsync が見つからない（判定が空振りしている）').toBeGreaterThan(0)
     for (const l of wwwLines) {
@@ -467,7 +467,7 @@ describe('公開する行そのものが、一元定義を通っている（結�
   })
 
   it('★ レンタルサーバ: 直す前の形（--exclude=\'.DS_Store\' だけを手で書く）へ戻っていない', () => {
-    expect(read('src/renderer/components/PublishModal.tsx'))
+    expect(read('src/renderer/components/PublishModal.tsx') + '\n' + read('src/renderer/rentalPublish.ts'))
       .not.toContain("rsync -avz --exclude='.DS_Store' public/")
   })
 

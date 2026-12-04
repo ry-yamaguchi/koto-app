@@ -517,7 +517,7 @@ describe('保存場所の削除の進み具合・完了の1行は、専有型と
     const src = readFileSync(join(__dirname, rel), 'utf8')
     // 専有型は 2026-10-07 から、文はそのままに段の内部名（teardown.storage）を添えて渡す。定数から引くことは変わらない。
     expect(src).toMatch(/progress\(STORAGE_TEARDOWN_PROGRESS[,)]/)
-    expect(src).toContain('storageTeardownDoneLine(b.bucket, b.note, b.keptData)')
+    expect(src).toContain('storageTeardownDoneLine(b.bucket, b.note, b.keptData, b.alreadyGone)')
     expect(src).not.toContain("progress('🗄️ 保存場所")
     expect(src).not.toContain('のデータを削除しました — ${b.note}')
   })

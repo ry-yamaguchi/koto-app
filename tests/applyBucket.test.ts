@@ -4,8 +4,6 @@ import { isolatedProjectDir } from './isolatedProject'
 import { defaultSpec, type EnvSpec } from '../src/main/cloud/spec'
 import { emptyState, type EnvState } from '../src/main/cloud/state'
 import type { Plan } from '../src/main/cloud/planner'
-import { makeStorageAdapter, type StorageApiLike, type S3Like } from '../src/main/cloud/storageAdapter'
-import type { StorageSite } from '../src/main/cloud/objectStorage'
 
 // 2026-08-13。永続データ（S-1）の実行層。**ここは実際にデータを消す経路**なので、
 // 偽のストレージを注入して「何が消えたか」を確かめる。
@@ -23,14 +21,17 @@ const PROJECT_DIR = isolatedProjectDir('koto-applybucket-')
 const applyPlan = (o: Omit<ApplyOptions, 'projectDir'> & { projectDir?: string }) => applyPlanWith({ projectDir: PROJECT_DIR, ...o })
 
 /** 何をされたかを記録する偽のストレージ。 */
-function fakeStorage(keys: string[], opts: { siteReady?: boolean } = {}) {
+function fakeStorage(keys: string[], opts: { siteReady?: boolean; names?: string[] } = {}) {
   const calls = {
     ensured: [] as string[], markers: [] as string[], deletedKeys: [] as string[],
     deletedBuckets: [] as string[], listed: 0, issued: 0, deletedPermissions: [] as string[],
   }
   const client: StorageClientLike = {
     async isSiteReady() { return opts.siteReady ?? true },
-    async ensureBucket(b) { calls.ensured.push(b) },
+    // G-6: 公開は保存場所を作らない。作る口は StorageClientLike に無い。偽に残しても、呼ばれたら ensured に積まれて落ちる
+    async ensureBucket(b: string) { calls.ensured.push(b) },
+    async createBucket(b: string) { calls.ensured.push(b) },
+    async listBucketNames() { return opts.names ?? [BUCKET] },
     async listAllKeys() { calls.listed++; return keys },
     async putMarker(_b, k) { calls.markers.push(k) },
     async deleteKeys(_b, ks) { calls.deletedKeys.push(...ks) },
@@ -75,11 +76,11 @@ function planOf(type: 'create' | 'delete'): Plan {
 }
 
 describe('保存場所を用意する', () => {
-  it('バケットを作り、目印を置く', async () => {
+  it('保存場所があれば、作らずに目印を置く', async () => {
     const { client, calls } = fakeStorage([])
     const r = await applyPlan({ plan: planOf('create'), spec: specWith(true), state: emptyState('myapp', 'sakura-apprun'), client: noCloud, storage: client, confirmed: true })
     expect(r.ok).toBe(true)
-    expect(calls.ensured).toEqual([BUCKET])
+    expect(calls.ensured, '公開が保存場所を作った（月額495円）').toEqual([])
     // 目印が無いと「空のプロジェクト」が一覧に出ず、他の破棄で巻き込まれる
     expect(calls.markers).toEqual(['projects/myapp/.koto-keep'])
     expect(r.state.resources.find(x => x.kind === 'bucket')?.prefix).toBe(PREFIX)
@@ -90,6 +91,7 @@ describe('保存場所を用意する', () => {
     const { client, calls } = fakeStorage([], { siteReady: false })
     const r = await applyPlan({ plan: planOf('create'), spec: specWith(true), state: emptyState('myapp', 'sakura-apprun'), client: noCloud, storage: client, confirmed: true })
     expect(calls.ensured).toEqual([])
+    expect(calls.markers).toEqual([])
     expect(r.skipped.join()).toContain('費用')
   })
 
@@ -100,65 +102,20 @@ describe('保存場所を用意する', () => {
   })
 })
 
-// 2026-10-19 検分。公開の途中で保存場所を用意できなかったとき、画面には
-// 「保存場所『X』を用意できませんでした: 」＋ ensureBucket の文 が並ぶ。ensureBucket の文が書き出しにも
-// 『X』を言うと、名前と失敗を2回言う。**apply が包んだあとの文**を、実物（applyPlan と makeStorageAdapter）の
-// 組み合わせで固定する。偽にしたのはさくらの API（createBucket・listBuckets など）と S3 だけ。
-describe('保存場所を用意できなかったときの文（apply が包んだあと）', () => {
-  const SITE: StorageSite = {
-    id: 'isk01', display_name: '石狩第1サイト',
-    s3_endpoint: 's3.isk01.sakurastorage.jp', region: 'jp-north-1', plan_family: 'standard',
-  }
-  // 実機（2026-10-19）で返ってきた 409 の本文の形
-  const CONFLICT = '{"error":{"trace_id":"x","errors":[{"domain":"fed.objectstorage.sacloud","reason":"conflict","location":"name","location_type":"request_body","message":"koto-data-x has already been created"}],"code":409,"message":"Conflict"}}'
-
-  function adapterWith(create: { status: number; text: string }) {
-    const api: StorageApiLike = {
-      async isSiteReady() { return true },
-      async createBucket() { return create },
-      async listBuckets() { return [] },
-      async deleteBucket() {},
-      async issueKey() { return { accessKey: 'AK', secretKey: 'SK', permissionId: 'perm' } },
-      async deletePermission() {},
-      async listPermissions() { return [] },
-    }
-    const s3: S3Like = {
-      async putObject() {},
-      async deleteObject() {},
-      async listAllKeys() { return [] },
-    }
-    return makeStorageAdapter(api, SITE, s3)
-  }
-
+// 2026-10-19 検分。目印を置けなかったとき、画面には「保存場所『X』を用意できませんでした。」＋失敗の文が並ぶ。名前と失敗を2回言わない。
+// G-6 で公開は保存場所を作らなくなった（作れなかった文＝ensureBucket の文は無い）ので、目印の失敗の文だけをここで固定する。
+describe('目印を置けなかったときの文（apply が包んだあと）', () => {
   const count = (hay: string, needle: string) => hay.split(needle).length - 1
 
-  it('★★★ 409 で一覧にも無い: 「保存場所『X』を用意できませんでした。」で始まり、『X』は1回だけ', async () => {
-    const r = await applyPlan({
-      plan: planOf('create'), spec: specWith(true), state: emptyState('myapp', 'sakura-apprun'),
-      client: noCloud, storage: adapterWith({ status: 409, text: CONFLICT }), confirmed: true,
-    })
+  it('「保存場所『X』を用意できませんでした。」で始まり、『X』は1回だけ', async () => {
+    const { client } = fakeStorage([])
+    const failing: StorageClientLike = { ...client, async putMarker() { throw new Error('socket hang up') } }
+    const r = await applyPlan({ plan: planOf('create'), spec: specWith(true), state: emptyState('myapp', 'sakura-apprun'), client: noCloud, storage: failing, confirmed: true })
     expect(r.ok).toBe(false)
     const msg = String(r.message)
-    expect(msg.startsWith(`保存場所『${BUCKET}』を用意できませんでした。この名前は、ほかで使われているか`)).toBe(true)
+    expect(msg.startsWith(`保存場所『${BUCKET}』を用意できませんでした。`)).toBe(true)
     expect(count(msg, `保存場所『${BUCKET}』`), '名前と失敗を2回言っている').toBe(1)
-    expect(msg).not.toContain('を作れませんでした')
-    expect(msg).toContain('削除後十分な時間が経過していません')
-    expect(msg).toContain('「設定 → データの保存」で別の名前の保存場所を作り、再度選んでください。')
-    expect(msg).toContain('HTTP 409')
-    expect(msg).toContain('いまある保存場所: なし')
     expect(r.executed).toEqual([])
-  })
-
-  it('★★ 200 なのに一覧に無い: 「保存場所『X』を用意できませんでした。」で始まり、『X』は1回だけ', async () => {
-    const r = await applyPlan({
-      plan: planOf('create'), spec: specWith(true), state: emptyState('myapp', 'sakura-apprun'),
-      client: noCloud, storage: adapterWith({ status: 200, text: '' }), confirmed: true,
-    })
-    expect(r.ok).toBe(false)
-    const msg = String(r.message)
-    expect(msg.startsWith(`保存場所『${BUCKET}』を用意できませんでした。作成を頼みましたが、一覧にまだ出ていません。しばらく待って再度お試しください。`)).toBe(true)
-    expect(count(msg, `保存場所『${BUCKET}』`)).toBe(1)
-    expect(msg).not.toContain('を作成しましたが')
   })
 })
 
@@ -369,7 +326,7 @@ describe('公開のたびに鍵を発行して渡す', () => {
   it('アプリを配らない計画では鍵を発行しない', async () => {
     const { client, calls } = fakeStorage([])
     await applyPlan({ plan: planOf('create'), spec: imageSpec(), state: emptyState('myapp', 'sakura-apprun'), client: noCloud, storage: client, confirmed: true })
-    expect(calls.ensured).toEqual([BUCKET])
+    expect(calls.ensured).toEqual([])
     expect(calls.issued).toBe(0)
   })
 
@@ -478,37 +435,34 @@ describe('保存場所を先に作ってから、アプリを公開する', () =
     expect(orderForApply(actions).map(a => a.kind)).toEqual(['registry', 'image', 'apprun-app'])
   })
 
-  // ★ 本丸。バケットを作ってから鍵を発行しているか
-  it('鍵の発行は、バケットを用意したあとに行う', async () => {
+  // ★ 本丸。保存場所の有無を見て目印を置いてから鍵を発行しているか（2026-08-14 の実機事故＝バケットより先に鍵を発行して 403 AccessDenied）
+  it('鍵の発行は、保存場所を見て目印を置いたあとに行う（作る呼び出しは無い）', async () => {
     const { client, calls } = fakeStorage([])
     const order: string[] = []
     const spy: typeof client = {
       ...client,
-      async ensureBucket(b) { order.push('ensureBucket'); return client.ensureBucket(b) },
+      async listBucketNames() { order.push('listBucketNames'); return client.listBucketNames() },
       async putMarker(b, k) { order.push('putMarker'); return client.putMarker(b, k) },
       async issueKey(b, n) { order.push('issueKey'); return client.issueKey(b, n) },
     }
     const plan: Plan = {
       actions: [
         { type: 'create', kind: 'apprun-app', name: 'myapp', stateful: false, description: 'アプリを作成' },
-        { type: 'create', kind: 'bucket', name: BUCKET, stateful: true, description: `保存場所『${BUCKET}』を用意` },
+        { type: 'create', kind: 'bucket', name: BUCKET, stateful: true, description: `保存場所『${BUCKET}』を使用（新規作成なし）` },
       ] as any,
       hasDestructive: false,
       hasStatefulDelete: false,
     } as Plan
     const r = await applyPlan({ plan, spec: specWith(true), state: emptyState('myapp', 'sakura-apprun'), client: noCloud, storage: spy, confirmed: true })
     expect(r.ok).toBe(true)
-    // ⚠️ ここは `order.indexOf('ensureBucket')` を **-1 で守らずに** `toBeLessThan` へ渡していた
-    // （2026-09-25 検分）。`calls.issued` が1なので `issueKey` の位置は必ず0以上、したがって
-    // **ensureBucket を一度も呼ばなくなると `-1 < n` で常に真**になり、素通りしていた。
-    // 同ファイルに「ensureBucket を呼んだ」を見る検査は他に無かった。
-    // 守っている実物は 2026-08-14 の実機事故（バケットより先に鍵を発行して 403 AccessDenied）。
-    expect(calls.ensured, 'バケットを作っていない（鍵だけ発行すると 403 AccessDenied）').toEqual([BUCKET])
-    const eb = order.indexOf('ensureBucket')
+    expect(calls.ensured, '公開が保存場所を作った').toEqual([])
+    const pm = order.indexOf('putMarker')
     const ik = order.indexOf('issueKey')
-    expect(eb, 'ensureBucket を呼んでいない').toBeGreaterThan(-1)
+    expect(pm, 'putMarker を呼んでいない').toBeGreaterThan(-1)
     expect(ik, 'issueKey を呼んでいない').toBeGreaterThan(-1)
-    expect(eb, 'バケットを作る前に鍵を発行している').toBeLessThan(ik)
+    expect(pm, '目印より前に鍵を発行している').toBeLessThan(ik)
+    // 有無の問い合わせは1回だけ（保存場所の枝と鍵の発行前が同じ答えを使う）
+    expect(order.filter(x => x === 'listBucketNames')).toHaveLength(1)
     expect(calls.issued).toBe(1)
   })
 })

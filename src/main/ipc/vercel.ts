@@ -228,7 +228,10 @@ export function registerVercelHandlers(_deps: IpcDeps) {
         return withDataLayerNote({
           ok: false,
           // 鍵の用意の失敗は詳細が最後の行にある。案内はその前に挟む（詳細を途中にしない）
-          message: wrapFailureText(storage.message ?? '', t => `${t}\nデータの保存を使えないため、公開を中止しました。`),
+          // 保存場所が見つからない回は、文がそのまま案内になっている（前置きを足さない）
+          message: storage.bucketMissing
+            ? (storage.message ?? '')
+            : wrapFailureText(storage.message ?? '', t => `${t}\nデータの保存を使えないため、公開を中止しました。`),
         })
       }
       // 保存場所を用意していないのに、データの保存を使っているアプリ（2026-09-24 検分の指摘1）。

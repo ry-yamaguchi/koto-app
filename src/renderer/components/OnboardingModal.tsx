@@ -164,7 +164,7 @@ export default function OnboardingModal({ onSetApiKey, onClose, onCreateProject,
 
           {result && (
             result.ok
-              ? <p className="text-xs mt-3 text-brand-green">{result.msg}</p>
+              ? <p className="text-xs mt-3 text-brand-green select-text">{result.msg}</p>
               : <ErrorBand tone="text" className="text-xs mt-3 text-brand-red" text={result.msg} />
           )}
 

@@ -62,6 +62,7 @@ function scan(): Map<string, string[]> {
 // ── 許す表 ──────────────────────────────────────────────────────────────────
 // データの印（main と shared）: 文の見た目ではなく、**コードが読む意味**（警告の行・色の調子）として持つもの。画面では FailureLines・warningLine・結果欄が必ず外す。
 const DATA_MARKS: Record<string, { count: number; why: string }> = {
+  'src/main/cloud/apply.ts': { count: 1, why: 'アプリを消したあと、ログとメトリクスを残す設定を消せなかった行（G-4）。executed へ入り、hasWarnMark が警告へ移す' },
   'src/main/cloud/storageTeardown.ts': { count: 2, why: '鍵の警告の行（keyWarningLines）。共用型の skipped に入り、tests/keyRevokeGuide.test.ts が頭の印を固定している。画面は stripMarks で外す' },
   'src/main/cloud/teardownShell.ts': { count: 1, why: '公開の記録を消せなかった行。executed へ入り、hasWarnMark が警告へ移す' },
   'src/main/ipc/apprunDedicatedTeardown.ts': { count: 3, why: '保存場所の印を書けなかった・下ろせなかった・設定に記録が残った行。executed へ入り、警告へ移る' },

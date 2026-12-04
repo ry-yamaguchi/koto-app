@@ -112,7 +112,7 @@ export async function runStorageStage(i: StorageStageIn): Promise<StorageStageOu
       const st = await teardownStorageForProject({ creds, projectDir, permissionId: recordedKey, sweepKeysFor: owed ? 'apprun' : null, placements, shown: i.shown })
       if (st.reason !== 'none') {
         done = st.done
-        lines.push(...st.done.map(b => storageTeardownDoneLine(b.bucket, b.note, b.keptData)), ...keyWarningLines(st.warnings, keyGuide))
+        lines.push(...st.done.map(b => storageTeardownDoneLine(b.bucket, b.note, b.keptData, b.alreadyGone)), ...keyWarningLines(st.warnings, keyGuide))
         kept = st.done.filter(b => !b.deletedBucket).map(b => b.bucket)
         keptWhy = keptBucketReasonFields(st.done)
         const gone = st.done.filter(b => b.deletedBucket).map(b => b.bucket)

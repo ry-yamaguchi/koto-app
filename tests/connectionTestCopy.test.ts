@@ -125,7 +125,11 @@ describe('c. 成功の文・「まだ保存していません」は ok のとき
       await press(m)
       expect(m.has(c.okText)).toBe(true)
       expect(m.has(UNSAVED_TEST_NOTE)).toBe(true)
-      expect(copies(m)).toHaveLength(0)
+      expect(copies(m)).toHaveLength(1)
+      expect(m.classOf(c.okText)).toContain('select-text')
+      expect(m.classOf(UNSAVED_TEST_NOTE)).toContain('select-text')
+      copies(m)[0].click(); await settle()
+      expect(written).toEqual([c.okText])
       m.unmount()
     })
     it(`★ ${c.name}: ng では一言が出ない`, async () => {
@@ -223,5 +227,45 @@ describe('見た目の守り（2026-12-01 の見本での確かめ）', () => {
     const src = readFileSync(join(__dirname, '..', 'src/renderer/components/ConnectionTestButton.tsx'), 'utf-8')
     const button = src.slice(src.indexOf('<button onClick={press}'), src.indexOf('</button>'))
     expect(button).toContain('className="flex-none whitespace-nowrap ')
+  })
+})
+
+describe('通ったときの文を選べる（ほかの入口。ソースを要素ごと一意に指す）', () => {
+  const read = (p: string) => readFileSync(join(__dirname, '..', 'src/renderer/components', p), 'utf-8')
+  it('★★ ConnectionChecklist: ラベルと note に select-text', () => {
+    const src = read('ConnectionChecklist.tsx')
+    expect(src).toContain('<span className="ml-1.5 text-ink select-text">{c.label}</span>')
+    expect(src).toContain('leading-relaxed pt-1 select-text">{note}</p>')
+    expect(src).not.toContain('<span className="ml-1.5 text-ink">')
+  })
+  it('★★ AccessKeySection: ok・ng の要約に select-text', () => {
+    const src = read('AccessKeySection.tsx')
+    expect(src).toMatch(/<span className="text-brand-green font-semibold select-text">\s*\{okSummary\(test\.checks\)\}/)
+    expect(src).toContain('<span className="text-brand-yellow font-semibold select-text">{ngSummary(test.checks)}</span>')
+    expect(src).not.toMatch(/<span className="text-brand-green font-semibold">\s*\{okSummary/)
+  })
+  it('★★ OnboardingModal: 通った文に select-text', () => {
+    const src = read('OnboardingModal.tsx')
+    expect(src).toContain('<p className="text-xs mt-3 text-brand-green select-text">{result.msg}</p>')
+    expect(src).not.toContain('<p className="text-xs mt-3 text-brand-green">{result.msg}</p>')
+  })
+  it('★★ ServerFilesModal: 接続できました・接続できませんでした に select-text', () => {
+    const src = read('ServerFilesModal.tsx')
+    expect(src).toContain('text-brand-green font-semibold select-text">接続できました<')
+    expect(src).toContain('text-brand-red font-semibold select-text">接続できませんでした<')
+    expect(src).not.toContain('text-brand-green font-semibold">接続できました<')
+    expect(src).not.toContain('text-brand-red font-semibold">接続できませんでした<')
+  })
+  it('★★ VpsPanel: 鍵認証で接続できます・installMsg に select-text', () => {
+    const src = read('VpsPanel.tsx')
+    expect(src).toMatch(/<p className="text-sm font-semibold text-brand-green select-text">\s*\{hardened/)
+    expect(src).toContain('<p className="text-xs text-brand-green font-semibold select-text">{installMsg}</p>')
+    expect(src).not.toContain('<p className="text-xs text-brand-green font-semibold">{installMsg}</p>')
+  })
+  it('★★ ConnectionTestButton: ok の文・fallback に select-text、ok に CopyButton', () => {
+    const src = read('ConnectionTestButton.tsx')
+    expect(src).toContain('text-brand-green select-text">{shown.text}</span>')
+    expect(src).toContain('<CopyButton text={shown.text} className="flex-none text-[11px] text-sakura hover:underline" />')
+    expect(src).toContain('text-brand-yellow select-text">{shown.fallback}</span>')
   })
 })

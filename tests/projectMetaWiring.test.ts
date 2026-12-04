@@ -60,7 +60,7 @@ describe('★★★ renderer は .sakuraide.json へ直接書かない（書き�
       ['src/renderer/components/PublishModal.tsx', 'const snap = await mergeProjectMetaThenLoad(projectDir, patch as Record<string, unknown>)'],
       ['src/renderer/components/PublishModal.tsx', 'applySnapshot(await forgetPublishTargetThenLoad(projectDir, t))'],
       ['src/renderer/components/PublishModal.tsx', 'await dismissInterruptedPublish(projectDir)'],
-      ['src/renderer/components/PublishModal.tsx', 'await saveMeta(rentalPublishPatch({ account, host, publishedAt }))'],
+      ['src/renderer/components/PublishModal.tsx', 'await saveMeta(rentalDestinationPatch({ account, host }))'],
       ['src/renderer/components/HanamiiPanel.tsx', "await mergeProjectMeta(projectDir, {\n      target: 'hanamii',"],
       ['src/renderer/components/VercelPanel.tsx', "await mergeProjectMeta(projectDir, {\n      target: 'vercel',"],
       ['src/renderer/components/VpsPanel.tsx', "await mergeProjectMeta(projectDir, { target: 'sakura-vps', publish: { vps: v } })"],
@@ -113,6 +113,9 @@ describe('★★★ PublishModal: 開いたときの写し（state の meta）�
     const s = code(FILE)
     expect(s).not.toContain('...meta.publish?.targets')
     expect(s).not.toContain('...meta.publish')
+    // 記録の差分（rentalPublishPatch）を書く口は、送り終えた合図を受ける rentalPublish.ts だけ。PublishModal は送る前に書かない（M1）
+    expect(s).not.toContain('rentalPublishPatch(')
+    expect(code('src/renderer/rentalPublish.ts')).toContain('rentalPublishPatch(')
     // 差分の中身は rentalPublishPatch（projectMeta.ts）。自分の行（'sakura-rental'）だけを渡す
     const helper = code('src/renderer/projectMeta.ts')
     expect(helper).toContain("targets: { 'sakura-rental': { publishedAt: args.publishedAt, url } },")

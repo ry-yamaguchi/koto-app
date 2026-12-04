@@ -14,7 +14,6 @@
 
 import type { StorageClientLike } from './apply'
 import type { CloudCredentials } from './auth'
-import { bucketNotListedMessage } from '../../shared/objectStorage'
 import { ObjectStorageClient, putObject, deleteObject, listAllKeys, type S3Auth, type StorageSite, type IssuedKey } from './objectStorage'
 
 /** 使い終わったら片づける必要があるストレージ操作。 */
@@ -26,7 +25,6 @@ export type StorageAdapter = StorageClientLike & {
 /** 組み立てに要るクラウドAPI操作（テストで差し替えられるように形だけ切っておく）。 */
 export type StorageApiLike = {
   isSiteReady(siteId: string): Promise<boolean>
-  createBucket(siteId: string, bucket: string): Promise<{ status: number; text: string }>
   /** バケットの一覧。**作れたかどうかを確かめる**のに使う。 */
   listBuckets(siteId: string): Promise<{ name: string }[]>
   deleteBucket(bucket: string): Promise<void>
@@ -112,29 +110,7 @@ export function makeStorageAdapter(
   return {
     async isSiteReady() { return client.isSiteReady(site.id) },
 
-    async ensureBucket(bucket) {
-      const created = await client.createBucket(site.id, bucket)
-      // **作れたと決めつけない（2026-08-14）。**
-      // 作成APIは 409 を返すことがあり、それを「もうあるので大丈夫」と読んでいる。
-      // だが削除した名前は同じ月のうちは作り直せず（さくらの FAQ・2026-10-19 原本で確認）、
-      // 作られていないのに 409 になる。
-      // その場合バケットは無いので、あとで書き込むと `403 AccessDenied` になり、
-      // **原因の分からないエラーだけが残る**。だから一覧で存在を確かめる。
-      const names = (await client.listBuckets(site.id)).map(b => b.name)
-      if (!names.includes(bucket)) {
-        // **応答をそのまま添える。** これが無いと、次に同じことが起きたときも
-        // 「なぜ作られないのか」が誰にも分からない（2026-08-14 の教訓）
-        throw new Error(bucketNotListedMessage({
-          bucket,
-          status: created.status,
-          responseText: created.text,
-          nextStep: '「設定 → データの保存」で別の名前の保存場所を作り、再度選んでください。',
-          extra: `いまある保存場所: ${names.length > 0 ? names.join('、 ') : 'なし'}`,
-          // 呼び出し元の apply が「保存場所『X』を用意できませんでした: 」と前置きする。名前と失敗を2回言わない
-          omitHead: true,
-        }))
-      }
-    },
+    async listBucketNames() { return (await client.listBuckets(site.id)).map(b => b.name) },
 
     async listAllKeys(bucket) {
       const auth = await authFor(bucket)

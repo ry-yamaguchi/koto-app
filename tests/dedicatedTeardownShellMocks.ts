@@ -15,6 +15,8 @@ export const h = {
   handlers: new Map<string, (...args: any[]) => any>(),
   keys: [] as string[],
   listThrows: false,
+  /** アカウントの保存場所の名前の一覧（G-7）。null＝一覧を読めない（投げる）。listAllKeys が投げた回の「すでに無いか」の確認にだけ使われる。 */
+  bucketNames: null as null | string[],
   /** 保存場所へ出た要求の一覧（順序込み）。**空であることを確かめるのに使う。** */
   storageCalls: [] as string[],
   deletedBuckets: [] as string[],
@@ -52,6 +54,7 @@ export function storageAdapterMock(real: any) {
       return {
         siteInfo: () => ({ s3Endpoint: 's3.isk01.sakurastorage.jp', region: 'jp-north-1' }),
         async isSiteReady() { return true },
+        async listBucketNames() { if (h.bucketNames === null) throw new Error('テスト用: 名前の一覧を読めません'); return [...h.bucketNames] },
         async ensureBucket() { /* 破棄では使わない */ },
         async putMarker() { /* 破棄では使わない */ },
         async listAllKeys(bucket: string) {

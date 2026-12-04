@@ -10,17 +10,20 @@
 //   - dryRun（client.dryRun===true）のときは一切実行せず、各アクションを skipped に積む。
 //   - 返す state は常に新しいオブジェクト（入力の state を破壊しない）。
 
-import { failureText, withFailureDetail } from '../../shared/failureText'
+import { failureText, failureDetailOf, withFailureDetail } from '../../shared/failureText'
 import { joinFailureDetail, wrapFailureText } from '../../shared/failureDetail'
 import type { EnvSpec } from './spec'
 import type { EnvState, ResourceRef } from './state'
 import type { Plan } from './planner'
 import { buildCreateBody, buildPatchBody, apiErrorMessage, type RegistryAuth } from './client'
+import { bucketPresenceOf, bucketMissingMessage, bucketSkippedMessage, bucketUnknownText, type BucketPresence } from './bucketPresence'
 import { keepMarkerKey, storageEnvVars, containsSecretEnv, consentedBuckets, STORAGE_ENV } from '../../shared/objectStorage'
 import { teardownStorage, placementsHaveTwinRisk, recordedKeyRisk, keyKeptWarning, keyWarningLines, keptBucketReasonFields } from './storageTeardown'
 import { permissionNameFor, keyRevokeGuide } from '../../shared/storageKeys'
 import { teardownRemainingWarnings } from '../../shared/cloudCost'
 import { storageTeardownDoneLine } from '../../shared/teardownSupport'
+import type { RemoveRoutingsResult } from './monitoringCleanup'
+import { TELEMETRY_ROUTINGS_LEFT } from '../../shared/appLog'
 import { readActualMinScale, judgeScale, type ScaleDecision } from '../../shared/scaleDecision'
 
 /**
@@ -48,8 +51,11 @@ export interface CloudClientLike {
 export interface StorageClientLike {
   /** サイトの利用が始まっているか。**始まっていなければ課金が発生するので勝手に始めない。** */
   isSiteReady(): Promise<boolean>
-  /** バケットを用意する（すでにあれば何もしない）。 */
-  ensureBucket(bucket: string): Promise<void>
+  /**
+   * バケットの名前の一覧（有無の確認用。読むだけ）。
+   * **バケットを作る操作はここに無い**（公開は保存場所を作らない。作るのは、利用者が押す【保存場所を用意する】と設定の「データの保存」だけ。G-6）。
+   */
+  listBucketNames(): Promise<string[]>
   /** バケットの中身をすべて一覧する（途中で打ち切らない）。 */
   listAllKeys(bucket: string): Promise<string[]>
   /** 目印を置く（「用意しただけで空のプロジェクト」を一覧に出すため）。 */
@@ -118,6 +124,16 @@ export type ApplyOptions = {
    * （画面の選択カードから、確認をやり直すときだけ渡す。未指定＝食い違えば ask で止まる）。
    */
   scaleDecision?: ScaleDecision
+  /**
+   * 記録の保存場所が無いと確かめられたとき、止めるか続けるか（`missingBucketVerdict`・electron に依存するので注入で受け取る）。
+   * 渡されなければ 'stop'（迷ったら止める）。
+   */
+  missingBucketVerdict?: (projectDir: string) => 'stop' | 'continue'
+  /**
+   * アプリを消したあとに、そのアプリのログ・メトリクスを残す設定（ルーティング）を消す（main 側が注入。electron 非依存を保つ）。
+   * 渡されなければ経路は消さない＝今までどおり。
+   */
+  telemetryCleanup?: (resourceId: string) => Promise<RemoveRoutingsResult>
 }
 
 /** applyPlan の結果。 */
@@ -253,9 +269,31 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
     return { ok: false, state, executed, skipped, message, ...extra }
   }
 
+  // 保存場所の有無は名前ごとに1回だけ問い合わせる（保存場所の枝と鍵の発行前が同じ答えを使う）
+  const presenceMemo = new Map<string, Promise<BucketPresence>>()
+  const presenceOf = (bucket: string): Promise<BucketPresence> => {
+    let p = presenceMemo.get(bucket)
+    if (!p) { p = bucketPresenceOf(storage!, bucket); presenceMemo.set(bucket, p) }
+    return p
+  }
+  /** 無いと確かめられたときの判断。渡されていなければ止める。 */
+  const verdictOfMissing = (): 'stop' | 'continue' => opts.missingBucketVerdict ? opts.missingBucketVerdict(opts.projectDir) : 'stop'
+  const noteSkippedBucket = (bucket: string): void => {
+    const line = bucketSkippedMessage(bucket)
+    if (!skipped.includes(line)) skipped.push(line)
+  }
+
   /** アプリへ渡す保存場所の設定を用意する（初回だけ発行し、以後は使い回す）。 */
   const ensureRuntimeEnv = async (): Promise<string | null> => {
     if (!storage || !storageBucket || newPermissionId) return null
+    // 鍵を発行する前に、保存場所が実在するか見る（無い保存場所への鍵は作らない）。**無いと確かめられたときだけ**止める／外す。
+    // 確かめられない（利用開始前・一覧の失敗）ときは今までどおり進む
+    const presence = await presenceOf(storageBucket.bucket)
+    if (presence.state === 'missing') {
+      if (verdictOfMissing() === 'stop') return bucketMissingMessage(storageBucket.bucket)
+      noteSkippedBucket(storageBucket.bucket)
+      return null
+    }
     const site = storage.siteInfo()
     // 名前は**片づけの目印**。手で組み立てると、ずれた瞬間に孤児になる（掟10）
     const issued = await storage.issueKey(storageBucket.bucket, permissionNameFor(spec.name))
@@ -330,6 +368,17 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
       if (a.type === 'delete') {
         const ref = findRef(state, 'apprun-app', a.name)
         const id = ref?.id ?? a.name
+        // 消す前に resource_id を読む（消したあとは引けない）。読めなければ null＝経路は消さない
+        let routingResourceId: string | null = null
+        if (client.dryRun === false && opts.telemetryCleanup) {
+          try {
+            const got = await client.getApp(id)
+            if (got && got.dryRun === false && got.ok) {
+              const rid = String(got.data?.resource_id ?? '')
+              routingResourceId = rid || null
+            }
+          } catch { /* 読めなかっただけ。削除は今までどおり進める */ }
+        }
         const res = await client.deleteApp(id)
         const failed = !!res && res.dryRun === false && res.ok === false
         if (failed && res.status === 404) {
@@ -344,6 +393,17 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
         }
         removeRef(state, 'apprun-app', a.name)
         executed.push(failed ? alreadyGoneAppLine(a.name) : a.description)
+        // 削除が受け付けられた回か、404 で一覧にも居ないと確かめた回だけ、残る経路を消す。失敗しても公開・破棄は止めない（アプリは消えている）。
+        // 消せなかったら ⚠️ の行を executed に足す（reportedLinesOf が警告へ移す。鍵の無効化の失敗と同じ道）
+        if (routingResourceId && opts.telemetryCleanup) {
+          const routingsLeft = (detail: string): void => { executed.push(joinFailureDetail(`⚠️ ${TELEMETRY_ROUTINGS_LEFT}`, detail)) }
+          try {
+            const cleaned = await opts.telemetryCleanup(routingResourceId)
+            if (!cleaned.ok) routingsLeft(cleaned.detail)
+          } catch (e) {
+            routingsLeft(failureDetailOf(e))
+          }
+        }
         continue
       }
       if (a.type === 'update') {
@@ -422,14 +482,27 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
           skipped.push(`${a.description}: 保存場所の利用開始がまだです（費用の確認が要ります）`)
           continue
         }
+        // **公開は保存場所を作らない**（月額495円。作るのは利用者が押す【保存場所を用意する】と設定の「データの保存」だけ・G-6）。
+        // 同意の記録は保存場所が実在するときにしか書かれないので、作る必要が無い。あるか見て、あれば目印だけ置く
+        const presence = await presenceOf(a.name)
+        if (presence.state === 'unknown') {
+          return await stopped(bucketUnknownText(presence.error, `保存場所『${a.name}』があるか確認できませんでした。`))
+        }
+        if (presence.state === 'site-not-ready') {
+          skipped.push(`${a.description}: 保存場所の利用開始がまだです（費用の確認が要ります）`)
+          continue
+        }
+        if (presence.state === 'missing') {
+          if (verdictOfMissing() === 'stop') return await stopped(bucketMissingMessage(a.name))
+          noteSkippedBucket(a.name)
+          continue
+        }
         const prefix = bucketPrefixOf(spec, a.name)
         try {
-          await storage.ensureBucket(a.name)
           // 目印を置く。**これが無いと「用意しただけで空のプロジェクト」が一覧に出ず、
           // 別のプロジェクトの破棄で巻き込まれて消える**（2026-08-13）。
           if (prefix) await storage.putMarker(a.name, keepMarkerKey(prefix))
         } catch (e: any) {
-          // ensureBucket の文は書き出しに保存場所の名前を持たない（omitHead）。ここで前置きするので、名前と失敗を2回言わない
           return await stopped(wrapFailureText(failureText(e), t => `保存場所『${a.name}』を用意できませんでした。${t}`))
         }
         state.resources.push({ kind: 'bucket', id: a.name, stateful: true, key: `bucket:${a.name}`, prefix })
@@ -473,7 +546,8 @@ export async function applyPlan(opts: ApplyOptions): Promise<ApplyResult> {
           if (!skipped.includes(kept)) skipped.push(kept)
         }
         // データにも手を付けなかった回（同じ prefix を記録に持つ複製がいる・keptData）は、「…を削除」とは言わず、破棄の3つの入口と同じ行（データは残しました）にする
-        executed.push(outcome.keptData ? storageTeardownDoneLine(a.name, outcome.note, true) : `${a.description} — ${outcome.note}`)
+        // すでに無かった回（G-7）は、「…を削除」と並べず note だけを言う
+        executed.push(outcome.alreadyGone ? outcome.note : outcome.keptData ? storageTeardownDoneLine(a.name, outcome.note, true) : `${a.description} — ${outcome.note}`)
         // 保存場所を残した回は、残した理由・月額・次の操作を、破棄の結果と同じ黄色の文（teardownRemainingWarnings）で言う。
         // 緑の行（note）は「保存場所は残します。」だけなので、ここで言わないと、月額が続くことが結果のどこにも出ない。
         if (!outcome.deletedBucket) {

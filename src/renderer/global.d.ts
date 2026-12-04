@@ -134,6 +134,8 @@ interface CloudPlanAction {
   stateful: boolean
   destructive: boolean
   description: string
+  /** 作らずに使う行の印（既存のレジストリ・保存場所。main の planner.ts PlanAction と揃える）。 */
+  reuse?: true
 }
 interface CloudPlan {
   actions: CloudPlanAction[]
@@ -342,6 +344,7 @@ interface Window {
     term: {
       create(cwd?: string): Promise<number>
       write(id: number, data: string): Promise<void>
+      shellIdle(id: number): Promise<boolean | null> // シェルが入力待ちなら true・別のコマンドが前面なら false・不明なら null
       resize(id: number, cols: number, rows: number): Promise<void>
       destroy(id: number): Promise<void>
       onData(id: number, cb: (data: string) => void): () => void

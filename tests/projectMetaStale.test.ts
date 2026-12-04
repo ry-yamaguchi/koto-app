@@ -36,7 +36,7 @@ import {
 import { withProjectLock } from '../src/main/projectLock'
 import { withMetaPatch, withoutPublishTarget } from '../src/shared/publishMeta'
 import {
-  mergeProjectMeta, forgetPublishTargetRecord, dismissInterruptedPublish, rentalPublishPatch,
+  mergeProjectMeta, forgetPublishTargetRecord, dismissInterruptedPublish, rentalPublishPatch, rentalDestinationPatch,
 } from '../src/renderer/projectMeta'
 import { clearPublishRecord } from '../src/renderer/publishRecord'
 import { saveRagSettings } from '../src/renderer/ragContext'
@@ -344,5 +344,36 @@ describe('withoutPublishTarget: 消すのは「その公開先の記録」だけ
     expect(next.targets['sakura-apprun-dedicated']).toBeUndefined()
     expect(next.apprunDedicated).toEqual({ clusterID: 'c1' })
     expect(next.pending).toEqual({ target: 'vercel', startedAt: 't' })
+  })
+})
+
+// ── M1（2026-12-03）: レンタルサーバの公開は、送る前に送り先だけを書く ──────────
+// 「公開済み」（url・lastPublishedAt・targets['sakura-rental']）は、送り終えた合図を受けてから
+// rentalPublish.ts の handleKotoOsc が書く。送る前の差分がそれを含むと、rsync が失敗しても「公開済み」と出る。
+describe('★★ M1 送る前の差分（rentalDestinationPatch）は「公開済み」を書かない（実際のファイル）', () => {
+  it('差分の中身は送り先だけ', () => {
+    expect(rentalDestinationPatch({ account: 'a', host: 'h' })).toEqual({ target: 'sakura-rental', publish: { account: 'a', host: 'h' } })
+  })
+
+  it('★ 初めての公開: 書いたあとも url・lastPublishedAt・targets[sakura-rental] は無い', async () => {
+    writeMeta({ name: 'my-app' })
+    await mergeProjectMeta(projectDir, rentalDestinationPatch({ account: 'acct', host: 'acct.sakura.ne.jp' }))
+    const m = readMeta()
+    expect(m.target).toBe('sakura-rental')
+    expect(m.publish.account).toBe('acct')
+    expect(m.publish.host).toBe('acct.sakura.ne.jp')
+    expect(m.publish.url).toBeUndefined()
+    expect(m.publish.lastPublishedAt).toBeUndefined()
+    expect(m.publish.targets?.['sakura-rental']).toBeUndefined()
+  })
+
+  it('★ 前に公開した記録がある: 送る前に書いても、前回の公開の日時と URL はそのまま', async () => {
+    writeMeta({ name: 'my-app' })
+    await mergeProjectMeta(projectDir, rentalPublishPatch({ account: 'acct', host: 'acct.sakura.ne.jp', publishedAt: '2026-11-01T00:00:00.000Z' }))
+    await mergeProjectMeta(projectDir, rentalDestinationPatch({ account: 'acct', host: 'acct.sakura.ne.jp' }))
+    const m = readMeta()
+    expect(m.publish.lastPublishedAt).toBe('2026-11-01T00:00:00.000Z')
+    expect(m.publish.url).toBe('https://acct.sakura.ne.jp/')
+    expect(m.publish.targets['sakura-rental']).toEqual({ publishedAt: '2026-11-01T00:00:00.000Z', url: 'https://acct.sakura.ne.jp/' })
   })
 })

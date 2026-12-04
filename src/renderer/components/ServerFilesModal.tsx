@@ -243,8 +243,8 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
             {/* 接続状態＋接続テスト */}
             <div className="rounded-xl border border-line bg-surface p-3 flex items-center gap-3">
               <span className="flex-1 text-sm">
-                {conn === 'ok' && <span className="text-brand-green font-semibold">接続できました</span>}
-                {conn === 'ng' && <span className="text-brand-red font-semibold">接続できませんでした</span>}
+                {conn === 'ok' && <span className="text-brand-green font-semibold select-text">接続できました</span>}
+                {conn === 'ng' && <span className="text-brand-red font-semibold select-text">接続できませんでした</span>}
                 {conn === 'testing' && <span className="text-ink-secondary">接続を確認中…</span>}
               </span>
               <button

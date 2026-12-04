@@ -1,10 +1,12 @@
 import { toolInstallConfirm, HOMEBREW_INSTALL_CONFIRM, RUNTIME_LABEL } from '../runtimeInstall'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { planRun } from '../runPlan'
-import { PUBLISH_DIR } from '../../shared/publishRoot'
+import { buildRunCommand } from '../runCommand'
+import { UNSAFE_PATH_TEXT, STOP_SETTLE_MS } from '../termSend'
 import { TARGET_PROFILES, getTargetProfile, isAvailableTarget, TargetId } from '../targetProfiles'
 import { resolvePublishRoot } from '../publishRootRenderer'
 import { useConfirm } from '../useConfirm'
+import type { TermExecOutcome } from '../termExec'
 
 export interface ProjectMeta {
   name?: string
@@ -26,8 +28,10 @@ interface Props {
   refreshKey?: number
   meta: ProjectMeta | null
   onFocusChat: () => void        // focus the AI chat input
-  onRunCmd: (cmd: string) => void // run a shell command in the IDE's terminal panel
+  onRunCmd: (cmd: string, cdTo: string | null, opts?: { server?: boolean }) => Promise<TermExecOutcome> // run a shell command in the IDE's terminal panel
+  serverLostGen?: number         // 増えたら「⏹ サーバー停止」の印を下ろす（利用者の入力・別のコマンド・シェルの終了）
   onStopCmd: () => void          // send Ctrl+C to stop the running server
+  terminalShown: boolean         // ターミナルが出ているか（隠すとシェルごと終わり、【試す】のサーバーも止まる）
   onOpenPublish: () => void      // open the publish modal
   onChangeTarget: (target: string) => void // change the publish target (公開先)
   onOpenServer: () => void       // open the server files (SSH) modal
@@ -45,17 +49,26 @@ function formatPublishedAt(iso?: string): string | null {
   return `${m}/${day} ${hh}:${mm} 公開`
 }
 
-export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusChat, onRunCmd, onStopCmd, onOpenPublish, onChangeTarget, onOpenServer }: Props) {
+export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusChat, onRunCmd, onStopCmd, terminalShown, onOpenPublish, onChangeTarget, onOpenServer, serverLostGen }: Props) {
   // 公開先変更のドロップダウン開閉
   const [showTargetMenu, setShowTargetMenu] = useState(false)
   // 試す の検出中フラグ（ボタン無効化に使用）
   const [running, setRunning] = useState(false)
   // 試すで起動したサーバーが実行中かどうか（停止ボタンの表示に使用）
-  const [serverRunning, setServerRunning] = useState(false)
+  const [serverRunning, setServerRunningState] = useState(false)
+  // ensureRuntimeThenRun は await のあとで読むので、押したときの閉包でなく最新の値を見る。
+  // ref は setter が state と一緒に書く（描画の中で写さない。古い state の描画が、下ろした印を真へ書き戻すのを防ぐ）
+  const serverRunningRef = useRef(false)
+  const setServerRunning = useCallback((v: boolean) => { serverRunningRef.current = v; setServerRunningState(v) }, [])
+  // 【試す】のコマンドを送る前（入力待ちを確かめている間）。この間は停止ボタンを出さない（Ctrl+C が別のコマンドへ届くため）
+  const [runPending, setRunPending] = useState(false)
   // 実行方法が見つからなかった時のインラインヒント表示フラグ
   const [showHint, setShowHint] = useState(false)
   // 試すの疎通確認がタイムアウトした時のインラインヒント表示フラグ（showHint と同じ8秒自動消去の作法・別枠）
   const [showPortHint, setShowPortHint] = useState(false)
+  // フォルダの名前に使えない文字があって実行しなかったときの案内（8秒で自動消去）
+  const [showUnsafeHint, setShowUnsafeHint] = useState(false)
+  const unsafeHintTimer = useRef<number | null>(null)
   // 実行に必要なランタイムが見つからない時の導入パネル（runtime と Homebrew の有無）
   const [missingRuntime, setMissingRuntime] = useState<{ runtime: 'php' | 'node' | 'python3'; hasBrew: boolean } | null>(null)
   // インストール系の確認（判断9・2026-09-11）: window.confirm → ConfirmModal（Koto 様式）。
@@ -101,6 +114,23 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
     }, 8000)
   }
 
+  function openUnsafeHint() {
+    setShowUnsafeHint(true)
+    if (unsafeHintTimer.current !== null) window.clearTimeout(unsafeHintTimer.current)
+    unsafeHintTimer.current = window.setTimeout(() => {
+      setShowUnsafeHint(false)
+      unsafeHintTimer.current = null
+    }, 8000)
+  }
+
+  function closeUnsafeHint() {
+    setShowUnsafeHint(false)
+    if (unsafeHintTimer.current !== null) {
+      window.clearTimeout(unsafeHintTimer.current)
+      unsafeHintTimer.current = null
+    }
+  }
+
   function closePortHint() {
     setShowPortHint(false)
     if (portHintTimer.current !== null) {
@@ -124,7 +154,13 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
   }, [showHint, missingRuntime, showPortHint])
 
   // プロジェクトが切り替わったらサーバー実行中フラグをリセット
-  useEffect(() => { setServerRunning(false) }, [projectDir])
+  const runSeqRef = useRef(0)
+  useEffect(() => { setServerRunning(false); setRunPending(false); runSeqRef.current++ }, [projectDir])
+  // ターミナルを隠すとシェルごと終わる（pty を destroy）ので、【試す】のサーバーも止まる。「⏹ サーバー停止」を出したままにしない。
+  // 出し直しても前のコマンドはもう流れない（src/renderer/termExec.ts）。隠れているときに【試す】を押した回は、同じ描画でターミナルが出るので戻さない
+  useEffect(() => { if (!terminalShown) setServerRunning(false) }, [terminalShown])
+  // 利用者の Return・Ctrl+C・Ctrl+D、Koto の別のコマンドの送り、シェルの終了で、印を下ろす（前面が【試す】のサーバーでなくなったかもしれない）
+  useEffect(() => { setServerRunning(false) }, [serverLostGen])
 
   // 試すの疎通確認のポーリング中断フラグ。プロジェクトが切り替わる・アンマウントされる直前の
   // クリーンアップで真にし、進行中のポーリングを止める（root effect と同じ cancelled の作法）。
@@ -151,6 +187,9 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
       }
       if (portHintTimer.current !== null) {
         window.clearTimeout(portHintTimer.current)
+      }
+      if (unsafeHintTimer.current !== null) {
+        window.clearTimeout(unsafeHintTimer.current)
       }
     }
   }, [])
@@ -186,12 +225,17 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
       return
     }
     // 既に前回のサーバーが動いていれば先に停止（ポート使用中エラー回避）
-    if (serverRunning) { onStopCmd(); await new Promise(r => setTimeout(r, 500)) }
-    onRunCmd(cmd)
-    setServerRunning(true)
-    if (openUrl) {
-      void waitForPortThenOpen(openUrl)
-    }
+    if (serverRunningRef.current) { setServerRunning(false); onStopCmd(); await new Promise(r => setTimeout(r, STOP_SETTLE_MS)) }
+    setServerRunning(false)
+    setRunPending(true)
+    const run = ++runSeqRef.current
+    void onRunCmd(cmd, root, { server: true }).then(outcome => {
+      if (runSeqRef.current !== run) return
+      setRunPending(false)
+      if (outcome !== 'sent') { setServerRunning(false); return }
+      setServerRunning(true)
+      if (openUrl) void waitForPortThenOpen(openUrl)
+    })
   }
 
   // 試す: ファイルの実体から実行方法を決める。判定の本体は runPlan.ts の planRun（純粋・テスト対象）。
@@ -212,6 +256,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
     setRunning(true)
     closeHint()
     closePortHint()
+    closeUnsafeHint()
     setMissingRuntime(null)
     try {
       const api = window.electronAPI
@@ -229,33 +274,22 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
         readFile: (rel) => api.fs.readFile(join(rel)),
       })
       switch (plan.kind) {
-        case 'node-server': {
-          const cmd = plan.needsInstall
-            ? `cd "${root}" && npm install && node server.js`
-            : `cd "${root}" && node server.js`
-          // 開く先は疎通確認と同じ 127.0.0.1（2026-09-01 実機: サーバーが IPv4（0.0.0.0）のみで
-          // 待ち受けていると、ブラウザの localhost は ::1（IPv6）を先に試して「接続が拒否されました」に
-          // なることがある。確認した先と開く先を一致させる）
-          await ensureRuntimeThenRun('node', cmd, 'http://127.0.0.1:8080')
-          return
-        }
+        case 'node-server':
         case 'python':
-          // ポートは様々なのでブラウザは自動で開かない
-          await ensureRuntimeThenRun('python3', `cd "${root}" && python3 ${plan.entry}`)
-          return
-        case 'npm-start': {
-          const cmd = plan.needsInstall
-            ? `cd "${root}" && npm install && npm start`
-            : `cd "${root}" && npm start`
-          await ensureRuntimeThenRun('node', cmd)
+        case 'npm-start':
+        case 'php': {
+          const cmd = buildRunCommand(plan, root)
+          if (cmd === null) { openUnsafeHint(); return }
+          // node の開く先は疎通確認と同じ 127.0.0.1（2026-09-01 実機: サーバーが IPv4（0.0.0.0）のみで
+          // 待ち受けていると、ブラウザの localhost は ::1（IPv6）を先に試して「接続が拒否されました」になることがある。
+          // 確認した先と開く先を一致させる）。php のバインドも開く先も 127.0.0.1（コマンドは runCommand.ts）。
+          // python はポートが様々なのでブラウザは自動で開かない
+          if (plan.kind === 'node-server') await ensureRuntimeThenRun('node', cmd, 'http://127.0.0.1:8080')
+          else if (plan.kind === 'python') await ensureRuntimeThenRun('python3', cmd)
+          else if (plan.kind === 'npm-start') await ensureRuntimeThenRun('node', cmd)
+          else await ensureRuntimeThenRun('php', cmd, 'http://127.0.0.1:8000')
           return
         }
-        case 'php':
-          await ensureRuntimeThenRun('php',
-            // バインドも開く先も 127.0.0.1 に固定（localhost は解決結果依存で IPv6 とずれうる・上の node と同じ理由）
-            plan.docroot === 'publish' ? `cd "${root}" && php -S 127.0.0.1:8000 -t ${PUBLISH_DIR}` : `cd "${root}" && php -S 127.0.0.1:8000`,
-            'http://127.0.0.1:8000')
-          return
         case 'open':
           await api.shell.openPath(join(plan.rel))
           return
@@ -323,12 +357,12 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
         <button
           type="button"
           onClick={handleRun}
-          disabled={running}
+          disabled={running || runPending}
           className="rounded-lg px-3 py-1 flex items-center gap-2 hover:bg-overlay transition-colors flex-none disabled:opacity-50"
         >
           <span className="flex flex-col items-start leading-tight">
             <span className="text-xs font-semibold text-ink">試す</span>
-            <span className="text-[10px] text-ink-muted">{running ? '確認中…' : '実行して確認'}</span>
+            <span className="text-[10px] text-ink-muted">{running || runPending ? '確認中…' : '実行して確認'}</span>
           </span>
         </button>
 
@@ -437,6 +471,22 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
         </div>
       )}
 
+      {/* フォルダの名前に使えない文字があって実行しなかった時（window.alert は使わない・8秒で自動消去） */}
+      {showUnsafeHint && (
+        <div className="absolute left-3 top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
+          <p className="text-xs text-ink-secondary leading-snug">
+            {UNSAFE_PATH_TEXT}
+          </p>
+          <button
+            type="button"
+            onClick={closeUnsafeHint}
+            className="mt-2 text-[10px] text-ink-muted hover:text-ink-secondary whitespace-nowrap"
+          >
+            閉じる
+          </button>
+        </div>
+      )}
+
       {/* 試すの疎通確認がタイムアウトした時のインラインヒント（window.alert は使わない・8秒で自動消去） */}
       {showPortHint && (
         <div className="absolute left-3 top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
@@ -467,8 +517,11 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
                   // 実行前に確認を挟む（所見16。プロジェクト削除等と同様、インストール系は確認を対称にする）。
                   const ok = await confirm(toolInstallConfirm(missingRuntime.runtime))
                   if (!ok) return
-                  onRunCmd('brew install ' + runtimeBrewPkg[missingRuntime.runtime])
-                  setMissingRuntime(null)
+                  const run = runSeqRef.current
+                  const outcome = await onRunCmd('brew install ' + runtimeBrewPkg[missingRuntime.runtime], null)
+                  // プロジェクトを切り替えたあとに返った結果は捨てる。送れたときだけパネルを閉じる（断られたら開いたまま）
+                  if (runSeqRef.current !== run) return
+                  if (outcome === 'sent') setMissingRuntime(null)
                 }}
                 className="mt-2 rounded-md px-2 py-1 text-xs font-semibold sakura-gradient text-white hover:opacity-90 transition-colors"
               >
@@ -489,8 +542,10 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
                   // 取得スクリプト（curl）の実行前に確認を挟む（所見16。開発ツールをMacへ導入する旨を明示）。
                   const ok = await confirm(HOMEBREW_INSTALL_CONFIRM)
                   if (!ok) return
-                  onRunCmd('/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"')
-                  setMissingRuntime(null)
+                  const run = runSeqRef.current
+                  const outcome = await onRunCmd('/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"', null)
+                  if (runSeqRef.current !== run) return
+                  if (outcome === 'sent') setMissingRuntime(null)
                 }}
                 className="mt-2 rounded-md px-2 py-1 text-xs font-semibold sakura-gradient text-white hover:opacity-90 transition-colors"
               >

@@ -758,11 +758,13 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
   const warn = need.kind === 'will-lose-data'
   // 理由が「メモリだけに持っていそう」という推定だけのときは、見出しもその下の1行も断定しない
   const guess = need.kind === 'will-lose-data' && need.memoryOnly === true
+  // 保存場所が実際に使える（記録があり、実在しないと確かめられていない）
+  const live = !!placement && !missing
   return (
-    <div className={`rounded-xl border p-4 space-y-2 ${warn && !placement ? 'border-brand-yellow/70 bg-surface' : 'border-line bg-surface'}`}>
-      <NeedLines need={need} placement={!!placement} files={files} memoryFiles={memoryFiles} />
+    <div className={`rounded-xl border p-4 space-y-2 ${warn && !live ? 'border-brand-yellow/70 bg-surface' : 'border-line bg-surface'}`}>
+      <NeedLines need={need} placement={live} files={files} memoryFiles={memoryFiles} />
 
-      {/* 用意済み: いまどこに保存されるのかを示す。**費用は増えない**ことも伝える */}
+      {/* 記録にある保存場所: どこに保存されるのかを示す。使えるときだけ**費用は増えない**ことも伝える（見つからないときは選び直しを促すだけ・G-3） */}
       {placement ? (
         <div className={`rounded-lg border p-3 space-y-1 ${missing ? 'border-brand-yellow/70' : 'border-line'}`}>
           <p className="text-xs text-ink leading-relaxed select-text">
@@ -775,10 +777,14 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
               保存場所が見つかりません。下から選び直してください。
             </p>
           )}
-          <p className="text-[11px] text-ink-muted leading-relaxed select-text">
-            データは {placement.prefix} の下に入ります。追加の費用はかかりません。
-          </p>
-          <p className="text-[11px] text-ink-muted leading-relaxed">{STORAGE_PORTABLE_NOTE}</p>
+          {!missing && (
+            <>
+              <p className="text-[11px] text-ink-muted leading-relaxed select-text">
+                データは {placement.prefix} の下に入ります。追加の費用はかかりません。
+              </p>
+              <p className="text-[11px] text-ink-muted leading-relaxed">{STORAGE_PORTABLE_NOTE}</p>
+            </>
+          )}
         </div>
       ) : (
         <div className="rounded-lg border border-line p-3 space-y-1">

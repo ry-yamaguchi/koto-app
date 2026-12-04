@@ -142,14 +142,10 @@ describe('入口が、この関数・定数を使っている（形）', () => {
     expect(cloud).not.toContain('削除した月のうち')
   })
 
-  it('★★ storageAdapter.ts は ensureBucket で throw する文を bucketNotListedMessage で作る（文を持たない）', () => {
-    expect(adapter.match(/bucketNotListedMessage\(\{/g)?.length).toBe(1)
-    expect(adapter).toMatch(/throw new Error\(bucketNotListedMessage\(\{/)
-    // apply が「保存場所『X』を用意できませんでした: 」と前置きするので、名前と失敗を2回言わない
-    expect(adapter).toMatch(/omitHead: true/)
-    expect(adapter).not.toContain('作成の応答')
-    expect(adapter).not.toContain('一覧にまだ出ていません')
-    expect(adapter).not.toContain('名前が解放')
+  it('★★ storageAdapter.ts は保存場所を作らない（G-6）: ensureBucket・createBucket・bucketNotListedMessage を持たない', () => {
+    expect(adapter).not.toContain('bucketNotListedMessage')
+    expect(adapter).not.toContain('ensureBucket')
+    expect(adapter).not.toContain('createBucket')
   })
 
   it('★★★ StorageNotice の黄色の文は短く、規則の定数を使わず、旧文を持たない', () => {

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { cleanRemoteError } from '../remoteError'
 import ErrorBand from './ErrorBand'
+import CopyButton from './CopyButton'
 import ConnectionChecklist, { type ConnectionCheckItem } from './ConnectionChecklist'
 
 // 認証情報の窓の「🔌 接続テスト」の共通の部品。ボタンと結果の描き方（✅ 緑／⚠️ 黄／❌ 赤・コピーつき）は、ここの1か所だけが持つ（掟10）。
@@ -13,7 +14,7 @@ export const UNSAVED_TEST_NOTE = '「保存」を押すと使えます。'
  *  窓全体の未保存ではなく、そのカード（項目）の値で決める。保存すると保存済みの値が更新され、消える。 */
 export function UnsavedTestNote({ tested, saved }: { tested: string | null; saved: string | null }) {
   if (tested === null || tested === saved) return null
-  return <span className="text-[11px] text-brand-yellow">{UNSAVED_TEST_NOTE}</span>
+  return <span className="text-[11px] text-brand-yellow select-text">{UNSAVED_TEST_NOTE}</span>
 }
 
 /** 押したときに動かす関数の返り値。ok の text は ✅ つきの完成した文。warn・ng の text は ✅ ⚠️ ❌ の無い文（部品が付ける）。 */
@@ -58,11 +59,12 @@ export default function ConnectionTestButton({ run, emptyText, tested, saved, ch
         className="flex-none whitespace-nowrap text-[11px] text-sakura border border-sakura/50 rounded-md px-2 py-1 hover:bg-overlay disabled:opacity-50">
         {testing ? '接続中…' : '🔌 接続テスト'}
       </button>
-      {shown?.state === 'ok' && <span className="text-[11px] text-brand-green">{shown.text}</span>}
+      {shown?.state === 'ok' && <span className="text-[11px] text-brand-green select-text">{shown.text}</span>}
+      {shown?.state === 'ok' && <CopyButton text={shown.text} className="flex-none text-[11px] text-sakura hover:underline" />}
       {shown?.state === 'ok' && <UnsavedTestNote tested={testedValue} saved={saved} />}
       {shown?.state === 'warn' && <ErrorBand tone="warn" text={shown.text} />}
       {shown?.state === 'ng' && (shown.text || !shown.fallback) && <ErrorBand tone="text" text={shown.text} />}
-      {shown?.state === 'ng' && !shown.text && shown.fallback && <span className="text-[11px] text-brand-yellow">{shown.fallback}</span>}
+      {shown?.state === 'ng' && !shown.text && shown.fallback && <span className="text-[11px] text-brand-yellow select-text">{shown.fallback}</span>}
     </div>
   )
   if (checklistNote === undefined) return row

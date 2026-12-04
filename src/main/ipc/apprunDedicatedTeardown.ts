@@ -213,7 +213,7 @@ async function teardownProjectStorage(
     keptBuckets.length > 0 ? { keptBucketName: keptBuckets[0], keptBucketNames: keptBuckets, ...keptBucketReasonFields(st.done) } : {}
   const executed = [
     ...res.executed,
-    ...st.done.map(b => storageTeardownDoneLine(b.bucket, b.note, b.keptData)),
+    ...st.done.map(b => storageTeardownDoneLine(b.bucket, b.note, b.keptData, b.alreadyGone)),
     // 鍵を無効にできなかった警告には、どこで何を削除すればよいかを添える（共用型・HANAMII と同じ。警告の文そのものは変えない）。
     ...keyWarningLines(st.warnings, keyGuide),
   ]

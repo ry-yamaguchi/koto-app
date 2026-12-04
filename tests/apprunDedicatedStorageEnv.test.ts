@@ -38,6 +38,8 @@ const h = vi.hoisted(() => ({
   /** 目印を置く要求（`<バケット> <キー>`）と、置けない回を作る印（2026-10-21）。 */
   markers: [] as string[],
   markerThrows: false,
+  /** 有無の確認で返す保存場所の一覧（G-5）。 */
+  bucketNames: ['koto-data-x'] as string[],
 }))
 
 const ISSUED = { accessKey: 'AKIA-NEW-ONE', secretKey: 'S3CRET-NEW-ONE', permissionId: 'perm-new' }
@@ -67,6 +69,8 @@ vi.mock('../src/main/cloud/storageAdapter', async (importOriginal) => {
       if (h.adapterThrows) throw new Error('保存場所に接続できません（テスト）')
       return {
         siteInfo: () => SITE,
+        async isSiteReady() { return true },
+        async listBucketNames() { return h.bucketNames },
         async issueKey(_bucket: string, displayName: string) { h.issuedNames.push(displayName); return ISSUED },
         async putMarker(bucket: string, key: string) {
           h.markers.push(`${bucket} ${key}`)
@@ -142,6 +146,7 @@ beforeEach(() => {
   h.probeStatus = 200
   h.markers = []
   h.markerThrows = false
+  h.bucketNames = ['koto-data-x']
   progressMsgs = []
 })
 afterEach(() => {
@@ -285,6 +290,30 @@ describe('AppRun 専有型: 保存場所の鍵を公開の本文へ載せる', (
 })
 
 // ── 2. 用意していないとき・渡せないとき ─────────────────────────────────
+
+describe('AppRun 専有型: 記録の保存場所がさくらに無いとき（G-5）', () => {
+  const useKotoData = () => fs.writeFileSync(path.join(projectDir, 'server.js'), "import { get } from './koto-data.js'\nexport default () => get('k')\n", 'utf-8')
+  it('★ koto-data を使うアプリ → 前置き無しで「見つかりません」の文のまま stage:storage で止まる', async () => {
+    setupProject(); useKotoData(); h.bucketNames = ['別の名前']
+    const { result, calls } = await runPublish()
+    expect(result.ok).toBe(false)
+    expect(result.stage).toBe('storage')
+    expect(result.message).toBe('『koto-data-x』が見つかりません。選び直してください。')
+    expect(calls).toEqual([])
+    expect(h.issuedNames).toEqual([])
+  })
+  it('★ ほかの error（キー未登録）には、前置きが付いたまま', async () => {
+    setupProject(); useKotoData(); h.creds = null
+    const { result } = await runPublish()
+    expect(result.message).toContain('データが公開のたびに消えるため、公開を中止しました。')
+  })
+  it('koto-data を使わないアプリ → 保存場所なしで公開が進む', async () => {
+    setupProject(); h.bucketNames = ['別の名前']
+    const { result } = await runPublish()
+    expect(result.ok).toBe(true)
+    expect(h.issuedNames).toEqual([])
+  })
+})
 
 describe('AppRun 専有型: 保存場所が無いとき・鍵を渡せないとき', () => {
   it('★ 保存場所を用意していないときは1件も足さない（勝手に課金しない）', async () => {

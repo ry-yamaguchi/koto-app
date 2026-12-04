@@ -5,6 +5,7 @@ import { foldRecheck } from '../../shared/appHealth'
 import { isNameConflictError, isCreationLimitError, suggestAlternativeName } from '../nameConflict'
 import { beginActivity, PUBLISH_CLOSE_WARNING } from '../activity'
 import CopyButton from './CopyButton'
+import { PlanView, kindLabel } from './PlanView'
 import SecurityCheckSection from './SecurityCheckSection'
 import UnusedFilesSection from './UnusedFilesSection'
 import TelemetryNotice from './TelemetryNotice'
@@ -47,6 +48,7 @@ import { imageTrashNote } from './imageTrashNote'
 import { useSpecRefreshOnStorage } from './apprun/useSpecRefreshOnStorage'
 import { trashUnusedImages } from '../unusedImagesTrash'
 import { resolvePublishRoot } from '../publishRootRenderer'
+import { applyNeedsConfirm } from '../applyConfirm'
 import ErrorBand from './ErrorBand'
 import StatusIcon from './ui/StatusIcon'
 
@@ -130,27 +132,6 @@ interface Props {
    * タブがまた目の前に出たとき、すでに出している記録は見たことになる（2026-09-30 検分）。
    */
   visible?: boolean
-}
-
-// plan の各アクションを type で色分けするための Tailwind クラス
-function actionTone(type: CloudPlanAction['type']): { dot: string; label: string; text: string } {
-  switch (type) {
-    case 'create': return { dot: 'bg-brand-green', label: '作成', text: 'text-brand-green' }
-    case 'update': return { dot: 'bg-brand-blue', label: '更新', text: 'text-brand-blue' }
-    case 'delete': return { dot: 'bg-brand-red', label: '削除', text: 'text-brand-red' }
-    default: return { dot: 'bg-ink-muted', label: '変更なし', text: 'text-ink-muted' }
-  }
-}
-
-// リソース種別の日本語ラベル
-function kindLabel(kind: CloudResourceKind): string {
-  switch (kind) {
-    case 'registry': return 'レジストリ'
-    case 'image': return 'イメージ'
-    case 'apprun-app': return 'アプリ（AppRun）'
-    case 'bucket': return '保存場所（データ）'
-    default: return kind
-  }
 }
 
 // 確認ダイアログの種類（破壊操作ごとに文言・強調を変える）
@@ -990,13 +971,8 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
       const r = await window.electronAPI.cloud.plan(projectDir)
       if (r.ok) {
         setPlan(r.plan)
-        // ── 確認は「増える・消える」ときだけ（2026-08-20 Ryosuke 指摘）──────────
-        // 更新だけの公開（作るものも消えるものも無い）は、**押した時点で意図が
-        // はっきりしている**。毎回もう一度押させるのは冗長。
-        // 確認を出すのは、**新しく作る（＝費用が発生しうる）**か
-        // **消える（＝取り返しがつかない）**ときに限る。
-        const needsConfirm = r.plan.hasDestructive
-          || r.plan.actions.some(a => a.type === 'create' || a.type === 'delete')
+        // 確認は「増える・消える」ときだけ（判断は applyConfirm.ts の applyNeedsConfirm の1か所）
+        const needsConfirm = applyNeedsConfirm(r.plan)
         if (needsConfirm) setConfirm({ kind: 'apply', plan: r.plan })
         else await doApply()
       } else {
@@ -2266,49 +2242,6 @@ function SpecSummary({ spec, onEdit, onSetTtl, savingTtl, onSetScale, savingScal
           className="text-xs font-medium text-sakura hover:underline"
         >設定ファイルを開く</button>
       </div>
-    </div>
-  )
-}
-
-// ── プラン一覧表示（type で色分け・stateful バッジ・stateful delete 警告） ──
-function PlanView({ plan }: { plan: CloudPlan }) {
-  if (plan.actions.length === 0) {
-    return null
-  }
-  return (
-    <div className="space-y-2">
-      {plan.hasStatefulDelete && (
-        <p className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2 leading-relaxed font-semibold">
-          保存場所のデータが消えます。
-        </p>
-      )}
-      <ul className="divide-y divide-line">
-        {plan.actions.map((a, i) => {
-          const tone = actionTone(a.type)
-          const destructive = a.type === 'delete'
-          return (
-            <li key={`${a.kind}:${a.name}:${i}`} className={`flex items-start gap-2 py-2 ${a.type === 'noop' ? 'opacity-60' : ''}`}>
-              <span className={`flex-none mt-1.5 w-2 h-2 rounded-full ${tone.dot}`} />
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`text-xs font-semibold ${tone.text} ${destructive ? 'underline decoration-brand-red/60' : ''}`}>{tone.label}</span>
-                  <span className="text-xs text-ink-secondary">{kindLabel(a.kind)}</span>
-                  <span className="text-xs text-ink font-mono break-all">{a.name}</span>
-                  {a.stateful && (
-                    <span className="text-[10px] text-brand-blue border border-brand-blue/50 rounded px-1.5 py-0.5">データ保持</span>
-                  )}
-                  {destructive && a.stateful && (
-                    <span className="text-[10px] text-white bg-brand-red-fill rounded px-1.5 py-0.5">データ削除</span>
-                  )}
-                </div>
-                {a.type !== 'noop' && (
-                  <p className="text-[11px] text-ink-muted leading-relaxed mt-0.5 break-all">{a.description}</p>
-                )}
-              </div>
-            </li>
-          )
-        })}
-      </ul>
     </div>
   )
 }

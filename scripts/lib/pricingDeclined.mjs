@@ -15,14 +15,8 @@
 //   checkedAt … 入れないと確かめた日（YYYY-MM-DD・未来は不可）
 //   price     … 公式の料金表の値。PRICING と同じ単位（円/100万トークン）
 
-export const DECLINED = [
-  {
-    id: 'preview/Kimi-K2.6',
-    name: 'Kimi-K2.6',
-    reason: '公式の料金表にはあるが、提供モデルの一覧（API）に無い',
-    checkedAt: '2026-11-20',
-    // id と料金は 2026-11-25 に公式の料金表（プレビューの区分）で確かめた。
-    // checkedAt（2026-11-20）は「提供モデルの一覧（API）に無い」を確かめた日。
-    price: { in: 60, out: 300 }, // 0.6 / 3 円（1万トークン）
-  },
-]
+// 履歴（外したもの）:
+// - preview/Kimi-K2.6 … 2026-11-25 に載せ、2026-12-03 に外した。公式の料金表（https://ai.sakura.ad.jp/sakura-ai/ai-engine/）から
+//   名前ごと消えている（2026-11-30 の Check Pricing で「見当たらない」、2026-12-03 に原本のページを読んで "K2.6" が0件と確かめた）。
+//   同じ Kimi の行は Kimi-K2.7-Code（PRICING に入っていて、料金も一致）。もし表に戻れば、毎週の照合が「新顔」として知らせる。
+export const DECLINED = []

@@ -27,6 +27,7 @@ import { wrapFailureText, foldFailureIntoDetail } from '../../shared/failureDeta
 import { failureText } from '../../shared/failureText'
 import { teardownPlanFor, twinRiskOf, type StoragePlacement, type StorageTeardown } from '../../shared/objectStorage'
 import { bucketUsersFromRecords } from './bucketUsers'
+import { bucketPresenceOf, bucketAlreadyGoneLine } from './bucketPresence'
 import { permissionHeldByOthersFs } from './permissionHolders'
 
 /**
@@ -34,6 +35,10 @@ import { permissionHeldByOthersFs } from './permissionHolders'
  * `apply.ts` の `StorageClientLike` も `storageAdapter.ts` の `StorageAdapter` もこれを満たす。
  */
 export type StorageTeardownClientLike = {
+  /** サイトの利用が始まっているか（中身が読めなかった回に、保存場所がすでに無いかを確かめるのに使う。`bucketPresenceOf`）。 */
+  isSiteReady(): Promise<boolean>
+  /** バケットの名前の一覧（読むだけ。同上）。 */
+  listBucketNames(): Promise<string[]>
   /** バケットの中身をすべて一覧する（途中で打ち切らない）。 */
   listAllKeys(bucket: string): Promise<string[]>
   /** キーをまとめて消す。 */
@@ -165,6 +170,11 @@ export type StorageTeardownOutcome =
       permissionRevoked: boolean
       /** 片づけ切れなかったこと（失敗ではないが黙らない）。 */
       warnings: string[]
+      /**
+       * 保存場所がすでに無かった回だけ true（中身に届かない＋アカウントの一覧が読めて名前が無い、の二重の証拠。G-7）。`deletedBucket` は true（片づいた扱い）。
+       * 呼び手の行は「データを削除しました」ではなく、`note`（`bucketAlreadyGoneLine`）だけを言う。
+       */
+      alreadyGone?: true
     }
   | { ok: false; message: string }
 
@@ -227,6 +237,18 @@ export async function teardownStorage(opts: {
     allKeys = await opts.storage.listAllKeys(bucket)
   } catch (e: any) {
     // 確かめられないなら消さない。**「たぶん空」で消すのがいちばん危ない。**
+    // ただし、アカウントの一覧が読めて名前が無い（二重の証拠）なら、すでに無い（G-7）。中身に届かないだけ（404 など）では「無い」と言わない（掟10）。
+    const presence = await bucketPresenceOf(opts.storage, bucket)
+    if (presence.state === 'missing') {
+      const warnings: string[] = []
+      let permissionRevoked = false
+      // データが無いので「データを残した回は鍵に触れない」は当てはまらない。鍵は通常の枝と同じく1回だけ無効にする
+      if (opts.permissionId) {
+        try { await opts.storage.deletePermission(opts.permissionId); permissionRevoked = true }
+        catch { warnings.push(KEY_REVOKE_FAILED_WARNING) }
+      }
+      return { ok: true, deletedBucket: true, alreadyGone: true, note: bucketAlreadyGoneLine(bucket), permissionRevoked, warnings }
+    }
     return { ok: false, message: foldFailureIntoDetail(failureText(e, { readOnly: true }), `保存場所『${bucket}』の中身を確認できないため、削除していません。`) }
   }
 

@@ -212,7 +212,7 @@ async function teardownHanamiiStorageCore(projectDir: string, shown: unknown): P
   }
   if (st.reason === 'none') return done
   const executed = [
-    ...st.done.map(b => storageTeardownDoneLine(b.bucket, b.note, b.keptData)),
+    ...st.done.map(b => storageTeardownDoneLine(b.bucket, b.note, b.keptData, b.alreadyGone)),
     ...keyWarningLines(st.warnings, keyGuide),
   ]
   // **バケットごと消したものは、env.json の記録からも外す**（専有型の指摘3・8 と同じ）。

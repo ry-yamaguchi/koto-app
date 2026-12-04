@@ -36,14 +36,16 @@ function withBucket(spec: EnvSpec): EnvSpec {
 }
 
 describe('W-3/W-15: computePlan の保存場所の文言（バケットではなく保存場所と呼ぶ）', () => {
-  it('保存場所を新しく用意するときの説明に「保存場所」が出て「バケット」は出ない', () => {
+  it('保存場所の create の説明（使用）に「保存場所」が出て「バケット」は出ない', () => {
     const spec = withBucket(defaultSpec({ name: 'myapp', hasDockerfile: false }))
     const state: EnvState = emptyState(spec.name, spec.backend)
     const plan = computePlan(spec, state)
     const create = plan.actions.find(a => a.kind === 'bucket' && a.type === 'create')
     expect(create).toBeDefined()
     expect(create!.description).toContain('保存場所')
-    expect(create!.description).toContain('用意')
+    // G-6: 公開は保存場所を作らない。「用意」ではなく「使用（新規作成なし）」と言う
+    expect(create!.description).toContain('使用')
+    expect(create!.description).not.toContain('用意')
     expect(create!.description).not.toContain('バケット')
   })
 

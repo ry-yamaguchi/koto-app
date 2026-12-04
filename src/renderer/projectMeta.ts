@@ -127,7 +127,15 @@ export async function forgetPublishTargetThenLoad(
 }
 
 /**
- * レンタルサーバへ公開したときの記録の差分（PublishModal の「🚀 公開する」）。
+ * レンタルサーバへ送る前に書く差分（送り先＝フォームの値だけ）。url・lastPublishedAt・targets は書かない
+ * （それらは送り終えた合図を受けたときに rentalPublishPatch で書く＝rentalPublish.ts）。
+ */
+export function rentalDestinationPatch(args: { account: string; host: string }): Record<string, unknown> {
+  return { target: 'sakura-rental', publish: { account: args.account, host: args.host } }
+}
+
+/**
+ * レンタルサーバへ送り終えたときの記録の差分（rentalPublish.ts の handleKotoOsc が書く）。
  * publish.targets は**自分の行（'sakura-rental'）だけ**を渡す（ほかの公開先の記録は、
  * main が書く直前にディスクから読み直したものが残る）。
  */

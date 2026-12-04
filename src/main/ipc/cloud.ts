@@ -7,7 +7,7 @@ import * as fs from 'fs'
 import { randomBytes } from 'crypto'
 import { validateSpec, defaultSpec, normalizeSpecName, type EnvSpec } from '../cloud/spec'
 import { computePlan, type Plan } from '../cloud/planner'
-import { emptyState, isExpired, metaAfterEnsureRegistry, registryLookupNames, registrySubdomainLabel, resolvePushRegistry, stateToSave, type EnvState } from '../cloud/state'
+import { isExpired, metaAfterEnsureRegistry, registryLookupNames, registrySubdomainLabel, resolvePushRegistry, stateToSave, type EnvState } from '../cloud/state'
 import { loadCredentials, type CloudCredentials } from '../cloud/auth'
 import {
   hasRegistryCredentials,
@@ -22,13 +22,16 @@ import { runCloudConnectionTest } from '../cloud/cloudConnectionTest'
 import { failureText, withFailureDetail } from '../../shared/failureText'
 import { cloudKeyRefused } from '../cloud/authFailure'
 import { scaffoldEnv } from '../cloud/scaffoldEnv'
-import { joinFailureDetail, splitFailureDetail, wrapFailureText } from '../../shared/failureDetail'
+import { joinFailureDetail, wrapFailureText } from '../../shared/failureDetail'
 import { applyForProject } from '../cloud/applyForProject'
+import { preflightStorageRow } from '../cloud/preflightStorageRow'
+import { missingBucketVerdict } from '../cloud/missingBucket'
 import { performRollback } from '../cloud/rollback'
 import { createStorageAdapter, type StorageAdapter } from '../cloud/storageAdapter'
 import { dockerAvailable } from '../cloud/docker'
 import { builderAvailable, tagOfRef } from '../cloud/imageBuild'
 import { prepareAppImage } from '../cloud/imagePublish'
+import { previewPlan, pushRegistryNameFor } from '../cloud/planPreview'
 import { CLOUD_ENV_FILE, CLOUD_STATE_FILE, cloudFilePath, loadCloudState, saveCloudState, loadCloudSpec } from '../cloud/specStore'
 import { resolveBuildContext, detectRuntimeFor } from '../cloud/buildContext'
 import { planDependencies, installTimeNote } from '../../shared/deps'
@@ -241,6 +244,7 @@ import { ObjectStorageClient } from '../cloud/objectStorage'
 import { BUCKET_MONTHLY_YEN } from '../../shared/cloudCost'
 import { parseAppStatus, judgeAppHealth, judgeRecheck, appLogUrl, askAiAboutFailure, type AppHealth } from '../../shared/appHealth'
 import { MonitoringClient, fetchTelemetryStatus, enableTelemetry, ensureTelemetryRouting } from '../cloud/monitoring'
+import { removeAppRoutings } from '../cloud/monitoringCleanup'
 import { isTelemetryKind, type TelemetryKind } from '../../shared/appLog'
 import { permissionsToCleanUp } from '../../shared/storageKeys'
 import { summarizePreflight, sortChecks, type PreflightCheck } from '../../shared/preflight'
@@ -764,37 +768,8 @@ export function registerCloudHandlers(_deps: IpcDeps) {
     } catch (e: any) { return { ok: false, message: failureText(e, { readOnly: true }) } }
   })
 
-  // 差分プラン算出（ドライラン・API呼び出し無し）。env.json と state.json を読んで computePlan する。
-  ipcMain.handle('cloud:plan', (_, projectDir: string) => {
-    try {
-      const envFile = cloudFilePath(projectDir, CLOUD_ENV_FILE)
-      if (!fs.existsSync(envFile)) {
-        return { ok: false, errors: ['env.json がありません（先に環境スペックを作成してください）'] }
-      }
-      const specResult = validateSpec(JSON.parse(fs.readFileSync(envFile, 'utf-8')))
-      if (!specResult.ok) return { ok: false, errors: specResult.errors }
-      const spec: EnvSpec = specResult.spec
-
-      // state.json が無ければ空stateとして全create扱い。
-      const stateFile = cloudFilePath(projectDir, CLOUD_STATE_FILE)
-      let state: EnvState
-      if (fs.existsSync(stateFile)) {
-        const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf-8'))
-        state = {
-          name: typeof parsed?.name === 'string' ? parsed.name : spec.name,
-          backend: typeof parsed?.backend === 'string' ? parsed.backend : spec.backend,
-          resources: Array.isArray(parsed?.resources) ? parsed.resources : [],
-        }
-      } else {
-        state = emptyState(spec.name, spec.backend)
-      }
-
-      const plan = computePlan(spec, state)
-      return { ok: true, plan }
-    } catch (e: any) {
-      return { ok: false, errors: [failureText(e, { readOnly: true })] }
-    }
-  })
+  // 差分プラン算出（ドライラン・API呼び出し無し）。本体は ../cloud/planPreview.ts。
+  ipcMain.handle('cloud:plan', (_, projectDir: string) => previewPlan(projectDir))
 
   // 構築: env.json+state.json → computePlan →（dockerfile なら build/login/push して image ソースへ差し替え）
   //      → 実クライアント（dryRun=false）→ applyPlan → 成功なら state 保存
@@ -858,7 +833,10 @@ export function registerCloudHandlers(_deps: IpcDeps) {
       if (!spec) return withDataLayerNote({ ok: false, message: 'env.json がありません（先に環境スペックを作成してください）' })
 
       const state = loadCloudState(projectDir, spec)
-      let plan = computePlan(spec, state)
+      // 計画の判断を cloud:plan（確認の窓）と1つにするため、同じ pushRegistryNameFor で決める。
+      // applyPlan は registry・image の行を読み飛ばし、dryRun:false では説明も出さないので、目に見える違いは無い。
+      const pushRegistry = pushRegistryNameFor(state)
+      let plan = computePlan(spec, state, { pushRegistry })
 
       // 適用に使う spec（dockerfile の場合はビルド後に image ソースへ差し替える）。
       let resolvedSpec = spec
@@ -901,7 +879,7 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         registryAuth = prepared.registryAuth
 
         // 差し替え後の spec でプランを再算出（source 差し替えでも apprun-app の差分は不変だが安全側で再計算）。
-        plan = computePlan(resolvedSpec, state)
+        plan = computePlan(resolvedSpec, state, { pushRegistry })
       }
 
       // ── 保存場所（永続データ）──
@@ -931,9 +909,11 @@ export function registerCloudHandlers(_deps: IpcDeps) {
         client,
         confirmed: opts?.confirmed === true,
         projectDir,
+        missingBucketVerdict,
         ...(storage ? { storage } : {}),
         ...(registryAuth ? { registryAuth } : {}),
         ...(scaleDecision ? { scaleDecision } : {}),
+        telemetryCleanup: rid => removeAppRoutings(creds, rid),
       })
 
       // ── 「起動のしかた」を、さくら側の実物へ取り込んだとき（scaleDecision:'sakura'）だけ、
@@ -1784,24 +1764,16 @@ function findSiteIssues(root: string): SiteIssue[] {
       // 保存場所が**実在するか**（409 を「ある」と読んだ失敗の再発防止）
       const bucket = consentedBuckets(spec.persistence?.objectStorage)[0]
       if (bucket) {
-        try {
-          const os = new ObjectStorageClient({ credentials: creds, dryRun: false })
-          const site = await os.pickSite()
-          if (!(await os.isSiteReady(site.id))) {
-            add('storage', 'データの保存場所', 'ng', '利用が始まっていません。保存場所を用意してください。')
-          } else {
-            const names = (await os.listBuckets(site.id)).map(b => b.name)
-            if (names.includes(bucket.bucket)) add('storage', 'データの保存場所', 'ok', `『${bucket.bucket}』が使えます。`)
-            else add('storage', 'データの保存場所', 'ng', `『${bucket.bucket}』が見つかりません。選び直してください。`)
-          }
-        } catch (e: any) {
-          // 一覧の 403 の Error は、すでに「文＋詳細: HTTP 403 …」の形（listBuckets）。そのまま withFailureDetail で包むと詳細が文の中へ入るので、
-          // 文だけを前置きにつなぎ、詳細は最後の1行のまま残す（番号が文と詳細で割れない）
-          const carried = String(e?.message ?? '')
-          add('storage', 'データの保存場所', 'warn', splitFailureDetail(carried).detail
-            ? wrapFailureText(carried, t => `確認できませんでした。${t}`)
-            : withFailureDetail('確認できませんでした。', e))
-        }
+        const row = await preflightStorageRow({
+          makeProbe: async () => {
+            const os = new ObjectStorageClient({ credentials: creds, dryRun: false })
+            const site = await os.pickSite()
+            return { isSiteReady: () => os.isSiteReady(site.id), listBucketNames: async () => (await os.listBuckets(site.id)).map(b => b.name) }
+          },
+          bucket: bucket.bucket,
+          projectDir,
+        })
+        add('storage', 'データの保存場所', row.status, row.note)
       }
 
       return { ok: true, ...summarizePreflight(sortChecks(checks)) }

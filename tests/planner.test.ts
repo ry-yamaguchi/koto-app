@@ -173,6 +173,42 @@ describe('コンテナレジストリの見出し', () => {
     expect(a?.description).toBe('コンテナレジストリ『landingtest』を用意（同名があれば再利用）')
   })
 
+  // D-3（2026-12-03）: 公開の本番と同じ判断で決めた「使うレジストリ」が渡されたら、それを出す。
+  it('使うレジストリが渡されたら、記録の有無によらず「使用（新規作成なし）」', () => {
+    const spec = defaultSpec({ name: 'landingtest', hasDockerfile: true })
+    const reg = (st: EnvState) =>
+      computePlan(spec, st, { pushRegistry: 'r641reg-1203' }).actions.find(a => a.kind === 'registry')
+    expect(reg(emptyState('landingtest', 'apprun'))?.description).toBe('コンテナレジストリ『r641reg-1203』を使用（新規作成なし）')
+    expect(reg({ name: 'landingtest', backend: 'apprun', resources: [], meta: { registryName: 'r641reg-1203' } })?.description)
+      .toBe('コンテナレジストリ『r641reg-1203』を使用（新規作成なし）')
+  })
+
+  it('使うレジストリが null・未指定なら、今までの決め方（記録あり→使用・無し→用意）', () => {
+    const spec = defaultSpec({ name: 'landingtest', hasDockerfile: true })
+    const withRec: EnvState = { name: 'landingtest', backend: 'apprun', resources: [], meta: { registryName: 'acme-reg' } }
+    for (const o of [undefined, { pushRegistry: null }]) {
+      expect(computePlan(spec, withRec, o).actions.find(a => a.kind === 'registry')?.description)
+        .toBe('コンテナレジストリ『acme-reg』を使用（新規作成なし）')
+      expect(computePlan(spec, emptyState('landingtest', 'apprun'), o).actions.find(a => a.kind === 'registry')?.description)
+        .toBe('コンテナレジストリ『landingtest』を用意（同名があれば再利用）')
+    }
+  })
+
+  it('reuse の印と name は、使う名前が分かるときだけ付く（pushRegistry あり／記録あり／どちらも無し）', () => {
+    const spec = defaultSpec({ name: 'landingtest', hasDockerfile: true })
+    const reg = (st: EnvState, o?: { pushRegistry?: string | null }) => computePlan(spec, st, o).actions.find(a => a.kind === 'registry')!
+    const withRec: EnvState = { name: 'landingtest', backend: 'apprun', resources: [], meta: { registryName: 'acme-reg' } }
+    const empty = emptyState('landingtest', 'apprun')
+    const a1 = reg(empty, { pushRegistry: 'r641reg-1203' })
+    expect([a1.reuse, a1.name, a1.type]).toEqual([true, 'r641reg-1203', 'create'])
+    const a2 = reg(withRec)
+    expect([a2.reuse, a2.name, a2.type]).toEqual([true, 'acme-reg', 'create'])
+    const a3 = reg(empty)
+    expect([a3.reuse, a3.name, a3.type]).toEqual([undefined, 'landingtest', 'create'])
+    // アプリやバケットには付かない
+    expect(computePlan(spec, empty, { pushRegistry: 'x' }).actions.filter(a => a.kind !== 'registry').every(a => a.reuse === undefined)).toBe(true)
+  })
+
   // 置き場だけの話。ほかの見出しは変えていない。
   it('アプリやバケットの見出しは、これまでどおり', () => {
     const acts = computePlan(defaultSpec({ name: 'landingtest', hasDockerfile: true }), emptyState('landingtest', 'apprun')).actions

@@ -152,7 +152,7 @@ describe('「Koto が用意します」の約束が、実行と公開の直前�
   it('レンタルサーバへの公開は、送る前に koto-data を用意する', () => {
     const src = read('src/renderer/components/PublishModal.tsx')
     const ensure = at(src, 'await window.electronAPI.storage.ensureLayer(projectDir)', 'startPublish で ensureLayer を通していない')
-    const run = at(src, 'onRun(cmd)', '送る処理（onRun）が見つからない')
+    const run = at(src, 'onRun(cmd, cdTo)', '送る処理（onRun）が見つからない')
     expect(ensure, '送ったあとに koto-data を置いている').toBeLessThan(run)
   })
 

@@ -25,8 +25,8 @@ describe('StorageNotice の配線: 費用の文と枠の頭', () => {
     // 「confirming ? (」の直後の枠の先頭に置く（枠の外・別の分岐にあると、確認の枠を開いても費用が見えない）
     expect(body).toMatch(/confirming \? \(\s*<div[^>]*>\s*<CreateCostSentence \/>/)
   })
-  it('枠の頭は <NeedLines need={need} placement={!!placement} files={files} memoryFiles={memoryFiles} /> で描く', () => {
+  it('枠の頭は <NeedLines need={need} placement={live} files={files} memoryFiles={memoryFiles} /> で描く', () => {
     const lines = body.split('\n').map(l => l.trim())
-    expect(lines.filter(l => l === '<NeedLines need={need} placement={!!placement} files={files} memoryFiles={memoryFiles} />')).toHaveLength(1)
+    expect(lines.filter(l => l === '<NeedLines need={need} placement={live} files={files} memoryFiles={memoryFiles} />')).toHaveLength(1)
   })
 })

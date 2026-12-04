@@ -46,7 +46,7 @@ function basicAuth(c: CloudCredentials): string {
 /**
  * モニタリングスイートAPI のクライアント。
  *
- * mutating（POST）は `dryRun` のとき実行しない。既定は安全側の true
+ * mutating（POST・DELETE）は `dryRun` のとき実行しない。既定は安全側の true
  * （オブジェクトストレージのクライアントと同じ約束）。
  */
 export class MonitoringClient {
@@ -126,6 +126,23 @@ export class MonitoringClient {
       variant: opts.variant,
       [storageIdKey]: opts.storageId,
     })
+  }
+
+  /**
+   * ルーティングの一覧の1ページ（アプリを消すときに、残る経路を探すのに使う）。
+   * **resource_id は付けない**（原本では絞り込みの説明が曖昧。手元の照合 `appRoutingUids` で決める）。
+   */
+  async listTelemetryRoutingsPage(
+    kind: TelemetryKind,
+    q: { publisherCode: string; variant: string; from: number; count: number },
+  ): Promise<ApiResult> {
+    const qs = `publisher__code=${encodeURIComponent(q.publisherCode)}&variant=${encodeURIComponent(q.variant)}&from=${q.from}&count=${q.count}`
+    return this.api('GET', `${kind}/routings/?${qs}`)
+  }
+
+  /** ルーティングを1つ消す。**引数は uid（uuid）で、数値の id ではない**（原本 v1.3.0）。dryRun のときは送らない。 */
+  async deleteTelemetryRouting(kind: TelemetryKind, uid: string): Promise<ApiResult> {
+    return this.api('DELETE', `${kind}/routings/${encodeURIComponent(uid)}/`)
   }
 
   // ── 後方互換の薄い皮（ログ専用の呼び名）─────────────────────────────

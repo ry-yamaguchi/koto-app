@@ -3,8 +3,10 @@ import { getTargetProfile, isAutoPublishTarget } from '../targetProfiles'
 import StorageNotice from './StorageNotice'
 import Modal from '../ui/Modal'
 import { canForgetRow, PUBLISH_TARGET_CONSOLE, PUBLISH_TARGET_LABEL, buildPublishStatusRows, isStale, formatPublishedAt, parseApprunLegacy, judgePendingPublish, pendingPublishMessage, latestPublishedTarget, isKnownPublishTarget, type PendingPublish, type PublishTargetKind } from '../publishStatus'
-import { mergeProjectMetaThenLoad, forgetPublishTargetThenLoad, dismissInterruptedPublish, loadPublishSnapshot, rentalPublishPatch, type PublishSnapshot } from '../projectMeta'
-import { rsyncExcludeArgs } from '../../shared/publishExclude'
+import { mergeProjectMetaThenLoad, forgetPublishTargetThenLoad, dismissInterruptedPublish, loadPublishSnapshot, rentalDestinationPatch, type PublishSnapshot } from '../projectMeta'
+import type { TermExecOutcome } from '../termExec'
+import { RENTAL_PUBLISH_BUSY, RENTAL_PUBLISH_EXITED, RENTAL_PUBLISH_NOT_RUN, RENTAL_PUBLISH_UNSAFE_PATH } from '../termSend'
+import { armRentalPublishDone, buildRentalPublishCommand } from '../rentalPublish'
 import SecurityCheckSection from './SecurityCheckSection'
 import UnusedFilesSection from './UnusedFilesSection'
 import AppRunPanel from './AppRunPanel'
@@ -44,7 +46,7 @@ import StatusIcon from './ui/StatusIcon'
 type Target = 'sakura-rental' | 'sakura-apprun' | 'hanamii' | 'vercel' | 'sakura-vps' | 'sakura-apprun-dedicated'
 
 // 統一公開記録（publish.targets）: 複数の公開先へ公開した履歴を一元管理する。
-// 書き込みは各公開フローの成功時（HanamiiPanel/AppRunPanel/VercelPanel/このファイルの publishRental）。
+// 書き込みは各公開フローの成功時（HanamiiPanel/AppRunPanel/VercelPanel。レンタルサーバは送り終えた合図を受けた rentalPublish.ts の handleKotoOsc）。
 // 既存の publish.* フィールド（account/host/lastPublishedAt 等）はそのまま残す（StatusBar 互換）。
 // 公開先の種類（PublishTargetKind）の唯一の定義は src/renderer/publishStatus.ts。ここに複製しない
 // （掟10。D-3・2026-09-11 で専有型を足した際、ここにあった複製を消して import に切り替えた）。
@@ -64,7 +66,7 @@ interface Meta {
     registry?: string // AppRun: コンテナレジストリ名
     appName?: string  // AppRun: イメージ名
     url?: string             // 公開URL（レンサバ）／イメージURI（AppRun）
-    lastPublishedAt?: string // 最後に公開操作を実行した日時（ISO）
+    lastPublishedAt?: string // 送り終えた最後の公開の、押した日時（ISO）
     targets?: Partial<Record<PublishTargetKind, PublishTargetRecord>>
     hanamii?: { projectId?: string | null }
     // 公開開始マーカー（中断・失敗の検知用。main が書く・消す＝src/main/publishMetaFs.ts の markPendingFs / clearPendingFs）。
@@ -76,7 +78,7 @@ interface Props {
   projectDir: string
   apiKey: string // 公開前セキュリティチェック（AIレビュー）に使用
   onClose: () => void
-  onRun: (cmd: string) => void
+  onRun: (cmd: string, cdTo: string | null) => Promise<TermExecOutcome>
   onOpenCredentials: () => void
   /** 「📡 公開したもの一覧」（全プロジェクト横断）を開く。メニュー「表示」からも開ける同じ画面。 */
   onOpenPublishedList?: () => void
@@ -156,13 +158,19 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
 
   // 公開の実行。🛡 簡易セキュリティチェックは**自動では走らせない**
   // （2026-08-21 Ryosuke 指定: 毎回は不要。確認したい時に各公開先の 🛡 節から手動で実行する）
-  const startPublish = async (cmd: string) => {
+  const startPublish = async (cmd: string, cdTo: string | null, armed?: { commit: () => void; cancel: () => void }) => {
     // **送る直前に koto-data を置く**（2026-09-23 検分）。AI への指示は
     // 「Koto が用意します」と約束しているので、公開の直前にも約束を果たす。
     // **既にあれば触らないので、何度押しても安全。**
     try { await window.electronAPI.storage.ensureLayer(projectDir) } catch { /* 置けなくても公開は続ける */ }
-    onRun(cmd)
+    const outcome = onRun(cmd, cdTo)
     setRunning(true)
+    void outcome.then(o => {
+      if (o === 'sent') { armed?.commit(); return }
+      armed?.cancel()
+      setRunning(false)
+      setError(o === 'busy' ? RENTAL_PUBLISH_BUSY : o === 'exited' ? RENTAL_PUBLISH_EXITED : RENTAL_PUBLISH_NOT_RUN)
+    })
   }
 
   const projName = projectDir.split('/').pop() ?? 'app'
@@ -360,35 +368,19 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
         return
       }
       const publishedAt = new Date().toISOString()
-      await saveMeta(rentalPublishPatch({ account, host, publishedAt }))
+      // 送る前に書くのは送り先（フォームの値）だけ。公開済みの記録は送り終えてから。
+      await saveMeta(rentalDestinationPatch({ account, host }))
       window.dispatchEvent(new Event('sakura-meta-changed'))
       const hasPublic = await window.electronAPI.fs.exists(`${projectDir}/public`)
       const hasApp = await window.electronAPI.fs.exists(`${projectDir}/app`)
-      const dest = `${account}@${host}`
       // 公開の起点は`public/`（無ければプロジェクト直下＝移行前）。
       const root = await resolvePublishRoot(projectDir)
-      let cmd = `cd "${root}"`
-      // **公開の根（root）の中身が、そのまま公開Webルート（~/www）へ行く。**
-      //
-      // ⚠️ 2026-09-23 検分で見つけた2つの穴を、ここで同時に塞いでいる。
-      //   (1) `public/` がある構成は `--exclude='.DS_Store'` しか付けておらず、
-      //      一元定義（shared/publishExclude.ts）を通っていなかった。今回の実機の
-      //      `public/.koto-data/`（利用者が入力した予定・連絡先）が ~/www へ丸ごと上がり、
-      //      `https://<アカウント>.sakura.ne.jp/.koto-data/…` として誰でも読める状態になる。
-      //   (2) その行の同期元が `public/` のままだった。root は `public/` があればその中を指すので、
-      //      `cd <project>/public && rsync public/` ＝ 存在しない `public/public/` を指していた
-      //      （根を public/ へ寄せた 2026-08-20 の変更の取りこぼし）。
-      // 根そのものを送るのだから、**どちらの構成でも `./` でよい**。
-      // 除外は手で並べ直さないこと（経路ごとに書き写して4回穴が空いている・掟10）。
-      cmd += ` && rsync -avz${rsyncExcludeArgs(['deploy.sh'])} ./ "${dest}:/home/${account}/www/"`
-      // app/ は**公開Webルートの外**（~/app）。config.php など「秘密だが動くのに要るもの」を
-      // 置く場所なので、公開用の除外（.env や Dockerfile まで外す）はあえて掛けない。
-      // 根の外（プロジェクト直下）にあるので、根からの相対ではなく絶対パスで指す。
-      if (hasPublic && hasApp) {
-        cmd += ` && rsync -avz --exclude='config.sample.php' --exclude='.DS_Store' "${projectDir}/app/" "${dest}:/home/${account}/app/"`
-      }
-      cmd += ` && echo '==> 公開完了: https://${host}/'`
-      await startPublish(cmd)
+      // 「公開済み」の記録は、送り終えた合図をターミナルから受けたときに書く（rentalPublish.ts・M1）。
+      const armed = armRentalPublishDone({ projectDir, account, host, publishedAt })
+      const doneSnippet = armed.snippet
+      const cmd = buildRentalPublishCommand({ root, projectDir, account, host, withApp: hasPublic && hasApp, doneSnippet })
+      if (cmd === null) { armed.cancel(); setError(RENTAL_PUBLISH_UNSAFE_PATH); return }
+      await startPublish(cmd, root, armed)
     } finally { setBusy(false) }
   }
 
@@ -514,7 +506,7 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
               )}
             </div>
             {target === 'sakura-rental' && (() => {
-              const siteUrl = meta?.publish?.url
+              const siteUrl = host ? `https://${host}/` : meta?.publish?.url
               return (
                 <div className="rounded-xl border border-sakura/40 bg-surface p-4 space-y-2">
                   <p className="text-sm text-ink font-semibold">完了したら</p>

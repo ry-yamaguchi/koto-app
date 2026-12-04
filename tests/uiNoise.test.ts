@@ -12,13 +12,14 @@ const cloud = readFileSync(join(__dirname, '..', 'src/main/ipc/cloud.ts'), 'utf-
 
 describe('① 公開の確認は「増える・消える」ときだけ', () => {
   it('★★ 更新だけなら確認を出さずに実行する', () => {
-    const at = panel.indexOf('const needsConfirm')
+    // 条件の本体は applyConfirm.ts の applyNeedsConfirm（振る舞いは tests/applyNeedsConfirm.test.ts が固定）
+    const confirmSrc = readFileSync(join(__dirname, '..', 'src/renderer/applyConfirm.ts'), 'utf-8')
+    expect(confirmSrc).toContain("a.type === 'create'")
+    expect(confirmSrc).toContain("a.type === 'delete'")
+    expect(confirmSrc).toContain('hasDestructive')
+    const at = panel.indexOf('const needsConfirm = applyNeedsConfirm(r.plan)')
     expect(at).toBeGreaterThan(0)
-    const block = panel.slice(at, at + 400)
-    expect(block).toContain("a.type === 'create'")
-    expect(block).toContain("a.type === 'delete'")
-    expect(block).toContain('hasDestructive')
-    expect(block).toContain('else await doApply()')
+    expect(panel.slice(at, at + 400)).toContain('else await doApply()')
   })
 
   it('★★ 作る・消すときは必ず確認する（費用と、取り返しのつかない操作）', () => {

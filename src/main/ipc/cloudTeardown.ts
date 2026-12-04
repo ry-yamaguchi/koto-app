@@ -24,6 +24,7 @@ import { wrapFailureText, joinFailureDetail, moveFailureToDetail } from '../../s
 import * as fs from 'fs'
 import { ipcMain } from 'electron'
 import { applyPlan } from '../cloud/apply'
+import { removeAppRoutings } from '../cloud/monitoringCleanup'
 import { loadCredentials } from '../cloud/auth'
 import { SakuraCloudClient, readContainerRegistryList } from '../cloud/client'
 import { loadRegistryCredentials, clearRegistryCredentials } from '../cloud/registry-auth'
@@ -272,7 +273,7 @@ async function runStages(ctx: TeardownShellCtx<{ heldByMain: true }>): Promise<S
   progress('公開したものを破棄しています…')
   let result: Awaited<ReturnType<typeof applyPlan>>
   try {
-    result = await applyPlan({ plan: deletePlanWithoutBuckets(state), spec, state, client: new SakuraCloudClient({ credentials: creds, dryRun: false }), confirmed: true, projectDir })
+    result = await applyPlan({ plan: deletePlanWithoutBuckets(state), spec, state, client: new SakuraCloudClient({ credentials: creds, dryRun: false }), confirmed: true, telemetryCleanup: rid => removeAppRoutings(creds, rid), projectDir })
   } catch (e) {
     return { ok: false, message: failureText(e, { checkAt: '📡 公開したもの一覧' }) } // 記録は読んだまま。消せていれば押し直しの 404 を「無い」として進む
   }

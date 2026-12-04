@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import SecurityCheckSection from './SecurityCheckSection'
 import UnusedFilesSection from './UnusedFilesSection'
+import HanamiiStorageBox from './HanamiiStorageBox'
 import { getHanamiiToken, getHanamiiTokenById, listHanamiiTokenEntries } from './CredentialsModal'
 import { getTargetProfile } from '../targetProfiles'
 import { isNameConflictError, suggestAlternativeName } from '../nameConflict'
@@ -741,35 +742,17 @@ export default function HanamiiPanel({ apiKey, projectDir, onOpenCredentials }: 
               </p>
             )}
           </div>
-          {/* ── データの保存を持っていく（2026-08-15）──────────────────────
-              データはオブジェクトストレージにあり、**計算とは別の場所**にある。
-              だから公開先を変えても、同じデータをそのまま読める。
-              **何が持っていかれるのかを見せる**（黙って鍵を配らない）。 */}
-          {placement && (
-            <div className="rounded-lg border border-line bg-overlay p-3 space-y-1.5">
-              <label className="flex items-start gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={withStorage}
-                  onChange={e => setWithStorage(e.target.checked)}
-                  disabled={busy}
-                  className="mt-0.5 accent-sakura"
-                />
-                <span className="text-[11px] text-ink-secondary leading-relaxed">
-                  <span className="text-ink font-medium">既存の保存場所を利用します</span>
-                  <br />
-                  <span className="font-mono">{placement.bucket}</span>
-                  {placement.prefix && <span className="font-mono"> / {placement.prefix}</span>}
-                  {sharedWithOtherTarget && <><br />他の公開先と共用です。消すと両方から消えます。</>}
-                </span>
-              </label>
-              {!usesData && (
-                <p className="text-[11px] text-ink-muted leading-relaxed">
-                  ※ データの保存（koto-data）を使っていないようです。
-                </p>
-              )}
-            </div>
-          )}
+          {/* データの保存を持っていく枠（HanamiiStorageBox。無いと確かめた保存場所は出さない） */}
+          <HanamiiStorageBox
+            projectDir={projectDir}
+            placement={placement}
+            withStorage={withStorage}
+            onWithStorageChange={setWithStorage}
+            busy={busy}
+            usesData={usesData}
+            sharedWithOtherTarget={sharedWithOtherTarget}
+            refreshPlacement={loadStorageInfo}
+          />
 
           <button
             onClick={() => publish()}

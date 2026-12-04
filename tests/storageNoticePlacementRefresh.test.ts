@@ -127,6 +127,8 @@ const defaultPlacement = (dir: string) => {
 const defaultStatus = () => ({ ok: true, siteReady: disk.siteReady, buckets: disk.siteReady ? disk.buckets.map(name => ({ name })) : [] })
 
 let currentProps: any = null
+/** scan が返す fs 書き込みの場所（空なら declared、1件以上なら will-lose-data＝書き込みの警告）。 */
+let scanWrites: any[] = []
 
 function installWindow(): any {
   const win: any = new EventTarget()
@@ -140,7 +142,7 @@ function installWindow(): any {
   win.electronAPI = {
     storage: {
       // usesDataLayer: koto-data を使っている＝「データの保存」の枠（declared）が出る
-      scan: async () => { calls.push('scan'); return { ok: true, usesDataLayer: true, usedBy: [], writesFiles: [], keepsInMemory: [] } },
+      scan: async () => { calls.push('scan'); return { ok: true, usesDataLayer: true, usedBy: [], writesFiles: scanWrites, keepsInMemory: [] } },
       placement: (dir: string) => {
         calls.push('placement'); placementDirs.push(dir); record('placement')
         const h = queue.placement.shift()
@@ -272,6 +274,7 @@ beforeEach(() => {
   disk.placement = {}
   disk.buckets = []
   disk.siteReady = true
+  scanWrites = []
   calls = []
   placementDirs = []
   seen = []
@@ -749,5 +752,77 @@ describe('部品の描画: 記録にある保存場所が見つからないと�
     await click('用意する（費用に同意）')
     expect(calls, '利用開始前の新しい利用者が、用意を押せなかった').toContain('prepare')
     expect(placementRow()).toContain('koto-new-bucket')
+  })
+})
+
+// ── G-3: 保存場所が見つからないとき、見出しも費用の行も「用意済み」と言わない ─────────────────
+describe('見出しと費用の行は、保存場所が実際に使えるときだけ「用意済み」「追加の費用はかかりません」と言う', () => {
+  const costLine = (rs: string[]) => rs.some(t => t.includes('追加の費用はかかりません'))
+  const anyPrepared = (rs: string[]) => rs.some(t => t.includes('用意済み'))
+
+  it('★★★ G3-a. 記録あり・一覧が読めて名前が無い → 見出しは「💾 データの保存」。「用意済み」「追加の費用」は出ない。保存場所の行と黄色い文は出る', async () => {
+    disk.placement[A] = rec(S1022)
+    disk.buckets = []
+    await mount()
+    const rs = rows()
+    expect(rs[0]).toBe('💾 データの保存')
+    expect(anyPrepared(rs)).toBe(false)
+    expect(placementRow()).toContain(S1022)
+    expect(rs.some(t => t === '保存場所が見つかりません。下から選び直してください。')).toBe(true)
+    expect(costLine(rs)).toBe(false)
+    expect(elementsOf(view(), 'button').some(b => textOf(b).trim() === '保存場所を選び直す…')).toBe(true)
+  })
+
+  it('★★★ G3-b. 同じで、書き込みの警告（断定）がある → 見出しは「データが消えてしまいます」。「保存場所は用意済み」は出ない', async () => {
+    disk.placement[A] = rec(S1022)
+    disk.buckets = []
+    scanWrites = [{ file: 'server.js', lines: [3] }]
+    await mount()
+    const rs = rows()
+    expect(rs[0]).toBe('データが消えてしまいます')
+    expect(anyPrepared(rs)).toBe(false)
+    expect(warned(rs)).toBe(true)
+    expect(costLine(rs)).toBe(false)
+    // 消えると言うなら、外枠も黄色（保存場所が使える回と同じ色にしない）
+    expect(String(elementsOf(view(), 'div')[0].props.className)).toContain('border-brand-yellow/70')
+  })
+
+  it('★★★ G3-e. 一覧に名前があり、書き込みの警告がある → 「保存場所は用意済み。書き直しが残っています」・外枠は黄色にしない', async () => {
+    prepared()
+    scanWrites = [{ file: 'server.js', lines: [3] }]
+    await mount()
+    const rs = rows()
+    expect(rs[0]).toBe('保存場所は用意済み。書き直しが残っています')
+    expect(costLine(rs)).toBe(true)
+    expect(String(elementsOf(view(), 'div')[0].props.className)).not.toContain('border-brand-yellow/70')
+  })
+
+  it('★★★ G3-c. 一覧に名前がある → 今までどおり「💾 データの保存（用意済み）」と「追加の費用はかかりません」', async () => {
+    prepared()
+    await mount()
+    const rs = rows()
+    expect(rs[0]).toBe('💾 データの保存（用意済み）')
+    expect(costLine(rs)).toBe(true)
+    expect(warned(rs)).toBe(false)
+  })
+
+  it('★★★ G3-d1. 一覧を読めなかった（listFailed）→ 今までどおり（「無い」と言わない）', async () => {
+    disk.placement[A] = rec(S1022)
+    queue.status.push(async () => ({ ok: false, message: 'キーが未登録です' }), async () => ({ ok: false, message: 'キーが未登録です' }))
+    await mount()
+    const rs = rows()
+    expect(rs[0]).toBe('💾 データの保存（用意済み）')
+    expect(costLine(rs)).toBe(true)
+    expect(warned(rs)).toBe(false)
+  })
+
+  it('★★★ G3-d2. 利用開始を確かめられていない → 今までどおり', async () => {
+    disk.placement[A] = rec(S1022)
+    disk.siteReady = false
+    await mount()
+    const rs = rows()
+    expect(rs[0]).toBe('💾 データの保存（用意済み）')
+    expect(costLine(rs)).toBe(true)
+    expect(warned(rs)).toBe(false)
   })
 })

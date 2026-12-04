@@ -4,7 +4,8 @@ import type { Layout } from 'react-resizable-panels'
 import Sidebar from './components/Sidebar'
 import ChatPanel from './components/ChatPanel'
 import ChatApp from './components/ChatApp'
-import TerminalPanel, { TermExec } from './components/TerminalPanel'
+import TerminalPanel from './components/TerminalPanel'
+import { TermExec, TermExecOutcome, issueTermExec, markTermExecHandled, createTermExecWaiters } from './termExec'
 import PublishModal from './components/PublishModal'
 import ServerFilesModal from './components/ServerFilesModal'
 import WorkflowBar, { ProjectMeta } from './components/WorkflowBar'
@@ -114,16 +115,41 @@ export default function App() {
   const [termExec, setTermExec] = useState<TermExec | null>(null)
 
   // 公開コマンドをターミナルで実行（ターミナルが隠れていれば表示する）
-  const runInTerminal = useCallback((cmd: string) => {
+  const execSeqRef = useRef(0)
+  const [execWaiters] = useState(createTermExecWaiters)
+  // cdTo は、コマンドが走る先のフォルダ（送れたらシェルがそこにいると覚える）。無ければ null（必ず明示する）
+  // opts.server は【試す】のサーバーのコマンドだけに付ける（送れたら「⏹ サーバー停止」の印を立てる側）
+  const runInTerminal = useCallback((cmd: string, cdTo: string | null, opts?: { server?: boolean }): Promise<TermExecOutcome> => {
     setShowTerminal(true)
-    setTermExec(prev => ({ cmd, seq: (prev?.seq ?? 0) + 1 }))
-  }, [])
+    const exec = issueTermExec(execSeqRef, cmd, cdTo, opts?.server)
+    setTermExec(exec)
+    return execWaiters.wait(exec.seq)
+  }, [execWaiters])
 
   // 実行中プロセスへ Ctrl+C を送る（【試す】で起動したサーバーの停止用）
-  const stopInTerminal = useCallback(() => {
-    setShowTerminal(true)
-    setTermExec(prev => ({ cmd: '\x03', seq: (prev?.seq ?? 0) + 1 }))
-  }, [])
+  const stopInTerminal = useCallback(() => { void runInTerminal('\x03', null) }, [runInTerminal])
+
+  // 【試す】のサーバーがもう前面にいないかもしれない合図（利用者の Return・Ctrl+C・Ctrl+D、別のコマンドの送り、シェルの終了）。WorkflowBar が印を下ろす
+  const [serverLostGen, setServerLostGen] = useState(0)
+  const onServerLost = useCallback(() => setServerLostGen(g => g + 1), [])
+
+  // 処理した印（送った・断った。ターミナルを隠して出し直しても、同じコマンドを二度送らない）
+  const markExecHandled = useCallback((seq: number, outcome: TermExecOutcome) => {
+    setTermExec(prev => markTermExecHandled(prev, seq))
+    execWaiters.settle(seq, outcome)
+  }, [execWaiters])
+
+  // ターミナルが出ていない・IDE の画面でないときは、まだ手を付けていないコマンドを「送っていない」で片づける
+  // （チャットの画面の古い閉包が runInTerminal を呼んだ回も含む。出ている普段の流れは、同じ描画で showTerminal が真なので片づけない）
+  useEffect(() => {
+    if (!termExec || termExec.handled) return
+    if (showTerminal && mode === 'ide') return
+    markExecHandled(termExec.seq, 'superseded')
+  }, [showTerminal, mode, termExec, markExecHandled])
+
+  // ターミナルの付け直し（終了したシェルを新しく立てる）。付け直すと古い pty は片づき、新しいシェルが今の cwd で立つ
+  const [termGen, setTermGen] = useState(0)
+  const restartTerminal = useCallback(() => setTermGen(g => g + 1), [])
 
   // プロジェクトのメタ情報（.sakuraide.json）。ワークフローバー・ステータスバーで使う
   const [projectMeta, setProjectMeta] = useState<ProjectMeta | null>(null)
@@ -671,7 +697,9 @@ export default function App() {
           meta={projectMeta}
           onFocusChat={focusChat}
           onRunCmd={runInTerminal}
+          serverLostGen={serverLostGen}
           onStopCmd={stopInTerminal}
+          terminalShown={showTerminal}
           onOpenPublish={() => setShowPublish(true)}
           onChangeTarget={changeTarget}
           onOpenServer={() => setShowServer(true)}
@@ -788,7 +816,7 @@ export default function App() {
                     <Separator className="sep sep-h" />
                     <Panel id="terminal" defaultSize="28%" minSize="8%" maxSize="70%">
                       <ErrorBoundary scope="region">
-                        <TerminalPanel theme={theme} cwd={termDir ?? currentDir} exec={termExec} />
+                        <TerminalPanel key={termGen} theme={theme} cwd={termDir ?? currentDir} exec={termExec} onExecHandled={markExecHandled} onRestart={restartTerminal} onStop={stopInTerminal} onServerLost={onServerLost} />
                       </ErrorBoundary>
                     </Panel>
                   </>

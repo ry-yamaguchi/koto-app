@@ -267,7 +267,9 @@ export const STORAGE_LISTED_CHECK = `保存場所は、${STORAGE_CHECK_BEFORE_DE
  * `keptData` が true のときは、**データにも手を付けなかった**（同じ prefix を記録に持つ複製がいる）ので、「削除しました」とは言わない。
  * 共用型・HANAMII・専有型の破棄と、公開の apply の保存場所の削除が、同じこれを通る。
  */
-export function storageTeardownDoneLine(bucket: string, note: string, keptData?: boolean): string {
+export function storageTeardownDoneLine(bucket: string, note: string, keptData?: boolean, alreadyGone?: boolean): string {
+  // すでに無かった回（G-7）は、データを削除していないので「削除しました」と言わない。note が「保存場所『X』は、すでにありませんでした」
+  if (alreadyGone === true) return note
   return keptData === true
     ? `保存場所『${bucket}』のデータは残しました — ${note}`
     : `保存場所『${bucket}』のデータを削除しました — ${note}`

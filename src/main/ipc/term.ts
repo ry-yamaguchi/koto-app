@@ -6,6 +6,8 @@ import * as pty from 'node-pty'
 import type { IpcDeps } from './types'
 import { sendToWindow } from '../windowSend'
 import { awaitLoginPath } from '../loginPath'
+import { shellIsForeground } from '../termForeground'
+import { ptyEnvOf } from '../termEnv'
 
 export function registerTermHandlers(deps: IpcDeps) {
   // Terminal IPC
@@ -29,7 +31,7 @@ export function registerTermHandlers(deps: IpcDeps) {
       cols: 80,
       rows: 24,
       cwd: startDir,
-      env: process.env as Record<string, string>
+      env: ptyEnvOf(process.env)
     })
     terminals.set(id, term)
     term.onData(data => {
@@ -45,6 +47,12 @@ export function registerTermHandlers(deps: IpcDeps) {
 
   ipcMain.handle('term:write', (_, id: number, data: string) => {
     terminals.get(id)?.write(data)
+  })
+
+  // シェル自身が前面にいるか（入力を待っているか）。別のコマンドが動いていれば false、確かめられなければ null。
+  ipcMain.handle('term:shellIdle', (_, id: number) => {
+    const t = terminals.get(id)
+    return t ? shellIsForeground(t.pid) : null
   })
 
   ipcMain.handle('term:resize', (_, id: number, cols: number, rows: number) => {

@@ -37,7 +37,7 @@ export default function ConnectionChecklist({ items, note }: { items: Connection
       {items.map(c => (
         <div key={c.key} className="text-xs leading-relaxed">
           <span className="inline-block align-text-bottom"><StatusIcon kind={c.ok ? 'ok' : 'ng'} /></span>
-          <span className="ml-1.5 text-ink">{c.label}</span>
+          <span className="ml-1.5 text-ink select-text">{c.label}</span>
           {!c.ok && c.message && (
             <span className="ml-2 text-[11px] text-ink-muted select-text"><FailureLines text={c.message} /></span>
           )}
@@ -49,7 +49,7 @@ export default function ConnectionChecklist({ items, note }: { items: Connection
         </div>
       )}
       {note && (
-        <p className="text-[11px] text-ink-muted leading-relaxed pt-1">{note}</p>
+        <p className="text-[11px] text-ink-muted leading-relaxed pt-1 select-text">{note}</p>
       )}
     </div>
   )
