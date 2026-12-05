@@ -4,7 +4,7 @@
 import { bucketPresenceOf, bucketMissingMessage, bucketSkippedMessage, bucketUnknownText, type BucketPresenceProbe } from './bucketPresence'
 import { missingBucketVerdict } from './missingBucket'
 
-export type PreflightStorageRow = { status: 'ok' | 'warn' | 'ng'; note: string }
+export type PreflightStorageRow = { status: 'ok' | 'warn' | 'ng'; note: string; skippedBucket?: string }
 
 export async function preflightStorageRow(opts: {
   /** 問い合わせの用意（サイトの解決を含む。投げたら unknown と同じ warn の行になる）。 */
@@ -22,7 +22,7 @@ export async function preflightStorageRow(opts: {
       case 'missing':
         return missingBucketVerdict(opts.projectDir) === 'stop'
           ? { status: 'ng', note: bucketMissingMessage(opts.bucket) }
-          : { status: 'warn', note: bucketSkippedMessage(opts.bucket) }
+          : { status: 'warn', note: bucketSkippedMessage(opts.bucket), skippedBucket: opts.bucket }
     }
   } catch (e) {
     return { status: 'warn', note: bucketUnknownText(e, head) }

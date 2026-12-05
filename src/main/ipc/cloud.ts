@@ -241,6 +241,7 @@ import { scanDataUsage, ensureDataLayer } from '../dataLayer'
 import { dataLayerUpdateLine } from '../../shared/storageNoticeText'
 import { leftoverDataFilesFs } from './unused'
 import { ObjectStorageClient } from '../cloud/objectStorage'
+import { makeBucketProbe } from '../cloud/storageProbe'
 import { BUCKET_MONTHLY_YEN } from '../../shared/cloudCost'
 import { parseAppStatus, judgeAppHealth, judgeRecheck, appLogUrl, askAiAboutFailure, type AppHealth } from '../../shared/appHealth'
 import { MonitoringClient, fetchTelemetryStatus, enableTelemetry, ensureTelemetryRouting } from '../cloud/monitoring'
@@ -1646,8 +1647,8 @@ function findSiteIssues(root: string): SiteIssue[] {
 
   ipcMain.handle('cloud:preflight', async (_e, projectDir: string) => {
     const checks: PreflightCheck[] = []
-    const add = (id: string, label: string, status: PreflightCheck['status'], note: string, fix?: PreflightCheck['fix']) =>
-      checks.push({ id, label, status, note, ...(fix ? { fix } : {}) })
+    const add = (id: string, label: string, status: PreflightCheck['status'], note: string, fix?: PreflightCheck['fix'], skippedBucket?: string) =>
+      checks.push({ id, label, status, note, ...(fix ? { fix } : {}), ...(skippedBucket ? { skippedBucket } : {}) })
 
     try {
       const creds = loadCredentials()
@@ -1765,15 +1766,11 @@ function findSiteIssues(root: string): SiteIssue[] {
       const bucket = consentedBuckets(spec.persistence?.objectStorage)[0]
       if (bucket) {
         const row = await preflightStorageRow({
-          makeProbe: async () => {
-            const os = new ObjectStorageClient({ credentials: creds, dryRun: false })
-            const site = await os.pickSite()
-            return { isSiteReady: () => os.isSiteReady(site.id), listBucketNames: async () => (await os.listBuckets(site.id)).map(b => b.name) }
-          },
+          makeProbe: () => makeBucketProbe(creds),
           bucket: bucket.bucket,
           projectDir,
         })
-        add('storage', 'データの保存場所', row.status, row.note)
+        add('storage', 'データの保存場所', row.status, row.note, undefined, row.skippedBucket)
       }
 
       return { ok: true, ...summarizePreflight(sortChecks(checks)) }

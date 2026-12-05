@@ -36,7 +36,7 @@ export function PlanView({ plan }: { plan: CloudPlan }) {
       <ul className="divide-y divide-line">
         {plan.actions.map((a, i) => {
           // 公開の計画は registry を作らない（apply.ts で読み飛ばす）。借りるレジストリの行は「使用」と出す。
-          const tone = a.reuse ? { dot: 'bg-ink-muted', label: '使用', text: 'text-ink-secondary' } : actionTone(a.type)
+          const tone = a.skipped ? { dot: 'bg-ink-muted', label: '使わない', text: 'text-ink-secondary' } : a.reuse ? { dot: 'bg-ink-muted', label: '使用', text: 'text-ink-secondary' } : actionTone(a.type)
           const destructive = a.type === 'delete'
           return (
             <li key={`${a.kind}:${a.name}:${i}`} className={`flex items-start gap-2 py-2 ${a.type === 'noop' ? 'opacity-60' : ''}`}>
@@ -46,7 +46,7 @@ export function PlanView({ plan }: { plan: CloudPlan }) {
                   <span className={`text-xs font-semibold ${tone.text} ${destructive ? 'underline decoration-brand-red/60' : ''}`}>{tone.label}</span>
                   <span className="text-xs text-ink-secondary">{kindLabel(a.kind)}</span>
                   <span className="text-xs text-ink font-mono break-all">{a.name}</span>
-                  {a.stateful && (
+                  {a.stateful && !a.skipped && (
                     <span className="text-[10px] text-brand-blue border border-brand-blue/50 rounded px-1.5 py-0.5">データ保持</span>
                   )}
                   {destructive && a.stateful && (

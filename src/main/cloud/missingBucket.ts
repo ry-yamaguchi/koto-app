@@ -6,6 +6,7 @@
 
 import { scanDataUsage } from '../dataLayer'
 import { resolvePublishRoot } from '../publishRootFs'
+import { bucketMissingMessage } from './bucketPresence'
 
 export type MissingBucketVerdict = 'stop' | 'continue'
 
@@ -16,4 +17,13 @@ export function missingBucketVerdict(projectDir: string): MissingBucketVerdict {
   } catch {
     return 'stop'
   }
+}
+
+/**
+ * 記録の保存場所が無いと確かめられたときの「止めるか続けるか→文」（issueStorageEnvFor と、送る前の確かめが同じこれを通る）。
+ * 止めない（続ける）なら stop: false。
+ */
+export function missingBucketStop(projectDir: string, bucket: string): { stop: false } | { stop: true; message: string } {
+  if (missingBucketVerdict(projectDir) === 'continue') return { stop: false }
+  return { stop: true, message: bucketMissingMessage(bucket) }
 }

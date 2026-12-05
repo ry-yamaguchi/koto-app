@@ -18,6 +18,8 @@ export const RENTAL_PUBLISH_BUSY = '別のコマンドが実行中のため、�
 export const RENTAL_PUBLISH_EXITED = 'ターミナルが終了しているため、公開していません。ターミナルを開き直してから、再度「🚀 公開する」を押してください。'
 export const UNSAFE_PATH_TEXT = 'フォルダの名前に改行などの見えない文字が入っているため、実行していません。フォルダの名前を変えてから、再度「試す」を押してください。'
 export const RENTAL_PUBLISH_UNSAFE_PATH = 'フォルダの名前に改行などの見えない文字が入っているため、公開していません。フォルダの名前を変えてから、再度「🚀 公開する」を押してください。'
+export const RENTAL_PUBLISH_FAILED = '公開できませんでした。ターミナルの表示を確認してから、再度「🚀 公開する」を押してください。'
+export const RENTAL_PUBLISH_UNKNOWN = 'ターミナルの状態を確認できなかったため、公開していません。再度「🚀 公開する」を押してください。'
 export const RENTAL_PUBLISH_NOT_RUN = '公開のコマンドを実行できませんでした。再度「🚀 公開する」を押してください。'
 
 export function execLineFor(cmd: string): string {
@@ -131,20 +133,23 @@ export function createSerialQueue(): { run<T>(fn: () => Promise<T>): Promise<T> 
 // exec の結果から、次の「シェルがいるフォルダ」と帯の状態を決める（TerminalPanel が受けて反映する）。
 // shellCwd: 送れて cdTo があれば cdTo。clearCdHeld: その cdTo が今のプロジェクトのフォルダ（cwd）かその下なら、フォルダの帯も下ろす。
 // execNotice: undefined は変えない。superseded は帯を変えない。exited は終了の帯に実行していない旨を添える。
-export function nextAfterExec(outcome: 'sent' | 'busy' | 'unknown' | 'exited' | 'superseded', cdTo: string | null, cwd: string | null | undefined, shellCwd: string | null | undefined): {
+export function nextAfterExec(outcome: 'sent' | 'busy' | 'unknown' | 'exited' | 'superseded', cdTo: string | null, cwd: string | null | undefined, shellCwd: string | null | undefined, publish = false): {
   shellCwd: string | null | undefined
   clearCdHeld: boolean
   execNotice: 'busy' | 'unknown' | 'exited' | null | undefined
+  // execNotice が断りのとき、それが公開のコマンドの結果か（帯の文を公開のものにする）。それ以外は false
+  execForPublish: boolean
 } {
   if (outcome === 'sent') {
     return {
       shellCwd: cdTo ?? shellCwd,
       clearCdHeld: cdTo !== null && cwd != null && shellIsInside(cwd, cdTo),
       execNotice: null,
+      execForPublish: false,
     }
   }
-  if (outcome === 'busy' || outcome === 'unknown' || outcome === 'exited') return { shellCwd, clearCdHeld: false, execNotice: outcome }
-  return { shellCwd, clearCdHeld: false, execNotice: undefined }
+  if (outcome === 'busy' || outcome === 'unknown' || outcome === 'exited') return { shellCwd, clearCdHeld: false, execNotice: outcome, execForPublish: publish }
+  return { shellCwd, clearCdHeld: false, execNotice: undefined, execForPublish: false }
 }
 
 // cd の結果から、次の状態を決める。cdHeld・execNotice の undefined は変えない。

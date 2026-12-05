@@ -7,7 +7,7 @@ import { execFile } from 'child_process'
 import { randomUUID } from 'crypto'
 import { HanamiiClient, extractProjectIds, extractProjectStatus, extractLogs, normalizeHealthCheck, hanamiiFailureMessage, hanamiiStatusTag, readRestartReply, type HanamiiEnv, type HanamiiHealthCheck, type HanamiiResult } from '../hanamii/client'
 import { detectEnvKeysInProject } from '../envDetect'
-import { issueStorageEnvFor, cleanUpOldKeysFor } from '../cloud/storageForTarget'
+import { issueStorageEnvFor, cleanUpOldKeysFor, storageStopBeforeSend } from '../cloud/storageForTarget'
 // 公開が途中で止まったとき、いま発行した鍵を取り消す（公開の側の守り）。破棄の保存場所の片づけは hanamiiTeardown.ts に移した。
 import { revokeIssuedKey } from '../cloud/storageForTarget'
 import type { IpcDeps } from './types'
@@ -394,6 +394,12 @@ export function registerHanamiiHandlers(_deps: IpcDeps) {
       }
       const knownProjectId: string | undefined = recordedProjectId || undefined
       redeployed = !!knownProjectId
+      // 送る前に、保存場所の有無を確かめる（鍵は作らない）。無いと確かめて止めるなら、zip もアップロードも data layer も通らない
+      if (opts.withStorage) {
+        progress('保存場所を確認しています…')
+        const pre = await storageStopBeforeSend({ projectDir })
+        if (pre.stop) return { ok: false, message: pre.message }
+      }
       // 静的サイト(マニフェスト無し + index.html)は HANAMII が言語を検出できず拒否するため、最小の静的サーバを同梱する。
       // 送るのは`public/` の中身（無ければプロジェクト直下＝移行前）。
       // HANAMII は **ZIPのルート直下**の言語マニフェストを見るので、根がずれると公開が拒否される。

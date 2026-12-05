@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { armRentalPublishDone, handleKotoOsc, clearRentalPendingForTest } from '../src/renderer/rentalPublish'
+import { armRentalPublishDone, handleKotoOsc, clearRentalPendingForTest, rentalWatcherCountForTest } from '../src/renderer/rentalPublish'
 import { rentalPublishPatch } from '../src/renderer/projectMeta'
 
 const tokenOf = (a: { snippet: string }): string => {
@@ -123,5 +123,103 @@ describe('送り終えた合図（M1）', () => {
     expect(s).not.toContain('\x1b')
     expect(s).not.toContain('\x07')
     expect(tokenOf({ snippet: s })).toMatch(/^[0-9a-f]{32}$/)
+  })
+})
+
+describe('失敗の合図と購読（P-177）', () => {
+  beforeEach(() => clearRentalPendingForTest())
+  const failTokenOf = (a: { failSnippet: string }): string => {
+    const m = /koto-rental-failed;([0-9a-f]{32})/.exec(a.failSnippet)
+    if (!m) throw new Error('合言葉が見つからない: ' + a.failSnippet)
+    return m[1]
+  }
+
+  it('failed: 待ちにあるときだけ true・記録を書かず通知もせず、購読に failed', async () => {
+    const io = mk()
+    const a = armRentalPublishDone(P)
+    const cb = vi.fn()
+    a.watch(cb)
+    expect(failTokenOf(a)).toBe(tokenOf(a))
+    expect(await handleKotoOsc(`koto-rental-failed;${tokenOf(a)}`, io)).toBe(true)
+    expect(cb).toHaveBeenCalledTimes(1)
+    expect(cb).toHaveBeenCalledWith('failed')
+    expect(io.merge).not.toHaveBeenCalled()
+    expect(io.notify).not.toHaveBeenCalled()
+    // 2回目と、そのあとの done は無視される
+    expect(await handleKotoOsc(`koto-rental-failed;${tokenOf(a)}`, io)).toBe(false)
+    expect(await handleKotoOsc(`koto-rental-done;${tokenOf(a)}`, io)).toBe(false)
+    expect(cb).toHaveBeenCalledTimes(1)
+  })
+
+  it('failed: 合言葉違い・形違いは false で何も起きない', async () => {
+    const io = mk()
+    const a = armRentalPublishDone(P)
+    const cb = vi.fn()
+    a.watch(cb)
+    for (const d of [`koto-rental-failed;${'0'.repeat(32)}`, `koto-rental-failed;${tokenOf(a)}0`, `koto-rental-failed;${tokenOf(a).toUpperCase()}`, 'koto-rental-failed']) {
+      expect(await handleKotoOsc(d, io), d).toBe(false)
+    }
+    expect(cb).not.toHaveBeenCalled()
+  })
+
+  it('done の合図: 購読に done（記録の書き込みが失敗しても）', async () => {
+    const a = armRentalPublishDone(P)
+    const cb = vi.fn()
+    a.watch(cb)
+    expect(await handleKotoOsc(`koto-rental-done;${tokenOf(a)}`, mk())).toBe(true)
+    expect(cb).toHaveBeenCalledWith('done')
+
+    const b = armRentalPublishDone(P)
+    const cb2 = vi.fn()
+    b.watch(cb2)
+    const io = { merge: vi.fn(async () => { throw new Error('x') }), notify: vi.fn() }
+    expect(await handleKotoOsc(`koto-rental-done;${tokenOf(b)}`, io)).toBe(false)
+    expect(cb2).toHaveBeenCalledWith('done')
+    expect(io.notify).not.toHaveBeenCalled()
+  })
+
+  it('cancel・commit・解除で外れた購読には届かない', async () => {
+    const io = mk()
+    const c = armRentalPublishDone(P)
+    const cbC = vi.fn(); c.watch(cbC); c.cancel()
+    expect(await handleKotoOsc(`koto-rental-done;${tokenOf(c)}`, io)).toBe(false)
+
+    const old = armRentalPublishDone(P)
+    const cbOld = vi.fn(); old.watch(cbOld)
+    const fresh = armRentalPublishDone(P)
+    fresh.commit()
+    expect(await handleKotoOsc(`koto-rental-failed;${tokenOf(old)}`, io)).toBe(false)
+
+    const u = armRentalPublishDone(P)
+    const cbU = vi.fn(); const off = u.watch(cbU); off()
+    expect(await handleKotoOsc(`koto-rental-done;${tokenOf(u)}`, io)).toBe(true) // 記録は書く
+    expect(cbC).not.toHaveBeenCalled()
+    expect(cbOld).not.toHaveBeenCalled()
+    expect(cbU).not.toHaveBeenCalled()
+  })
+
+  it('購読の数: cancel・commit（ほかの待ちを消す）・解除・通知のあとに減る', async () => {
+    const io = mk()
+    expect(rentalWatcherCountForTest()).toBe(0)
+    const c = armRentalPublishDone(P); c.watch(vi.fn())
+    expect(rentalWatcherCountForTest()).toBe(1)
+    c.cancel()
+    expect(rentalWatcherCountForTest()).toBe(0)
+
+    const old = armRentalPublishDone(P); old.watch(vi.fn())
+    const fresh = armRentalPublishDone(P)
+    expect(rentalWatcherCountForTest()).toBe(1)
+    fresh.commit()
+    expect(rentalWatcherCountForTest()).toBe(0)
+
+    const u = armRentalPublishDone(P); const off = u.watch(vi.fn())
+    expect(rentalWatcherCountForTest()).toBe(1)
+    off()
+    expect(rentalWatcherCountForTest()).toBe(0)
+
+    const n = armRentalPublishDone(P); n.watch(vi.fn())
+    expect(rentalWatcherCountForTest()).toBe(1)
+    await handleKotoOsc(`koto-rental-done;${tokenOf(n)}`, io) // 1回きり
+    expect(rentalWatcherCountForTest()).toBe(0)
   })
 })

@@ -14,6 +14,7 @@ import { useAiChat, type ChatMessage } from '../hooks/useAiChat'
 import { CHAT_CONTEXT } from '../aiContext'
 import { fileToDataUrl, countNonImageFiles } from '../imageInput'
 import ModelSelect from './ModelSelect'
+import StandardInstructionSelect from './StandardInstructionSelect'
 import { loadConversationChecked, makeConvClient, type Op, type ConversationLoad } from '../chatConvClient'
 import { applyToMessages, viewSyncDecision } from '../../shared/chatEvents'
 import { sessionDir, sessionIdFromDir } from '../../shared/appChatDirs'
@@ -200,6 +201,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
   // 表示はアクティブセッション内のメッセージ列へ反映する。
   const chat = useAiChat({
     apiKey,
+    standardInstructionScope: 'chat',
     model: activeSession?.model ?? '',
     models,
     // 12: チャットモードは相談役でファイル操作を持たないぶん IDE より少なめだが、
@@ -567,6 +569,11 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
               onChange={id => { if (!activeSession) return; updateSession(activeId, { model: id }); setDefaultModel(id, 'chat'); setRoutedModel(null) }}
               buttonClassName="flex items-center gap-1 text-[13px] bg-elevated border border-line rounded-lg px-3 py-1.5 text-ink hover:border-sakura cursor-pointer transition-colors"
               defaultId={DEFAULT_CHAT_MODEL}
+            />
+            {/* 標準指示の選び。選ぶのは、この画面の記憶だけ（設定の既定は変えない）。 */}
+            <StandardInstructionSelect
+              scope={{ kind: 'chat' }}
+              buttonClassName="flex items-center gap-1 max-w-[12rem] text-[13px] bg-elevated border border-line rounded-lg px-3 py-1.5 text-ink hover:border-sakura cursor-pointer transition-colors"
             />
             {/* 🗂 手動で区切る（2026-08-20 Ryosuke 要望）。押しても意味が無いうちは出さない（掟5）。 */}
             {canCompactNow(activeSession?.messages ?? []) && (

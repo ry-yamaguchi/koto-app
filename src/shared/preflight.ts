@@ -46,6 +46,11 @@ export type PreflightCheck = {
    * 消すのはゴミ箱へ（完全削除ではない＝戻せる）。
    */
   unusedFiles?: string[]
+  /**
+   * 保存場所が無いと確かめられ、保存場所なしで公開する（koto-data を使わないアプリ）ときだけ、その保存場所の名前。
+   * 手順3 の計画の一覧と確認の窓が、この名前の行を「使わない」と言い直すために読む。
+   */
+  skippedBucket?: string
 }
 
 export type PreflightResult = {

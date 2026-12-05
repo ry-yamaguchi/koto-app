@@ -192,7 +192,7 @@ function makeSdk(script: Script) {
 async function runTurn(script: Script, resume: string | null = null) {
   ;(window as any).electronAPI.claude.chatStart = vi.fn(async (...args: unknown[]) => {
     // main と同じく、出来事には chatStart が受け取った回の印を載せて画面へ渡す。
-    const turn = args[args.length - 1]
+    const turn = args[10] // 11番目が回の印（最後は標準指示）
     startClaudeChat({
       projectDir, writeRoot: path.join(projectDir, 'public'), apiKey: 'k', writeMode: 'auto', aiEngineKey: null,
       prompt: 'p', images: [], snapshotId: 's', resumeSessionId: resume, model: '',

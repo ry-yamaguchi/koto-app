@@ -75,13 +75,13 @@ describe('配線: startApply（🚀 公開する）が cloud.preflight → shoul
   })
 
   it('startApply の中で shouldBlockPublish(...).block なら return する（先へ進まない）', () => {
-    expect(startApplyBody).toMatch(/shouldBlockPublish\([^)]*\)\.block\)\s*return/)
+    expect(startApplyBody).toMatch(/shouldBlockPublish\([^)]*\)\.block\)\s*\{\s*setApplyStopped\(true\);\s*return\s*\}/)
   })
 
   it('★ 呼ぶ順: preflight → shouldBlockPublish → block なら return → （通れば）doApply()', () => {
     const preflightAt = startApplyBody.indexOf('window.electronAPI.cloud.preflight(projectDir)')
     const gateAt = startApplyBody.indexOf('shouldBlockPublish(')
-    const returnAt = startApplyBody.indexOf('.block) return')
+    const returnAt = startApplyBody.indexOf('setApplyStopped(true); return }')
     const doApplyCallAt = startApplyBody.indexOf('await doApply()')
     expect(preflightAt).toBeGreaterThan(-1)
     expect(gateAt).toBeGreaterThan(preflightAt)

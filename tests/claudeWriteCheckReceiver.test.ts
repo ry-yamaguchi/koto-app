@@ -78,7 +78,7 @@ const MARKS = [{ file: 'public/app.js', kind: 'known-key', line: 1 }]
 async function runTurn(events: unknown[]) {
   ;(window as any).electronAPI.claude.chatStart = vi.fn(async (...args: unknown[]) => {
     // 出来事は、chatStart が受け取った回の印を載せて流す（main と同じ。印を持つ出来事は、その印のまま）。
-    const turn = args[args.length - 1]
+    const turn = args[10] // 11番目が回の印（最後は標準指示）
     for (const e of events) streamListener?.({ turn, ...(e as object) })
     return { ok: true }
   })

@@ -32,12 +32,15 @@ const ai = vi.hoisted(() => ({
   calls: 0,
   /** 立っている間、AI Engine の応答は返らない（応答待ちの再現）。null なら即返す。 */
   gate: null as Promise<void> | null,
+  /** さくらへ送った messages（標準指示の本文が入っていないことを見る） */
+  sent: [] as unknown[],
 }))
 vi.mock('../src/main/ipc/sakura', () => ({
   sakuraClient: () => ({
     chat: {
       completions: {
-        create: async () => {
+        create: async (body: { messages?: unknown }) => {
+          ai.sent.push(body?.messages)
           ai.calls += 1
           if (ai.gate) await ai.gate
           return {
@@ -62,6 +65,7 @@ import {
 import { RAG_API_BASE } from '../src/main/rag/client'
 import { SECURE_WRITING_RULE } from '../src/shared/secureWritingRule'
 import { UNTRUSTED_RULE } from '../src/shared/untrustedBlock'
+import { standardInstructionBlock } from '../src/shared/standardInstruction'
 import { writeDenialMessage } from '../src/shared/approvalPlan'
 import type { WriteMode } from '../src/shared/approvalPlan'
 
@@ -76,6 +80,7 @@ beforeEach(() => {
   resetApprovalsForTest()
   setApprovalListener(null)
   ai.calls = 0
+  ai.sent = []
   ai.gate = null
   ai.content = ''
   fetchCalls = []
@@ -142,7 +147,7 @@ async function runChat(over: Partial<StartClaudeChatParams> = {}): Promise<Run> 
   const ragBudgetCheck = vi.fn(() => ({ allowed: true }))
   const handle = startClaudeChat({
     projectDir, writeRoot, apiKey: 'test-anthropic-key', writeMode: 'auto', aiEngineKey: 'test-ai-engine-key', rag: { tags: [] },
-    prompt: 'ページを作って', images: [], snapshotId: SNAPSHOT_ID, resumeSessionId: null, model: '',
+    standardInstruction: '', prompt: 'ページを作って', images: [], snapshotId: SNAPSHOT_ID, resumeSessionId: null, model: '',
     onEvent: e => { events.push(e); if (e.kind === 'result' || e.kind === 'error') finish() },
     onOpenPreview, ragBudgetCheck, onDelegated, onFileWritten,
     ...over,
@@ -431,6 +436,22 @@ describe('query() へ実際に渡った MCP サーバのツール: 登録・isSt
     }
   })
 
+  it('★★★ 標準指示: 塊が先頭（Koto の決まりより前）。空の回は今までと同じ文字列', async () => {
+    const withIt = await runChat({ aiEngineKey: 'k', standardInstruction: '英語で答える' })
+    const without = await runChat({ aiEngineKey: 'k', standardInstruction: '' })
+    const block = standardInstructionBlock('英語で答える')
+    const p = promptOf(withIt)
+    expect(p.startsWith(block + '\n\n' + UNTRUSTED_RULE)).toBe(true)
+    expect(p.indexOf('英語で答える')).toBeLessThan(p.indexOf(UNTRUSTED_RULE))
+    expect(p.indexOf('英語で答える')).toBeLessThan(p.indexOf(SECURE_WRITING_RULE))
+    // 塊が空: 昔の組み立て（UNTRUSTED_RULE + SECURE_WRITING_RULE + 時刻）と1文字も違わない（時刻の行だけ差し替えて比べる）
+    const q = promptOf(without)
+    const now = q.slice(q.indexOf('【現在の日時】'))
+    expect(q).toBe(UNTRUSTED_RULE + '\n\n' + SECURE_WRITING_RULE + '\n\n' + now)
+    // 渡さない回（古い呼び方）も同じ
+    expect(promptOf(await runChat({ aiEngineKey: 'k' })).startsWith(UNTRUSTED_RULE + '\n\n')).toBe(true)
+  })
+
   it('一覧から外せば、その道具は登録も許可も無い（fetch_url を外す）', async () => {
     const run = await runChat({ offeredIdeTools: ['search_docs', 'open_preview'] })
     expect(toolNames(run)).toEqual(['open_preview', 'search_docs'])
@@ -508,6 +529,15 @@ describe('query() へ実際に渡った MCP サーバのツール: 登録・isSt
     expect(run.onDelegated).toHaveBeenCalledWith({ model: expect.any(String), promptTokens: 11, completionTokens: 22 })
     expect(text(r)).toContain('任せた実装が完了しました')
     expect(text(r)).not.toContain('委譲が完了しました') // 0.6.21: 直す前の言い方は戻さない
+  })
+
+  it('★★ 標準指示: delegate_implementation がさくらへ送る messages に、標準指示の本文は入らない', async () => {
+    aiReplies([{ path: 'index.html', content: 'OK' }])
+    const run = await runChat({ offeredIdeTools: IDE_TOOL_BARE_NAMES, writeMode: 'auto', standardInstruction: 'SECRET-INSTRUCTION-BODY' })
+    expect(promptOf(run)).toContain('SECRET-INSTRUCTION-BODY') // 対照: Claude 側の指示には入る
+    await sdkTool(run, 'delegate_implementation')({ task: 'ページを作る' })
+    expect(ai.sent.length).toBe(1)
+    expect(JSON.stringify(ai.sent)).not.toContain('SECRET-INSTRUCTION-BODY')
   })
 
   // ── delegate_implementation: writeMode・turnId ──

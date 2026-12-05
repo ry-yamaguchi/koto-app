@@ -37,7 +37,7 @@ describe('WorkflowBar.tsx: ① needsInstall のとき npm install を前置す�
 
   it('WorkflowBar は buildRunCommand を通し、null なら実行しない', () => {
     expect(src).toContain('const cmd = buildRunCommand(plan, root)')
-    expect(src).toContain('if (cmd === null) { openUnsafeHint(); return }')
+    expect(src).toContain('if (cmd === null) { if (runSeqRef.current === seq) openUnsafeHint(); return }')
     expect(src).not.toContain('cd "${root}"')
   })
 })
@@ -129,7 +129,7 @@ describe('開く先・バインド先の 127.0.0.1 固定', () => {
   const wb = readCode('src/renderer/components/WorkflowBar.tsx')
 
   it('★★ node の開く先は 127.0.0.1（localhost へ戻っていない）', () => {
-    expect(wb).toContain("ensureRuntimeThenRun('node', cmd, 'http://127.0.0.1:8080')")
+    expect(wb).toContain("ensureRuntimeThenRun('node', cmd, 'http://127.0.0.1:8080', seq)")
     expect(wb).not.toContain("'http://localhost:8080'")
   })
 

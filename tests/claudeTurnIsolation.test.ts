@@ -1,7 +1,7 @@
 // tests/claudeTurnIsolation.test.ts — Claude の出来事を回ごとに分ける（画面）。
 //
 // 本物の useAiChat を、偽の React・偽の electronAPI で動かす。偽の onStream は本物の preload と同じく、
-// 購読者を全員ぶん持ち、流した出来事を全員へ配る。偽の chatStart は、渡された最後の引数（回の印）を控える。
+// 購読者を全員ぶん持ち、流した出来事を全員へ配る。偽の chatStart は、渡された11番目の引数（回の印）を控える。
 // 見るのは、会話へ入った吹き出し・費用の記録・使用量の記録・会話の番号の保存・chatStart の呼び出し。
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
@@ -64,7 +64,7 @@ const confirmFn = vi.fn(async () => true)
 const externalFiles = vi.fn()
 
 const flush = (ev: object) => { for (const l of [...listeners]) l(ev) }
-const lastTurn = () => startCalls[startCalls.length - 1][startCalls[startCalls.length - 1].length - 1] as string
+const lastTurn = () => startCalls[startCalls.length - 1][10] as string
 
 beforeEach(() => {
   resetClaudeTurnForTest()

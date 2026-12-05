@@ -136,6 +136,8 @@ interface CloudPlanAction {
   description: string
   /** 作らずに使う行の印（既存のレジストリ・保存場所。main の planner.ts PlanAction と揃える）。 */
   reuse?: true
+  /** 保存場所が無く、保存場所なしで公開するときの行の印（画面だけで付ける。planShownWith）。 */
+  skipped?: true
 }
 interface CloudPlan {
   actions: CloudPlanAction[]
@@ -541,7 +543,7 @@ interface Window {
         canPublish: boolean
         summary: string
         /** `fix: 'ai-fix'` のときは `fixPrompt` を AI に送って直させる（押したら直しにいく）。 */
-        checks: { id: string; label: string; status: 'ok' | 'warn' | 'ng'; note: string; fix?: 'reset-registry' | 'ask-ai' | 'ai-fix'; fixPrompt?: string; unusedFiles?: string[] }[]
+        checks: { id: string; label: string; status: 'ok' | 'warn' | 'ng'; note: string; fix?: 'reset-registry' | 'ask-ai' | 'ai-fix'; fixPrompt?: string; unusedFiles?: string[]; skippedBucket?: string }[]
         message?: string
       }>
       /**
@@ -918,7 +920,7 @@ interface Window {
       // 直接画像を読む（main側 agent.ts がストリーミング入力モードへ切り替える）。
       // writeMode は W-18: 「✋ 毎回確認」なら、Write/Edit/Bash の前に承認ダイアログを出す
       // （さくらのAI Engine 経路と同じ approval:* の仕組みを使い回す）。'auto' | 'confirm'。
-      chatStart(projectDir: string, apiKey: string, prompt: string, images: string[], snapshotId: string, resumeSessionId: string | null, aiEngineKey: string | null, model: string, writeMode: string, rag: { tags: string[] } | null, turn: string): Promise<{ ok: boolean; busy?: boolean; message?: string }>
+      chatStart(projectDir: string, apiKey: string, prompt: string, images: string[], snapshotId: string, resumeSessionId: string | null, aiEngineKey: string | null, model: string, writeMode: string, rag: { tags: string[] } | null, turn: string, standardInstruction: string): Promise<{ ok: boolean; busy?: boolean; message?: string }>
       // 進行中の Claude セッションを中断する。turn は止める回の印（合わなければ何もしない）。
       chatCancel(turn: string): Promise<{ ok: boolean; stopped?: boolean }>
       // open_preview の知らせへの返事（存在確認・拡張子の確認のうえ開いた結果の文）。id は知らせの id。

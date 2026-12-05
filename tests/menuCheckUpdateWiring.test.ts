@@ -74,8 +74,9 @@ describe('preload・型・App・SettingsModal', () => {
     expect(m).toContain('updateRequest <= handledRequest.current || !updateLoaded')
     expect(m).toContain("scrollIntoView({ block: 'nearest' })")
     // 送り直しは短いあいだだけ（期限の時刻と比べる）。利用者が窓の中を動かしたら止める（React の口で受ける）
-    expect(m).toMatch(/pinUntil\.current = Date\.now\(\) \+ \d+/)
-    expect(m).toContain('Date.now() < pinUntil.current')
+    // 期限の判断は settingsPin.ts（tests/settingsPin.test.ts）。窓は pinTo と onResize を呼ぶだけ
+    expect(m).toContain('pin.pinTo(updateCardRef.current, Date.now())')
+    expect(m).toContain('pin.onResize(Date.now())?.scrollIntoView')
     for (const h of ['onWheel', 'onTouchStart', 'onPointerDown', 'onKeyDown']) expect(m, h).toContain(`${h}={stopPin}`)
     expect(m).toContain('ro.disconnect()')
     // 窓の外（window・document）へイベントを足さない（メニューを閉じる処理の事故の防止。hookify の決まりと同じ種類）

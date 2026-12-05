@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react'
+import { createPin } from '../settingsPin'
 import StorageSettings from './StorageSettings'
 import OsvConsentSettings from './OsvConsentSettings'
 import SakuraLogo from './SakuraLogo'
@@ -26,6 +27,7 @@ import {
 import { useConfirm } from '../useConfirm'
 import Modal from '../ui/Modal'
 import FailureLines from './FailureLines'
+import StandardInstructionSettings from './StandardInstructionSettings'
 
 /** 利用額の見立ての断り（P-145・2026-11-24 作者決定の案A）。 */
 export const USAGE_ESTIMATE_NOTE = '概算で、月ごとの利用枠は引いていません。請求はさくらのコントロールパネルで確認してください。'
@@ -60,9 +62,11 @@ interface Props {
   onOpenCredentials?: () => void
   /** 「更新を確認…」メニューの依頼の回数（nonce）。増えるたびに1回ずつ効く。0・未指定は依頼なし。 */
   updateRequest?: number
+  /** 「指示を編集…」の依頼の回数（nonce）。増えるたびに「標準指示」の節へ送る。0・未指定は依頼なし。 */
+  standardInstructionRequest?: number
 }
 
-export default function SettingsModal({ apiKey, onClose, onOpenCredentials, updateRequest = 0 }: Props) {
+export default function SettingsModal({ apiKey, onClose, onOpenCredentials, updateRequest = 0, standardInstructionRequest = 0 }: Props) {
   const models = useModels(apiKey)
   const [settings, setLocal] = useState<BudgetSettings>(getSettings())
   const [usage, setUsage] = useState<MonthUsage>(getUsage())
@@ -105,20 +109,30 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
   const handledRequest = useRef(0)
   // 送ったあと、上の「データの保存」の枠が読み込みで伸びて下の枠がずれる（P-83）ので、
   // 短いあいだ（3秒）だけ、伸びるたびに送り直す。利用者が窓の中を動かしたら（wheel・touch・キー・つかみ）すぐやめる。タイマーは使わない（期限の時刻と比べるだけ）。
-  const pinUntil = useRef(0)
-  const stopPin = () => { pinUntil.current = 0 }
+  // 送った先（更新の枠か標準指示の節）と期限の判断は settingsPin.ts の1か所。
+  const pin = useRef(createPin<HTMLElement>()).current
+  const instructionCardRef = useRef<HTMLDivElement | null>(null)
+  const handledInstructionRequest = useRef(0)
+  const stopPin = () => pin.stop()
   useEffect(() => {
     if (updateRequest <= handledRequest.current || !updateLoaded) return
     handledRequest.current = updateRequest
     updateCardRef.current?.scrollIntoView({ block: 'nearest' })
-    pinUntil.current = Date.now() + 3000
+    pin.pinTo(updateCardRef.current, Date.now())
     if (shouldCheckFromMenu(update)) void runUpdateCheck().catch(() => { /* 失敗は main が error の状態で流す */ })
   }, [updateRequest, updateLoaded, update])
+  // 「指示を編集…」の依頼（チャット欄の上のメニュー）。「標準指示」の節へ送る。更新の依頼と同じ形で、同じ依頼を二度やらない。
+  useEffect(() => {
+    if (standardInstructionRequest <= handledInstructionRequest.current) return
+    handledInstructionRequest.current = standardInstructionRequest
+    instructionCardRef.current?.scrollIntoView({ block: 'nearest' })
+    pin.pinTo(instructionCardRef.current, Date.now())
+  }, [standardInstructionRequest])
   useEffect(() => {
     const el = contentRef.current
     if (!el || typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(() => {
-      if (Date.now() < pinUntil.current) updateCardRef.current?.scrollIntoView({ block: 'nearest' })
+      pin.onResize(Date.now())?.scrollIntoView({ block: 'nearest' })
     })
     ro.observe(el)
     return () => ro.disconnect()
@@ -423,6 +437,10 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
             <p className="mt-1.5 text-[11px] text-ink-muted leading-relaxed">
               会話が空のプロジェクトを開くと、さくらのAI Engine が要約と質問を返し、AI の利用料金がかかります。Claude だけのときは決まった一言です。
             </p>
+          </div>
+
+          <div ref={instructionCardRef}>
+            <StandardInstructionSettings />
           </div>
 
           <OsvConsentSettings />

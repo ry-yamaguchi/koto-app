@@ -6,9 +6,9 @@ import { createHash } from 'node:crypto'
 // 0.6.41 の分（さくらのAppRun 共用型の管理画面とログの場所・📡 と 💰 の画面・失敗の詳細・接続テスト・Claude の利用額・「↻ 調べる」の結果・破棄の流れと結果の見出し・専有型の削除・HANAMII・
 // 画面の文の見直し・README と使い方ガイドの書き直しなど）の CHANGELOG が、実機で確かめた範囲を正しく言う（掟9。確かめていないことの断りは削らない＝掟5）。
 // 0.6.41 は 2026-12-02 に公開した（書きためていた `## [未リリース]` の節名が `## [0.6.41]` に変わった）。節は版の数で探す。
-// 0.6.42 は 2026-12-04 に公開の予定で、0.6.41 の節の上に（あれば1つ・直前に）載る。最上部の並び（`[未リリース]`・0.6.42・0.6.41）はここと v0642Docs が見る。
-// ここで見る並びは、0.6.41 の節がちょうど1つで、その上が `[未リリース]` の節（あれば1つ・いちばん上）と 0.6.42 の節（あれば1つ・直前）だけで、その次が公開済みの 0.6.40 の節で、0.6.40 の節が変わっていないこと。
-// 0.6.39 以前の並びは v0625Docs〜v0639Docs が、0.6.40 の節の上の並び（`[未リリース]` と 0.6.42・0.6.41 の節だけが載ること）は v0640Docs が見る。
+// 0.6.42 は 2026-12-04 に公開済み・0.6.43 は 2026-12-05 に公開の予定で、0.6.41 の節の上に（あれば1つずつ・上から 0.6.43・0.6.42 の順で）載る。最上部の並び（`[未リリース]`・0.6.43・0.6.42・0.6.41）はここと v0642Docs・v0643Docs が見る。
+// ここで見る並びは、0.6.41 の節がちょうど1つで、その上が `[未リリース]` の節（あれば1つ・いちばん上）と 0.6.43・0.6.42 の節（あれば1つずつ・この順）だけで、その次が公開済みの 0.6.40 の節で、0.6.40 の節が変わっていないこと。
+// 0.6.39 以前の並びは v0625Docs〜v0639Docs が、0.6.40 の節の上の並び（`[未リリース]` と 0.6.43・0.6.42・0.6.41 の節だけが載ること）は v0640Docs が見る。
 // 公開の木では CHANGELOG の版つきの見出しの角括弧が外れる（`## [0.6.41]` → `## 0.6.41`）ので、版の見出しは角括弧の有無によらず取る（CLAUDE.md 掟2 の注記）。
 const CHANGELOG = fs.readFileSync(path.join(__dirname, '..', 'CHANGELOG.md'), 'utf-8')
 
@@ -135,9 +135,13 @@ const changelogProblems = (changelog: string): string[] => {
   else {
     const above = sections.slice(0, sections.indexOf(released[0]))
     const newer = above.filter(isVersion('0.6.42'))
-    if (above.some(s => !isUnreleased(s) && !isVersion('0.6.42')(s))) problems.push('0.6.41 の節の上に、`[未リリース]` の節と 0.6.42 の節以外がある')
+    const newest = above.filter(isVersion('0.6.43'))
+    if (above.some(s => !isUnreleased(s) && !isVersion('0.6.42')(s) && !isVersion('0.6.43')(s))) problems.push('0.6.41 の節の上に、`[未リリース]` の節と 0.6.43・0.6.42 の節以外がある')
+    if (newest.length > 1) problems.push(`0.6.43 の節が ${newest.length} 個ある`)
     if (newer.length > 1) problems.push(`0.6.42 の節が ${newer.length} 個ある`)
+    if (newest.length === 1 && newer.length === 1 && above.indexOf(newest[0]) > above.indexOf(newer[0])) problems.push('0.6.43・0.6.42 の節の並びが、上から 0.6.43・0.6.42 でない')
     if (newer.length === 1 && above[above.length - 1] !== newer[0]) problems.push('0.6.42 の節が、0.6.41 の節の直前にない')
+    if (newer.length === 0 && newest.length === 1 && above[above.length - 1] !== newest[0]) problems.push('0.6.43 の節が、0.6.41 の節の直前にない')
     if (!new RegExp(`^## \\[?0\\.6\\.41\\]? - ${RELEASE_DATE}\\n`).test(released[0])) problems.push('0.6.41 の節の見出し（版と日付）が公開の日でない')
   }
   const published = sections.filter(isVersion('0.6.40'))
@@ -385,7 +389,7 @@ describe('0.6.41 の CHANGELOG の項目', () => {
   })
 })
 
-describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つだけでいちばん上・0.6.41 の節の上は 0.6.42 の節だけ・公開済みの 0.6.40 の節は変わらない', () => {
+describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つだけでいちばん上・0.6.41 の節の上は 0.6.43・0.6.42 の節だけ・公開済みの 0.6.40 の節は変わらない', () => {
   it('★★ 実物の CHANGELOG に、節の並びの問題が無い', () => {
     expect(changelogProblems(CHANGELOG)).toEqual([])
   })
@@ -422,7 +426,7 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
     expect(changelogProblems(twice)).toEqual(['[未リリース] の節が 2 個ある'])
   })
 
-  it('★★ `[未リリース]` の節が 0.6.42・0.6.41・0.6.40・0.6.38 の節の下にあると見つける', () => {
+  it('★★ `[未リリース]` の節が 0.6.43・0.6.42・0.6.41・0.6.40・0.6.38 の節の下にあると見つける', () => {
     const below = insertAbove(BEFORE_WRITING, '0.6.38', UNRELEASED_SECTION)
     expect(changelogProblems(below)).toEqual(['[未リリース] の節が、いちばん上にない'])
     const betweenNewest = insertAbove(BEFORE_WRITING, '0.6.40', UNRELEASED_SECTION)
@@ -430,7 +434,7 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
   })
 
   it('★★ 0.6.41 と 0.6.40 の節の間に別の版の節が挟まると見つける', () => {
-    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.40', '## 0.6.43 - 2026-12-02\n\n- **試験の項目**: 試験です。\n\n---\n\n')
+    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.40', '## 0.6.44 - 2026-12-02\n\n- **試験の項目**: 試験です。\n\n---\n\n')
     expect(changelogProblems(sandwiched)).toEqual(['0.6.40 の節が、0.6.41 の節の次にない'])
   })
 
@@ -441,7 +445,7 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
     expect(withDefs).toContain(line)
     expect(linkProblems(withDefs)).toEqual([])
     expect(linkProblems(withDefs.replace(line, ''))).not.toEqual([])
-    expect(linkProblems(withDefs.replace('v0.6.40...v0.6.41', 'v0.6.40...v0.6.43'))).not.toEqual([])
+    expect(linkProblems(withDefs.replace('v0.6.40...v0.6.41', 'v0.6.40...v0.6.44'))).not.toEqual([])
     expect(linkProblems(withDefs.replace(line, `${line}${line}`))).not.toEqual([])
     // [0.6.40] の下へ動かした形
     const below = withDefs.replace(line, '').replace('[0.6.40]: https://github.com/ry-yamaguchi/koto/compare/v0.6.38...v0.6.40\n', `[0.6.40]: https://github.com/ry-yamaguchi/koto/compare/v0.6.38...v0.6.40\n${line}`)
@@ -511,22 +515,27 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
   })
 })
 
-describe('0.6.41 の節の上: 0.6.42 の節（1つ・直前）は通り、2つ・別の版・0.6.41 の下に動いた形は見つける', () => {
+describe('0.6.41 の節の上: 0.6.43・0.6.42 の節（1つずつ・この順）は通り、2つ・別の版・0.6.41 の下に動いた形は見つける', () => {
   const released = sectionsOf(CHANGELOG).find(isVersion('0.6.41')) ?? ''
   const newer = sectionsOf(CHANGELOG).find(isVersion('0.6.42')) ?? ''
+  const newest = sectionsOf(CHANGELOG).find(isVersion('0.6.43')) ?? ''
   // 見出しの文字列を `## [` と数字の並びで書かない（syncPublic の「角括弧つきの版の見出しで探さない」検査に当たるため。角括弧つきの形を作る試験用）
-  const OTHER = `${'## '}${'[0.6.43]'} - 2026-12-02\n\n- **試験の項目**: 試験です。\n\n---\n\n`
-  it('★★ 実物は通り、0.6.42 の節が2つ・別の版の節が上にある（0.6.42 の上・0.6.42 と 0.6.41 の間）・0.6.41 の下へ動いた形は見つける', () => {
+  const OTHER = `${'## '}${'[0.6.44]'} - 2026-12-02\n\n- **試験の項目**: 試験です。\n\n---\n\n`
+  it('★★ 実物は通り、0.6.43・0.6.42 の節が2つ・別の版の節が上にある（0.6.43 の上・0.6.42 と 0.6.41 の間）・0.6.43 と 0.6.42 を入れ替えた形・0.6.41 の下へ動いた形は見つける', () => {
     expect(newer.length).toBeGreaterThan(100)
+    expect(newest.length).toBeGreaterThan(100)
     expect(changelogProblems(CHANGELOG)).toEqual([])
     expect(changelogProblems(CHANGELOG.replace(newer, `${newer}\n${newer}`))).toEqual(['0.6.42 の節が 2 個ある'])
+    expect(changelogProblems(CHANGELOG.replace(newest, `${newest}\n${newest}`))).toEqual(['0.6.43 の節が 2 個ある'])
+    const order = CHANGELOG.replace(newest, '@@A').replace(newer, '@@B').replace('@@A', newer).replace('@@B', newest)
+    expect(changelogProblems(order)).toEqual(['0.6.43・0.6.42 の節の並びが、上から 0.6.43・0.6.42 でない', '0.6.42 の節が、0.6.41 の節の直前にない'])
     const swapped = CHANGELOG.replace(newer, '@@N').replace(released, '@@R').replace('@@N', released).replace('@@R', newer)
     expect(changelogProblems(swapped)).not.toEqual([])
-    const at = CHANGELOG.search(/^## \[?0\.6\.42\]?(?![\w.-])/m)
+    const at = CHANGELOG.search(/^## \[?0\.6\.43\]?(?![\w.-])/m)
     const beyond = `${CHANGELOG.slice(0, at)}${OTHER}${CHANGELOG.slice(at)}`
-    expect(changelogProblems(beyond)).toEqual(['0.6.41 の節の上に、`[未リリース]` の節と 0.6.42 の節以外がある'])
+    expect(changelogProblems(beyond)).toEqual(['0.6.41 の節の上に、`[未リリース]` の節と 0.6.43・0.6.42 の節以外がある'])
     const betweenAt = CHANGELOG.search(/^## \[?0\.6\.41\]?(?![\w.-])/m)
     const between = `${CHANGELOG.slice(0, betweenAt)}${OTHER}${CHANGELOG.slice(betweenAt)}`
-    expect(changelogProblems(between)).toEqual(['0.6.41 の節の上に、`[未リリース]` の節と 0.6.42 の節以外がある', '0.6.42 の節が、0.6.41 の節の直前にない'])
+    expect(changelogProblems(between)).toEqual(['0.6.41 の節の上に、`[未リリース]` の節と 0.6.43・0.6.42 の節以外がある', '0.6.42 の節が、0.6.41 の節の直前にない'])
   })
 })

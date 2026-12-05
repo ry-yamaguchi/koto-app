@@ -8,12 +8,16 @@
 
 export type TermExecOutcome = 'sent' | 'busy' | 'unknown' | 'exited' | 'superseded'
 
-export interface TermExec { cmd: string; seq: number; cdTo: string | null; handled?: true; server?: true }
+export interface TermExec { cmd: string; seq: number; cdTo: string | null; handled?: true; server?: true; publish?: true }
 
-// server が真のときだけ、【試す】のサーバーのコマンドとして印（server: true）を付ける
-export function issueTermExec(counter: { current: number }, cmd: string, cdTo: string | null, server?: boolean): TermExec {
+// opts.server が真のときだけ、【試す】のサーバーのコマンドとして印（server: true）を付ける。
+// opts.publish が真のときだけ、公開のコマンドとして印（publish: true）を付ける（断られたときの帯の文を公開のものにする・P-178）
+export function issueTermExec(counter: { current: number }, cmd: string, cdTo: string | null, opts?: { server?: boolean; publish?: boolean }): TermExec {
   counter.current += 1
-  return server ? { cmd, seq: counter.current, cdTo, server: true } : { cmd, seq: counter.current, cdTo }
+  const exec: TermExec = { cmd, seq: counter.current, cdTo }
+  if (opts?.server) exec.server = true
+  if (opts?.publish) exec.publish = true
+  return exec
 }
 
 // 「⏹ サーバー停止」の印を下ろすべきか: 【試す】のサーバーでも Ctrl+C でもない別のコマンドが送れた

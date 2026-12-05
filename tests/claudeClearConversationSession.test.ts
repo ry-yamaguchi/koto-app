@@ -95,7 +95,7 @@ beforeEach(() => {
         onStream: (cb: (ev: any) => void) => { streamListener = cb; return () => { if (streamListener === cb) streamListener = null } },
         chatCancel: () => {},
         chatStart: async (projectDir: string, _key: string, _text: string, _images: string[], _snapshotId: string, resumeSessionId: string | null, ...rest: unknown[]) => {
-          const turn = rest[rest.length - 1] as string
+          const turn = rest[rest.length - 2] as string // 回の印は最後から2番目（最後は標準指示）
           turns.push(turn)
           chatStartCalls.push({ projectDir, resumeSessionId })
           if (holdStream) return { ok: true }

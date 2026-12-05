@@ -40,6 +40,7 @@ import { IDE_MCP_SERVER_NAME, OFFERED_IDE_TOOL_NAMES, DELEGATION_GUIDANCE, quali
 import { UNTRUSTED_RULE } from '../../shared/untrustedBlock'
 import { SECURE_WRITING_RULE } from '../../shared/secureWritingRule'
 import { nowContext } from '../../shared/chatTime'
+import { standardInstructionBlock } from '../../shared/standardInstruction'
 import { snapshotBeforeWrite, snapshotBeforeChange } from '../backup/store'
 import { buildUserContent } from './vision'
 import { isProtectedWritePath, protectedWriteMessage } from '../../shared/protectedPaths'
@@ -156,6 +157,8 @@ export type StartClaudeChatParams = {
   rag: { tags: string[] } | null
   /** 出す IDE 道具の一覧を差し替える口（あとの版・試験用）。省くと OFFERED_IDE_TOOL_NAMES。画面と main をまたぐ値ではないので省ける。 */
   offeredIdeTools?: readonly IdeToolBareName[]
+  /** 標準指示の本文（送った瞬間に固定した値。空なら添えない）。**必須**（省くと黙って効かなくなる）。 */
+  standardInstruction: string
   /** このターンのユーザー入力（新規メッセージ本文のみ。履歴は resume が担う）。 */
   prompt: string
   /** このターンでユーザーが添付した画像（data URL配列。C2d）。空配列なら画像無し＝従来どおり
@@ -469,6 +472,16 @@ export function ragTagsOf(rag: unknown): string[] | null {
   return Array.isArray(tags) ? tags.filter((t): t is string => typeof t === 'string') : null
 }
 
+/** systemPrompt.append の組み立て。標準指示の塊（先）・Koto の決まり・SECURE_WRITING_RULE・nowContext() を、空を除いて '\n\n' でつなぐ。 */
+export function systemPromptAppend(standardInstruction: string, delegationGuidance: boolean): string {
+  return [
+    standardInstructionBlock(standardInstruction),
+    delegationGuidance ? `${UNTRUSTED_RULE}\n\n${DELEGATION_GUIDANCE}` : UNTRUSTED_RULE,
+    SECURE_WRITING_RULE,
+    nowContext(),
+  ].filter(x => x !== '').join('\n\n')
+}
+
 export function startClaudeChat(params: StartClaudeChatParams, sdkOverride?: ClaudeSdkModule): ClaudeChatHandle {
   const { projectDir, writeRoot, apiKey, aiEngineKey, prompt, images, snapshotId, resumeSessionId, model, writeMode, onEvent, onOpenPreview, ragBudgetCheck, onDelegated, onFileWritten } = params
   const ragTags = ragTagsOf(params.rag)
@@ -540,7 +553,8 @@ export function startClaudeChat(params: StartClaudeChatParams, sdkOverride?: Cla
     systemPrompt: {
       type: 'preset',
       preset: 'claude_code',
-      append: (ideTools.delegationGuidance ? `${UNTRUSTED_RULE}\n\n${DELEGATION_GUIDANCE}` : UNTRUSTED_RULE) + `\n\n${SECURE_WRITING_RULE}` + `\n\n${nowContext()}`,
+      // 標準指示の塊を先頭（Koto の決まりより前）に置く。塊が空なら今までと同じ文字列になる。
+      append: systemPromptAppend(params.standardInstruction, !!ideTools.delegationGuidance),
       snapshot: false,
     },
   }

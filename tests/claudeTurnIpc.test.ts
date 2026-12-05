@@ -41,8 +41,8 @@ const makeSender = () => {
 }
 const streamOf = (s: Sent[]) => s.filter(x => x.channel === 'claude:stream').map(x => x.payload)
 
-function start(sender: unknown, projectDir: string, turn: unknown) {
-  return h.handlers.get('claude:chatStart')!({ sender }, projectDir, 'k', 'p', [], 'snap', null, null, '', 'auto', null, turn)
+function start(sender: unknown, projectDir: string, turn: unknown, standardInstruction: unknown = '') {
+  return h.handlers.get('claude:chatStart')!({ sender }, projectDir, 'k', 'p', [], 'snap', null, null, '', 'auto', null, turn, standardInstruction)
 }
 const cancel = (turn: unknown) => h.handlers.get('claude:chatCancel')!({}, turn)
 
@@ -254,5 +254,19 @@ describe('始められなかった回は残さない', () => {
     const b = makeSender()
     expect(await start(b.sender, B, 't-b1')).toEqual({ ok: true })
     expect(started()).toHaveLength(1)
+  })
+})
+
+describe('標準指示: main は受け取った本文を信じず、整えてから startClaudeChat へ渡す', () => {
+  it('文字列でなければ空・制御文字と \\r\\n・前後の空白・2,000字', async () => {
+    const { sender } = makeSender()
+    await start(sender, A, 't-a1', 123)
+    expect(started()[0].params.standardInstruction).toBe('')
+    await start(sender, A, 't-a2', '  a\r\nb\x00c\x07\td  ')
+    expect(started()[1].params.standardInstruction).toBe('a\nbc\td')
+    await start(sender, A, 't-a1', '😀'.repeat(2500))
+    expect(Array.from(started()[2].params.standardInstruction)).toHaveLength(2000)
+    await start(sender, A, 't-a2', undefined)
+    expect(started()[3].params.standardInstruction).toBe('')
   })
 })

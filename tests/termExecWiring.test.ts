@@ -7,8 +7,8 @@ const read = (rel: string) => fs.readFileSync(path.resolve(__dirname, '..', rel)
 describe('termExec の結線', () => {
   it('App.tsx は issueTermExec と待ちを使い、cdTo を必須で渡し、付け直しと片づけの effect を持つ', () => {
     const s = read('src/renderer/App.tsx')
-    expect(s).toContain('const runInTerminal = useCallback((cmd: string, cdTo: string | null, opts?: { server?: boolean }): Promise<TermExecOutcome> => {')
-    expect(s).toContain('const exec = issueTermExec(execSeqRef, cmd, cdTo, opts?.server)')
+    expect(s).toContain('const runInTerminal = useCallback((cmd: string, cdTo: string | null, opts?: { server?: boolean; publish?: boolean }): Promise<TermExecOutcome> => {')
+    expect(s).toContain('const exec = issueTermExec(execSeqRef, cmd, cdTo, opts)')
     expect(s).toContain('return execWaiters.wait(exec.seq)')
     expect(s).toContain("void runInTerminal('\\x03', null)")
     expect(s).toContain('const markExecHandled = useCallback((seq: number, outcome: TermExecOutcome) => {')
@@ -44,10 +44,10 @@ describe('termExec の結線', () => {
       'const send = () => sendExecWhenIdle({',
       'const cdTo = exec.cdTo',
       "void (exec.cmd === '\\x03' ? send() : queueRef.current.run(send)).then(outcome => {",
-      'const next = nextAfterExec(outcome, cdTo, cwdRef.current, shellCwdRef.current)',
+      'const next = nextAfterExec(outcome, cdTo, cwdRef.current, shellCwdRef.current, exec.publish === true)',
       'shellCwdRef.current = next.shellCwd',
       'if (next.clearCdHeld) setCdHeld(null)',
-      'if (next.execNotice !== undefined) setExecNotice(next.execNotice)',
+      'if (next.execNotice !== undefined) { setExecNotice(next.execNotice); setExecForPublish(next.execForPublish) }',
       'if (execDropsServer(exec, outcome)) onServerLostRef.current?.()',
       '      onExecHandled?.(seq, outcome)\n    })',
     ]
@@ -97,7 +97,7 @@ describe('termExec の結線', () => {
   })
   it('TerminalPanel.tsx の帯は terminalNoticeOf の答えだけを描き、ボタンは action どおりに動く', () => {
     const s = read('src/renderer/components/TerminalPanel.tsx')
-    expect(s).toContain('const notice = terminalNoticeOf({ exited, cd: cdHeld?.why ?? null, exec: execNotice })')
+    expect(s).toContain('const notice = terminalNoticeOf({ exited, cd: cdHeld?.why ?? null, exec: execNotice, execForPublish })')
     expect(s).toContain('<span className="flex-1">{notice.text}</span>')
     expect(s).toContain('>{TERMINAL_ACTION_LABEL[notice.action]}</button>')
     expect(s).toContain('disabled={moving}')
@@ -136,7 +136,7 @@ describe('termExec の結線', () => {
     expect(s).not.toContain('onRunCmd(cmd)\n    setServerRunning(true)')
   })
   it('PublishModal.tsx は断られたら文を出して running を戻す', () => {
-    expect(read('src/renderer/components/PublishModal.tsx')).toContain("setError(o === 'busy' ? RENTAL_PUBLISH_BUSY : o === 'exited' ? RENTAL_PUBLISH_EXITED : RENTAL_PUBLISH_NOT_RUN)")
+    expect(read('src/renderer/components/PublishModal.tsx')).toContain("setError(o === 'busy' ? RENTAL_PUBLISH_BUSY : o === 'exited' ? RENTAL_PUBLISH_EXITED : o === 'unknown' ? RENTAL_PUBLISH_UNKNOWN : RENTAL_PUBLISH_NOT_RUN)")
   })
   it('main・preload・global.d.ts の3点が揃っている', () => {
     expect(read('src/main/ipc/term.ts')).toContain("ipcMain.handle('term:shellIdle', (_, id: number) => {\n    const t = terminals.get(id)\n    return t ? shellIsForeground(t.pid) : null\n  })")
@@ -173,5 +173,25 @@ describe('TerminalPanel の守り（検分2巡目）', () => {
     expect(s).toContain('let cancelled = false')
     expect(s).toContain('cancelled = true\n      resizeObserver.disconnect()')
     expect(s).toContain('if (cancelled) { void window.electronAPI.term.destroy(id); return }\n      termIdRef.current = id')
+  })
+})
+
+describe('公開の印（publish・P-178）', () => {
+  it('PublishModal は公開のコマンドを publish の印つきで送る・App は opts をそのまま issueTermExec へ渡す', () => {
+    expect(read('src/renderer/components/PublishModal.tsx')).toContain('const outcome = onRun(cmd, cdTo, { publish: true })')
+    const app = read('src/renderer/App.tsx')
+    expect(app).toContain('opts?: { server?: boolean; publish?: boolean }): Promise<TermExecOutcome>')
+    expect(app).toContain('const exec = issueTermExec(execSeqRef, cmd, cdTo, opts)')
+  })
+  it('TerminalPanel は exec の印を nextAfterExec へ運び、断りの帯の文へ渡す', () => {
+    const s = read('src/renderer/components/TerminalPanel.tsx')
+    expect(s).toContain('nextAfterExec(outcome, cdTo, cwdRef.current, shellCwdRef.current, exec.publish === true)')
+    expect(s).toContain('terminalNoticeOf({ exited, cd: cdHeld?.why ?? null, exec: execNotice, execForPublish })')
+  })
+  it('WorkflowBar の【試す】・Homebrew の導入には publish の印を付けない', () => {
+    const s = read('src/renderer/components/WorkflowBar.tsx')
+    expect(s).not.toContain('publish: true')
+    expect(s).toContain('onRunCmd(cmd, root, { server: true })')
+    expect(s).toContain("onRunCmd('brew install ' + runtimeBrewPkg[missingRuntime.runtime], null)")
   })
 })

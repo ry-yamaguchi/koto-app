@@ -113,7 +113,7 @@ function makeSdk(scripts: Script[]) {
 /** 1回の送信。resume は、画面（useAiChat）が chatStart へ渡した番号をそのまま使う。 */
 async function runTurn(scripts: Script[], opts: { switchViewedTo?: string } = {}) {
   ;(window as any).electronAPI.claude.chatStart = vi.fn(async (...args: unknown[]) => {
-    const turn = args[args.length - 1]
+    const turn = args[10] // 11番目が回の印（最後は標準指示）
     const resume = (args[5] as string | null) ?? null
     // 回の途中で別のプロジェクトへ切り替えた状態にする（いま見ているプロジェクトを覚える ref を書き換える）
     if (opts.switchViewedTo) for (const slot of rt.slots) if (slot && slot.current === PROJECT) slot.current = opts.switchViewedTo

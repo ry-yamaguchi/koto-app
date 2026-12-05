@@ -145,17 +145,28 @@ describe('createTermExecWaiters', () => {
   })
 })
 
+describe('issueTermExec の publish', () => {
+  it('publish が真のときだけ印が付き、server とは独立', () => {
+    const c = { current: 0 }
+    expect(issueTermExec(c, 'rsync', '/p', { publish: true }).publish).toBe(true)
+    expect('publish' in issueTermExec(c, 'x', '/p', { publish: false })).toBe(false)
+    expect('publish' in issueTermExec(c, 'x', '/p')).toBe(false)
+    const both = issueTermExec(c, 'x', '/p', { server: true, publish: true })
+    expect(both.server).toBe(true); expect(both.publish).toBe(true)
+  })
+})
+
 describe('issueTermExec の server と execDropsServer', () => {
   it('server は真のときだけ付く（偽・省略では付かない）', () => {
     const c = { current: 0 }
-    expect(issueTermExec(c, 'npm start', '/p', true).server).toBe(true)
-    expect('server' in issueTermExec(c, 'npm start', '/p', false)).toBe(false)
+    expect(issueTermExec(c, 'npm start', '/p', { server: true }).server).toBe(true)
+    expect('server' in issueTermExec(c, 'npm start', '/p', { server: false })).toBe(false)
     expect('server' in issueTermExec(c, 'npm start', '/p')).toBe(false)
   })
   it('sent かつ Ctrl+C でなく server でない回だけ真', () => {
     const c = { current: 0 }
     const other = issueTermExec(c, 'brew install php', null)
-    const server = issueTermExec(c, 'npm start', '/p', true)
+    const server = issueTermExec(c, 'npm start', '/p', { server: true })
     const stop = issueTermExec(c, '\x03', null)
     expect(execDropsServer(other, 'sent')).toBe(true)
     for (const o of ['busy', 'unknown', 'exited', 'superseded'] as const) expect(execDropsServer(other, o)).toBe(false)

@@ -229,7 +229,7 @@ describe('配線: 画面・保存経路がそれぞれ正しい判定を通し�
   it('Claude経路（agent.ts）の systemPrompt.append に nowContext を足す', () => {
     const s = read('src/main/claude/agent.ts')
     expect(s).toContain("import { nowContext } from '../../shared/chatTime'")
-    expect(s).toContain('`\\n\\n${nowContext()}`')
+    expect(s).toContain('    nowContext(),\n  ].filter(x => x !== \'\').join(')
   })
 
   it('ChatPanel.tsx が timelineMarks / bubbleTime を呼んでいる', () => {

@@ -81,6 +81,7 @@ const RENDERER_MARKS: Record<string, { count: number; why: string }> = {
   'src/renderer/components/ChatApp.tsx': { count: 2, why: 'コピーのボタンの ✓（押したあとの印）と、添付のボタン 📎（ボタンの名前）' },
   'src/renderer/components/ChatPanel.tsx': { count: 2, why: 'コピーのボタンの ✓（押したあとの印）と、添付のボタン 📎（ボタンの名前）' },
   'src/renderer/components/ModelSelect.tsx': { count: 1, why: 'モデルの選択肢の、選んでいるものの印（✓）' },
+  'src/renderer/components/StandardInstructionSelect.tsx': { count: 1, why: '標準指示の選択肢の、選んでいるものの印（✓）' },
   'src/renderer/components/Sidebar.tsx': { count: 2, why: 'プロジェクトの一覧の、開いているものの印（✓）' },
   'src/renderer/components/WorkflowBar.tsx': { count: 1, why: '公開先の選択肢の、選んでいるものの印（✓）' },
 }

@@ -54,3 +54,40 @@ describe('terminalNoticeOf', () => {
     })
   }
 })
+
+describe('terminalNoticeOf: 公開のコマンド（execForPublish・P-178）', () => {
+  const PUB_BUSY = '別のコマンドが実行中のため、公開していません。ターミナルで止めてから、再度「🚀 公開する」を押してください。'
+  const PUB_EXITED = 'ターミナルが終了しているため、公開していません。ターミナルを開き直してから、再度「🚀 公開する」を押してください。'
+  const PUB_UNK = 'ターミナルの状態を確認できなかったため、公開していません。再度「🚀 公開する」を押してください。'
+  const PUB_BUSY_BOTH = '別のコマンドが実行中のため、公開もフォルダの移動もしていません。止めてフォルダを移してから、再度「🚀 公開する」を押してください。'
+  const PUB_UNK_BOTH = 'ターミナルの状態を確認できなかったため、公開もフォルダの移動もしていません。フォルダを移してから、再度「🚀 公開する」を押してください。'
+  const pub = (cd: Cd, exec: Ex, exited = false) => terminalNoticeOf({ exited, cd, exec, execForPublish: true })
+
+  it('終了していて exec が断られた', () => {
+    expect(pub(null, 'exited')).toEqual({ text: PUB_EXITED, action: 'restart' })
+    expect(pub('busy', 'busy', true)).toEqual({ text: PUB_EXITED, action: 'restart' })
+  })
+  it('exec だけ busy／unknown', () => {
+    expect(pub(null, 'busy')).toEqual({ text: PUB_BUSY, action: 'stop' })
+    expect(pub(null, 'unknown')).toEqual({ text: PUB_UNK, action: null })
+  })
+  it('cd と exec が両方 busy／両方 unknown（片方だけ busy でも busy の文）', () => {
+    expect(pub('busy', 'busy')).toEqual({ text: PUB_BUSY_BOTH, action: 'stopAndMove' })
+    expect(pub('unknown', 'busy')).toEqual({ text: PUB_BUSY_BOTH, action: 'stopAndMove' })
+    expect(pub('unknown', 'unknown')).toEqual({ text: PUB_UNK_BOTH, action: 'move' })
+  })
+  it('cd が unsafe で exec が断られた → exec だけのときと同じ', () => {
+    expect(pub('unsafe', 'busy')).toEqual(pub(null, 'busy'))
+    expect(pub('unsafe', 'unknown')).toEqual(pub(null, 'unknown'))
+  })
+  it('cd だけ・断りなしは公開の印があっても今までどおり', () => {
+    expect(pub('busy', null)).toEqual(terminalNoticeOf({ exited: false, cd: 'busy', exec: null }))
+    expect(pub(null, null)).toBeNull()
+  })
+  it('公開でないとき（false・省略）の文は今と同じ', () => {
+    for (const cd of ['busy', 'unknown', 'unsafe', null] as Cd[]) for (const exec of ['busy', 'unknown', 'exited', null] as Ex[]) {
+      expect(terminalNoticeOf({ exited: false, cd, exec, execForPublish: false })).toEqual(terminalNoticeOf({ exited: false, cd, exec }))
+    }
+    expect(terminalNoticeOf({ exited: false, cd: null, exec: 'busy' })?.text).toBe('別のコマンドが実行中のため、実行していません。止めてから、再度実行してください。')
+  })
+})

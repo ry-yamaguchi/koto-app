@@ -31,6 +31,7 @@ import { useGreetingState } from '../hooks/useGreetingState'
 import { parseRagSettings, autoRagBlock, type RagSettings } from '../ragContext'
 import ModelSelect from './ModelSelect'
 import BrainToggle from './BrainToggle'
+import StandardInstructionSelect from './StandardInstructionSelect'
 import ChatKeyMissing from './ChatKeyMissing'
 import { isChatUsable } from '../claudeMode'
 import { loadConversationView, loadConversationChecked, makeConvClient, convClientOf, opRouteOf, applyOpToConversation, type Op } from '../chatConvClient'
@@ -442,6 +443,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
   // 表示はフラットな messages 配列へ反映する。
   const chat = useAiChat({
     apiKey,
+    standardInstructionScope: 'project',
     model,
     models,
     // 25: ファイルを数個読んで直して確認する、という普通の作業でも 5 では即座に使い切っていたため
@@ -871,68 +873,75 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-line flex-none">
-        <div className="flex items-center gap-2">
-          <span className="flex items-center gap-1 text-xs font-semibold sakura-gradient-text"><SakuraLogo size={13} />AI Chat</span>
+      <div className="flex flex-col gap-1.5 px-3 py-2 border-b border-line flex-none">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="flex items-center gap-1 text-xs font-semibold sakura-gradient-text flex-none"><SakuraLogo size={13} />AI Chat</span>
+          <div className="flex flex-wrap items-center justify-end gap-2 min-w-0">
+            {/* 🗂 手動で区切る（2026-08-20 Ryosuke 要望）。自動は約47往復を超えないと働かないので、
+                ほとんどの人は一度も見ない。押しても意味が無いうちは出さない（掟5）。
+                Claude頭脳モードでは Koto から履歴を送らないので、まとめても使い道が無い＝出さない。 */}
+            {!claudeActive && canCompactNow(messages) && (
+              <button
+                onClick={() => void chat.compactNow()}
+                disabled={isLoading}
+                className="text-[11px] text-ink-secondary hover:text-ink border border-line rounded-md px-1.5 py-0.5 whitespace-nowrap disabled:opacity-50"
+                title="やり取りをまとめて、AIに渡す量を減らします。直近3往復と会話は残ります。"
+              >🗂 まとめる</button>
+            )}
+            <button
+              onClick={() => {
+                // 🗂 まとめは「AIの発言」ではないので、そう見えないように書き出す。
+                const text = messages.filter(m => !m.hidden)
+                  .map(m => m.summary
+                    ? `${COMPACT_NOTE}\n${m.content}`
+                    : `${m.role === 'user' ? '🧑 あなた' : 'AI'}:\n${m.content}`).join('\n\n')
+                navigator.clipboard.writeText(text)
+              }}
+              className="text-xs text-ink-muted hover:text-ink"
+              title="会話全体をコピー"
+            >📋</button>
+            <button
+              onClick={async () => {
+                if (messages.filter(m => !m.hidden).length === 0) return
+                await runClearConversation(
+                  '元に戻せません。',
+                  {
+                    confirm: (body) => confirm({ title: '会話をすべて削除します', body, ...(projectDir ? { target: { label: 'プロジェクト', name: projectNameOf(projectDir) } } : {}), confirmLabel: '削除する', danger: true }),
+                    // 画面の会話を消すとき、Claude の覚えた会話の番号も忘れる（確定したときだけ。キャンセルでは呼ばれない）
+                    clear: clearConversationAction({
+                      clearMessages: () => applyOp({ kind: 'replaceAll', messages: [] }),
+                      forgetClaudeSession: chat.forgetClaudeSession,
+                    }),
+                  },
+                )
+              }}
+              className="text-xs text-ink-muted hover:text-ink"
+              title="会話をクリア"
+            >🗑</button>
+            <button
+              onClick={onOpenCredentials}
+              className="text-xs text-ink-muted hover:text-ink"
+              title="認証情報（APIキー）"
+            >🔑</button>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 min-w-0">
           {/* C2c: Claudeモードのときは AI Engine のモデル一覧の代わりに Claudeモデル一覧（ライブ取得）を選ばせる。 */}
           <ModelSelect
             models={claudeActive ? claudeModels : models}
             value={claudeActive ? claudeModelId : model}
             onChange={id => { ai.selectModel(id); if (!claudeActive) setRoutedModel(null) }}
-            buttonClassName="flex items-center gap-1 max-w-[12rem] text-xs bg-elevated border border-line rounded-md px-1.5 py-0.5 text-ink hover:border-sakura cursor-pointer transition-colors"
+            buttonClassName="flex items-center gap-1 max-w-[min(12rem,100%)] text-xs bg-elevated border border-line rounded-md px-1.5 py-0.5 text-ink hover:border-sakura cursor-pointer transition-colors"
             defaultId={claudeActive ? undefined : DEFAULT_MODEL}
           />
           {/* 使う AI の切替（2026-07-29 ユーザー要望）。右下のステータスバーと同じ BrainToggle を
               モデル選択の横にも置く。切り替えるのは、このプロジェクトの記憶だけ。 */}
           <BrainToggle apiKey={apiKey} projectDir={projectDir ?? null} compact />
-        </div>
-        <div className="flex items-center gap-2">
-          {/* 🗂 手動で区切る（2026-08-20 Ryosuke 要望）。自動は約47往復を超えないと働かないので、
-              ほとんどの人は一度も見ない。押しても意味が無いうちは出さない（掟5）。
-              Claude頭脳モードでは Koto から履歴を送らないので、まとめても使い道が無い＝出さない。 */}
-          {!claudeActive && canCompactNow(messages) && (
-            <button
-              onClick={() => void chat.compactNow()}
-              disabled={isLoading}
-              className="text-[11px] text-ink-secondary hover:text-ink border border-line rounded-md px-1.5 py-0.5 whitespace-nowrap disabled:opacity-50"
-              title="やり取りをまとめて、AIに渡す量を減らします。直近3往復と会話は残ります。"
-            >🗂 まとめる</button>
-          )}
-          <button
-            onClick={() => {
-              // 🗂 まとめは「AIの発言」ではないので、そう見えないように書き出す。
-              const text = messages.filter(m => !m.hidden)
-                .map(m => m.summary
-                  ? `${COMPACT_NOTE}\n${m.content}`
-                  : `${m.role === 'user' ? '🧑 あなた' : 'AI'}:\n${m.content}`).join('\n\n')
-              navigator.clipboard.writeText(text)
-            }}
-            className="text-xs text-ink-muted hover:text-ink"
-            title="会話全体をコピー"
-          >📋</button>
-          <button
-            onClick={async () => {
-              if (messages.filter(m => !m.hidden).length === 0) return
-              await runClearConversation(
-                '元に戻せません。',
-                {
-                  confirm: (body) => confirm({ title: '会話をすべて削除します', body, ...(projectDir ? { target: { label: 'プロジェクト', name: projectNameOf(projectDir) } } : {}), confirmLabel: '削除する', danger: true }),
-                  // 画面の会話を消すとき、Claude の覚えた会話の番号も忘れる（確定したときだけ。キャンセルでは呼ばれない）
-                  clear: clearConversationAction({
-                    clearMessages: () => applyOp({ kind: 'replaceAll', messages: [] }),
-                    forgetClaudeSession: chat.forgetClaudeSession,
-                  }),
-                },
-              )
-            }}
-            className="text-xs text-ink-muted hover:text-ink"
-            title="会話をクリア"
-          >🗑</button>
-          <button
-            onClick={onOpenCredentials}
-            className="text-xs text-ink-muted hover:text-ink"
-            title="認証情報（APIキー）"
-          >🔑</button>
+          {/* 標準指示の選び。選ぶのは、このプロジェクトの記憶だけ（設定の既定は変えない）。 */}
+          <StandardInstructionSelect
+            scope={{ kind: 'project', dir: projectDir ?? null }}
+            buttonClassName="flex items-center gap-1 max-w-[min(9rem,100%)] text-xs bg-elevated border border-line rounded-md px-1.5 py-0.5 text-ink hover:border-sakura cursor-pointer transition-colors"
+          />
         </div>
       </div>
 

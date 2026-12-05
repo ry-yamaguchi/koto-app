@@ -251,15 +251,20 @@ describe('createSerialQueue', () => {
 
 describe('nextAfterExec（exec の結果から次の状態）', () => {
   const cases: Array<[string, Parameters<typeof nextAfterExec>, ReturnType<typeof nextAfterExec>]> = [
-    ['sent・cdTo が今の cwd → 覚えてフォルダの帯も下ろす', ['sent', '/new', '/new', '/old'], { shellCwd: '/new', clearCdHeld: true, execNotice: null }],
-    ['sent・cdTo が cwd と無関係 → 覚えるが帯は下ろさない', ['sent', '/other', '/new', '/old'], { shellCwd: '/other', clearCdHeld: false, execNotice: null }],
-    ['sent・cdTo なし（Ctrl+C など）→ そのまま', ['sent', null, '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: null }],
-    ['busy → 帯だけ', ['busy', '/new', '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: 'busy' }],
-    ['unknown → 帯だけ', ['unknown', '/new', '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: 'unknown' }],
-    ['exited → 終了の帯に実行していない旨を添える', ['exited', '/new', '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: 'exited' }],
-    ['sent・cdTo が cwd の下（public/）でもフォルダの帯を下ろす', ['sent', '/new/public', '/new', '/old'], { shellCwd: '/new/public', clearCdHeld: true, execNotice: null }],
-    ['sent・cwd が null なら下ろさない', ['sent', '/new', null, '/old'], { shellCwd: '/new', clearCdHeld: false, execNotice: null }],
-    ['superseded → 変えない', ['superseded', '/new', '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: undefined }],
+    ['sent・cdTo が今の cwd → 覚えてフォルダの帯も下ろす', ['sent', '/new', '/new', '/old'], { shellCwd: '/new', clearCdHeld: true, execNotice: null, execForPublish: false }],
+    ['sent・cdTo が cwd と無関係 → 覚えるが帯は下ろさない', ['sent', '/other', '/new', '/old'], { shellCwd: '/other', clearCdHeld: false, execNotice: null, execForPublish: false }],
+    ['sent・cdTo なし（Ctrl+C など）→ そのまま', ['sent', null, '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: null, execForPublish: false }],
+    ['busy → 帯だけ', ['busy', '/new', '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: 'busy', execForPublish: false }],
+    ['unknown → 帯だけ', ['unknown', '/new', '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: 'unknown', execForPublish: false }],
+    ['exited → 終了の帯に実行していない旨を添える', ['exited', '/new', '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: 'exited', execForPublish: false }],
+    ['sent・cdTo が cwd の下（public/）でもフォルダの帯を下ろす', ['sent', '/new/public', '/new', '/old'], { shellCwd: '/new/public', clearCdHeld: true, execNotice: null, execForPublish: false }],
+    ['sent・cwd が null なら下ろさない', ['sent', '/new', null, '/old'], { shellCwd: '/new', clearCdHeld: false, execNotice: null, execForPublish: false }],
+    ['superseded → 変えない', ['superseded', '/new', '/new', '/old'], { shellCwd: '/old', clearCdHeld: false, execNotice: undefined, execForPublish: false }],
+    ['publish の busy → 断りに公開の印を運ぶ', ['busy', '/new', '/new', '/old', true], { shellCwd: '/old', clearCdHeld: false, execNotice: 'busy', execForPublish: true }],
+    ['publish の unknown → 印を運ぶ', ['unknown', '/new', '/new', '/old', true], { shellCwd: '/old', clearCdHeld: false, execNotice: 'unknown', execForPublish: true }],
+    ['publish の exited → 印を運ぶ', ['exited', '/new', '/new', '/old', true], { shellCwd: '/old', clearCdHeld: false, execNotice: 'exited', execForPublish: true }],
+    ['publish の sent → 断りが無いので印は false', ['sent', '/new', '/new', '/old', true], { shellCwd: '/new', clearCdHeld: true, execNotice: null, execForPublish: false }],
+    ['publish の superseded → 変えない', ['superseded', '/new', '/new', '/old', true], { shellCwd: '/old', clearCdHeld: false, execNotice: undefined, execForPublish: false }],
   ]
   for (const [name, args, want] of cases) it(name, () => expect(nextAfterExec(...args)).toEqual(want))
 })
@@ -406,5 +411,13 @@ describe('inputDropsServer', () => {
     expect(inputDropsServer('\x1ba')).toBe(false)
     expect(inputDropsServer('\x1a')).toBe(false)
     expect(inputDropsServer('\x1b\r')).toBe(true)
+  })
+})
+
+import { RENTAL_PUBLISH_FAILED, RENTAL_PUBLISH_UNKNOWN } from '../src/renderer/termSend'
+describe('公開の文（P-177）', () => {
+  it('失敗・確認できなかったの文は「再度「🚀 公開する」を押してください。」で終わる', () => {
+    expect(RENTAL_PUBLISH_FAILED).toBe('公開できませんでした。ターミナルの表示を確認してから、再度「🚀 公開する」を押してください。')
+    expect(RENTAL_PUBLISH_UNKNOWN).toBe('ターミナルの状態を確認できなかったため、公開していません。再度「🚀 公開する」を押してください。')
   })
 })

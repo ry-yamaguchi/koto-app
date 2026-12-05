@@ -89,7 +89,7 @@ export default function ModelSelect({ models, value, onChange, buttonClassName, 
   const listTip = hoverId ? pickerTooltip(hoverId) : null
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative min-w-0 shrink" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen(v => !v)}

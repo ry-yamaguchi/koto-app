@@ -152,10 +152,13 @@ describe('システムプロンプトへの組み込み', () => {
     // 三項演算子の外＝常にセットされるプロパティになっている形。UNTRUSTED_RULE（境界ガード）に
     // 加えて、末尾へ nowContext()（現在日時・Claude 経路にも AI へ今日を渡す）を常に足す。
     // オブジェクトリテラルの物理行区切りは実際の改行、テンプレート内の `\n\n` はソース中の2文字（\\n）。
+    // append は systemPromptAppend が組む（標準指示の塊・Koto の決まり・SECURE_WRITING_RULE・nowContext() の順）。
     expect(src).toContain(
       "systemPrompt: {\n      type: 'preset',\n      preset: 'claude_code',\n      " +
-      "append: (ideTools.delegationGuidance ? `${UNTRUSTED_RULE}\\n\\n${DELEGATION_GUIDANCE}` : UNTRUSTED_RULE) + `\\n\\n${SECURE_WRITING_RULE}` + `\\n\\n${nowContext()}`,\n      snapshot: false,\n    },"
+      "// 標準指示の塊を先頭（Koto の決まりより前）に置く。塊が空なら今までと同じ文字列になる。\n      " +
+      "append: systemPromptAppend(params.standardInstruction, !!ideTools.delegationGuidance),\n      snapshot: false,\n    },"
     )
+    expect(src).toContain("delegationGuidance ? `${UNTRUSTED_RULE}\\n\\n${DELEGATION_GUIDANCE}` : UNTRUSTED_RULE,\n    SECURE_WRITING_RULE,\n    nowContext(),\n  ].filter(x => x !== '').join('\\n\\n')")
     // 旧形（aiEngineKey が無いと systemPrompt 自体が付かない形）へ戻っていない
     expect(src).not.toContain(
       "...(aiEngineKey ? { systemPrompt: { type: 'preset', preset: 'claude_code', append: DELEGATION_GUIDANCE } } : {}),"

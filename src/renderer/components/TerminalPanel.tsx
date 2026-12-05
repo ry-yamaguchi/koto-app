@@ -75,6 +75,8 @@ export default function TerminalPanel({ theme, cwd, exec, onExecHandled, onResta
   onServerLostRef.current = onServerLost
   const [cdHeld, setCdHeld] = useState<{ dir: string; why: 'busy' | 'unknown' | 'unsafe' } | null>(null)
   const [execNotice, setExecNotice] = useState<'busy' | 'unknown' | 'exited' | null>(null)
+  // execNotice が公開のコマンドを断った結果か（帯の文を公開のものにする・P-178）
+  const [execForPublish, setExecForPublish] = useState(false)
   const [exited, setExited] = useState(false)
   const exitedRef = useRef(false)
   const [moving, setMoving] = useState(false)
@@ -121,10 +123,10 @@ export default function TerminalPanel({ theme, cwd, exec, onExecHandled, onResta
     void (exec.cmd === '\x03' ? send() : queueRef.current.run(send)).then(outcome => {
       if (pendingExecRef.current === seq) pendingExecRef.current = null
       if (mountedRef.current) {
-        const next = nextAfterExec(outcome, cdTo, cwdRef.current, shellCwdRef.current)
+        const next = nextAfterExec(outcome, cdTo, cwdRef.current, shellCwdRef.current, exec.publish === true)
         shellCwdRef.current = next.shellCwd
         if (next.clearCdHeld) setCdHeld(null)
-        if (next.execNotice !== undefined) setExecNotice(next.execNotice)
+        if (next.execNotice !== undefined) { setExecNotice(next.execNotice); setExecForPublish(next.execForPublish) }
       }
       // 外れたパネルからでも App の state を増やすのは無害なので、mountedRef に関わらず知らせる
       if (execDropsServer(exec, outcome)) onServerLostRef.current?.()
@@ -250,7 +252,7 @@ export default function TerminalPanel({ theme, cwd, exec, onExecHandled, onResta
     }
   }, [])
 
-  const notice = terminalNoticeOf({ exited, cd: cdHeld?.why ?? null, exec: execNotice })
+  const notice = terminalNoticeOf({ exited, cd: cdHeld?.why ?? null, exec: execNotice, execForPublish })
 
   // 帯のボタン。何をするかは terminalNoticeOf の action で決まる
   const onNoticeAction = async (action: NonNullable<typeof notice>['action']) => {

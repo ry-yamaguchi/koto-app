@@ -14,6 +14,7 @@ import TitleBar, { AppMode } from './components/TitleBar'
 import OfflineBanner from './components/OfflineBanner'
 import NewProjectModal from './components/NewProjectModal'
 import SettingsModal from './components/SettingsModal'
+import { subscribeSettingsRequest } from './settingsRequest'
 import CredentialsModal, { getAiEngineKeyInfo } from './components/CredentialsModal'
 import OnboardingModal from './components/OnboardingModal'
 import KnowledgeModal from './components/KnowledgeModal'
@@ -98,6 +99,8 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false)
   // 「更新を確認…」メニューの依頼の回数（nonce）。真偽値だと2回目以降が効かないので数で渡す。0 は依頼なし（閉じるときに戻す）。
   const [updateRequest, setUpdateRequest] = useState(0)
+  // 「指示を編集…」（チャット欄の上のメニュー）の依頼の回数。updateRequest と同じ形。
+  const [standardInstructionRequest, setStandardInstructionRequest] = useState(0)
   const [showCredentials, setShowCredentials] = useState(false)
   const [showPublish, setShowPublish] = useState(false)
   // 「表示 → 公開したもの一覧…」（メニューから開く。プロジェクト未オープンでも見られる）
@@ -119,9 +122,9 @@ export default function App() {
   const [execWaiters] = useState(createTermExecWaiters)
   // cdTo は、コマンドが走る先のフォルダ（送れたらシェルがそこにいると覚える）。無ければ null（必ず明示する）
   // opts.server は【試す】のサーバーのコマンドだけに付ける（送れたら「⏹ サーバー停止」の印を立てる側）
-  const runInTerminal = useCallback((cmd: string, cdTo: string | null, opts?: { server?: boolean }): Promise<TermExecOutcome> => {
+  const runInTerminal = useCallback((cmd: string, cdTo: string | null, opts?: { server?: boolean; publish?: boolean }): Promise<TermExecOutcome> => {
     setShowTerminal(true)
-    const exec = issueTermExec(execSeqRef, cmd, cdTo, opts?.server)
+    const exec = issueTermExec(execSeqRef, cmd, cdTo, opts)
     setTermExec(exec)
     return execWaiters.wait(exec.seq)
   }, [execWaiters])
@@ -242,6 +245,14 @@ export default function App() {
     return window.electronAPI.app.onCheckUpdate(() => {
       setShowSettings(true)
       setUpdateRequest(n => n + 1)
+    })
+  }, [])
+  // チャット欄の上の「指示を編集…」から、設定の窓を開いて「標準指示」の節へ送る（settingsRequest.ts）。
+  useEffect(() => {
+    return subscribeSettingsRequest(section => {
+      if (section !== 'standard-instruction') return
+      setShowSettings(true)
+      setStandardInstructionRequest(n => n + 1)
     })
   }, [])
   const [sakuraApiKey, setSakuraApiKey] = useState('')
@@ -855,7 +866,7 @@ export default function App() {
 
       {mode === 'ide' && <StatusBar activeFile={activeFileObj} meta={projectMeta} apiKey={sakuraApiKey} projectDir={currentDir} />}
 
-      {showSettings && <SettingsModal apiKey={sakuraApiKey} updateRequest={updateRequest} onClose={() => { setShowSettings(false); setUpdateRequest(0) }} onOpenCredentials={() => setShowCredentials(true)} />}
+      {showSettings && <SettingsModal apiKey={sakuraApiKey} updateRequest={updateRequest} standardInstructionRequest={standardInstructionRequest} onClose={() => { setShowSettings(false); setUpdateRequest(0); setStandardInstructionRequest(0) }} onOpenCredentials={() => setShowCredentials(true)} />}
 
       {showPublish && currentDir && (
         <PublishModal projectDir={currentDir} apiKey={sakuraApiKey} onClose={() => setShowPublish(false)} onRun={runInTerminal} onOpenCredentials={() => setShowCredentials(true)} onOpenPublishedList={openPublishedList} />

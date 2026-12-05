@@ -227,7 +227,7 @@ describe('A3. Claude の失敗: 書き主は画面側。印は失敗の吹き出
   async function sendWithClaudeError(message: string, apiKey: string) {
     rt.claudeToken = 'sk-ant-test-key'
     const chatStart = vi.fn(async (...args: unknown[]) => {
-      const turn = args[args.length - 1]
+      const turn = args[10] // 11番目が回の印（最後は標準指示）
       setTimeout(() => { streamListener?.({ kind: 'error', message, turn }) }, 0)
       return { ok: true }
     })
@@ -280,7 +280,7 @@ describe('A4. 書き換えの行き先は送信した瞬間のもの（切り替
     const toA: ChatEvent<ChatMessage>[] = []
     const toB: ChatEvent<ChatMessage>[] = []
     ;(window as any).electronAPI.claude.chatStart = vi.fn(async (...args: unknown[]) => {
-      const turn = args[args.length - 1]
+      const turn = args[10] // 11番目が回の印（最後は標準指示）
       setTimeout(() => {
         render({ toolsProjectDir: '/work/koto-project-b', convDir: '/work/koto-project-b', onMessageEvent: ev => { toB.push(ev) } })
         streamListener?.({ kind: 'error', message: 'Claude が正常に動きませんでした (test)', turn })

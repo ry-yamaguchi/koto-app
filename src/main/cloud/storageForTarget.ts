@@ -21,8 +21,9 @@ import path from 'path'
 import type { CloudCredentials } from './auth'
 import { loadCredentials } from './auth'
 import { createStorageAdapter } from './storageAdapter'
-import { missingBucketVerdict } from './missingBucket'
-import { bucketPresenceOf, bucketMissingMessage } from './bucketPresence'
+import { missingBucketStop } from './missingBucket'
+import { makeBucketProbe } from './storageProbe'
+import { bucketPresenceOf } from './bucketPresence'
 import { teardownStorage, placementsHaveTwinRisk, recordedKeyRisk, keyKeptWarning, KEY_KEPT_CONFIRMED_WARNING, type StorageTeardownClientLike } from './storageTeardown'
 import { mustKeepDataOf, parseShownPlacements, selectShown, skippedBucketsMessage, uniqueBuckets } from './storageSelection'
 import { validateSpec } from './spec'
@@ -78,6 +79,28 @@ export function keepMarkerFailedNote(): string {
   return '保存場所を使用中と示すファイル（.koto-keep）を置けませんでした。再度公開すると置き直します。'
 }
 
+const STORAGE_KEY_MISSING_MESSAGE = 'さくらのクラウドのAPIキーが未登録のため、保存場所の設定を渡せません。「認証情報」で登録してください。'
+
+/**
+ * 外へ何かを送る前の、保存場所の有無の確かめ（HANAMII の公開が使う）。**鍵は作らない**（一時キーも発行しない）。
+ * 止めるのは、キーが無い回と、保存場所が無いと確かめられて止める判断（missingBucketVerdict）の回だけ。
+ * それ以外（present・unknown・利用開始前・続ける・同意済みの保存場所なし）は stop: false で、あとの issueStorageEnvFor が今までどおり確かめる。
+ */
+export async function storageStopBeforeSend(opts: { projectDir: string }): Promise<{ stop: false } | { stop: true; message: string }> {
+  try {
+    const spec = readSpec(opts.projectDir)
+    const bucket = spec ? consentedBuckets(spec.persistence?.objectStorage)[0] : undefined
+    if (!spec || !bucket) return { stop: false }
+    const creds = loadCredentials()
+    if (!creds) return { stop: true, message: STORAGE_KEY_MISSING_MESSAGE }
+    const presence = await bucketPresenceOf(await makeBucketProbe(creds), bucket.bucket)
+    if (presence.state !== 'missing') return { stop: false }
+    return missingBucketStop(opts.projectDir, bucket.bucket)
+  } catch {
+    return { stop: false }
+  }
+}
+
 /**
  * この公開先で使う保存場所の鍵を発行し、渡す環境変数を作る。
  *
@@ -100,10 +123,7 @@ export async function issueStorageEnvFor(opts: {
     }
     const creds = loadCredentials()
     if (!creds) {
-      return {
-        ok: false, reason: 'error',
-        message: 'さくらのクラウドのAPIキーが未登録のため、保存場所の設定を渡せません。「認証情報」で登録してください。',
-      }
+      return { ok: false, reason: 'error', message: STORAGE_KEY_MISSING_MESSAGE }
     }
     const storage = await createStorageAdapter(creds)
     try {
@@ -114,8 +134,9 @@ export async function issueStorageEnvFor(opts: {
       const presence = await bucketPresenceOf(storage, bucket.bucket)
       if (presence.state === 'missing') {
         // 止めるか続けるか（koto-data を使わないアプリは保存場所なしで続ける）は missingBucketVerdict の1か所
-        if (missingBucketVerdict(opts.projectDir) === 'continue') return { ok: false, reason: 'none', message: '保存場所が用意されていません。' }
-        return { ok: false, reason: 'error', message: bucketMissingMessage(bucket.bucket), bucketMissing: true }
+        const stop = missingBucketStop(opts.projectDir, bucket.bucket)
+        if (!stop.stop) return { ok: false, reason: 'none', message: '保存場所が用意されていません。' }
+        return { ok: false, reason: 'error', message: stop.message, bucketMissing: true }
       }
       const issued = await storage.issueKey(bucket.bucket, permissionNameFor(spec.name, opts.target))
       const publicVars = storageEnvVars({

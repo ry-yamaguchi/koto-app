@@ -49,6 +49,7 @@ import { useSpecRefreshOnStorage } from './apprun/useSpecRefreshOnStorage'
 import { trashUnusedImages } from '../unusedImagesTrash'
 import { resolvePublishRoot } from '../publishRootRenderer'
 import { applyNeedsConfirm } from '../applyConfirm'
+import { planShownWith } from '../planShown'
 import ErrorBand from './ErrorBand'
 import StatusIcon from './ui/StatusIcon'
 
@@ -402,6 +403,9 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
   const [plan, setPlan] = useState<CloudPlan | null>(null)
   const [planning, setPlanning] = useState(false)
   const [planError, setPlanError] = useState('')
+  // 「🚀 公開する」を押したが、事前チェックで止めた・計画を取れなかったとき立つ（ボタンの近くに1文と「手順3 を見る」を出す。P-180）
+  const [applyStopped, setApplyStopped] = useState(false)
+  const step3Ref = useRef<HTMLElement | null>(null)
 
   // ── 操作（apply / teardown） ──
   const [confirm, setConfirm] = useState<Confirm>(null)
@@ -441,6 +445,8 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
    */
   const [preflight, setPreflight] = useState<Awaited<ReturnType<Window['electronAPI']['cloud']['preflight']>> | null>(null)
   const [checking, setChecking] = useState(false)
+  // 1文は、手順3 に赤い表示が残っているときだけ出す（選び直し・読み直しで赤い表示が消えたら文も消す・P-180）
+  const showApplyStopped = applyStopped && (!!planError || preflight?.canPublish === false)
 
   // 保存場所が変わった知らせ（用意した `sakura:storage-prepared`・破棄が済んだ `sakura-meta-changed`）で、
   // 保存場所の写し（placements）と env.json の persistence を読み直す（P-159。節は apprun/useSpecRefreshOnStorage.ts）。
@@ -489,6 +495,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
   }
 
   const runPreflight = async () => {
+    setApplyStopped(false)
     setChecking(true)
     setPreflight(null)
     // 一覧（unusedFiles）は、この確かめの時点の公開の根からの名前。移す側が同じ根を使えるよう控える（P-137）
@@ -714,7 +721,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
   // マウント時／プロジェクト切替時に状態を初期化して読み込む
   useEffect(() => {
     setConn('idle'); setConnMsg('')
-    setPlan(null); setPlanError('')
+    setPlan(null); setPlanError(''); setApplyStopped(false)
     setConfirm(null); setOpResult(null); setEarlierResults([])
     setProgress(null)
     setAppUrl(null)
@@ -954,10 +961,12 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
   // ng（確実に失敗する）が分からなかった。「押す → 数分待つ → 分からないエラー」を防ぐため、
   // 押した瞬間にここで確認する。止めるかどうかの判断は shouldBlockPublish（純関数・
   // src/renderer/publishGate.ts）に切り出してあり、ここでは呼ぶだけにする（掟10）。
-  // 止まったときは、手順3の結果表示（親切カード・fixボタン）がそのまま案内を担う——
-  // ここで新しいエラー表示は作らない。
+  // 止まったときの理由は、手順3の結果表示（親切カード・fixボタン）が担う。
+  // ボタンの近くには、止めたことの1文と「手順3 を見る」だけを出す（applyStopped）。
+  // 理由をここでも言い直さない（同じ事実を2回言わない＝掟5の2）。
   const startApply = async () => {
     clearResults()
+    setApplyStopped(false)
     setPlanning(true); setPlanError(''); setPlan(null)
     setProgress('公開前に確認しています…')
     try {
@@ -966,20 +975,23 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
       catch (e: any) { pf = { ok: false, canPublish: true, summary: '確認できませんでした', checks: [], message: failureText(e, { readOnly: true }) } }
       setPreflight(pf)
       setProgress(null)
-      if (shouldBlockPublish(pf).block) return
+      if (shouldBlockPublish(pf).block) { setApplyStopped(true); return }
 
       const r = await window.electronAPI.cloud.plan(projectDir)
       if (r.ok) {
         setPlan(r.plan)
         // 確認は「増える・消える」ときだけ（判断は applyConfirm.ts の applyNeedsConfirm の1か所）
         const needsConfirm = applyNeedsConfirm(r.plan)
-        if (needsConfirm) setConfirm({ kind: 'apply', plan: r.plan })
+        // 窓の文だけ、事前チェックが確かめたこと（保存場所なしで公開）に合わせる。確認が要るかは差し替える前の計画で決めた
+        if (needsConfirm) setConfirm({ kind: 'apply', plan: planShownWith(r.plan, pf) ?? r.plan })
         else await doApply()
       } else {
         setPlanError(r.errors.join(' / '))
+        setApplyStopped(true)
       }
     } catch (e: any) {
       setPlanError(failureText(e, { readOnly: true }))
+      setApplyStopped(true)
     } finally { setProgress(null); setPlanning(false) }
   }
 
@@ -1532,7 +1544,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
       </details>
 
       {/* 手順3 事前チェック（実行前の差分プレビュー＝plan/dry-run） */}
-      <section className="rounded-xl border border-line bg-surface p-4 space-y-3">
+      <section ref={step3Ref} className="rounded-xl border border-line bg-surface p-4 space-y-3">
         <div className="flex items-center justify-between">
           <p className="text-sm font-semibold text-ink">手順3 事前チェック</p>
           {/* 「公開できるか確かめる」「何が作られるか確認」の2ボタンを1つに統合（判断5・
@@ -1654,7 +1666,7 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
         {planError && (
           <ErrorBand text={planError} className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2 leading-relaxed break-all" />
         )}
-        {plan && <PlanView plan={plan} />}
+        {plan && <PlanView plan={planShownWith(plan, preflight) ?? plan} />}
       </section>
 
       {/* 手順4 セキュリティチェック（事前チェックの次・2026-08-21 Ryosuke 指定。番号は2026-09-04 付番） */}
@@ -1713,6 +1725,15 @@ export default function AppRunPanel({ apiKey, projectDir, onOpenCredentials, vis
             className="bg-overlay text-brand-red border border-brand-red/50 rounded-lg px-4 py-2 text-sm font-semibold hover:bg-brand-red/10 disabled:opacity-40"
           >🗑 破棄する（削除）</button>
         </div>
+        {showApplyStopped && (
+          <div className="rounded-lg border border-line bg-overlay px-3 py-2 flex items-center gap-3 flex-wrap">
+            <p className="text-xs text-ink leading-relaxed">公開していません。</p>
+            <button
+              onClick={() => step3Ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              className="text-xs text-sakura hover:underline"
+            >手順3 を見る</button>
+          </div>
+        )}
         {/* D-13 F（2026-09-16）: 公開する**前に**読める位置（保存場所の注意のすぐ下・公開ボタンの近く）に、
             データが残らないことを出す。文言は専有型の手順8と同じ関数から出し、複製しない（掟10）。
             体裁は専有型の手順8と同じ（本文と同じ大きさ・太字。いちばん取り返しがつかない注意を、

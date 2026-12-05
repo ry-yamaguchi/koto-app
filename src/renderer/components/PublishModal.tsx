@@ -5,7 +5,7 @@ import Modal from '../ui/Modal'
 import { canForgetRow, PUBLISH_TARGET_CONSOLE, PUBLISH_TARGET_LABEL, buildPublishStatusRows, isStale, formatPublishedAt, parseApprunLegacy, judgePendingPublish, pendingPublishMessage, latestPublishedTarget, isKnownPublishTarget, type PendingPublish, type PublishTargetKind } from '../publishStatus'
 import { mergeProjectMetaThenLoad, forgetPublishTargetThenLoad, dismissInterruptedPublish, loadPublishSnapshot, rentalDestinationPatch, type PublishSnapshot } from '../projectMeta'
 import type { TermExecOutcome } from '../termExec'
-import { RENTAL_PUBLISH_BUSY, RENTAL_PUBLISH_EXITED, RENTAL_PUBLISH_NOT_RUN, RENTAL_PUBLISH_UNSAFE_PATH } from '../termSend'
+import { RENTAL_PUBLISH_BUSY, RENTAL_PUBLISH_EXITED, RENTAL_PUBLISH_NOT_RUN, RENTAL_PUBLISH_UNSAFE_PATH, RENTAL_PUBLISH_FAILED, RENTAL_PUBLISH_UNKNOWN } from '../termSend'
 import { armRentalPublishDone, buildRentalPublishCommand } from '../rentalPublish'
 import SecurityCheckSection from './SecurityCheckSection'
 import UnusedFilesSection from './UnusedFilesSection'
@@ -78,7 +78,7 @@ interface Props {
   projectDir: string
   apiKey: string // 公開前セキュリティチェック（AIレビュー）に使用
   onClose: () => void
-  onRun: (cmd: string, cdTo: string | null) => Promise<TermExecOutcome>
+  onRun: (cmd: string, cdTo: string | null, opts?: { server?: boolean; publish?: boolean }) => Promise<TermExecOutcome>
   onOpenCredentials: () => void
   /** 「📡 公開したもの一覧」（全プロジェクト横断）を開く。メニュー「表示」からも開ける同じ画面。 */
   onOpenPublishedList?: () => void
@@ -151,6 +151,11 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
   const [missingTool, setMissingTool] = useState<'rsync' | null>(null)
   const [copied, setCopied] = useState(false)
   const [running, setRunning] = useState(false)
+  // レンタルサーバ: 送り終えた合図（done）を受けたか。待っている間は「サイトを開く」を出さない（P-177）
+  const [rentalDone, setRentalDone] = useState(false)
+  // 合図の購読の解除。窓を閉じたとき（unmount）と次の公開のときに必ず呼ぶ
+  const unwatchRentalRef = useRef<(() => void) | null>(null)
+  useEffect(() => () => { unwatchRentalRef.current?.(); unwatchRentalRef.current = null }, [])
   const [busy, setBusy] = useState(false)
   // 公開状況一覧（【公開】冒頭の「このプロジェクトの公開状況」ボックス用）。プロジェクトの最終変更時刻は1回だけ取得する。
   const [latestChangeAt, setLatestChangeAt] = useState<string | null>(null)
@@ -163,13 +168,13 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
     // 「Koto が用意します」と約束しているので、公開の直前にも約束を果たす。
     // **既にあれば触らないので、何度押しても安全。**
     try { await window.electronAPI.storage.ensureLayer(projectDir) } catch { /* 置けなくても公開は続ける */ }
-    const outcome = onRun(cmd, cdTo)
+    const outcome = onRun(cmd, cdTo, { publish: true })
     setRunning(true)
     void outcome.then(o => {
       if (o === 'sent') { armed?.commit(); return }
       armed?.cancel()
       setRunning(false)
-      setError(o === 'busy' ? RENTAL_PUBLISH_BUSY : o === 'exited' ? RENTAL_PUBLISH_EXITED : RENTAL_PUBLISH_NOT_RUN)
+      setError(o === 'busy' ? RENTAL_PUBLISH_BUSY : o === 'exited' ? RENTAL_PUBLISH_EXITED : o === 'unknown' ? RENTAL_PUBLISH_UNKNOWN : RENTAL_PUBLISH_NOT_RUN)
     })
   }
 
@@ -378,8 +383,18 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
       // 「公開済み」の記録は、送り終えた合図をターミナルから受けたときに書く（rentalPublish.ts・M1）。
       const armed = armRentalPublishDone({ projectDir, account, host, publishedAt })
       const doneSnippet = armed.snippet
-      const cmd = buildRentalPublishCommand({ root, projectDir, account, host, withApp: hasPublic && hasApp, doneSnippet })
+      const failSnippet = armed.failSnippet
+      const cmd = buildRentalPublishCommand({ root, projectDir, account, host, withApp: hasPublic && hasApp, doneSnippet, failSnippet })
       if (cmd === null) { armed.cancel(); setError(RENTAL_PUBLISH_UNSAFE_PATH); return }
+      // 合図の購読は、送る（onRun）より前に登録する。前の公開の購読は外す
+      unwatchRentalRef.current?.()
+      setRentalDone(false)
+      unwatchRentalRef.current = armed.watch(r => {
+        unwatchRentalRef.current = null
+        if (r === 'done') { setRentalDone(true); return }
+        setRunning(false)
+        setError(RENTAL_PUBLISH_FAILED)
+      })
       await startPublish(cmd, root, armed)
     } finally { setBusy(false) }
   }
@@ -500,8 +515,8 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
           // ── 実行中／完了案内 ──
           <div className="space-y-3">
             <div className="rounded-xl border border-line bg-surface p-4">
-              <p className="text-sm text-ink font-semibold mb-1">公開はターミナルで進行します</p>
-              {target === 'sakura-rental' && (
+              <p className="text-sm text-ink font-semibold mb-1">{target === 'sakura-rental' && rentalDone ? '公開しました' : '公開はターミナルで進行します'}</p>
+              {target === 'sakura-rental' && !rentalDone && (
                 <p className="text-xs text-ink-secondary">初回は SSH のパスワード（またはパスフレーズ）の入力が必要です。</p>
               )}
             </div>
@@ -509,15 +524,15 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
               const siteUrl = host ? `https://${host}/` : meta?.publish?.url
               return (
                 <div className="rounded-xl border border-sakura/40 bg-surface p-4 space-y-2">
-                  <p className="text-sm text-ink font-semibold">完了したら</p>
-                  <p className="text-xs text-ink-secondary">
-                    「公開完了」と表示されたら、サイトを開けます。
-                  </p>
-                  {siteUrl?.startsWith('http') && (
-                    <a
-                      href={siteUrl}
-                      className="inline-block sakura-gradient text-white rounded-lg px-4 py-2 text-sm font-semibold hover:opacity-90"
-                    >🌐 公開したサイトを開く</a>
+                  {rentalDone ? (
+                    siteUrl?.startsWith('http') && (
+                      <a
+                        href={siteUrl}
+                        className="inline-block sakura-gradient text-white rounded-lg px-4 py-2 text-sm font-semibold hover:opacity-90"
+                      >🌐 公開したサイトを開く</a>
+                    )
+                  ) : (
+                    <p className="text-xs text-ink-secondary">送り終えると、ここにサイトを開くボタンが出ます。</p>
                   )}
                 </div>
               )

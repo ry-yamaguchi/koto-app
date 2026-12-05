@@ -9,6 +9,7 @@ import { createOpenPreviewBridge, answerOpenPreview } from '../claude/openPrevie
 import type { IpcDeps } from './types'
 import { resolvePublishRoot } from '../publishRootFs'
 import type { WriteMode } from '../../shared/approvalPlan'
+import { sanitizeInstructionBody } from '../../shared/standardInstruction'
 // W-18: ⏹（claude:chatCancel）・新しいセッションの開始時に、前のセッションの承認待ちが
 // あれば「拒否」として解いておく（さくらのAI Engine 経路の chatTurn:abort と同じ理由・
 // 2026-09-23 の教訓: requestApproval はタイムアウトしないため、ここで解かないと固まる）。
@@ -55,7 +56,7 @@ export function registerClaudeHandlers(_deps: IpcDeps) {
   // images は C2d（画像添付ターンをClaude自身に直接処理させる。data URL配列・空配列可）。
   ipcMain.handle(
     'claude:chatStart',
-    (event, projectDir: string, apiKey: string, prompt: string, images: string[], snapshotId: string, resumeSessionId: string | null, aiEngineKey: string | null, model: string, writeMode: string, rag: { tags?: unknown } | null, turn: string) => {
+    (event, projectDir: string, apiKey: string, prompt: string, images: string[], snapshotId: string, resumeSessionId: string | null, aiEngineKey: string | null, model: string, writeMode: string, rag: { tags?: unknown } | null, turn: string, standardInstruction: unknown) => {
       // 回の印の形を確かめる（違えば何も始めない・走っている回にも触れない）。
       if (typeof turn !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(turn)) {
         return { ok: false, message: '送信の印が不正です' }
@@ -101,6 +102,8 @@ export function registerClaudeHandlers(_deps: IpcDeps) {
           ragBudgetCheck: aiEngineKey ? budgetCheckForKey(aiEngineKey) : () => ({ allowed: true }),
           // 画面の「📚 資料を使う」の送信時点の設定（使わない＝null）。形の読めない値は「使わない」に倒す。
           rag: rag && typeof rag === 'object' && Array.isArray(rag.tags) ? { tags: rag.tags.filter((t): t is string => typeof t === 'string') } : null,
+          // 標準指示の本文。画面を信じず、ここで整える（文字列でなければ空）。
+          standardInstruction: sanitizeInstructionBody(standardInstruction),
           prompt,
           images: images ?? [],
           snapshotId,

@@ -29,8 +29,8 @@ const A = { account: 'acc', host: 'acc.example.invalid' }
 
 function run(shell: string, o: { withApp: boolean; failWww?: string; failApp?: string; rootDir?: string; projDir?: string }) {
   const publishedAt = '2026-12-03T00:00:00.000Z'
-  const snip = armRentalPublishDone({ projectDir: o.projDir ?? proj, ...A, publishedAt }).snippet
-  const cmd = buildRentalPublishCommand({ root: o.rootDir ?? root, projectDir: o.projDir ?? proj, ...A, withApp: o.withApp, doneSnippet: snip }) as string
+  const armed = armRentalPublishDone({ projectDir: o.projDir ?? proj, ...A, publishedAt })
+  const cmd = buildRentalPublishCommand({ root: o.rootDir ?? root, projectDir: o.projDir ?? proj, ...A, withApp: o.withApp, doneSnippet: armed.snippet, failSnippet: armed.failSnippet }) as string
   // zsh は -f で ~/.zshenv などを読ませない（そこで PATH の前に本物の rsync を足していると、偽物より先に呼ばれる）
   const r = spawnSync(shell, shell.endsWith('zsh') ? ['-f', '-c', cmd] : ['-c', cmd], {
     env: { PATH: `${bin}:/usr/bin:/bin`, RSYNC_LOG: log, FAIL_WWW: o.failWww ?? '0', FAIL_APP: o.failApp ?? '0' },
@@ -40,12 +40,16 @@ function run(shell: string, o: { withApp: boolean; failWww?: string; failApp?: s
 }
 const OSC_RE = /\x1b\]7739;(koto-rental-done;[0-9a-f]{32})\x07/g
 const signals = (out: string) => [...out.matchAll(OSC_RE)].map(m => m[1])
+const FAIL_OSC_RE = /\x1b\]7739;(koto-rental-failed;[0-9a-f]{32})\x07/g
+const failSignals = (out: string) => [...out.matchAll(FAIL_OSC_RE)].map(m => m[1])
 
 for (const sh of shells) {
   describe(`本物のシェルで動かす: ${sh.name}`, () => {
     it.skipIf(!sh.ok)('rsync が全部成功 → 合図がちょうど1回出て、記録が1回書かれる', async () => {
       const r = run(sh.path, { withApp: true })
       expect(r.cmd).not.toMatch(/[\x1b\x07]/)
+      expect(r.cmd).not.toContain('$?')
+      expect(failSignals(r.out)).toHaveLength(0)
       const sig = signals(r.out)
       expect(sig).toHaveLength(1)
       const merge = vi.fn(async () => ({}))
@@ -67,17 +71,20 @@ for (const sh of shells) {
     it.skipIf(!sh.ok)('www の rsync が失敗 → 合図なし・記録なし', () => {
       const r = run(sh.path, { withApp: true, failWww: '23' })
       expect(signals(r.out)).toHaveLength(0)
+      expect(failSignals(r.out)).toHaveLength(1)
     })
 
     it.skipIf(!sh.ok)('app の rsync だけ失敗 → 合図なし', () => {
       const r = run(sh.path, { withApp: true, failApp: '23' })
       expect(signals(r.out)).toHaveLength(0)
+      expect(failSignals(r.out)).toHaveLength(1)
       expect(readFileSync(log, 'utf-8').trim().split('\n')).toHaveLength(2)
     })
 
     it.skipIf(!sh.ok)('root が無い（cd 失敗）→ 合図なし・rsync も呼ばない', () => {
       const r = run(sh.path, { withApp: true, rootDir: join(tmp, 'nothing') })
       expect(signals(r.out)).toHaveLength(0)
+      expect(failSignals(r.out)).toHaveLength(1)
       expect(existsSync(log)).toBe(false)
     })
   })
@@ -120,9 +127,23 @@ for (const sh of shells) {
       })
     }
     it.skipIf(!sh.ok)('改行・制御文字入りのパスは組み立てず null', () => {
-      const snip = armRentalPublishDone({ projectDir: proj, ...A, publishedAt: 'x' }).snippet
-      expect(buildRentalPublishCommand({ root: 'a\nb', projectDir: proj, ...A, withApp: false, doneSnippet: snip })).toBeNull()
-      expect(buildRentalPublishCommand({ root, projectDir: 'a\x1bb', ...A, withApp: true, doneSnippet: snip })).toBeNull()
+      const ar = armRentalPublishDone({ projectDir: proj, ...A, publishedAt: 'x' })
+      const snip = ar.snippet, failSnippet = ar.failSnippet
+      expect(buildRentalPublishCommand({ root: 'a\nb', projectDir: proj, ...A, withApp: false, doneSnippet: snip, failSnippet })).toBeNull()
+      expect(buildRentalPublishCommand({ root, projectDir: 'a\x1bb', ...A, withApp: true, doneSnippet: snip, failSnippet })).toBeNull()
     })
   })
 }
+
+describe('コマンドの末尾の並び（P-177）', () => {
+  it('… && echo … && <done> || <fail> の順で、$? を使わない', () => {
+    const a = armRentalPublishDone({ projectDir: proj, ...A, publishedAt: 'x' })
+    const cmd = buildRentalPublishCommand({ root, projectDir: proj, ...A, withApp: true, doneSnippet: a.snippet, failSnippet: a.failSnippet }) as string
+    expect(cmd.endsWith(` && echo '==> 公開完了: https://${A.host}/' && ${a.snippet} || ${a.failSnippet}`)).toBe(true)
+    expect(cmd).not.toContain('$?')
+    expect(a.failSnippet).toMatch(/^printf '\\033\]7739;koto-rental-failed;[0-9a-f]{32}\\007'$/)
+    // done の行より前の並び（cd → rsync www → rsync app → echo）は変わらない
+    const idx = ['cd ', 'rsync -avz', "/app/\"", "echo '==> 公開完了"].map(t => cmd.indexOf(t))
+    expect([...idx].sort((x, y) => x - y)).toEqual(idx)
+  })
+})

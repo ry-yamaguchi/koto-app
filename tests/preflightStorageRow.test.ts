@@ -58,7 +58,35 @@ describe('事前チェックの「データの保存場所」の行（G-5: 文�
     const r = await Promise.resolve(h.handlers.get('cloud:preflight')!({}, dir))
     const c = (r.checks as any[]).find(x => x.id === 'storage')
     expect([c.status, c.note]).toEqual(['warn', '『koto-data-a』が見つかりません。保存場所なしで公開します。'])
+    expect(c.skippedBucket).toBe('koto-data-a')
     expect(r.canPublish).toBe(true)
+  })
+  it('★ P-179: skippedBucket は missing＋続けるのときだけ。止める・ある・利用開始前・一覧の失敗では付かない', async () => {
+    os.names = ['other']
+    useKotoData()
+    expect((await row()).skippedBucket).toBeUndefined()
+    os.names = ['koto-data-a']
+    expect((await row()).skippedBucket).toBeUndefined()
+    os.ready = false
+    expect((await row()).skippedBucket).toBeUndefined()
+    os.ready = true; os.names = 'throw'
+    expect((await row()).skippedBucket).toBeUndefined()
+    os.names = []; os.pickThrows = true
+    expect((await row()).skippedBucket).toBeUndefined()
+  })
+  it('★ P-179: koto-data を使わないアプリでも、ある・利用開始前・一覧の失敗・用意で投げた回には skippedBucket が付かない', async () => {
+    fs.writeFileSync(`${dir}/server.js`, 'export default () => 1\n', 'utf-8')
+    os.names = ['koto-data-a']
+    expect((await row()).skippedBucket).toBeUndefined()
+    os.ready = false
+    expect((await row()).skippedBucket).toBeUndefined()
+    os.ready = true; os.names = 'throw'
+    expect((await row()).skippedBucket).toBeUndefined()
+    os.names = []; os.pickThrows = true
+    expect((await row()).skippedBucket).toBeUndefined()
+    // 付くのは「無い＋続ける」の回だけ（比べ）
+    os.pickThrows = false; os.names = ['other']
+    expect((await row()).skippedBucket).toBe('koto-data-a')
   })
   it('一覧で投げた → warn', async () => {
     os.names = 'throw'

@@ -31,6 +31,8 @@ import { getAnthropicToken } from '../components/CredentialsModal'
 import { hasClaudeConsent, isClaudeConsentReconfirm, claudeConsentBody, recordClaudeConsent, recordClaudeCost, claudeToolLabel, claudeCostFooter, claudeNoProjectGuidance, claudeConsentDeclinedGuidance, isClaudeUsageBlockedError, getClaudeCostThisMonth, getClaudeWarnUsd } from '../claudeMode'
 import { claudeChatWarningText } from '../../shared/usageBudget'
 import { aiChoiceInputsNow, resolveAiChoice, rememberProjectBrain } from '../projectAi'
+import { standardInstructionNow } from '../standardInstructions'
+import { withStandardInstruction } from '../../shared/standardInstruction'
 import { getClaudeSessionId, setClaudeSessionId } from '../claudeSession'
 import { takeClaudeTurnCost } from '../claudeTurnCost'
 import { beginActivity } from '../activity'
@@ -98,6 +100,11 @@ export type UseAiChatArgs = {
   /** toolsFor() の第1引数（ChatApp=null / ChatPanel=projectDir） */
   toolsProjectDir: string | null
   /**
+   * 標準指示の選びを覚えている場所。ChatPanel（IDE）は 'project'、ChatApp（チャットの画面）は 'chat'。
+   * **必須**にしているのは渡し忘れを型で止めるため（掟10）。
+   */
+  standardInstructionScope: 'project' | 'chat'
+  /**
    * 会話の置き場（main の convStore.ts が読み書きする dir キー・B'-3e-b）。
    * ChatPanel は projectDir、ChatApp はセッション擬似 dir（shared/appChatDirs.ts の
    * sessionDir）を渡す。ツールの根 toolsProjectDir とは別物（ChatApp は toolsProjectDir が
@@ -160,7 +167,7 @@ export type UseAiChatArgs = {
 
 export function useAiChat(args: UseAiChatArgs) {
   const {
-    apiKey, model, models, maxRounds, buildSystemPrompt, toolsProjectDir, convDir, sessionId,
+    apiKey, model, models, maxRounds, buildSystemPrompt, toolsProjectDir, standardInstructionScope, convDir, sessionId,
     buildExecuteOpts, getHistory, updateShown, onUserMessage,
     errorPrefix = '', twoStageVision = false, buildRagBlock, onExternalFilesChanged,
     onMessageEvent, onAiFileWritten, confirm,
@@ -467,7 +474,7 @@ export function useAiChat(args: UseAiChatArgs) {
   // aiEngineKey は search_docs ツール用（C2b・方式B: 使う瞬間に読んで main へ引数で渡す。無ければ null）。
   // images は C2d: このターンでユーザーが添付した画像（data URL配列・空配列可）。main側 agent.ts が
   // 1枚以上ならストリーミング入力モードへ切り替え、Claude自身に直接読ませる（2段階visionを経由しない）。
-  const sendViaClaude = useCallback(async (text: string, images: string[], claudeKey: string, snapshotId: string, projectDir: string, aiEngineKey: string | null, claudeModel: string, writeMode: string, rag: { tags: string[] } | null) => {
+  const sendViaClaude = useCallback(async (text: string, images: string[], claudeKey: string, snapshotId: string, projectDir: string, aiEngineKey: string | null, claudeModel: string, writeMode: string, rag: { tags: string[] } | null, standardInstruction: string) => {
     // 呼び出し時点の projectDir（send() から渡された、送信した瞬間のプロジェクト）の鍵。
     // このターンの ⏹ 登録・活動通知はここへ書く（emit の scalar も、この呼び出しの間は
     // 同じ値の toolsProjectDir を指しているので一致する。詳しくは send() 冒頭のコメント参照）。
@@ -613,7 +620,7 @@ export function useAiChat(args: UseAiChatArgs) {
           },
         })
 
-        window.electronAPI.claude.chatStart(projectDir, claudeKey, text, images, snapshotId, claudeSessionRef.current, aiEngineKey, claudeModel, writeMode, rag, turn)
+        window.electronAPI.claude.chatStart(projectDir, claudeKey, text, images, snapshotId, claudeSessionRef.current, aiEngineKey, claudeModel, writeMode, rag, turn, standardInstruction)
           .then(r => {
             // 画面の判断を抜けた送信を main が断った（ほかのプロジェクトの作業中・印の不正）。受け取る出来事は無いので、ここで終える。
             if (!r.ok) {
@@ -666,6 +673,8 @@ export function useAiChat(args: UseAiChatArgs) {
     // 同意の窓・キーの読み込みの間に記憶や既定が変わっても、この回は変わらない。
     // 読むのは回のプロジェクト（送った描画の toolsProjectDir）の記憶。いま見ているプロジェクトではない。
     const aiAtSend = aiChoiceInputsNow(toolsProjectDir)
+    // 標準指示も同じく、送った瞬間に1回だけ読んで固定する（回の途中で読み直さない・掟11）。
+    const instructionAtSend = standardInstructionNow(standardInstructionScope === 'chat' ? { kind: 'chat' } : { kind: 'project', dir: toolsProjectDir }).body ?? ''
     // B'-3d-3: AI応答は main でターンが走り、窓を閉じても完走する（approveToolCall も main が
     // 駐機する）。「実行中」には引き続き数える（自動更新の再起動ゲートはアプリごと終了するため
     // 対象のまま）が、閉じる前の確認ダイアログの対象からは外す（blocksClose: false）。
@@ -762,7 +771,7 @@ export function useAiChat(args: UseAiChatArgs) {
           }
           // W-18: 送信時点の writeMode（turnOpts のスナップショット）を Claude 経路にもそのまま渡す
           // （さくらのAI Engine 経路の decideApproval と同じ「送信時点で固定」・掟10）。
-          await sendViaClaude(text + assetBlock, images, claudeKey as string, snapshotId, toolsProjectDir, delegateKey, ai.claudeModel, (turnOpts as { writeMode?: string }).writeMode ?? 'auto', (turnOpts as { rag?: { tags: string[] } | null }).rag ?? null)
+          await sendViaClaude(text + assetBlock, images, claudeKey as string, snapshotId, toolsProjectDir, delegateKey, ai.claudeModel, (turnOpts as { writeMode?: string }).writeMode ?? 'auto', (turnOpts as { rag?: { tags: string[] } | null }).rag ?? null, instructionAtSend)
           return
         }
         // 同意ダイアログをキャンセルした場合：AI Engineキーがあれば（モードA）従来どおり黙ってAI Engine経路へ
@@ -789,7 +798,7 @@ export function useAiChat(args: UseAiChatArgs) {
       // main からの ask（chatTurnBridge.ts の dispatchAsk）へ渡す薄い橋。buildPorts の実装を
       // そのまま使い、二重実装しない（呼び先を付け替えているだけで、値の鮮度は変わらない）。
       const handlers = {
-        buildSystemPrompt: ports.buildSystemPrompt,
+        buildSystemPrompt: async () => withStandardInstruction(await ports.buildSystemPrompt(), instructionAtSend),
         onUserMessage: ports.onUserMessage,
         buildRagBlock: ports.buildRagBlock,
         getSearchConfig: ports.getSearchConfig,
@@ -867,7 +876,7 @@ export function useAiChat(args: UseAiChatArgs) {
       endActivity()
     }
   }, [
-    isLoading, apiKey, model, models, maxRounds, buildSystemPrompt, toolsProjectDir, convDir, sessionId,
+    isLoading, apiKey, model, models, maxRounds, buildSystemPrompt, toolsProjectDir, standardInstructionScope, convDir, sessionId,
     buildExecuteOpts, getHistory, updateShown, onUserMessage, errorPrefix,
     twoStageVision, routedModel, appendBubble, buildRagBlock, sendViaClaude, emit, viewOnlyEmit,
   ])

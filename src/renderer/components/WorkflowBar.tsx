@@ -6,6 +6,7 @@ import { UNSAFE_PATH_TEXT, STOP_SETTLE_MS } from '../termSend'
 import { TARGET_PROFILES, getTargetProfile, isAvailableTarget, TargetId } from '../targetProfiles'
 import { resolvePublishRoot } from '../publishRootRenderer'
 import { useConfirm } from '../useConfirm'
+import { hintLeftOf } from '../hintLeft'
 import type { TermExecOutcome } from '../termExec'
 
 export interface ProjectMeta {
@@ -81,9 +82,18 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
   const containerRef = useRef<HTMLDivElement | null>(null)
   // 試すの疎通確認のポーリングを打ち切るフラグ（プロジェクト切替・アンマウントで真にする。下の effect 参照）
   const pollCancelledRef = useRef(false)
+  // 案内の吹き出しの左端（ファイル一覧の切り替えボタンを隠さない位置。開くときに1回測る）
+  const [hintLeft, setHintLeft] = useState(12)
+  function measureHintLeft() {
+    const bar = containerRef.current
+    if (!bar) return
+    const side = document.querySelector('[data-sidebar-root]')
+    setHintLeft(hintLeftOf(bar.getBoundingClientRect(), side ? side.getBoundingClientRect() : null))
+  }
 
   // ヒントを表示し、8秒後に自動で消すタイマーをセット
   function openHint() {
+    measureHintLeft()
     setShowHint(true)
     if (hintTimer.current !== null) {
       window.clearTimeout(hintTimer.current)
@@ -104,6 +114,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
 
   // 試すの疎通確認タイムアウト用ヒント。openHint/closeHint と同じ作法（8秒で自動消去）
   function openPortHint() {
+    measureHintLeft()
     setShowPortHint(true)
     if (portHintTimer.current !== null) {
       window.clearTimeout(portHintTimer.current)
@@ -115,6 +126,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
   }
 
   function openUnsafeHint() {
+    measureHintLeft()
     setShowUnsafeHint(true)
     if (unsafeHintTimer.current !== null) window.clearTimeout(unsafeHintTimer.current)
     unsafeHintTimer.current = window.setTimeout(() => {
@@ -141,17 +153,18 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
 
   // ヒント・ランタイム導入パネル表示中に外側をクリックしたら閉じる
   useEffect(() => {
-    if (!showHint && !missingRuntime && !showPortHint) return
+    if (!showHint && !missingRuntime && !showPortHint && !showUnsafeHint) return
     function onDocClick(e: MouseEvent) {
       if (containerRef.current && e.target instanceof Node && !containerRef.current.contains(e.target)) {
         closeHint()
         closePortHint()
+        closeUnsafeHint()
         setMissingRuntime(null)
       }
     }
     document.addEventListener('mousedown', onDocClick)
     return () => document.removeEventListener('mousedown', onDocClick)
-  }, [showHint, missingRuntime, showPortHint])
+  }, [showHint, missingRuntime, showPortHint, showUnsafeHint])
 
   // プロジェクトが切り替わったらサーバー実行中フラグをリセット
   const runSeqRef = useRef(0)
@@ -167,6 +180,14 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
   useEffect(() => {
     pollCancelledRef.current = false
     return () => { pollCancelledRef.current = true }
+  }, [projectDir])
+
+  // プロジェクトが替わったら、案内の吹き出しを閉じる（時計も止める）
+  useEffect(() => {
+    closeHint()
+    closePortHint()
+    closeUnsafeHint()
+    setMissingRuntime(null)
   }, [projectDir])
 
   // 「試す」で動かすのは**実際に公開されるもの**（`public/`。無ければ直下）。
@@ -215,12 +236,16 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
   }
 
   // 実行に必要なランタイムが無ければ導入パネルを出し、あれば cmd を実行する。
-  async function ensureRuntimeThenRun(runtime: 'php' | 'node' | 'python3', cmd: string, openUrl?: string) {
+  // seq は【試す】を押したときの世代（handleRun が頭で控えた値）。ここで控え直すと、handleRun の await（ensureLayer・planRun）の間の切り替えを見逃す
+  async function ensureRuntimeThenRun(runtime: 'php' | 'node' | 'python3', cmd: string, openUrl: string | undefined, seq: number) {
     const api = window.electronAPI
+    // プロジェクトが替わると runSeqRef が増える（上の effect）ので、await のあとに違えば吹き出しを開かない（P-182）
     const found = await api.shell.which(runtime)
     if (!found) {
       // ランタイムが無い → コマンドは実行せず、導入パネルを表示
       const brew = await api.shell.which('brew')
+      if (runSeqRef.current !== seq) return
+      measureHintLeft()
       setMissingRuntime({ runtime, hasBrew: !!brew })
       return
     }
@@ -254,6 +279,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
   async function handleRun() {
     if (running) return
     setRunning(true)
+    const seq = runSeqRef.current // プロジェクトが替わったら前の回の吹き出しを開かない（P-182）
     closeHint()
     closePortHint()
     closeUnsafeHint()
@@ -279,22 +305,22 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
         case 'npm-start':
         case 'php': {
           const cmd = buildRunCommand(plan, root)
-          if (cmd === null) { openUnsafeHint(); return }
+          if (cmd === null) { if (runSeqRef.current === seq) openUnsafeHint(); return }
           // node の開く先は疎通確認と同じ 127.0.0.1（2026-09-01 実機: サーバーが IPv4（0.0.0.0）のみで
           // 待ち受けていると、ブラウザの localhost は ::1（IPv6）を先に試して「接続が拒否されました」になることがある。
           // 確認した先と開く先を一致させる）。php のバインドも開く先も 127.0.0.1（コマンドは runCommand.ts）。
           // python はポートが様々なのでブラウザは自動で開かない
-          if (plan.kind === 'node-server') await ensureRuntimeThenRun('node', cmd, 'http://127.0.0.1:8080')
-          else if (plan.kind === 'python') await ensureRuntimeThenRun('python3', cmd)
-          else if (plan.kind === 'npm-start') await ensureRuntimeThenRun('node', cmd)
-          else await ensureRuntimeThenRun('php', cmd, 'http://127.0.0.1:8000')
+          if (plan.kind === 'node-server') await ensureRuntimeThenRun('node', cmd, 'http://127.0.0.1:8080', seq)
+          else if (plan.kind === 'python') await ensureRuntimeThenRun('python3', cmd, undefined, seq)
+          else if (plan.kind === 'npm-start') await ensureRuntimeThenRun('node', cmd, undefined, seq)
+          else await ensureRuntimeThenRun('php', cmd, 'http://127.0.0.1:8000', seq)
           return
         }
         case 'open':
           await api.shell.openPath(join(plan.rel))
           return
         case 'none':
-          openHint()
+          if (runSeqRef.current === seq) openHint()
       }
     } finally {
       setRunning(false)
@@ -452,7 +478,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
 
       {/* 実行方法が見つからなかった時のインラインヒント（window.alert は使わない） */}
       {showHint && (
-        <div className="absolute left-3 top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
+        <div style={{ left: hintLeft }} className="absolute top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
           <p className="text-xs text-ink-secondary leading-snug">
             実行方法が見つかりませんでした。
           </p>
@@ -473,7 +499,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
 
       {/* フォルダの名前に使えない文字があって実行しなかった時（window.alert は使わない・8秒で自動消去） */}
       {showUnsafeHint && (
-        <div className="absolute left-3 top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
+        <div style={{ left: hintLeft }} className="absolute top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
           <p className="text-xs text-ink-secondary leading-snug">
             {UNSAFE_PATH_TEXT}
           </p>
@@ -489,7 +515,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
 
       {/* 試すの疎通確認がタイムアウトした時のインラインヒント（window.alert は使わない・8秒で自動消去） */}
       {showPortHint && (
-        <div className="absolute left-3 top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
+        <div style={{ left: hintLeft }} className="absolute top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
           <p className="text-xs text-ink-secondary leading-snug">
             サーバーの起動を確認できませんでした。ターミナルのエラーを確認してください。
           </p>
@@ -505,7 +531,7 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
 
       {/* 実行に必要なランタイムが見つからない時の導入パネル */}
       {missingRuntime && (
-        <div className="absolute left-3 top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
+        <div style={{ left: hintLeft }} className="absolute top-full mt-1 z-10 bg-elevated border border-line-soft rounded-lg px-3 py-2 shadow-lg max-w-md">
           <p className="text-xs text-ink-secondary leading-snug">
             このアプリを試すには {runtimeLabel[missingRuntime.runtime]} が必要です。
           </p>

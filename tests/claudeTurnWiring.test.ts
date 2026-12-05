@@ -44,8 +44,8 @@ describe('src/main/ipc/claude.ts', () => {
   it('claude:chatCancel のハンドラは turn を受ける', () => {
     expect(s).toContain("ipcMain.handle('claude:chatCancel', (_, turn: string) =>")
   })
-  it('chatStart は最後の引数に turn を受け、形を確かめる', () => {
-    expect(s).toMatch(/rag: \{ tags\?: unknown \} \| null, turn: string\) =>/)
+  it('chatStart は引数に turn（最後の1つ手前）を受け、形を確かめる', () => {
+    expect(s).toMatch(/rag: \{ tags\?: unknown \} \| null, turn: string, standardInstruction: unknown\) =>/)
     expect(s).toContain('/^[A-Za-z0-9_-]{1,64}$/.test(turn)')
   })
 })
@@ -53,13 +53,13 @@ describe('src/main/ipc/claude.ts', () => {
 describe('preload.ts・global.d.ts（3点セット）', () => {
   const preload = code('src/main/preload.ts')
   const dts = code('src/renderer/global.d.ts')
-  it('preload: chatStart の最後の引数は turn・chatCancel(turn)', () => {
-    expect(preload).toContain("rag: { tags: string[] } | null, turn: string) =>")
-    expect(preload).toContain("'claude:chatStart', projectDir, apiKey, prompt, images, snapshotId, resumeSessionId, aiEngineKey, model, writeMode, rag, turn)")
+  it('preload: chatStart は turn（最後の1つ手前）と standardInstruction（最後）・chatCancel(turn)', () => {
+    expect(preload).toContain("rag: { tags: string[] } | null, turn: string, standardInstruction: string) =>")
+    expect(preload).toContain("'claude:chatStart', projectDir, apiKey, prompt, images, snapshotId, resumeSessionId, aiEngineKey, model, writeMode, rag, turn, standardInstruction)")
     expect(preload).toContain("chatCancel: (turn: string) => ipcRenderer.invoke('claude:chatCancel', turn)")
   })
-  it('global.d.ts: chatStart の最後の引数は turn・chatCancel(turn)', () => {
-    expect(dts).toContain('rag: { tags: string[] } | null, turn: string): Promise<{ ok: boolean; busy?: boolean; message?: string }>')
+  it('global.d.ts: chatStart は turn（最後の1つ手前）と standardInstruction（最後）・chatCancel(turn)', () => {
+    expect(dts).toContain('rag: { tags: string[] } | null, turn: string, standardInstruction: string): Promise<{ ok: boolean; busy?: boolean; message?: string }>')
     expect(dts).toContain('chatCancel(turn: string): Promise<{ ok: boolean; stopped?: boolean }>')
   })
   it('ClaudeUiEvent の全部の種類に turn: string', () => {

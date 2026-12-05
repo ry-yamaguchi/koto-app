@@ -73,7 +73,7 @@ beforeEach(() => {
         chatCancel: () => {},
         chatStart: async (...args: unknown[]) => {
           chatStartArgs.push(args)
-          const turn = args[args.length - 1] as string
+          const turn = args[10] as string // 11番目が回の印（最後は標準指示）
           setTimeout(() => { streamListener?.({ kind: 'result', totalCostUsd: 0, sessionId: null, resumedFrom: null, durationMs: 1, isError: false, turn }) }, 0)
           return { ok: true }
         },

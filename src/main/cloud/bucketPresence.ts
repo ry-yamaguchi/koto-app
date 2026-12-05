@@ -1,7 +1,7 @@
 // bucketPresence.ts — 記録にある保存場所が、さくらのオブジェクトストレージに実際にあるか（判断は1か所・掟10）。
 //
 // 共用型の公開前チェック（cloud:preflight の「データの保存場所」）と、鍵を発行する前の確認
-// （storageForTarget.ts の issueStorageEnvFor）が、同じこの関数を通る。
+// （storageForTarget.ts の issueStorageEnvFor）と、HANAMII の送る前の確かめ（storageStopBeforeSend）が、同じこの関数を通る。
 //   - 利用開始を確かめられない（isSiteReady が false）→ 'site-not-ready'
 //   - 一覧が読めて名前がある → 'present'、読めて名前が無い → 'missing'
 //   - 問い合わせで投げた → 'unknown'（理由の Error を error に持つ）。**「無い」とは言わない**

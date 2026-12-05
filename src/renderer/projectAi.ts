@@ -9,9 +9,10 @@ import { DEFAULT_CLAUDE_MODEL, getClaudeModelListState, getSavedClaudeModel, isC
 import { getDefaultModel, getSakuraModelList } from './usage'
 import { pickBestModel } from '../shared/modelInfo'
 import { creationProjectAi, type CreationBrain } from './newProjectAgent'
+import { isStandardInstructionChoice, type StandardInstructionChoice } from '../shared/standardInstruction'
 
 export type AiBrain = 'claude' | 'sakura'
-export type ProjectAiMemory = { brain?: AiBrain; sakuraModel?: string; claudeModel?: string }
+export type ProjectAiMemory = { brain?: AiBrain; sakuraModel?: string; claudeModel?: string; instruction?: StandardInstructionChoice }
 export type AiDefaults = { brain: AiBrain; sakuraModel: string; claudeModel: string | null }
 export type AiChoiceInput = {
   memory: ProjectAiMemory
@@ -63,6 +64,7 @@ export function readProjectAi(dir: string | null | undefined): ProjectAiMemory {
     if (isBrain(p.brain)) out.brain = p.brain
     if (nonEmpty(p.sakuraModel)) out.sakuraModel = p.sakuraModel
     if (nonEmpty(p.claudeModel)) out.claudeModel = p.claudeModel
+    if (isStandardInstructionChoice(p.instruction)) out.instruction = p.instruction
     return out
   } catch {
     return {}
@@ -72,7 +74,7 @@ export function readProjectAi(dir: string | null | undefined): ProjectAiMemory {
 function writeMemory(dir: string, mem: ProjectAiMemory): boolean {
   const key = projectAiKey(dir)
   try {
-    if (!mem.brain && !mem.sakuraModel && !mem.claudeModel) {
+    if (!mem.brain && !mem.sakuraModel && !mem.claudeModel && !mem.instruction) {
       localStorage.removeItem(key)
     } else {
       localStorage.setItem(key, JSON.stringify({ v: 1, ...mem }))
@@ -90,6 +92,7 @@ export function rememberProjectAi(dir: string | null | undefined, patch: Project
   if (isBrain(patch.brain)) next.brain = patch.brain
   if (nonEmpty(patch.sakuraModel)) next.sakuraModel = patch.sakuraModel
   if (nonEmpty(patch.claudeModel)) next.claudeModel = patch.claudeModel
+  if (isStandardInstructionChoice(patch.instruction)) next.instruction = patch.instruction
   const ok = writeMemory(dir, next)
   if (ok) notifyAiChoiceChanged()
   return ok
@@ -97,6 +100,10 @@ export function rememberProjectAi(dir: string | null | undefined, patch: Project
 
 export function rememberProjectBrain(dir: string | null | undefined, brain: AiBrain): boolean {
   return rememberProjectAi(dir, { brain })
+}
+
+export function rememberProjectInstruction(dir: string | null | undefined, choice: StandardInstructionChoice): boolean {
+  return rememberProjectAi(dir, { instruction: choice })
 }
 
 export function rememberProjectModel(dir: string | null | undefined, brain: AiBrain, id: string): void {
