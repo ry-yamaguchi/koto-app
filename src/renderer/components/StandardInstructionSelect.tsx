@@ -89,8 +89,9 @@ export default function StandardInstructionSelect({ scope, buttonClassName, alig
   if (!view.visible) return null
 
   const side = align === 'right' ? 'right-0' : 'left-0'
+  // max-w-full: 縦に積んだ段（P-184）では、包みの幅が名前の長さまで伸び、狭いチャット欄からはみ出す。親の幅で止めて、ボタンの中で「…」にする
   return (
-    <div className="relative min-w-0 shrink" ref={ref}>
+    <div className="relative min-w-0 max-w-full shrink" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen(v => !v)}

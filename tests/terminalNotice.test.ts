@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { terminalNoticeOf, TERMINAL_ACTION_LABEL } from '../src/renderer/terminalNotice'
+import { rentalPublishRefusalText } from '../src/renderer/termSend'
 
 type Cd = 'busy' | 'unknown' | 'unsafe' | null
 type Ex = 'busy' | 'unknown' | 'exited' | null
@@ -59,8 +60,6 @@ describe('terminalNoticeOf: 公開のコマンド（execForPublish・P-178）', 
   const PUB_BUSY = '別のコマンドが実行中のため、公開していません。ターミナルで止めてから、再度「🚀 公開する」を押してください。'
   const PUB_EXITED = 'ターミナルが終了しているため、公開していません。ターミナルを開き直してから、再度「🚀 公開する」を押してください。'
   const PUB_UNK = 'ターミナルの状態を確認できなかったため、公開していません。再度「🚀 公開する」を押してください。'
-  const PUB_BUSY_BOTH = '別のコマンドが実行中のため、公開もフォルダの移動もしていません。止めてフォルダを移してから、再度「🚀 公開する」を押してください。'
-  const PUB_UNK_BOTH = 'ターミナルの状態を確認できなかったため、公開もフォルダの移動もしていません。フォルダを移してから、再度「🚀 公開する」を押してください。'
   const pub = (cd: Cd, exec: Ex, exited = false) => terminalNoticeOf({ exited, cd, exec, execForPublish: true })
 
   it('終了していて exec が断られた', () => {
@@ -71,10 +70,36 @@ describe('terminalNoticeOf: 公開のコマンド（execForPublish・P-178）', 
     expect(pub(null, 'busy')).toEqual({ text: PUB_BUSY, action: 'stop' })
     expect(pub(null, 'unknown')).toEqual({ text: PUB_UNK, action: null })
   })
-  it('cd と exec が両方 busy／両方 unknown（片方だけ busy でも busy の文）', () => {
-    expect(pub('busy', 'busy')).toEqual({ text: PUB_BUSY_BOTH, action: 'stopAndMove' })
-    expect(pub('unknown', 'busy')).toEqual({ text: PUB_BUSY_BOTH, action: 'stopAndMove' })
-    expect(pub('unknown', 'unknown')).toEqual({ text: PUB_UNK_BOTH, action: 'move' })
+  it('公開の断りの文は rentalPublishRefusalText と同じ（固定の文字列でも確かめる）', () => {
+    expect(rentalPublishRefusalText('busy')).toBe(PUB_BUSY)
+    expect(rentalPublishRefusalText('unknown')).toBe(PUB_UNK)
+    expect(rentalPublishRefusalText('exited')).toBe(PUB_EXITED)
+  })
+  // cd × exec の全組。文は常に rentalPublishRefusalText(exec)（窓と同じ）。
+  const cds: Cd[] = ['busy', 'unknown', 'unsafe', null]
+  for (const cd of cds) for (const exec of ['busy', 'unknown', 'exited'] as Ex[]) {
+    for (const exited of [false, true]) {
+      it(`公開 cd=${cd} exec=${exec} exited=${exited}`, () => {
+        const r = pub(cd, exec, exited)
+        expect(r?.text).toBe(rentalPublishRefusalText(exited ? 'exited' : (exec as 'busy' | 'unknown' | 'exited')))
+        let action: string | null
+        if (exited || exec === 'exited') action = 'restart'
+        else if (cd === 'busy' || cd === 'unknown') action = exec === 'busy' ? 'stopAndMove' : null // 両方断られた回
+        else action = exec === 'busy' ? 'stop' : null // exec だけ（cd が unsafe・null）
+        expect(r?.action).toBe(action)
+      })
+    }
+  }
+  it('cd=busy exec=unknown は「確認できなかった」の文で、止めるボタンは出さない', () => {
+    expect(pub('busy', 'unknown')).toEqual({ text: PUB_UNK, action: null })
+  })
+  it('cd=unknown exec=busy は busy の文で stopAndMove', () => {
+    expect(pub('unknown', 'busy')).toEqual({ text: PUB_BUSY, action: 'stopAndMove' })
+  })
+  it('公開の文に「フォルダの移動」は出ない（公開のコマンドは自分で cd する）', () => {
+    for (const cd of cds) for (const exec of ['busy', 'unknown', 'exited'] as Ex[]) {
+      expect(pub(cd, exec)?.text).not.toContain('フォルダの移動')
+    }
   })
   it('cd が unsafe で exec が断られた → exec だけのときと同じ', () => {
     expect(pub('unsafe', 'busy')).toEqual(pub(null, 'busy'))

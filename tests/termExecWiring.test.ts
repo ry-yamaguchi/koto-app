@@ -136,7 +136,14 @@ describe('termExec の結線', () => {
     expect(s).not.toContain('onRunCmd(cmd)\n    setServerRunning(true)')
   })
   it('PublishModal.tsx は断られたら文を出して running を戻す', () => {
-    expect(read('src/renderer/components/PublishModal.tsx')).toContain("setError(o === 'busy' ? RENTAL_PUBLISH_BUSY : o === 'exited' ? RENTAL_PUBLISH_EXITED : o === 'unknown' ? RENTAL_PUBLISH_UNKNOWN : RENTAL_PUBLISH_NOT_RUN)")
+    const s = read('src/renderer/components/PublishModal.tsx')
+    // 断られた枝は、待ちを消す → running を戻す → 文を出す、の3行が続く（running を戻し忘れると窓が「公開中」のまま固まる）
+    expect(s).toContain("if (o === 'sent') { armed?.commit(); return }\n      armed?.cancel()\n      setRunning(false)\n      setError(rentalPublishRefusalText(o))")
+    expect(s).not.toContain("o === 'busy' ? RENTAL_PUBLISH_BUSY")
+    const n = read('src/renderer/terminalNotice.ts')
+    expect(n).not.toContain('PUBLISH_BUSY_BOTH')
+    expect(n).not.toContain('PUBLISH_UNKNOWN_BOTH')
+    expect(n).toContain('rentalPublishRefusalText(exec)')
   })
   it('main・preload・global.d.ts の3点が揃っている', () => {
     expect(read('src/main/ipc/term.ts')).toContain("ipcMain.handle('term:shellIdle', (_, id: number) => {\n    const t = terminals.get(id)\n    return t ? shellIsForeground(t.pid) : null\n  })")

@@ -1,6 +1,7 @@
 // ターミナルへ打ち込む前に、シェルが入力待ちか（別のコマンドが前面で動いていないか）を確かめて送る。
 // パスワード入力や dev サーバーの標準入力へ cd やコマンドを流さないための純粋な部分（依存は注入）。
 import { quotePathForShell } from '../shared/shellQuote'
+import type { TermExecOutcome } from './termExec'
 
 export const EXEC_IDLE_WAIT_MS = 3000
 export const EXEC_IDLE_POLL_MS = 100
@@ -21,6 +22,14 @@ export const RENTAL_PUBLISH_UNSAFE_PATH = 'フォルダの名前に改行など�
 export const RENTAL_PUBLISH_FAILED = '公開できませんでした。ターミナルの表示を確認してから、再度「🚀 公開する」を押してください。'
 export const RENTAL_PUBLISH_UNKNOWN = 'ターミナルの状態を確認できなかったため、公開していません。再度「🚀 公開する」を押してください。'
 export const RENTAL_PUBLISH_NOT_RUN = '公開のコマンドを実行できませんでした。再度「🚀 公開する」を押してください。'
+
+// 公開を断った回の文を決める唯一の口（P-185）。窓（PublishModal）も帯（terminalNotice）もここから取る
+export function rentalPublishRefusalText(o: Exclude<TermExecOutcome, 'sent'>): string {
+  if (o === 'busy') return RENTAL_PUBLISH_BUSY
+  if (o === 'exited') return RENTAL_PUBLISH_EXITED
+  if (o === 'unknown') return RENTAL_PUBLISH_UNKNOWN
+  return RENTAL_PUBLISH_NOT_RUN
+}
 
 export function execLineFor(cmd: string): string {
   return cmd === '\x03' ? '\x03' : `\x15${cmd}\r`

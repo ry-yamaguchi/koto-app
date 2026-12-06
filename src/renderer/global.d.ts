@@ -138,6 +138,8 @@ interface CloudPlanAction {
   reuse?: true
   /** 保存場所が無く、保存場所なしで公開するときの行の印（画面だけで付ける。planShownWith）。 */
   skipped?: true
+  /** 保存場所が使えず公開を止めるときの行の印（画面だけで付ける。planShownWith）。 */
+  blocked?: true
 }
 interface CloudPlan {
   actions: CloudPlanAction[]
@@ -543,7 +545,7 @@ interface Window {
         canPublish: boolean
         summary: string
         /** `fix: 'ai-fix'` のときは `fixPrompt` を AI に送って直させる（押したら直しにいく）。 */
-        checks: { id: string; label: string; status: 'ok' | 'warn' | 'ng'; note: string; fix?: 'reset-registry' | 'ask-ai' | 'ai-fix'; fixPrompt?: string; unusedFiles?: string[]; skippedBucket?: string }[]
+        checks: { id: string; label: string; status: 'ok' | 'warn' | 'ng'; note: string; fix?: 'reset-registry' | 'ask-ai' | 'ai-fix'; fixPrompt?: string; unusedFiles?: string[]; skippedBucket?: string; blockedBucket?: string }[]
         message?: string
       }>
       /**

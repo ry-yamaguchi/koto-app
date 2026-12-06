@@ -3,6 +3,9 @@ import fs from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { planShownWith } from '../src/renderer/planShown'
+import { computePlan } from '../src/main/cloud/planner'
+import { defaultSpec } from '../src/main/cloud/spec'
+import { emptyState } from '../src/main/cloud/state'
 import { PlanView } from '../src/renderer/components/PlanView'
 
 // P-179: 保存場所が無く、保存場所なしで公開するときだけ、画面に見せる計画の bucket の行を「使わない」と言い直す。
@@ -61,5 +64,76 @@ describe('AppRunPanel の配線', () => {
     expect(src).toContain('<PlanView plan={planShownWith(plan, preflight) ?? plan} />')
     expect(src).toContain('setPlan(r.plan)')
     expect(src).not.toContain('setPlan(planShownWith')
+  })
+})
+
+// P-183: 保存場所が使えず止まる回は、その行に blocked を付け、PlanView が「使えません」と出す。
+const pfB = (blockedBucket?: string): any => ({ checks: [{ id: 'storage', label: 'x', status: 'ng', note: '『koto-data-a』が見つかりません。選び直してください。', ...(blockedBucket ? { blockedBucket } : {}) }] })
+const realPlans = () => {
+  const spec = defaultSpec({ name: 'myapp', hasDockerfile: false })
+  spec.persistence = { objectStorage: [{ bucket: 'koto-data-a', prefix: 'projects/myapp/', shared: true, consentedAt: '2026-08-14T00:00:00.000Z' }] }
+  const st = emptyState('myapp', 'sakura-apprun')
+  const create = computePlan(spec, st)
+  st.resources.push({ kind: 'bucket', id: 'koto-data-a', stateful: true, key: 'bucket:koto-data-a', prefix: 'projects/myapp/' })
+  const noop = computePlan(spec, st)
+  return { create, noop }
+}
+const html = (a: any) => renderToStaticMarkup(createElement(PlanView, { plan: { actions: [a], hasDestructive: false, hasStatefulDelete: false } as any }))
+
+describe('P-183 planShownWith の blocked', () => {
+  it('create の行にも noop の行にも blocked:true が付く。ほかの行は同じ物・元の計画は変わらない', () => {
+    const { create, noop } = realPlans()
+    for (const p of [create, noop]) {
+      const before = JSON.stringify(p)
+      const r = planShownWith(p, pfB('koto-data-a'))!
+      const i = p.actions.findIndex(a => a.kind === 'bucket')
+      expect(r.actions[i]).toMatchObject({ blocked: true, description: p.actions[i].description })
+      expect(r.actions[i]).not.toHaveProperty('skipped')
+      r.actions.forEach((a, j) => { if (j !== i) expect(a).toBe(p.actions[j]) })
+      expect(JSON.stringify(p)).toBe(before)
+      expect(p.actions[i]).not.toHaveProperty('blocked')
+    }
+    expect(noop.actions.find(a => a.kind === 'bucket')!.type).toBe('noop')
+    expect(create.actions.find(a => a.kind === 'bucket')!.type).toBe('create')
+  })
+  it('名前違いは同じ物。skipped の回は今までどおり（blocked は付かない）', () => {
+    const p = plan()
+    expect(planShownWith(p, pfB('zzz'))).toBe(p)
+    const r = planShownWith(p, pf('koto-data-a'))!
+    expect(r.actions[1]).toMatchObject({ skipped: true })
+    expect(r.actions[1]).not.toHaveProperty('blocked')
+  })
+})
+
+describe('P-183 PlanView の「使えません」と skipped の noop', () => {
+  const shown = (kind: 'create' | 'noop', pfx: any) => {
+    const p = realPlans()[kind]
+    const r = planShownWith(p, pfx)!
+    return html(r.actions.find(a => a.kind === 'bucket'))
+  }
+  it.each(['create', 'noop'] as const)('blocked の %s 行: 「使えません」・黄色・「データ保持」「使用」「変更なし」「作成」・説明の文・opacity-60 が出ない', kind => {
+    const h = shown(kind, pfB('koto-data-a'))
+    expect(h).toContain('>使えません<')
+    expect(h).toContain('text-brand-yellow')
+    expect(h).toContain('bg-brand-yellow')
+    for (const w of ['データ保持', '>使用<', '変更なし', '>作成<', '新規作成なし', 'opacity-60', '<p']) expect(h).not.toContain(w)
+  })
+  it('skipped の noop 行: 「使わない」と事前チェックの文が出て、opacity-60 は付かない。create の skipped も説明が出る', () => {
+    const h = shown('noop', pf('koto-data-a'))
+    expect(h).toContain('>使わない<')
+    expect(h).toContain('保存場所なしで公開します。')
+    expect(h).not.toContain('opacity-60')
+    expect(shown('create', pf('koto-data-a'))).toContain('保存場所なしで公開します。')
+  })
+  it('blocked でも skipped でもない行は今までどおり（create は「使用」＋説明、noop は薄く説明なし）', () => {
+    const { create, noop } = realPlans()
+    const c = html(create.actions.find(a => a.kind === 'bucket'))
+    expect(c).toContain('>使用<')
+    expect(c).toContain('新規作成なし')
+    expect(c).toContain('データ保持')
+    const n = html(noop.actions.find(a => a.kind === 'bucket'))
+    expect(n).toContain('opacity-60')
+    expect(n).toContain('変更なし')
+    expect(n).not.toContain('<p')
   })
 })

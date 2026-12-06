@@ -51,6 +51,11 @@ export type PreflightCheck = {
    * 手順3 の計画の一覧と確認の窓が、この名前の行を「使わない」と言い直すために読む。
    */
   skippedBucket?: string
+  /**
+   * 保存場所が使えず公開を止める（無くて、koto-data を使う・使うかを調べきれない〔走査の失敗・打ち切り〕／利用が始まっていない）ときだけ、その保存場所の名前。
+   * 手順3 の計画の一覧と確認の窓が、この名前の行を「使えません」と言い直すために読む。`skippedBucket` とは同時に付かない。
+   */
+  blockedBucket?: string
 }
 
 export type PreflightResult = {

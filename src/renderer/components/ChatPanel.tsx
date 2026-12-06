@@ -925,22 +925,25 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
             >🔑</button>
           </div>
         </div>
-        <div className="flex items-center gap-2 min-w-0">
-          {/* C2c: Claudeモードのときは AI Engine のモデル一覧の代わりに Claudeモデル一覧（ライブ取得）を選ばせる。 */}
-          <ModelSelect
-            models={claudeActive ? claudeModels : models}
-            value={claudeActive ? claudeModelId : model}
-            onChange={id => { ai.selectModel(id); if (!claudeActive) setRoutedModel(null) }}
-            buttonClassName="flex items-center gap-1 max-w-[min(12rem,100%)] text-xs bg-elevated border border-line rounded-md px-1.5 py-0.5 text-ink hover:border-sakura cursor-pointer transition-colors"
-            defaultId={claudeActive ? undefined : DEFAULT_MODEL}
-          />
-          {/* 使う AI の切替（2026-07-29 ユーザー要望）。右下のステータスバーと同じ BrainToggle を
-              モデル選択の横にも置く。切り替えるのは、このプロジェクトの記憶だけ。 */}
-          <BrainToggle apiKey={apiKey} projectDir={projectDir ?? null} compact />
+        {/* 標準指示は常に、モデルの選びの下の段（P-184: 同じ行だと幅が足りず、モデルと標準指示の両方が切れた）。 */}
+        <div className="flex flex-col items-start gap-1 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 max-w-full">
+            {/* C2c: Claudeモードのときは AI Engine のモデル一覧の代わりに Claudeモデル一覧（ライブ取得）を選ばせる。 */}
+            <ModelSelect
+              models={claudeActive ? claudeModels : models}
+              value={claudeActive ? claudeModelId : model}
+              onChange={id => { ai.selectModel(id); if (!claudeActive) setRoutedModel(null) }}
+              buttonClassName="flex items-center gap-1 max-w-[min(12rem,100%)] text-xs bg-elevated border border-line rounded-md px-1.5 py-0.5 text-ink hover:border-sakura cursor-pointer transition-colors"
+              defaultId={claudeActive ? undefined : DEFAULT_MODEL}
+            />
+            {/* 使う AI の切替（2026-07-29 ユーザー要望）。右下のステータスバーと同じ BrainToggle を
+                モデル選択の横にも置く。切り替えるのは、このプロジェクトの記憶だけ。 */}
+            <BrainToggle apiKey={apiKey} projectDir={projectDir ?? null} compact />
+          </div>
           {/* 標準指示の選び。選ぶのは、このプロジェクトの記憶だけ（設定の既定は変えない）。 */}
           <StandardInstructionSelect
             scope={{ kind: 'project', dir: projectDir ?? null }}
-            buttonClassName="flex items-center gap-1 max-w-[min(9rem,100%)] text-xs bg-elevated border border-line rounded-md px-1.5 py-0.5 text-ink hover:border-sakura cursor-pointer transition-colors"
+            buttonClassName="flex items-center gap-1 max-w-full text-xs bg-elevated border border-line rounded-md px-1.5 py-0.5 text-ink hover:border-sakura cursor-pointer transition-colors"
           />
         </div>
       </div>

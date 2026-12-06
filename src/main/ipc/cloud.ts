@@ -1647,8 +1647,8 @@ function findSiteIssues(root: string): SiteIssue[] {
 
   ipcMain.handle('cloud:preflight', async (_e, projectDir: string) => {
     const checks: PreflightCheck[] = []
-    const add = (id: string, label: string, status: PreflightCheck['status'], note: string, fix?: PreflightCheck['fix'], skippedBucket?: string) =>
-      checks.push({ id, label, status, note, ...(fix ? { fix } : {}), ...(skippedBucket ? { skippedBucket } : {}) })
+    const add = (id: string, label: string, status: PreflightCheck['status'], note: string, fix?: PreflightCheck['fix'], skippedBucket?: string, blockedBucket?: string) =>
+      checks.push({ id, label, status, note, ...(fix ? { fix } : {}), ...(skippedBucket ? { skippedBucket } : {}), ...(blockedBucket ? { blockedBucket } : {}) })
 
     try {
       const creds = loadCredentials()
@@ -1770,7 +1770,7 @@ function findSiteIssues(root: string): SiteIssue[] {
           bucket: bucket.bucket,
           projectDir,
         })
-        add('storage', 'データの保存場所', row.status, row.note, undefined, row.skippedBucket)
+        add('storage', 'データの保存場所', row.status, row.note, undefined, row.skippedBucket, row.blockedBucket)
       }
 
       return { ok: true, ...summarizePreflight(sortChecks(checks)) }

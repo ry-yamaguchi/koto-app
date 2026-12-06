@@ -46,7 +46,11 @@ describe('送れた回だけ commit・それ以外は cancel（C2）', () => {
     expect(s).toContain("if (o === 'sent') { armed?.commit(); return }")
     expect(s).toContain('armed?.cancel()')
     // unknown は「確認できなかった」、superseded（と残り）は「実行できなかった」（P-178 の帯の文と揃える）
-    expect(s).toContain("setError(o === 'busy' ? RENTAL_PUBLISH_BUSY : o === 'exited' ? RENTAL_PUBLISH_EXITED : o === 'unknown' ? RENTAL_PUBLISH_UNKNOWN : RENTAL_PUBLISH_NOT_RUN)")
+    expect(s).toContain('setError(rentalPublishRefusalText(o))')
+    expect(s).not.toContain("o === 'busy' ? RENTAL_PUBLISH_BUSY")
+    expect(s).not.toContain('RENTAL_PUBLISH_NOT_RUN')
+    expect(read('src/renderer/terminalNotice.ts')).not.toContain('PUBLISH_BUSY_BOTH')
+    expect(read('src/renderer/terminalNotice.ts')).not.toContain('PUBLISH_UNKNOWN_BOTH')
   })
 })
 

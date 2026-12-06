@@ -1,15 +1,12 @@
 // ターミナルの上の帯に出す文とボタンを、1つの純粋な関数で決める（TerminalPanel は答えをそのまま描く）。
 // exited が先。cd（プロジェクトの切り替え）と exec（コマンド）が両方とも断られたときは1つの文にまとめる。
 
-import { RENTAL_PUBLISH_BUSY, RENTAL_PUBLISH_EXITED, RENTAL_PUBLISH_UNKNOWN } from './termSend'
+import { rentalPublishRefusalText } from './termSend'
 
 export type TerminalNoticeAction = 'restart' | 'stop' | 'stopAndMove' | 'move'
 export type TerminalRefusal = 'busy' | 'unknown' | null
 export type TerminalCdRefusal = 'busy' | 'unknown' | 'unsafe' | null
 export type TerminalExecRefusal = 'busy' | 'unknown' | 'exited' | null
-
-const PUBLISH_BUSY_BOTH = '別のコマンドが実行中のため、公開もフォルダの移動もしていません。止めてフォルダを移してから、再度「🚀 公開する」を押してください。'
-const PUBLISH_UNKNOWN_BOTH = 'ターミナルの状態を確認できなかったため、公開もフォルダの移動もしていません。フォルダを移してから、再度「🚀 公開する」を押してください。'
 
 export const TERMINAL_ACTION_LABEL: Record<TerminalNoticeAction, string> = {
   restart: 'ターミナルを開き直す',
@@ -28,7 +25,7 @@ export function terminalNoticeOf(a: {
   const pub = a.execForPublish === true
   if (a.exited || a.exec === 'exited') {
     if (a.exec !== null) {
-      if (pub) return { text: RENTAL_PUBLISH_EXITED, action: 'restart' }
+      if (pub) return { text: rentalPublishRefusalText('exited'), action: 'restart' }
       return { text: 'ターミナルが終了しているため、実行していません。ターミナルを開き直してから、再度実行してください。', action: 'restart' }
     }
     return { text: 'ターミナルが終了しています。', action: 'restart' }
@@ -43,9 +40,9 @@ export function terminalNoticeOf(a: {
   const cd = a.cd
   const busy = cd === 'busy' || exec === 'busy'
   if (cd && exec && pub) {
-    return busy
-      ? { text: PUBLISH_BUSY_BOTH, action: 'stopAndMove' }
-      : { text: PUBLISH_UNKNOWN_BOTH, action: 'move' }
+    // 文は窓と同じ（rentalPublishRefusalText）。公開のコマンドは自分で cd するので、移すだけのボタンは出さない。
+    // busy は止める必要があるので「止めてフォルダを移す」（止めたあとに cd だけの帯を残さない）。unknown は何も選ばなくてよい
+    return { text: rentalPublishRefusalText(exec), action: exec === 'busy' ? 'stopAndMove' : null }
   }
   if (cd && exec) {
     return busy
@@ -63,8 +60,8 @@ export function terminalNoticeOf(a: {
 function execOnly(exec: TerminalRefusal, pub: boolean): { text: string; action: TerminalNoticeAction | null } | null {
   // 公開の文の決め方はここの1か所（P-178）。文の定数は termSend.ts にある
   if (pub) {
-    if (exec === 'busy') return { text: RENTAL_PUBLISH_BUSY, action: 'stop' }
-    if (exec === 'unknown') return { text: RENTAL_PUBLISH_UNKNOWN, action: null }
+    if (exec === 'busy') return { text: rentalPublishRefusalText('busy'), action: 'stop' }
+    if (exec === 'unknown') return { text: rentalPublishRefusalText('unknown'), action: null }
     return null
   }
   if (exec === 'busy') return { text: '別のコマンドが実行中のため、実行していません。止めてから、再度実行してください。', action: 'stop' }

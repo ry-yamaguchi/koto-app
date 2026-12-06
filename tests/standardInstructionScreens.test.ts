@@ -171,16 +171,18 @@ describe('結線', () => {
     expect(read('src/renderer/settingsRequest.ts')).not.toMatch(/^\s*import\s/m)
   })
 
-  it('ChatPanel は BrainToggle の直後に project の scope で置く（1か所）', () => {
+  it('ChatPanel は BrainToggle の行を閉じた後に、project の scope で置く（1か所・P-184: 常に下の段）', () => {
     const src = read('src/renderer/components/ChatPanel.tsx')
     expect(src.match(/<StandardInstructionSelect/g)?.length).toBe(1)
-    expect(src).toMatch(/<BrainToggle apiKey=\{apiKey\} projectDir=\{projectDir \?\? null\} compact \/>\s*\{\/\*[^]*?\*\/\}\s*<StandardInstructionSelect\s+scope=\{\{ kind: 'project', dir: projectDir \?\? null \}\}/)
+    expect(src).toMatch(/<BrainToggle apiKey=\{apiKey\} projectDir=\{projectDir \?\? null\} compact \/>\s*<\/div>\s*\{\/\*[^*]*\*\/\}\s*<StandardInstructionSelect\s+scope=\{\{ kind: 'project', dir: projectDir \?\? null \}\}/)
   })
 
-  it('ChatApp は ModelSelect の直後に chat の scope で置く（1か所）', () => {
+  it('ChatApp は ModelSelect の行を閉じた後に、chat の scope で置く（1か所・P-184: 常に下の段）', () => {
     const src = read('src/renderer/components/ChatApp.tsx')
     expect(src.match(/<StandardInstructionSelect/g)?.length).toBe(1)
-    expect(src).toMatch(/defaultId=\{DEFAULT_CHAT_MODEL\}\s*\/>\s*\{\/\*[^]*?\*\/\}\s*<StandardInstructionSelect\s+scope=\{\{ kind: 'chat' \}\}/)
+    // 注記は * を含まない1つだけ（[^*]）。ファイルの前の方の </div> から跨いで当たらない
+    expect(src).toMatch(/<\/div>\s*\{\/\*[^*]*\*\/\}\s*<StandardInstructionSelect\s+scope=\{\{ kind: 'chat' \}\}\s+buttonClassName="flex items-center gap-1 max-w-full text-\[13px\]/)
+    expect(src).not.toContain('max-w-[12rem] text-[13px]')
   })
 
   it('App が依頼を購読して設定の窓を開き、SettingsModal へ渡す', () => {
@@ -251,7 +253,8 @@ describe('結線', () => {
     const outer = '<div className="flex flex-col gap-1.5 px-3 py-2 border-b border-line flex-none">'
     // 1段目は狭いと折り返す（窓とチャット欄を最も狭くして 🗂 まとめるが出ても、右の群が窓の外へ出ない。親が Chromium で実測）
     const row1 = '<div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">'
-    const row2 = '<div className="flex items-center gap-2 min-w-0">'
+    const row2 = '<div className="flex flex-col items-start gap-1 min-w-0">'
+    const modelRow = '<div className="flex items-center gap-2 min-w-0 max-w-full">'
     expect(seg.split(outer).length - 1).toBe(1)
     expect(seg.split(row1).length - 1).toBe(1)
     expect(seg.split(row2).length - 1).toBe(1)
@@ -270,13 +273,40 @@ describe('結線', () => {
     expect(second.indexOf('<ModelSelect')).toBeGreaterThanOrEqual(0)
     expect(second.indexOf('<ModelSelect')).toBeLessThan(second.indexOf('<BrainToggle apiKey={apiKey} projectDir={projectDir ?? null} compact />'))
     expect(second.indexOf('<BrainToggle')).toBeLessThan(second.indexOf('<StandardInstructionSelect'))
+    // P-184: 標準指示は、モデルの選び・BrainToggle と同じ包み（1段目）の中に無い。1段目の包みの外（2段目）にある
+    expect(second.split(modelRow).length - 1).toBe(1)
+    const mi = second.indexOf(modelRow), si = second.indexOf('<StandardInstructionSelect')
+    const modelRowSrc = second.slice(mi, si)
+    expect(modelRowSrc).toContain('<ModelSelect')
+    expect(modelRowSrc).toContain('<BrainToggle')
+    expect(modelRowSrc.split('<div').length, '1段目の包みは標準指示の前に閉じている').toBe(modelRowSrc.split('</div>').length)
+    expect(second.slice(second.indexOf('<StandardInstructionSelect'))).not.toContain('<ModelSelect')
+    expect(second).toContain('max-w-full text-xs')
+    expect(second).not.toContain('max-w-[min(9rem,100%)]')
     expect(second).not.toContain('AI Chat')
     expect(second).toContain('max-w-[min(12rem,100%)]')
-    expect(second).toContain('max-w-[min(9rem,100%)]')
     expect(second).not.toContain('max-w-[12rem]')
     expect(second).not.toContain('max-w-[9rem]')
-    expect(read('src/renderer/components/StandardInstructionSelect.tsx')).toContain('<div className="relative min-w-0 shrink" ref={ref}>')
+    // 縦に積んだ段では、包みに max-w-full が無いと名前の長さまで伸びて、狭いチャット欄からはみ出す（開発版で 167px の欄に 227px で測った）
+    expect(read('src/renderer/components/StandardInstructionSelect.tsx')).toContain('<div className="relative min-w-0 max-w-full shrink" ref={ref}>')
     expect(read('src/renderer/components/ModelSelect.tsx')).toContain('<div className="relative min-w-0 shrink" ref={ref}>')
+  })
+
+  it('チャットモードの見出し: 標準指示はモデルの行の外・見出しの次の子（P-184）', () => {
+    const src = read('src/renderer/components/ChatApp.tsx')
+    const head = src.indexOf('{/* Model header */}')
+    const end = src.indexOf('{/* 読めなかった一覧', head)
+    expect(head).toBeGreaterThanOrEqual(0)
+    expect(end).toBeGreaterThan(head)
+    const seg = src.slice(head, end)
+    const row = '<div className="flex items-center gap-2">'
+    expect(seg.split(row).length - 1).toBe(1)
+    const ri = seg.indexOf(row), si = seg.indexOf('<StandardInstructionSelect')
+    expect(ri).toBeLessThan(si)
+    const rowSrc = seg.slice(ri, si)
+    expect(rowSrc).toContain('<ModelSelect')
+    expect(rowSrc.split('<div').length, 'モデルの行は標準指示の前に閉じている').toBe(rowSrc.split('</div>').length)
+    expect(rowSrc).not.toContain('<StandardInstructionSelect')
   })
 
   it('設定の窓: 更新の依頼の effect は updateCardRef を pinTo・標準指示の依頼の effect は instructionCardRef を pinTo', () => {

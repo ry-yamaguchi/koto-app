@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { sendExecWhenIdle, cdWhenIdle, cdLineFor, execLineFor, createSerialQueue, nextAfterExec, nextAfterCd, shellIsInside, inputDropsServer, UNSAFE_PATH_TEXT, RENTAL_PUBLISH_UNSAFE_PATH, EXEC_IDLE_WAIT_MS, EXEC_IDLE_POLL_MS, IDLE_CONFIRM_MS, STOP_SETTLE_MS } from '../src/renderer/termSend'
+import { sendExecWhenIdle, cdWhenIdle, cdLineFor, execLineFor, createSerialQueue, nextAfterExec, nextAfterCd, shellIsInside, inputDropsServer, UNSAFE_PATH_TEXT, RENTAL_PUBLISH_UNSAFE_PATH, rentalPublishRefusalText, RENTAL_PUBLISH_BUSY, RENTAL_PUBLISH_EXITED, RENTAL_PUBLISH_NOT_RUN, EXEC_IDLE_WAIT_MS, EXEC_IDLE_POLL_MS, IDLE_CONFIRM_MS, STOP_SETTLE_MS } from '../src/renderer/termSend'
 
 function rig(answers: Array<boolean | null | 'exited' | 'throw'>, opts: { cur?: () => boolean } = {}) {
   const writes: string[] = []
@@ -419,5 +419,15 @@ describe('公開の文（P-177）', () => {
   it('失敗・確認できなかったの文は「再度「🚀 公開する」を押してください。」で終わる', () => {
     expect(RENTAL_PUBLISH_FAILED).toBe('公開できませんでした。ターミナルの表示を確認してから、再度「🚀 公開する」を押してください。')
     expect(RENTAL_PUBLISH_UNKNOWN).toBe('ターミナルの状態を確認できなかったため、公開していません。再度「🚀 公開する」を押してください。')
+  })
+})
+
+describe('rentalPublishRefusalText（P-185）', () => {
+  it('結果ごとに文が決まる（busy と unknown を取り違えない）', () => {
+    expect(rentalPublishRefusalText('busy')).toBe(RENTAL_PUBLISH_BUSY)
+    expect(rentalPublishRefusalText('exited')).toBe(RENTAL_PUBLISH_EXITED)
+    expect(rentalPublishRefusalText('unknown')).toBe(RENTAL_PUBLISH_UNKNOWN)
+    expect(rentalPublishRefusalText('superseded')).toBe(RENTAL_PUBLISH_NOT_RUN)
+    expect(new Set([RENTAL_PUBLISH_BUSY, RENTAL_PUBLISH_EXITED, RENTAL_PUBLISH_UNKNOWN, RENTAL_PUBLISH_NOT_RUN]).size).toBe(4)
   })
 })

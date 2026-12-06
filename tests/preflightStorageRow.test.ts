@@ -88,6 +88,39 @@ describe('事前チェックの「データの保存場所」の行（G-5: 文�
     os.pickThrows = false; os.names = ['other']
     expect((await row()).skippedBucket).toBe('koto-data-a')
   })
+  it('★ P-183: ng の回（missing＋koto-data を使う／missing＋走査の打ち切り／利用開始前）は blockedBucket が bucket で、skippedBucket は無い', async () => {
+    os.names = ['other']
+    useKotoData()
+    let c = await row()
+    expect([c.status, c.blockedBucket, c.skippedBucket]).toEqual(['ng', 'koto-data-a', undefined])
+    // 走査が打ち切られた（大きすぎて読み飛ばした）→ 使っている側に倒して stop
+    fs.rmSync(`${dir}/server.js`)
+    fs.writeFileSync(`${dir}/big.js`, 'x'.repeat(600 * 1024), 'utf-8')
+    c = await row()
+    expect([c.status, c.blockedBucket, c.skippedBucket]).toEqual(['ng', 'koto-data-a', undefined])
+    fs.rmSync(`${dir}/big.js`)
+    os.ready = false
+    c = await row()
+    expect([c.status, c.blockedBucket, c.skippedBucket]).toEqual(['ng', 'koto-data-a', undefined])
+  })
+  it('★ P-183: 続ける回は skippedBucket だけ。ある・一覧の失敗・用意で投げた回は、どちらの印も無い', async () => {
+    fs.writeFileSync(`${dir}/server.js`, 'export default () => 1\n', 'utf-8')
+    os.names = ['other']
+    let c = await row()
+    expect([c.status, c.skippedBucket, c.blockedBucket]).toEqual(['warn', 'koto-data-a', undefined])
+    for (const set of [() => { os.names = ['koto-data-a'] }, () => { os.names = 'throw' }, () => { os.names = []; os.pickThrows = true }]) {
+      os.ready = true; os.pickThrows = false; set()
+      c = await row()
+      expect(c.skippedBucket).toBeUndefined()
+      expect(c.blockedBucket).toBeUndefined()
+    }
+  })
+  it('★ P-183: ipc/cloud.ts は blockedBucket を add に渡して落とさない', () => {
+    const src = fs.readFileSync('src/main/ipc/cloud.ts', 'utf-8')
+    expect(src).toContain('...(blockedBucket ? { blockedBucket } : {})')
+    expect(src).toContain('row.skippedBucket, row.blockedBucket)')
+    expect(fs.readFileSync('src/renderer/global.d.ts', 'utf-8')).toContain('skippedBucket?: string; blockedBucket?: string')
+  })
   it('一覧で投げた → warn', async () => {
     os.names = 'throw'
     const c = await row()

@@ -5,7 +5,7 @@ import Modal from '../ui/Modal'
 import { canForgetRow, PUBLISH_TARGET_CONSOLE, PUBLISH_TARGET_LABEL, buildPublishStatusRows, isStale, formatPublishedAt, parseApprunLegacy, judgePendingPublish, pendingPublishMessage, latestPublishedTarget, isKnownPublishTarget, type PendingPublish, type PublishTargetKind } from '../publishStatus'
 import { mergeProjectMetaThenLoad, forgetPublishTargetThenLoad, dismissInterruptedPublish, loadPublishSnapshot, rentalDestinationPatch, type PublishSnapshot } from '../projectMeta'
 import type { TermExecOutcome } from '../termExec'
-import { RENTAL_PUBLISH_BUSY, RENTAL_PUBLISH_EXITED, RENTAL_PUBLISH_NOT_RUN, RENTAL_PUBLISH_UNSAFE_PATH, RENTAL_PUBLISH_FAILED, RENTAL_PUBLISH_UNKNOWN } from '../termSend'
+import { RENTAL_PUBLISH_UNSAFE_PATH, RENTAL_PUBLISH_FAILED, rentalPublishRefusalText } from '../termSend'
 import { armRentalPublishDone, buildRentalPublishCommand } from '../rentalPublish'
 import SecurityCheckSection from './SecurityCheckSection'
 import UnusedFilesSection from './UnusedFilesSection'
@@ -174,7 +174,7 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
       if (o === 'sent') { armed?.commit(); return }
       armed?.cancel()
       setRunning(false)
-      setError(o === 'busy' ? RENTAL_PUBLISH_BUSY : o === 'exited' ? RENTAL_PUBLISH_EXITED : o === 'unknown' ? RENTAL_PUBLISH_UNKNOWN : RENTAL_PUBLISH_NOT_RUN)
+      setError(rentalPublishRefusalText(o))
     })
   }
 

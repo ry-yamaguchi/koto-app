@@ -570,11 +570,6 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
               buttonClassName="flex items-center gap-1 text-[13px] bg-elevated border border-line rounded-lg px-3 py-1.5 text-ink hover:border-sakura cursor-pointer transition-colors"
               defaultId={DEFAULT_CHAT_MODEL}
             />
-            {/* 標準指示の選び。選ぶのは、この画面の記憶だけ（設定の既定は変えない）。 */}
-            <StandardInstructionSelect
-              scope={{ kind: 'chat' }}
-              buttonClassName="flex items-center gap-1 max-w-[12rem] text-[13px] bg-elevated border border-line rounded-lg px-3 py-1.5 text-ink hover:border-sakura cursor-pointer transition-colors"
-            />
             {/* 🗂 手動で区切る（2026-08-20 Ryosuke 要望）。押しても意味が無いうちは出さない（掟5）。 */}
             {canCompactNow(activeSession?.messages ?? []) && (
               <button
@@ -585,6 +580,11 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
               >🗂 まとめる</button>
             )}
           </div>
+          {/* 標準指示の選び（モデルの選びの下の段・中央）。選ぶのは、この画面の記憶だけ（設定の既定は変えない）。 */}
+          <StandardInstructionSelect
+            scope={{ kind: 'chat' }}
+            buttonClassName="flex items-center gap-1 max-w-full text-[13px] bg-elevated border border-line rounded-lg px-3 py-1.5 text-ink hover:border-sakura cursor-pointer transition-colors"
+          />
         </div>
 
         {/* 読めなかった一覧・記録の知らせ（読めた起動では何も出ない） */}
