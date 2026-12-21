@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import type { OpenFile } from '../App'
 import type { ProjectMeta } from './WorkflowBar'
 import BrainToggle from './BrainToggle'
+import { webHrefOf } from '../../shared/webUrl'
 
 interface Props {
   activeFile: OpenFile | null
@@ -77,8 +78,8 @@ export default function StatusBar({ activeFile, meta, apiKey, projectDir }: Prop
       {published && (
         <>
           <span className="text-ink-muted">·</span>
-          {url?.startsWith('http') ? (
-            <a href={url} className="text-brand-green hover:underline font-medium" title={title || url}>
+          {webHrefOf(url) ? (
+            <a href={webHrefOf(url)} className="text-brand-green hover:underline font-medium" title={title || url}>
               公開済み（{publishedLabel}）
             </a>
           ) : (

@@ -35,10 +35,10 @@ beforeEach(() => { h.stderr = '' })
 
 describe('friendlySshError: 日本語の文のすぐ下に、stderr の原文を詳細として添える', () => {
   const CASES: Array<[string, string, string]> = [
-    ['鍵認証', 'user1@example.sakura.ne.jp: Permission denied (publickey,password).', 'SSHで接続できませんでした。'],
-    ['鍵情報', 'Host key verification failed.', 'サーバの鍵情報の確認でエラーになりました。'],
+    ['鍵認証', 'user1@example.sakura.ne.jp: Permission denied (publickey,password).', '鍵認証で接続できませんでした。'],
+    ['鍵情報', 'Host key verification failed.', 'サーバーの鍵情報の確認でエラーになりました。'],
     ['ホスト名', 'ssh: Could not resolve hostname example.sakura.ne.jp: nodename nor servname provided', 'ホスト名を解決できませんでした。'],
-    ['接続拒否', 'ssh: connect to host example.sakura.ne.jp port 22: Connection refused', 'サーバに接続できませんでした（タイムアウト/接続拒否）。'],
+    ['接続拒否', 'ssh: connect to host example.sakura.ne.jp port 22: Connection refused', 'サーバーに接続できませんでした（タイムアウト/接続拒否）。'],
     ['ファイル', 'ls: /home/user1/www: No such file or directory', '指定したファイルまたはフォルダが見つかりませんでした。'],
   ]
   for (const [name, stderr, head] of CASES) {

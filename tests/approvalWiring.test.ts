@@ -197,18 +197,17 @@ describe('close ダイアログの実態合わせ（AI応答は対象外・公�
     expect(src).toContain('blockingEntries.push({')
   })
 
-  it('main.ts: close ハンドラは closeBlockingBusy を見る（isBusy 全体ではない）', () => {
+  it('main.ts: 閉じるときの処理中の確認は closeBlockingBusy を見る（isBusy 全体ではない）', () => {
     const src = readCode('src/main/main.ts')
-    const start = src.indexOf("mainWindow.on('close', async (e) => {")
+    const guard = readCode('src/main/closeGuard.ts')
+    const start = src.indexOf('const closeGuard = createCloseGuard({')
     expect(start).toBeGreaterThan(-1)
-    // readCode は // コメント行を丸ごと落とすので、境界は実コード（次の判定文）で取る
-    const end = src.indexOf('if (!hasUnsavedChanges) return', start)
-    expect(end).toBeGreaterThan(start)
-    const block = src.slice(start, end)
-    // 2026-10-10: before-quit で「終了する」を選んだあとは、同じことを二重に聞かないよう (1) だけ飛ばす（tests/quitGuard.test.ts）。見るのは今も closeBlockingBusy
-    expect(block).toContain('if (closeBlockingBusy && !quitGuard.isQuitConfirmed()) {')
-    expect(block).not.toContain('if (isBusy) {')
-    expect(block).toContain('closeBlockingBusy = false')
+    const block = src.slice(start, src.indexOf('\n})\n', start))
+    // 2026-10-10: before-quit で「終了する」を選んだあとは、同じことを二重に聞かないよう処理中の確認だけ飛ばす（tests/quitGuard.test.ts）。見るのは今も closeBlockingBusy
+    expect(block.split('\n')).toContain('  marks: () => ({ hasUnsavedChanges, closeBlockingBusy, closeBlockingLabel, closeBlockingDetail, closeBlockingConfirm, quitConfirmed: quitGuard.isQuitConfirmed() }),')
+    expect(block).not.toContain('isBusy')
+    expect(guard.split('\n')).toContain('  if (input.closeBlockingBusy && !input.quitConfirmed && !input.busyAcknowledged) {')
+    expect(guard).not.toContain('isBusy')
   })
 
   it('main.ts: setBusy は6引数（busy/label は自動更新ゲート用・closeBlockingBusy/Label/Detail/Confirm は close 用）を受け取る', () => {

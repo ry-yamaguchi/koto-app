@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, useSyncExternalStore } from 'react'
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useSyncExternalStore } from 'react'
 import SakuraLogo from './SakuraLogo'
 import AiMessage from './AiMessage'
 import CompactNote from './CompactNote'
@@ -13,6 +13,8 @@ import { useModelList } from '../hooks/useModels'
 import { useAiChat, type ChatMessage } from '../hooks/useAiChat'
 import { CHAT_CONTEXT } from '../aiContext'
 import { fileToDataUrl, countNonImageFiles } from '../imageInput'
+import { chatDraftKey, setDraftText, clearDraft, forgetDraft, moveDraftIfEmpty, removeDraftImageAt, importDraftImages, fitComposerHeight } from '../composerDrafts'
+import { useComposerDraft } from '../hooks/useComposerDraft'
 import ModelSelect from './ModelSelect'
 import StandardInstructionSelect from './StandardInstructionSelect'
 import { loadConversationChecked, makeConvClient, type Op, type ConversationLoad } from '../chatConvClient'
@@ -67,6 +69,8 @@ interface Props {
   onSetApiKey: (key: string) => void
   onOpenCredentials: () => void
   onApplyFile?: (relPath: string, content: string, root?: string | null, opts?: { openProjectDir?: string }) => Promise<void>
+  /** チャットモードの画面が見えているか（隠れている間は入力欄の高さを測れない。見えたときに測り直す） */
+  visible: boolean
 }
 
 
@@ -101,7 +105,7 @@ function MessageCopyButton({ text, side }: { text: string; side: 'left' | 'right
 // 提供終了の案内を出した印（会話の id＋元のモデル）。チャット画面を作り直しても覚えておく。
 const retiredNoticed = new Set<string>()
 
-export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onApplyFile }: Props) {
+export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onApplyFile, visible }: Props) {
   const [sessions, setSessions] = useState<Session[]>(() => [newSession()])
   const [activeId, setActiveId] = useState<string>(() => sessions[0]?.id ?? '')
   // 保存先ワークスペース（各セッションの擬似 dir は `<workspace>/.sakuraide-app-chat/sessions/<id>`。
@@ -114,8 +118,11 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
   // 会話の一覧（索引）を読めなかった知らせ。読めた起動では null。
   const [indexUnreadable, setIndexUnreadable] = useState<UnreadableChat | null>(null)
   const { models, live: modelsLive } = useModelList(apiKey)
-  const [input, setInput] = useState('')
-  const [pendingImages, setPendingImages] = useState<string[]>([])
+  // 打ちかけの文と添付は会話ごとに覚える（composerDrafts.ts。作者の決定 2026-12-08）
+  const draftKey = chatDraftKey(activeId)
+  const draft = useComposerDraft(draftKey)
+  const input = draft.text
+  const pendingImages = draft.images
   const drag = useFileDrag()
   const bottomRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -271,11 +278,8 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
         },
       })
     }
-    for (const f of list) {
-      const url = await fileToDataUrl(f)
-      if (url) setPendingImages(prev => [...prev, url])
-    }
-  }, [applyOp])
+    await importDraftImages(draftKey, list, fileToDataUrl)
+  }, [applyOp, draftKey])
 
   // ── B'-3e-a: 起動時はまず「索引」だけを読む（メッセージ本文は含まない）─────────────
   // 索引が1件以上あれば、それで sessions を置き換える（本文はまだ空のまま。切替時 effect が読む）。
@@ -293,6 +297,9 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
       if (list.length > 0) {
         setSessions(list.map(m => ({ id: m.id, title: m.title, model: m.model, createdAt: m.createdAt, messages: [] })))
         setActiveId(list[0].id)
+        // 索引を読む前に仮の会話へ打った文と添付は、表示する会話へ移す（そちらに下書きが無いときだけ。仮の会話の分は捨てる）
+        const provisional = sessions[0]
+        if (provisional && !list.some(m => m.id === provisional.id)) moveDraftIfEmpty(chatDraftKey(provisional.id), chatDraftKey(list[0].id))
       } else {
         const first = sessions[0]
         if (first) {
@@ -398,7 +405,6 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
     const s = newSession(activeSession?.model ?? MODELS[0].id)
     setSessions(prev => [s, ...prev])
     setActiveId(s.id)
-    setInput('')
     if (chatWorkspace) {
       void window.electronAPI.appSessions.create(chatWorkspace, {
         id: s.id, title: s.title, model: s.model, createdAt: s.createdAt,
@@ -412,6 +418,8 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
     // 実際の削除（記録・状態からの除去）そのものは runDeleteSession の deps.remove に閉じ込める
     // （掟10: 確認の要否の判断と、confirm が false なら一度も呼ばれないことは tests/chatDeleteGuard.test.ts で固定する）。
     const remove = () => {
+      // 消した会話の打ちかけは捨てる（作者の決定 2026-12-08）
+      forgetDraft(chatDraftKey(id))
       convClientsRef.current.delete(id) // このセッション宛ての直列化クライアントも使い終わり
       setLoadMarks(prev => {
         const { [id]: _gone, ...rest } = prev
@@ -430,7 +438,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
           }
           return [fresh]
         }
-        if (id === activeId) setActiveId(next[0].id)
+        setActiveId(cur => (cur === id ? next[0].id : cur))
         return next
       })
     }
@@ -455,29 +463,33 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
   const send = useCallback(() => {
     if (!activeSession) return
     const text = input
-    const images = pendingImages
+    const images = pendingImages.map(p => p.url)
     // 送信ゲート: chatWorkspace が null の間（起動直後の読み込み中）は送らせない
     // （convDir が null のまま送ると main に保存されないため。B'-3e-b）。
     if ((!text.trim() && images.length === 0) || isLoading || !chatWorkspace) return
-    setInput('')
-    setPendingImages([])
+    clearDraft(draftKey)
     if (textareaRef.current) textareaRef.current.style.height = 'auto'
     void chat.send(text, images)
-  }, [activeSession, input, pendingImages, isLoading, chatWorkspace, chat])
+  }, [activeSession, draftKey, input, pendingImages, isLoading, chatWorkspace, chat])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send() }
   }
 
   const autoResize = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setInput(e.target.value)
-    e.target.style.height = 'auto'
-    e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px'
+    setDraftText(draftKey, e.target.value)
+    fitComposerHeight(e.target)
   }
+
+  // キーを読む間は下の早い return で入力欄が無い。読み終えて入力欄が載ったときにも高さを測り直すので、ここで1回だけ求める
+  const chatUsable = isChatUsable(!!apiKey, claudeReady)
+
+  // 戻した文に合わせて高さを測り直す。鍵が替わったとき・見えたとき（IDEモードで起動すると隠れたまま測る）・入力欄が載ったとき（キーを読む間は入力欄が無い）
+  useLayoutEffect(() => { if (textareaRef.current) fitComposerHeight(textareaRef.current) }, [draftKey, visible, chatUsable])
 
   // apiKey（さくらのAI Engine）と claudeReady（Claude）のどちらも無い場合のみ案内画面を出す
   // （モードB＝Claudeキーのみの利用者がここで行き止まりにならないよう、ユーザー指摘 2026-07-12 で変更）。
-  if (!isChatUsable(!!apiKey, claudeReady)) {
+  if (!chatUsable) {
     return (
       <div className="flex items-center justify-center h-full bg-base relative overflow-hidden">
         <GeoSquares className="top-10 right-10 opacity-80" />
@@ -625,7 +637,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
                   {['お店の紹介文を考えて', 'このエラーの意味をやさしく教えて', '旅行の計画を一緒に立てて', 'ホームページに載せる文章を直して'].map(s => (
                     <button
                       key={s}
-                      onClick={() => { setInput(s); textareaRef.current?.focus() }}
+                      onClick={() => { setDraftText(draftKey, s); textareaRef.current?.focus() }}
                       className="text-left px-4 py-3 rounded-xl bg-surface hover:bg-elevated text-[13px] text-ink-secondary hover:text-ink transition-colors border border-line hover:border-sakura"
                     >
                       {s}
@@ -635,7 +647,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
               </div>
             </div>
           ) : (
-            <div className="max-w-3xl mx-auto py-6 px-4 space-y-6">
+            <div key={activeId} className="max-w-3xl mx-auto py-6 px-4 space-y-6">
               {(() => {
                 const shown = activeSession.messages
                 // 会話がいつのものか分かるように、日付が変わったところ／記録が無い古い会話の先頭に区切りを出す（利用者要望）。
@@ -745,11 +757,11 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
             {/* 添付画像のプレビュー */}
             {pendingImages.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 mb-2 px-1">
-                {pendingImages.map((src, i) => (
+                {pendingImages.map((img, i) => (
                   <div key={i} className="relative">
-                    <img src={src} alt="" className="h-16 w-16 object-cover rounded-lg border border-line" />
+                    <img src={img.url} alt="" className="h-16 w-16 object-cover rounded-lg border border-line" />
                     <button
-                      onClick={() => setPendingImages(prev => prev.filter((_, k) => k !== i))}
+                      onClick={() => removeDraftImageAt(draftKey, i)}
                       className="absolute -top-1.5 -right-1.5 bg-base border border-line text-ink-muted hover:text-sakura rounded-full w-5 h-5 flex items-center justify-center text-[11px]"
                       title="削除"
                     >×</button>
@@ -779,6 +791,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
                 title="画像を添付"
               >📎</button>
               <textarea
+                key={draftKey}
                 ref={textareaRef}
                 value={input}
                 onChange={autoResize}

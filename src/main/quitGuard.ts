@@ -13,7 +13,7 @@
 // ・判断は純関数 `quitGuardDecision`（走っていない→止めない／走っている→文とボタンを返す）
 // ・流れ（聞く・やめる・「終了する」を選んだら app.quit() をやり直す・二重に聞かない）は `createQuitGuard`
 //   （electron に触れない。ダイアログと app.quit は main.ts が渡す＝振る舞いをテストで固定できる）
-// ウィンドウを閉じるだけ（赤いボタン・⌘W）は、これまでどおり main.ts の 'close' の警告（ここは関与しない）。
+// ウィンドウを閉じるとき（赤いボタン・⌘W）の確認は closeGuard.ts。closeGuard は、ここが before-quit を止めずに通したか（isQuitting）で閉じるのか終えるのかを見分け、ここはその確認が出ている間の終了を止める（closeAsking）。
 
 import * as path from 'path'
 import type { RunningOpInfo } from './projectOps'
@@ -113,11 +113,15 @@ export function createQuitAsk<P>(deps: {
  * - `onBeforeQuit`: app.on('before-quit') から呼ぶ。走っている操作があれば `preventDefault()` して聞く。
  *   「終了する」が選ばれたら印を立てて `quit()` をやり直す（2 回目の before-quit では聞かない）。
  *   「キャンセル」・ダイアログの失敗は、何も閉じない（安全側）。聞いている間の ⌘Q の連打では、ダイアログを重ねない。
- * - `isQuitConfirmed`: 「終了する」を選んだあとか。mainWindow の 'close' が、**処理中の警告（(1)）だけ**飛ばすのに使う。
- *   **未保存の確認（(2)）は飛ばさない**（`forceQuit` とは別の印にしてある理由）。
+ * - `isQuitConfirmed`: 「終了する」を選んだあとか。closeGuard.ts が、**処理中の確認だけ**飛ばすのに使う。
+ *   **未保存の確認は飛ばさない**（0.6.44 まであった、未保存の確認まで飛ばす印とは別の印にしてある理由）。
  * - `reset`: 終了が中断されたとき（未保存の確認が出た＝その時点で終了は取り消されている・ウィンドウが閉じただけで終了しなかった）に
  *   印を戻す。戻さないと、次の ⌘Q で聞かずに終了してしまう（未保存の確認で「保存して終了」を選び、保存に失敗してウィンドウが
  *   開いたままのときも同じ）。
+ * - `isQuitting`: 最後の before-quit を止めずに通したか。closeGuard.ts が、閉じるのか終えるのかの見分けに使う。
+ * - `blockCount`: before-quit を止めた回数。closeGuard.ts が、やり直した終了がその間に止められていないかを見る。
+ * - `quitAgain`: 終了をやり直す。closeGuard.ts の「保存せずに終了」と、保存できたあとに使う。
+ * - `closeAsking`（渡す側）: 閉じるときの確認が出ている間か（closeGuard.ts の isAsking）。真なら before-quit を聞かずに止める。
  */
 export function createQuitGuard(deps: {
   listRunning: () => readonly RunningOpInfo[]
@@ -125,15 +129,27 @@ export function createQuitGuard(deps: {
   ask: (decision: BlockedDecision) => Promise<number>
   /** `app.quit()`。 */
   quit: () => void
+  /** 閉じるときの確認（closeGuard のシート）を出している間か。真なら before-quit を聞かずに止める。渡さなければ偽。 */
+  closeAsking?: () => boolean
 }) {
   let confirmed = false
   let asking = false
+  // 最後の before-quit を止めずに通したか。止めた・取り消された（reset）なら false。closeGuard が「終了の道」の見分けに使う
+  let quitting = false
+  // before-quit を止めた回数（増えるだけ）。closeGuard が、自分の頼んだ終了がその間に止められていないかを見る
+  let blocks = 0
   return {
-    onBeforeQuit(e: { preventDefault: () => void }): void {
-      if (confirmed) return
-      if (asking) { e.preventDefault(); return }
+    onBeforeQuit(e: { preventDefault: () => void; defaultPrevented?: boolean }): void {
+      quitting = false
+      // 閉じるときの確認が出ている間の終了の頼み（⌘Q・メニュー）は、聞かずに止める。通すと Electron が close の前に
+      // その確認のシートを「キャンセル」で終わらせ、見ていた確認が消える。
+      // Dock の「終了」を真似た確かめ（自分への終了の Apple Event）でも、シートの間は before-quit が出なかったのと同じ扱い
+      if (deps.closeAsking?.()) { blocks++; e.preventDefault(); return }
+      if (confirmed) { quitting = e.defaultPrevented !== true; return }
+      if (asking) { blocks++; e.preventDefault(); return }
       const decision = quitGuardDecision(deps.listRunning())
-      if (!decision.block) return
+      if (!decision.block) { quitting = e.defaultPrevented !== true; return }
+      blocks++
       e.preventDefault()
       asking = true
       Promise.resolve()
@@ -147,6 +163,13 @@ export function createQuitGuard(deps: {
         })
     },
     isQuitConfirmed: (): boolean => confirmed,
-    reset(): void { confirmed = false },
+    isQuitting: (): boolean => quitting,
+    blockCount: (): number => blocks,
+    reset(): void { confirmed = false; quitting = false },
+    /** 終了をやり直す（closeGuard の「保存せずに終了」・保存できたあと）。keepConfirmed なら「終了する」の印を立ててから（二度聞かない）。 */
+    quitAgain(keepConfirmed: boolean): void {
+      if (keepConfirmed) confirmed = true
+      deps.quit()
+    },
   }
 }

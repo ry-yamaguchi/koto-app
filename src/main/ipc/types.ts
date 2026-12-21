@@ -9,7 +9,7 @@ export interface IpcDeps {
   getMainWindow: () => BrowserWindow | null
   /** レンダラからの未保存通知（win:dirty）を反映する。 */
   setHasUnsavedChanges: (dirty: boolean) => void
-  /** 保存済みで終了してよい状態にし、ウィンドウを閉じる（win:quit-after-save）。 */
+  /** 画面が全部を保存できた（win:quit-after-save）。確認で選んだ道（閉じる・終了）を続ける（closeGuard.ts の afterSaveAll）。 */
   requestQuitAfterSave: () => void
   /**
    * レンダラからの実行中通知（win:busy）を反映する。

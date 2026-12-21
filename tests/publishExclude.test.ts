@@ -507,6 +507,27 @@ describe('.koto-data は AppRun エキスパート（Docker）の経路からも
     expect(missingDockerignoreLines(`/${DATA_LAYER_LOCAL_DIR}`)).not.toContain(DATA_LAYER_LOCAL_DIR)
   })
 
+  it('★ 秘密ファイルは、直下の行と **/ 付きの行の両方を書く（下の階層の .env も像に入れない）', () => {
+    const names = ['.env', '.env.*', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', '*.pem', '*.p12', '*.pfx', '.netrc', '.pgpass']
+    const lines = dockerignoreLines()
+    for (const n of names) {
+      expect(lines).toContain(n)
+      expect(lines).toContain(`**/${n}`)
+    }
+    expect(lines.filter(l => l.startsWith('**/'))).toEqual(names.map(n => `**/${n}`))
+  })
+
+  it('★ 0.6.44 までの Koto が書いた .dockerignore には、**/ 付きの11行が足りない行として返る', () => {
+    const names = ['.env', '.env.*', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519', '*.pem', '*.p12', '*.pfx', '.netrc', '.pgpass']
+    const old = dockerignoreLines().filter(l => !l.startsWith('**/')).join('\n')
+    expect(missingDockerignoreLines(old)).toEqual(names.map(n => `**/${n}`))
+    expect(missingDockerignoreLines(dockerignoreLines().join('\n'))).toEqual([])
+  })
+
+  it('★ 先頭の / は書き方の違い（/**/.env は **/.env と同じ行として数える）', () => {
+    expect(missingDockerignoreLines('/**/.env')).not.toContain('**/.env')
+  })
+
   it('★ 公開の直前に .dockerignore を確かめてからビルドしている（結線）', () => {
     // 利用者や AI が自分で書いた Dockerfile・.dockerignore のプロジェクトも守る。
     const src = read('src/main/cloud/imagePublish.ts')

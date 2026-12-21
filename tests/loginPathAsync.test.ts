@@ -121,7 +121,7 @@ describe('B. 覚えが無い／古いときは、取得の完了を待たない�
 
     // ★ ここが本題: 取得は終わっていないのに、もう戻ってきている
     expect(start.immediate.source).toBe('pending')
-    expect(describeLoginPathResult(start.immediate)).toBe('調べています…（窓は先に出します）')
+    expect(describeLoginPathResult(start.immediate)).toBe('調べています…（ウィンドウは先に出します）')
     let windowOpened = false
     windowOpened = true // 窓を出す処理に相当（待たされていたらここへ来ない）
     await tick()

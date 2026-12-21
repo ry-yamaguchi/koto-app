@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import ErrorBand from '../src/renderer/components/ErrorBand'
 
 // 赤い帯は選択でき、コピーのボタンがある。見た目（赤い塗り／赤い文字）は従来のまま。
-// 12か所の失敗の帯がすべてこの部品を通る（呼び出しの形ごと固定し、元の直書きは禁止）。
+// 13か所の失敗の帯がすべてこの部品を通る（呼び出しの形ごと固定し、元の直書きは禁止）。
 
 const read = (rel: string) => fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components', rel), 'utf-8')
 
@@ -100,13 +100,14 @@ describe('コピー', () => {
   })
 })
 
-describe('12か所が ErrorBand を使う', () => {
+describe('13か所が ErrorBand を使う', () => {
   const SITES: Array<[string, string, number]> = [
     ['NewProjectModal.tsx', '<ErrorBand text={error} className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2" />', 1],
     ['ImportFromPublishedPanel.tsx', '<ErrorBand text={error}>', 1],
     ['AccessKeySection.tsx', '<ErrorBand text={test.message} />', 1],
     ['ServerFilesModal.tsx', '<ErrorBand text={connMsg} />', 1],
     ['ServerFilesModal.tsx', '<ErrorBand text={listError} />', 1],
+    ['ServerEditUploadSection.tsx', '<ErrorBand text={fetchedError} />', 1],
     ['PublishModal.tsx', '<ErrorBand text={error} className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2" />', 1],
     ['AppRunPanel.tsx', '<ErrorBand text={envError} className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2 leading-relaxed break-all" />', 2],
     ['AppRunPanel.tsx', '<ErrorBand text={planError} className="text-xs text-white bg-brand-red-fill rounded-lg px-3 py-2 leading-relaxed break-all" />', 1],
@@ -120,7 +121,7 @@ describe('12か所が ErrorBand を使う', () => {
   })
 
   it('元の直書き（赤い塗りの帯・選択できない赤い文字）は残っていない', () => {
-    const files = ['NewProjectModal.tsx', 'ImportFromPublishedPanel.tsx', 'AccessKeySection.tsx', 'ServerFilesModal.tsx',
+    const files = ['NewProjectModal.tsx', 'ImportFromPublishedPanel.tsx', 'AccessKeySection.tsx', 'ServerFilesModal.tsx', 'ServerEditUploadSection.tsx',
       'PublishModal.tsx', 'AiMessage.tsx', 'OnboardingModal.tsx']
     for (const f of files) {
       expect(read(f), f).not.toMatch(/<(p|div) className="[^"]*bg-brand-red-fill/)

@@ -247,13 +247,15 @@ describe('送信済みの画像にも入れる導線がある', () => {
   //   不要ではないだろうか？」
   // 残っていると押せてしまい、**同じ画像がもう1枚増える**（uniqueName が -2 を付ける）。
   it('★★ もう入れた画像には、ボタンを出さない', () => {
-    expect(inMessages).toContain('!savedImages.has(src)')
+    expect(inMessages).toContain('!isSavedImage(savedImages, projectDir, src)')
+    expect(inMessages).not.toContain('!savedImages.has(src)')
   })
 
   it('★★ 入れた画像そのものを覚えている（送信で入れた分も含む）', () => {
     // rel（入れ先）ではなく url（画像そのもの）で覚える。同じ画像を2度入れさせない
     expect(panel).toContain('saved.push(img.url)')
-    expect(panel).toContain('setSavedImages(prev => new Set([...prev, ...saved]))')
+    expect(panel).toContain('setSavedImages(prev => addSavedImages(prev, projectDir, saved))')
+    expect(panel).not.toContain('new Set([...prev, ...saved])')
   })
 
   it('★ 名前が無い画像（貼り付け・送信済み）にも名前を付ける', () => {
@@ -358,7 +360,7 @@ describe('添付画像は、送信のときに入れる', () => {
   it('★★ チェックを入れた時点では入れない（印を付けるだけ）', () => {
     const at = panel.indexOf('checked={assetChoice')
     const block = panel.slice(at, at + 400)
-    expect(block).toContain("onChange={next => setAssetChoice(next ? 'app' : null)}")
+    expect(block).toContain("onChange={next => setDraftAssetChoice(draftKey, next ? 'app' : null)}")
     expect(block).not.toContain('putIntoProject')
   })
 
@@ -397,7 +399,9 @@ describe('添付画像は、送信のときに入れる', () => {
   })
 
   it('★ 添付が無くなったら印も外れる', () => {
-    expect(panel).toMatch(/pendingImages\.length === 0\) setAssetChoice\(null\)/)
+    // 振る舞い（0枚になったら印も null）は composerDrafts.test.ts の D2 が持つ。ここは配線だけ見る
+    expect(panel).not.toContain('if (pendingImages.length === 0) setAssetChoice(null)')
+    expect(panel).toContain('removeDraftImageAt(draftKey, i)')
   })
 
   it('★ 入れられなかったときは、黙って落とさず画面に出す', () => {

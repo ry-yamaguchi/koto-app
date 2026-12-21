@@ -216,7 +216,7 @@ export function createCrashGuard(deps: {
 
   function run(action: CrashAction | undefined, family: CrashFamily): void {
     try {
-      if (action === undefined) { log('warn', '確認の窓が答えなしで閉じました。何もしません'); return }
+      if (action === undefined) { log('warn', '確認ダイアログが答えなしで閉じました。何もしません'); return }
       log('info', `選んだ答え: ${ACTION_LABEL[action]}`)
       if (action === 'reload') deps.reload()
       else if (action === 'quit') deps.quit(family)
@@ -251,7 +251,7 @@ export function createCrashGuard(deps: {
       if (seenCauses.size > MAX_REMEMBERED_CAUSES) seenCauses.delete(seenCauses.values().next().value as string)
     }
     log('error', describeCrash(reason))
-    if (asking) { log('warn', '別の確認の窓が出ているため、この件では窓を出しません'); return }
+    if (asking) { log('warn', '別の確認ダイアログが出ているため、この件ではダイアログを出しません'); return }
 
     asking = true
     times.push(now)
@@ -264,7 +264,7 @@ export function createCrashGuard(deps: {
       })
       .catch(e => {
         asking = false
-        log('error', `確認の窓を出せませんでした: ${errorText(e)}`)
+        log('error', `確認ダイアログを出せませんでした: ${errorText(e)}`)
       })
   }
 
@@ -295,7 +295,7 @@ export function createCrashGuard(deps: {
     /** 窓が閉じた。応答を待っている間なら、窓は出さない（窓がもう無い）。 */
     onWindowClosed: (): void => {
       try {
-        if (dropHangWait()) log('info', '窓が閉じたため、画面の応答の待ち受けを取り消しました')
+        if (dropHangWait()) log('info', 'ウィンドウが閉じたため、画面の応答の待ち受けを取り消しました')
       } catch (e) { log('error', `応答の待ち受けの取り消しに失敗しました: ${errorText(e)}`) }
     },
     onUncaughtException: (error: unknown): void => report({ kind: 'uncaughtException', error }),

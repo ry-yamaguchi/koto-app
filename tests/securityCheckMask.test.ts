@@ -52,6 +52,8 @@ const STRIPE_SECRET = 'sk' + '_live_' + '51AbCdEfGhIjKlMnOpQrStUv'
 const WP_PASS = 'Wp9Dk4Hc1Xz6Lv'
 const WP_NONCE = 'q8|Zk3!p9Qw7Xv5Nm2&Rt'
 const WP_SALT = 'Ws2Ab8Cd4Ef6Gh'
+const PY_SECRET = 'Py5Sk1Ze7Qm3Vd'
+const INI_PASS = 'In4Pw9Rk2Xt6Hc'
 /** 複数行の秘密鍵の本体（1行ずつ別の文字列。かたまりの境目をまたぐ長さにする）。 */
 const PEM_LINES = Array.from({ length: 40 }, (_, i) =>
   `${String.fromCharCode(65 + (i % 26))}${i}Zk${i * 7}Qw${i * 13}Rt${i * 3}Yu${i * 11}Lp${i * 5}Mn${i * 17}Vb${i * 19}Xc`.padEnd(64, 'k').slice(0, 64))
@@ -82,6 +84,8 @@ const SECRETS: Record<string, string> = {
   'PHP の $pass': WP_PASS,
   'WordPress の NONCE_KEY': WP_NONCE,
   'WordPress の AUTH_SALT': WP_SALT,
+  'Python の SECRET_KEY（.py）': PY_SECRET,
+  'ini の password（.ini）': INI_PASS,
 }
 
 /** 値を12文字ずつの窓にする。「1文字も無い」を、窓のどれも本文に無いことで見る。 */
@@ -130,6 +134,8 @@ const FILES: Record<string, string> = {
     `nodemailer.createTransport({ auth: { user: 'me@gmail.com', pass: '${MAIL_PASS}' } })`,
     `const stripe = require('stripe')('${STRIPE_SECRET}')`,
   ].join('\n'),
+  'settings.py': `SECRET_KEY = '${PY_SECRET}'`,
+  'config.ini': `[db]\npassword = ${INI_PASS}\nhost = localhost`,
   // ↓ 送らないファイル。中身に目印を入れておき、読みに行かれたら・送られたら気づく
   '.env': 'LEAK_ENV_MARKER=Zq9Xv7Lm3Kp5Wr1',
   'credentials.json': '{"LEAK_CREDENTIALS_MARKER": "Zq9Xv7Lm3Kp5Wr2"}',
@@ -140,7 +146,7 @@ const FILES: Record<string, string> = {
   'sub/pnpm-lock.yaml': 'LEAK_PNPMLOCK_MARKER: Zq9Xv7Lm3Kp5Wr7',
   'yarn.lock': 'LEAK_YARNLOCK_MARKER Zq9Xv7Lm3Kp5Wr8',
   'customers.csv': 'LEAK_CSV_MARKER,Zq9Xv7Lm3Kp5Wr9',
-  'server.py': 'LEAK_PY_MARKER = "Zq9Xv7Lm3Kp5Wra"',
+  'server.rb': 'LEAK_PY_MARKER = "Zq9Xv7Lm3Kp5Wra"',
 }
 const NOT_SENT = [
   'LEAK_ENV_MARKER', 'LEAK_CREDENTIALS_MARKER', 'LEAK_SECRETDIR_MARKER', 'LEAK_SERVICEACCOUNT_MARKER',
@@ -156,7 +162,7 @@ function setupWindow(chat: (args: ChatArgs) => Promise<any>) {
       fs: {
         exists: async () => false, // public/ は無い（公開の根はプロジェクト直下）
         projectFilesInfo: async () => ({ files: Object.keys(FILES), truncated: false }),
-        readForWriteFix: async (dir: string, rel: string) => {
+        readForAiCheck: async (dir: string, rel: string) => {
           try { return { state: 'text', content: await g.window.electronAPI.fs.readFile(`${dir}/${rel}`) } } catch { return { state: 'unreadable' } }
         },
         readFile: async (p: string) => {
@@ -234,6 +240,15 @@ describe('AI Engine へ送る本文に、伏せ字の対象にした形の秘密
     expect(all).toContain("user: 'me@gmail.com'")
   })
 
+  it('★ .py・.ini の中身も送られるが、値は伏せられる（見出しはある）', async () => {
+    await run()
+    const all = sent.join('\n')
+    expect(all).toContain('--- settings.py ---')
+    expect(all).toContain('--- config.ini ---')
+    expect(all).toContain("SECRET_KEY = '***'")
+    expect(all).toContain('password = ***')
+  })
+
   it('秘密に見える値を伏せて渡したことを、AI にも伝える（*** を見本の値と読んで見逃さない）', async () => {
     await run()
     expect(sent[0]).toContain('*** に置き換えてお渡ししています')
@@ -255,8 +270,8 @@ describe('送らないファイルは、読みにも行かない・本文にも�
     await run()
     // 読んだのは、検査の対象（コード・設定）だけ。package.json は種別の見分けと対象の両方で読まれる
     expect([...new Set(readPaths)].sort()).toEqual([
-      '/proj/.htaccess', '/proj/README.md', '/proj/auth.js', '/proj/deploy.sh', '/proj/docker-compose.yml',
-      '/proj/index.html', '/proj/package.json', '/proj/server.js', '/proj/wp-config.php',
+      '/proj/.htaccess', '/proj/README.md', '/proj/auth.js', '/proj/config.ini', '/proj/deploy.sh', '/proj/docker-compose.yml',
+      '/proj/index.html', '/proj/package.json', '/proj/server.js', '/proj/settings.py', '/proj/wp-config.php',
     ])
   })
 

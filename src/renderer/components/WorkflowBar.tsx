@@ -8,6 +8,8 @@ import { resolvePublishRoot } from '../publishRootRenderer'
 import { useConfirm } from '../useConfirm'
 import { hintLeftOf } from '../hintLeft'
 import type { TermExecOutcome } from '../termExec'
+import { SERVER_BUTTON_LABEL, SERVER_BUTTON_TITLE } from '../../shared/serverEdit'
+import { webHrefOf } from '../../shared/webUrl'
 
 export interface ProjectMeta {
   name?: string
@@ -345,9 +347,8 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
   const publishedLabel = formatPublishedAt(publishedAt)
   const isPublished = !!publishedLabel || !!publishedAt
   const publishUrl = meta?.publish?.url
-  const hasHttpUrl = typeof publishUrl === 'string' && publishUrl.startsWith('http')
 
-  // 「🗄 サーバ」ボタンの表示条件：レンサバ公開先で、host/account が揃っているとき
+  // 「🗄 サーバー」ボタンの表示条件：レンサバ公開先で、host/account が揃っているとき
   const canUseServer = meta?.target === 'sakura-rental' && !!meta?.publish?.host && !!meta?.publish?.account
 
   // ランタイム導入パネル用のラベル・Homebrew パッケージ名・公式サイト URL
@@ -421,23 +422,23 @@ export default function WorkflowBar({ projectDir, refreshKey = 0, meta, onFocusC
         {isPublished && publishedLabel && (
           <span className="text-[10px] text-ink-muted flex-none whitespace-nowrap">{publishedLabel}</span>
         )}
-        {isPublished && hasHttpUrl && (
+        {isPublished && webHrefOf(publishUrl) && (
           <a
-            href={publishUrl}
+            href={webHrefOf(publishUrl)}
             className="text-[10px] text-sakura hover:text-sakura-soft flex-none whitespace-nowrap"
           >
             🌐 開く
           </a>
         )}
 
-        {/* 🗄 サーバ：さくらのレンタルサーバを SSH 経由で操作（レンサバ＋接続情報が揃っている時のみ） */}
+        {/* 🗄 サーバー：さくらのレンタルサーバを SSH 経由で操作（レンサバ＋接続情報が揃っている時のみ） */}
         {canUseServer && (
           <button
             type="button"
             onClick={onOpenServer}
             className="rounded-lg px-2 py-1 flex items-center gap-1 hover:bg-overlay transition-colors flex-none text-[11px] text-ink-secondary border border-line"
-            title="サーバのファイルを取得・編集・アップロードします"
-          >🗄 サーバ</button>
+            title={SERVER_BUTTON_TITLE}
+          >{SERVER_BUTTON_LABEL}</button>
         )}
 
         {/* 公開先の変更（現在の公開先を表示し、クリックで選び直せる） */}

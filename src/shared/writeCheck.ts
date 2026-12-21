@@ -13,10 +13,14 @@ import { WRITE_CHECK_MAX_LINE_CHARS } from './writeCheckLimits'
 const FINDINGS_PER_FILE_LIMIT = 200
 
 /** 危ない書き方を見るファイルの拡張子。秘密は拡張子によらず見る。 */
-const CODE_EXT_RE = /\.(?:js|mjs|cjs|ts|tsx|jsx|html|vue|svelte)$/i
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const RISKY_CODE_EXTS = ['js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'html', 'vue', 'svelte'] as const
+const CODE_EXT_RE = new RegExp(`\\.(?:${RISKY_CODE_EXTS.join('|')})$`, 'i')
 
 /** 見本のファイル（本物の値が入らない）。`config.example.js` のように、その後ろに拡張子が付くものも含む。 */
-const SAMPLE_FILE_RE = /\.(?:example|sample|template|dist)(?:\.[a-z0-9]+)?$/i
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const SAMPLE_FILE_SUFFIXES = ['example', 'sample', 'template', 'dist'] as const
+const SAMPLE_FILE_RE = new RegExp(`\\.(?:${SAMPLE_FILE_SUFFIXES.join('|')})(?:\\.[a-z0-9]+)?$`, 'i')
 
 /** テスト・fixture のパス。ここの見本のパスワードは、名前だけで決める形を出さない。 */
 const TEST_PATH_RE = /(?:^|[\\/])(?:tests?|__tests__|fixtures?)[\\/]|\.(?:test|spec)\.[a-z0-9]+$/i
@@ -49,6 +53,21 @@ const PATH_CALL_RE = /\b(?:readFile|readFileSync|createReadStream|sendFile|write
 const HTML_ASSIGN_RE = /\b(?:innerHTML|outerHTML)\s*\+?=(?!=)\s*(.*)$/
 const HTML_CALL_RE = /\b(?:document\.write|insertAdjacentHTML)\s*\(/g
 const SEND_CALL_RE = /\bres\.send\s*\(/g
+
+/** 危ない書き方の規則の正規表現の字句（文書の「危ない書き方」の表と突き合わせる読み口）。 */
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const RISKY_RULE_SOURCES = Object.freeze({
+  input: INPUT_SRC,
+  command: COMMAND_CALL_RE.source,
+  path: PATH_CALL_RE.source,
+  htmlAssign: HTML_ASSIGN_RE.source,
+  htmlCall: HTML_CALL_RE.source,
+  send: SEND_CALL_RE.source,
+  safeCall: SAFE_CALL_RE.source,
+  harmlessAfter: HARMLESS_AFTER_INPUT_RE.source,
+  basename: BASENAME_CALL_RE.source,
+  testPath: TEST_PATH_RE.source,
+})
 
 /** 最初の `;`（引用符・括弧の外）までを返す。行の中の別の文を、代入の右辺に数えないため。 */
 function untilStatementEnd(s: string): string {

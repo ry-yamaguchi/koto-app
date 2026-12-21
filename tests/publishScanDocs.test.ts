@@ -13,6 +13,7 @@ const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf-8')
 const readme = read('README.md')
 const guide = read('docs/usage-guide.html')
 const security = read('SECURITY.md')
+const checksDoc = read('docs/security-checks.md')
 
 function between(src: string, from: string, to: string): string {
   const a = src.indexOf(from)
@@ -29,8 +30,8 @@ const usageSection = between(guide, '<section id="usage">', '</section>')
 const BANNED = ['無償', '無料', 'Claude Code', 'OWASP', '準拠', '対策済み', '部品', '道具', '機械']
 
 describe('Koto の点検の文書', () => {
-  it('3つの文書に「Koto の点検」がある', () => {
-    for (const doc of [readme, guide, security]) expect(doc).toContain('Koto の点検')
+  it('4つの文書に「Koto の点検」がある', () => {
+    for (const doc of [readme, guide, security, checksDoc]) expect(doc).toContain('Koto の点検')
   })
 
   it('README と使い方ガイドに、ボタンの札と保存するファイルの点検がある', () => {
@@ -48,7 +49,7 @@ describe('Koto の点検の文書', () => {
   })
 
   it('該当の行に、使わない語が無い', () => {
-    const lines = [readme, guide, security]
+    const lines = [readme, guide, security, checksDoc]
       .flatMap(d => d.split('\n'))
       .filter(l => l.includes('Koto の点検') || l.includes('ファイルを点検する') || l.includes('保存するファイルの点検'))
     expect(lines.length).toBeGreaterThan(0)
@@ -56,6 +57,15 @@ describe('Koto の点検の文書', () => {
       for (const w of BANNED) expect(l, `「${w}」が入っている`).not.toContain(w)
       expect(l).not.toMatch(/[①-⑳]/)
     }
+  })
+
+  it('一覧の文書は、どの行にも使わない語と丸数字が無い', () => {
+    const lines = checksDoc.split('\n')
+    expect(lines.length).toBeGreaterThan(100)
+    lines.forEach((l, i) => {
+      for (const w of BANNED) expect(l, `${i + 1} 行目に「${w}」が入っている`).not.toContain(w)
+      expect(l, `${i + 1} 行目に丸数字が入っている`).not.toMatch(/[\u2460-\u249B\u24EA-\u24FF\u2776-\u2793\u3251-\u325F\u32B1-\u32BF]/)
+    })
   })
 
   it('使い方ガイドの「AI の利用料金がかかる場面」は、Koto の点検を AI を使う場面に挙げていない', () => {
@@ -87,5 +97,10 @@ describe('Koto の点検の文書', () => {
     for (const doc of [readmeSection, guideSection]) {
       for (const n of [PUBLISH_SCAN_FILE_LIMIT_BYTES, PUBLISH_SCAN_TOTAL_LIMIT_BYTES, PUBLISH_SCAN_MAX_FILES, WRITE_CHECK_MAX_LINE_CHARS]) expect(doc).not.toContain(fmt(n))
     }
+  })
+  it('SECURITY.md は、AI の確認で送る範囲を実物のとおり言う（ライブラリのフォルダは名前だけ・.svg は送る・文字として読めないファイルは送らない）', () => {
+    const line = security.split('\n').find(l => l.includes('【AIに確認してもらう】を押して AI の確認を実行すると')) ?? ''
+    for (const w of ['ライブラリのフォルダの中のファイルは、名前だけを伝えます', '文字として読めないファイルは中身を送りません', '伏せ字は完全ではありません', '画像（`.svg` を除く）']) expect(line, w).toContain(w)
+    expect(line).not.toContain('ほかのファイルは、秘密らしい形の部分を伏せ字にしてから送りますが')
   })
 })

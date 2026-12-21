@@ -113,10 +113,10 @@ describe('useAiChat.ts', () => {
 })
 
 describe('ChatPanel.tsx', () => {
-  it('足した守りは、空と応答中の確かめの直後・setInput(\'\') より前', () => {
+  it('足した守りは、空と応答中の確かめの直後・clearDraft(draftKey) より前', () => {
     const s = code('src/renderer/components/ChatPanel.tsx')
     const guard = s.indexOf('claudeActive && claudeSendBlocked(projectDir)')
-    const clear = s.indexOf("setInput('')", s.indexOf('const send = useCallback(async () => {'))
+    const clear = s.indexOf('clearDraft(draftKey)', s.indexOf('const send = useCallback(async () => {'))
     expect(guard).toBeGreaterThan(0)
     expect(guard).toBeLessThan(clear)
     const pre = s.slice(s.indexOf('const send = useCallback(async () => {'), guard)

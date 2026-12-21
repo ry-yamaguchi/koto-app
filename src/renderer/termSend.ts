@@ -127,17 +127,8 @@ export async function cdWhenIdle(a: {
   return idle === null ? 'unknown' : 'busy'
 }
 
-// 前の仕事が終わってから次を始める列（cd とコマンドが重ならないように）。前が投げても次は走る。
-export function createSerialQueue(): { run<T>(fn: () => Promise<T>): Promise<T> } {
-  let tail: Promise<unknown> = Promise.resolve()
-  return {
-    run<T>(fn: () => Promise<T>): Promise<T> {
-      const p = tail.then(fn, fn)
-      tail = p.catch(() => undefined)
-      return p
-    },
-  }
-}
+// 前の仕事が終わってから次を始める列（cd とコマンドが重ならないように）。前が投げても次は走る。定義は shared/serialQueue.ts（main の取得とも共有）。
+export { createSerialQueue } from '../shared/serialQueue'
 
 // exec の結果から、次の「シェルがいるフォルダ」と帯の状態を決める（TerminalPanel が受けて反映する）。
 // shellCwd: 送れて cdTo があれば cdTo。clearCdHeld: その cdTo が今のプロジェクトのフォルダ（cwd）かその下なら、フォルダの帯も下ろす。

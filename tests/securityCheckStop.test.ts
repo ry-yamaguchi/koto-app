@@ -47,7 +47,7 @@ function setupWindow(chat: (args: ChatArgs, onStart?: (abort: () => void) => voi
       fs: {
         exists: async () => false, // public/ は無い（publishRoot はプロジェクト直下）
         projectFilesInfo: async () => ({ files, truncated: false }),
-        readForWriteFix: async (dir: string, rel: string) => {
+        readForAiCheck: async (dir: string, rel: string) => {
           try { return { state: 'text', content: await g.window.electronAPI.fs.readFile(`${dir}/${rel}`) } } catch { return { state: 'unreadable' } }
         },
         readFile: async (p: string) => {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { runSecurityCheck, planAiCheck, aiCheckBudget, SecurityCheckResult, CheckRecord, checkRecordKey, formatCheckRecord } from '../securityCheck'
+import { runSecurityCheck, planAiCheck, aiCheckBudget, SecurityCheckResult, CheckRecord, checkRecordKey, formatCheckRecord, checkModeLabel } from '../securityCheck'
 import { foldSecurity } from '../appRunFolding'
 import { buildSecurityFixPrompt, fixItemsOf, mergeFixItems } from '../../shared/aiCheckFindings'
 import { createRunGate, runScanFlow, runAiFlow } from '../securityCheckFlow'
@@ -8,6 +8,7 @@ import AiCheckEstimateBox from './AiCheckEstimateBox'
 import CopyButton from './CopyButton'
 import SecurityReportBody from './SecurityReportBody'
 import { failureCopyNow } from '../failureCopy'
+import { WRITE_FIX_BUTTON_LABEL } from '../writeFix'
 import OsvCheckBlock from './OsvCheckBlock'
 import PublishScanResult from './PublishScanResult'
 import { runPublishScanResult, type PublishScanOutcome } from '../publishScanRun'
@@ -226,7 +227,7 @@ export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { p
             <div className="mt-2 space-y-2">
               {result.mode && (
                 <p className="text-[11px] text-ink-muted">
-                  {result.mode === 'node' ? 'アプリとして検査' : 'サイトとして検査'}
+                  {checkModeLabel(result.mode)}
                 </p>
               )}
               <div className="flex items-center justify-end">
@@ -242,7 +243,7 @@ export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { p
                 {result.verdict === 'warn' ? '要確認' : aborted ? '中止しました' : '実施できませんでした'}
                 {result.mode && (
                   <span className="ml-2 font-normal text-ink-muted">
-                    {result.mode === 'node' ? 'アプリとして検査' : 'サイトとして検査'}
+                    {checkModeLabel(result.mode)}
                   </span>
                 )}
               </p>
@@ -265,7 +266,7 @@ export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { p
               window.dispatchEvent(new CustomEvent('sakura:fix-with-ai', { detail: { text: fixPrompt } }))
             }}
             className="sakura-gradient text-white rounded-lg px-3 py-1.5 text-xs font-semibold hover:opacity-90"
-          >🛠 AIに修正させる</button>
+          >{WRITE_FIX_BUTTON_LABEL}</button>
         </span>
       )}
       <OsvCheckBlock projectDir={projectDir} />

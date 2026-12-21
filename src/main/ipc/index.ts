@@ -33,6 +33,7 @@ import { registerLearningHandlers } from './learning'
 import { registerUsageHandlers } from './usage'
 import { registerApprovalHandlers } from './approval'
 import { registerAppSessionsHandlers } from './appSessions'
+import { registerComposerDraftsHandlers } from './composerDrafts'
 import { registerChatTurnHandlers } from '../chat/turnRunner'
 
 export type { IpcDeps } from './types'
@@ -70,5 +71,6 @@ export function registerAllHandlers(deps: IpcDeps) {
   registerUsageHandlers(deps)
   registerApprovalHandlers(deps)
   registerAppSessionsHandlers(deps)
+  registerComposerDraftsHandlers()
   registerChatTurnHandlers(deps)
 }

@@ -610,7 +610,7 @@ export function describeLoginPathResult(r: LoginPathResult): string {
   // 窓を出したあとに決まった結果には印を付ける（D-18）。でないと、起動ログの中で
   // 「窓より前の話」と「窓より後の話」が見分けられない。
   const later = r.deferred ? '・あとから反映' : ''
-  if (r.source === 'pending') return '調べています…（窓は先に出します）'
+  if (r.source === 'pending') return '調べています…（ウィンドウは先に出します）'
   if (r.source === 'cached') return 'ok (cached)'
   // PATH のフォルダの実在確認で調べ直したとき（D-17 A）は、その理由も分かるようにする
   // （でないと「なぜ2回目以降も 0 秒にならないのか」が、ログからだけでは推測になる）。

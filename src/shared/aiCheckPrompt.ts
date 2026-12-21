@@ -2,9 +2,13 @@
 
 import { capList } from './capList'
 import { wrapUntrusted } from './untrustedBlock'
-import { type RuntimeMode } from './securityFindings'
 import { AI_CHECK_KINDS, aiKindForPrompt, promptName } from './aiCheckFindings'
 import { AI_FINDINGS_PER_BATCH } from './aiCheckLimits'
+
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const AI_CHECK_MODES = ['static', 'node', 'script'] as const
+/** AI の確認の種別。static・node は RuntimeMode と同じ意味。script は PHP・Python のアプリ（サーバーで実行される）。 */
+export type AiCheckMode = (typeof AI_CHECK_MODES)[number]
 
 /** AIへの依頼文に載せる others の上限。 */
 export const OTHERS_PROMPT_LIMIT = 80
@@ -18,24 +22,26 @@ export const AI_CHECK_SYSTEM =
 /**
  * 検査の観点（純関数）。共通＋種別ごと。
  *
- * XSS は「HTML を返す」以上どちらにもあるので共通に置く。
+ * XSS は「HTML を返す」以上どの種別にもあるので共通に置く。
  * アプリ専用の観点をサイトに混ぜない（的外れな指摘は利用者を混乱させる）。
  */
-export function checkpointsFor(mode: RuntimeMode): string[] {
+export function checkpointsFor(mode: AiCheckMode): string[] {
   const common = [
     'APIキー・パスワード・トークン等の秘密情報の直書き',
     '公開すべきでないファイルや個人情報の混入',
     'XSS（ユーザー入力をエスケープせずHTMLへ出力 等）',
   ]
-  const byMode = mode === 'node'
-    ? [
-        '訪問者の入力を、そのままコマンド・ファイルパス・データの問い合わせに使っていないか（命令の混入・パス遡り）',
-        '誰でも呼べてしまう管理・削除などの危険な操作が無いか（認証・確認の無い変更系の口）',
-        'エラー時にスタックトレースや内部のパス等をそのまま返していないか',
-      ]
-    : [
-        'フォームの送信先・外部スクリプトの読み込み元が安全か',
-      ]
+  const APP_CHECKPOINTS = [
+    'SQL インジェクション（訪問者の入力を、SQL などの問い合わせの文に直接入れていないか。値は別に渡し、表・列の名前や並び順は決めた候補から選んでいるか）',
+    '訪問者の入力を、そのままコマンド・ファイルパスに使っていないか（命令の混入・パス遡り）',
+    '誰でも呼べてしまう管理・削除などの危険な操作が無いか（認証・確認の無い変更系の口）',
+    'エラー時にスタックトレースや内部のパス等をそのまま返していないか',
+  ]
+  // script は PHP・Python のアプリで、HTML のフォームと外部スクリプトも持つので、フォームの送信先も見る。
+  const SITE_CHECKPOINTS = ['フォームの送信先・外部スクリプトの読み込み元が安全か']
+  const byMode = mode === 'node' ? APP_CHECKPOINTS
+    : mode === 'script' ? [...APP_CHECKPOINTS, ...SITE_CHECKPOINTS]
+    : SITE_CHECKPOINTS
   return [...common, ...byMode, 'その他、公開して問題になりうる点']
 }
 
@@ -72,7 +78,7 @@ function bodyOf(p: PromptPiece): string {
 
 /** AIへ送る依頼文を組み立てる（純関数）。 */
 export function buildAiCheckPrompt(opts: {
-  mode: RuntimeMode
+  mode: AiCheckMode
   entry: string | null
   split: boolean
   secretFiles: string[]
@@ -81,6 +87,8 @@ export function buildAiCheckPrompt(opts: {
 }): string {
   const intro = opts.mode === 'node'
     ? `以下は公開予定のアプリ（サーバーで実行される Node.js。入口は ${opts.entry ? promptName(opts.entry) : '不明'}）のファイルです。公開前のセキュリティチェックをしてください。`
+    : opts.mode === 'script'
+    ? '以下は公開予定のアプリ（PHP・Python のファイルはサーバーで実行される）のファイルです。公開前のセキュリティチェックをしてください。'
     : '以下は公開予定の静的Webサイト（ファイルがそのまま配信される）のファイルです。公開前のセキュリティチェックをしてください。'
   const secretFiles = opts.secretFiles.map(promptName)
   const others = opts.others.map(promptName)

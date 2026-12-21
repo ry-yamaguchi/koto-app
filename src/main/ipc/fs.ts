@@ -13,6 +13,7 @@ import { trashFs, trashCheckFs, trashProjectFs, renameFs } from './fsTrash'
 import { createProjectOnDisk } from '../projectCreateFs'
 import { writeFileIfUnchangedFs, readCheckFs } from '../writeIfUnchangedFs'
 import { readForWriteFixFs } from '../writeFixRead'
+import { readForAiCheckFs } from '../aiCheckRead'
 import { failureText, failureTextOr } from '../../shared/failureText'
 import { publishExcludedDirNames, excludedFileNames } from '../../shared/publishExclude'
 import { dialogStartDir, rememberedDirAfterPick } from './dialogStart'
@@ -56,7 +57,7 @@ const DEFAULT_WALK_RULE: WalkRule = {
 // 実際の公開経路（vercel/client.ts の collectDeployFiles・imageBuild.ts の copyTree）では
 // 除外されていないのに、既定の WALK_IGNORE_DIRS が広く飛ばしていたため検査の目に入らなかった）。
 // **一元定義（publishExclude.ts）をそのまま使う**（掟10: 除外リストは手で並べ直さない）。
-// フォルダは publishExcludedDirNames()（HEAVY_DIRS＋KOTO_INTERNAL_DIRS＋PUBLISH_ONLY_DIRS）だけを飛ばし、
+// フォルダは publishExcludedDirNames()（HEAVY_DIRS＋KOTO_EXCLUDED_DIRS＋PUBLISH_ONLY_DIRS）だけを飛ばし、
 // ドット始まりの一律除外はやめる。ファイルは excludedFileNames()（NOISE_FILES＋KOTO_INTERNAL_FILES）を飛ばす
 // （どちらも公開されないため。秘密ファイルの判定はここでは行わない＝securityCheck.ts 側が中身を見ずに判定する）。
 const PUBLISH_VIEW_DIR_NAMES = publishExcludedDirNames()
@@ -259,6 +260,9 @@ export function registerFsHandlers(deps: IpcDeps) {
   ipcMain.handle('fs:readCheck', (_, filePath: string) => readCheckFs(filePath))
 
   ipcMain.handle('fs:readForWriteFix', (_, projectDir: string, rel: string) => readForWriteFixFs(projectDir, rel))
+
+  // 「AIに確認してもらう」用。プロジェクトの中だけを読み、文字でないもの・大きすぎるものは状態で返す。判断は aiCheckRead.ts
+  ipcMain.handle('fs:readForAiCheck', (_, root: string, rel: string) => readForAiCheckFs(root, rel))
 
   ipcMain.handle('fs:readFileInProject', (_, projectDir: string, rel: string) => readFileInProjectFs(projectDir, rel))
 

@@ -116,7 +116,7 @@ export function purposeLabel(id: string): string {
  * 表示してほしい。目的の説明はマウスオーバーに」と判断が逆になった。
  *   name        … 見える文字＝モデル名。呼び出し側の一覧が持つ label（ModelOption.label）を渡せばそれ、
  *                 無ければ modelLabel（さくらの表。未知の id は id そのまま）。
- *                 **Claude 頭脳モードの一覧**（claudeMode.ts の『Claude Sonnet 5（バランス）』等・ライブ取得の
+ *                 **Claude 頭脳モードの一覧**（claudeMode.ts の『Claude Sonnet 5.5（バランス）』等・ライブ取得の
  *                 displayName）は さくらの表に無いので、label を渡さないと技術 id が見えてしまう
  *                 （v0.6.18 の purposeLabel→modelLabel→id から続いていた劣化。2026-09-15 検分で発覚）。
  *                 さくらの一覧（useModels）の label は modelLabel(id) そのものなので、渡しても結果は同じ。

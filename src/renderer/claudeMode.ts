@@ -5,6 +5,7 @@
 import { isClaudeCostOverWarnUsd } from '../shared/usageBudget'
 import { splitFailureDetail } from '../shared/failureDetail'
 import { retiredDefaultReplacement } from '../shared/modelInfo'
+import { DEFAULT_CLAUDE_MODEL } from '../shared/claudeModelDefault'
 import { notifyAiChoiceChanged } from './aiChoiceSignal'
 import { notifyModelListChanged } from './modelListSignal'
 
@@ -25,33 +26,41 @@ export const CLAUDE_MODEL_KEY = 'sakura_claude_model'
 export const CLAUDE_WARN_USD_KEY = 'sakura_claude_warn_usd'
 
 /** C2c: Claudeモデル選択の選択肢（IDは正確・変更しないこと）。
- *  現行ラインナップは 2026-07-29 に platform.claude.com/docs/en/about-claude/models/overview で確認
- *  （Opus 4.8 はレガシー入り→Opus 5 へ差し替え。前回 2026-07-11 は Sonnet 4.6→Sonnet 5・Fable 5 追加）。
- *  価格目安（$/1M 入力/出力）: Fable 5=$10/$50・Opus 5=$5/$25・
- *  Sonnet 5=$3/$15（2026-08-31まで導入価格$2/$10）・Haiku 4.5=$1/$5。
- *  モデル改廃の追従は定期メンテ項目（dev-plan.md）。コスト集計はSDKの実額（total_cost_usd）
- *  ベースなので、この表の価格が古くなっても集計は狂わない。
- *  **ただしSDK同梱CLIが知らないモデルIDはAPIには通るがコスト算出が狂いうるため、
- *  新モデルを足すときは claude-agent-sdk の更新とセットで行うこと**
- *  （2026-07-29 実測: 0.3.206 のCLIには `claude-opus-5` の文字列が無く、0.3.220 で入った）。
+ *  現行ラインナップは 2026-12-07 に platform.claude.com/docs/en/about-claude/models/overview で確認。
+ *  価格目安（$/100万トークン 入力/出力）: Opus 5.5=$4/$20・Sonnet 5.5=$2/$10・Haiku 5.5=From $0.10/$0.50・
+ *  Fable 5.2 と Mythos 5.2=$8/$40。Fable・Mythos は高価なので予備に入れない
+ *  （取得した一覧では CLAUDE_MODEL_NOTES の注記を付ける。新しい高価なモデルが出たら、原本の単価を見て注記の表にも足す）。
+ *  モデル改廃の追従は定期メンテ項目（dev-plan.md）。表の価格は利用額に効かない（利用額はSDKの実額 total_cost_usd）が、
+ *  実行体が知らないIDは利用額が狂う。
+ *  **表に足すのは同梱の実行体が知るIDだけ**（2026-12-07、SDK 0.3.308 の実行体は claude-fable-5-2・claude-mythos-5-2 を知らず、
+ *  偽の API で測ると Fable 5.2 の利用額を公式の半分で計算した）。
  *
  *  【役割の変更】起動時に claude:models（main側 listAnthropicModels）で実際の提供ラインナップを
  *  ライブ取得するようになったため、この固定表は一次情報ではなくなった。以後の役割は2つ:
  *   (1) ライブ取得できない場合（キー未登録・オフライン・API障害）のフォールバック
  *   (2) ライブ取得したモデルIDのうち既知のものに「（コーディング推奨）」等のおすすめ注記ラベルを
  *       与える注釈元（mergeClaudeModels() 参照）
- *  そのため、新モデルが出ても手で追記する緊急性は無くなった（ラベルが無ければ displayName で表示される）。 */
+ *  そのため、予備の表に足す緊急性は無い（ラベルが無ければ displayName で出る）。ただし高価なモデルは CLAUDE_MODEL_NOTES に足す。 */
 export const CLAUDE_MODELS: { id: string; label: string }[] = [
-  { id: 'claude-fable-5', label: 'Claude Fable 5（最高性能・高価）' },
-  { id: 'claude-opus-5', label: 'Claude Opus 5（コーディング推奨）' },
-  { id: 'claude-sonnet-5', label: 'Claude Sonnet 5（バランス）' },
-  { id: 'claude-haiku-4-5', label: 'Claude Haiku 4.5（低コスト・高速）' },
+  { id: 'claude-opus-5-5', label: 'Claude Opus 5.5（コーディング推奨）' },
+  { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5（バランス）' },
+  { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5（低コスト・高速）' },
 ]
 
+/** 取得した一覧で、予備の表に無いモデルに付ける注記（お金の注意だけ）。原本で単価を確かめたIDだけ（2026-12-07 の models/overview）。
+ *  新しい高価なモデルが出たら、原本の単価を見てここに足す（前方一致では付けない）。 */
+const CLAUDE_MODEL_NOTES: Record<string, string> = {
+  'claude-fable-5-2': '（最高性能・高価）',  // $8/$40
+  'claude-mythos-5-2': '（最高性能・高価）', // $8/$40（Fable 5.2 と同じ能力・単価。限定提供）
+  'claude-fable-5-1': '（高価）',           // $10/$50
+  'claude-mythos-5-1': '（高価）',          // $10/$50
+  'claude-fable-5': '（高価）',             // $10/$50
+  'claude-mythos-5': '（高価）',            // $10/$50
+}
+
 /** Claudeモデルの既定（未選択・不明IDのフォールバック先）。
- *  旧既定 `claude-opus-4-8` を保存済みの利用者は、getClaudeModel() のフォールバックにより
- *  自動的にここへ移る（提供終了IDで壊れないための既存の仕組み。2026-07-29 に実際に発動）。 */
-export const DEFAULT_CLAUDE_MODEL = 'claude-opus-5'
+ *  既定は src/shared/claudeModelDefault.ts。0.6.45 で Opus 5 → Opus 5.5（作者 2026-12-07）。 */
+export { DEFAULT_CLAUDE_MODEL }
 
 /** ライブ取得したClaudeモデル一覧（mergeClaudeModels()済み）のキャッシュキー。
  *  usage.ts の MODELS_CACHE_KEY（さくらのAI Engine版）と同じ作法: 起動直後はこのキャッシュ／
@@ -61,14 +70,15 @@ export const CLAUDE_MODELS_CACHE_KEY = 'sakura_claude_models_cache'
 /**
  * 起動時にライブ取得した Anthropic モデル一覧と、埋め込みの CLAUDE_MODELS（フォールバック＋推奨注記の
  * 注釈元）をマージする。fetched の順序（Anthropic APIが返す「新しいモデルが先頭」の順）をそのまま保つ。
- * 既知ID（CLAUDE_MODELS に同じIDがある）は推奨注記付きのラベルを維持し、未知IDは displayName を使う。
+ * 既知ID（CLAUDE_MODELS に同じIDがある）は推奨注記付きのラベルを維持し、未知IDは displayName
+ * （高価なモデルは CLAUDE_MODEL_NOTES の注記つき）を使う。
  * fetched が空（未取得・取得失敗）なら CLAUDE_MODELS をそのまま返す。
  */
 export function mergeClaudeModels(fetched: { id: string; displayName: string }[]): { id: string; label: string }[] {
   if (!fetched.length) return CLAUDE_MODELS
   return fetched.map(m => {
     const known = CLAUDE_MODELS.find(k => k.id === m.id)
-    return { id: m.id, label: known ? known.label : m.displayName }
+    return { id: m.id, label: known ? known.label : m.displayName + (CLAUDE_MODEL_NOTES[m.id] ?? '') }
   })
 }
 
@@ -113,15 +123,21 @@ export function recordClaudeModelList(models: { id: string; label: string }[]): 
 /**
  * 選択中の Claude モデルIDを読む。判定対象は available（省略時は getCachedClaudeModels()＝
  * ライブ取得済みならその一覧、未取得なら CLAUDE_MODELS）。保存済みIDがその中に無ければ
- * （提供終了・破損データ）DEFAULT_CLAUDE_MODEL へ、それも一覧に無ければ一覧の先頭IDへフォールバックする
+ * （提供終了・破損データ）pickClaudeFallback（既定 → 予備の表の順 → 一覧の先頭）へ落とす
  * （一覧が空のときのみ DEFAULT_CLAUDE_MODEL を返す）。
  */
 export function getClaudeModel(available?: { id: string }[]): string {
   const list = available ?? getCachedClaudeModels()
   const saved = localStorage.getItem(CLAUDE_MODEL_KEY)
   if (saved && list.some(m => m.id === saved)) return saved
-  if (list.some(m => m.id === DEFAULT_CLAUDE_MODEL)) return DEFAULT_CLAUDE_MODEL
-  return list[0]?.id ?? DEFAULT_CLAUDE_MODEL
+  return pickClaudeFallback(list.map(m => m.id))
+}
+
+/** 望んだ Claude のモデルが一覧に無いときの落とし先。既定 → 予備の表の順 → 一覧の先頭。一覧が空なら既定。 */
+export function pickClaudeFallback(ids: readonly string[]): string {
+  if (ids.includes(DEFAULT_CLAUDE_MODEL)) return DEFAULT_CLAUDE_MODEL
+  for (const m of CLAUDE_MODELS) if (ids.includes(m.id)) return m.id
+  return ids[0] ?? DEFAULT_CLAUDE_MODEL
 }
 
 /** 保存してある Claude の既定のモデルID（設定の既定）。無い・読めないときは null。 */
@@ -136,22 +152,28 @@ export function setClaudeModel(id: string): void {
 }
 
 /**
- * 保存してある Claude の既定が、実際に取得できた提供中の一覧に無ければ、DEFAULT（無ければ先頭）へ書き直す。
+ * 保存してある Claude の既定が、実際に取得できた提供中の一覧に無ければ、pickClaudeFallback（既定 → 予備の表の順 → 先頭）へ書き直す。
  * live でないとき・保存が無いときは何も書かない。書き直したら新しいIDを返す。
  */
 export function syncStoredClaudeDefaultWithOffered(offeredIds: string[], live: boolean): string | null {
   const saved = getSavedClaudeModel()
   if (!saved) return null
-  const next = retiredDefaultReplacement(saved, offeredIds, live, ids => ids.includes(DEFAULT_CLAUDE_MODEL) ? DEFAULT_CLAUDE_MODEL : ids[0])
+  const next = retiredDefaultReplacement(saved, offeredIds, live, pickClaudeFallback)
   if (next) setClaudeModel(next)
   return next
 }
 
-/** モデルIDから短いラベル（例: 'Opus 5'）を作る。list（省略時は getCachedClaudeModels()）に
- *  無いIDはこれまでどおりそのまま返す。 */
+const CLAUDE_ID_NAME = /^claude-(opus|sonnet|haiku|fable|mythos)-(\d{1,2})(?:-(\d{1,2}))?$/
+
+/** モデルIDから短いラベル（例: 'Opus 5'）を作る。list（省略時は getCachedClaudeModels()）にあればその名前、
+ *  無いIDは ID の形から名前を作り（claude-opus-5 → 'Opus 5'、claude-haiku-4-5 → 'Haiku 4.5'）、作れなければ ID のまま返す。 */
 export function claudeModelShortLabel(id: string, list?: { id: string; label: string }[]): string {
   const found = (list ?? getCachedClaudeModels()).find(m => m.id === id)
-  if (!found) return id
+  if (!found) {
+    const m = CLAUDE_ID_NAME.exec(id)
+    if (!m) return id
+    return `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[3] ? `${m[2]}.${m[3]}` : m[2]}`
+  }
   return found.label.replace(/^Claude\s+/, '').replace(/（[^）]*）$/, '')
 }
 

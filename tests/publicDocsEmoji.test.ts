@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest'
 import * as fs from 'fs'
 import * as path from 'path'
 
-// 公開している文書（README・CHANGELOG・SECURITY・使い方の HTML）に、飾りの絵文字を載せない（掟9。作者の指示 2026-11-20）。
+// 公開している文書（README・CHANGELOG・SECURITY・使い方の HTML・調べている項目の一覧）に、飾りの絵文字を載せない（掟9。作者の指示 2026-11-20）。
 // 文中の絵文字は「画面に実在するもの」だけ。src のどこかに出てくる文字なら、画面に実在しうるとみなす（一覧を手で持たず、src を読んで作る）。
 // CHANGELOG の項目の頭に付けていた分類の印（追加・修正などの印）は、画面のものではないので付けない。
 
 const ROOT = path.join(__dirname, '..')
-const DOCS = ['README.md', 'CHANGELOG.md', 'SECURITY.md', 'docs/usage-guide.html'] as const
+const DOCS = ['README.md', 'CHANGELOG.md', 'SECURITY.md', 'docs/usage-guide.html', 'docs/security-checks.md'] as const
 const EMOJI = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{2300}-\u{23FF}]/gu
 
 /** 画面のものではない分類の印（項目の頭に付けない）。 */
@@ -15,7 +15,7 @@ const CATEGORY_MARKS = ['✨', '🔧', '🐛', '🔒', '📦', '📝', '🔄', '
 
 /**
  * 例外: 画面に実在しないが、CHANGELOG の履歴の文にだけ出てよい文字（理由つき）。
- * 4つの文書のどこにも出なくなったら「もう要らない例外」として落ちる。
+ * 5つの文書のどこにも出なくなったら「もう要らない例外」として落ちる。
  */
 const EXCEPTIONS: Record<string, { only: string; reason: string }> = {
   '☑': { only: 'CHANGELOG.md', reason: '以前の画面のチェックボックス「☑ 画像を使う」を、履歴として引いている' },
@@ -79,7 +79,7 @@ describe('公開している文書に、飾りの絵文字を載せない', () =
     expect(bad).toEqual([])
   })
 
-  it('4つの文書に出る絵文字は、どれも src にも出てくる（画面に実在しうる）。例外は CHANGELOG の履歴の2つだけ', () => {
+  it('5つの文書に出る絵文字は、どれも src にも出てくる（画面に実在しうる）。例外は CHANGELOG の履歴の2つだけ', () => {
     const inSrc = emojiInSrc()
     expect(inSrc.size, 'src から読めた絵文字が少なすぎる（読み方が壊れている）').toBeGreaterThan(20)
     const bad: string[] = []
@@ -99,7 +99,7 @@ describe('公開している文書に、飾りの絵文字を載せない', () =
     const bad: string[] = []
     for (const [ch, { only, reason }] of Object.entries(EXCEPTIONS)) {
       const used = DOCS.some(doc => emojiIn(doc).has(ch))
-      if (!used) bad.push(`例外「${ch}」（${reason}）は、4つの文書のどこにも出ていない。EXCEPTIONS から外す`)
+      if (!used) bad.push(`例外「${ch}」（${reason}）は、5つの文書のどこにも出ていない。EXCEPTIONS から外す`)
       if (!emojiIn(only).has(ch)) bad.push(`例外「${ch}」は ${only} に出る前提だが、出ていない`)
       if (inSrc.has(ch)) bad.push(`例外「${ch}」は src に出てくるので、例外にしなくてよい。EXCEPTIONS から外す`)
     }

@@ -217,7 +217,7 @@ describe('src/renderer/components/ChatApp.tsx: 単独チャットも main が書
   it('送信ガード: send() は chatWorkspace が null の間は送らない（convDir null のまま送っても保存されないため）', () => {
     const start = src.indexOf('const send = useCallback(() => {')
     expect(start).toBeGreaterThan(-1)
-    const end = src.indexOf('}, [activeSession, input, pendingImages, isLoading, chatWorkspace, chat])', start)
+    const end = src.indexOf('}, [activeSession, draftKey, input, pendingImages, isLoading, chatWorkspace, chat])', start)
     expect(end).toBeGreaterThan(start)
     const block = src.slice(start, end)
     expect(block).toContain('|| isLoading || !chatWorkspace) return')

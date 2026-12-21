@@ -2,7 +2,8 @@
 // 秘密情報の直書き・XSS・公開すべきでないファイル等を公開前に検出する。
 // （開発時の「作りながら担保」を補完する、節目のチェック）
 //
-// 入口は2つ（公開の直前の自動実行と、公開フローの 🛡 節＝SecurityCheckSection）。
+// 入口は 🛡 の節（SecurityCheckSection）の【AIに確認してもらう】の1つ。自動では始まらない
+// （流れは securityCheckFlow.ts の runAiFlow）。
 // **実体はこの runSecurityCheck ただ1つ**（掟10: 入口が増えても実装は増やさない）。
 //
 // ── サイトとアプリで観点を変える（2026-08-21 Ryosuke 提案）────────────────
@@ -14,20 +15,47 @@
 import { checkBeforeRequest, recordUsage, estimateTokens, getDefaultModel } from './usage'
 import { looksSecretByName } from '../shared/publishExclude'
 import { LOCKFILE_RE, ASSET_FILE_RE, isKotoBuildConfig } from '../shared/publishScanTargets'
+import { isInLibraryDir } from '../shared/publishScanTargets'
 import { maskSecretShapes } from '../shared/secretShapes'
 import { capList } from '../shared/capList'
-import { checkpointsFor, pieceHeader, buildAiCheckPrompt, AI_CHECK_SYSTEM, OTHERS_PROMPT_LIMIT, SECRET_PROMPT_LIMIT } from '../shared/aiCheckPrompt'
+import { type AiCheckMode, checkpointsFor, pieceHeader, buildAiCheckPrompt, AI_CHECK_SYSTEM, OTHERS_PROMPT_LIMIT, SECRET_PROMPT_LIMIT } from '../shared/aiCheckPrompt'
 import { parseAiReply, type SentPiece, type SentName } from '../shared/aiCheckReply'
 import type { AiFinding } from '../shared/aiCheckFindings'
-import { isServedPath } from '../shared/securityFindings'
+import { isServedPath, type RuntimeMode } from '../shared/securityFindings'
 import { mergeCheckResults, publishedSecretFiles, type BatchResult } from './aiCheckMerge'
-import { detectRuntime } from '../shared/runtimeDetect'
+import { detectRuntime, type RuntimeChoice } from '../shared/runtimeDetect'
 import { resolvePublishRoot } from './publishRootRenderer'
 import { failureText } from '../shared/failureText'
 import { NOTHING_TO_CHECK_REPORT, OVER_LIMIT_REPORT } from './aiCheckEstimate'
 
 /** どちらとして検査するか。 */
-export type CheckMode = 'static' | 'node'
+export type CheckMode = AiCheckMode
+
+/** Python のアプリの印（公開の根の直下）。requirements.txt・pyproject.toml は src/main/ipc/hanamii.ts:417 の依存の一覧、
+ *  Procfile は HANAMII の依頼文（newProjectRequest.ts:84-87）、app.py・main.py は src/renderer/runPlan.ts:83-84 にもある名前。判断は別 */
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const PY_APP_MARKS = ['requirements.txt', 'pyproject.toml', 'Pipfile', 'Procfile', 'app.py', 'main.py'] as const
+
+/**
+ * AI の確認の種別（純関数）。node の入口が見つかれば node。
+ * そうでなく、PHP がある・Python のアプリの印があれば script。package.json はあるが入口が無い（unsupported）は node（今のまま）。
+ * ライブラリのフォルダの中のファイルは数えない。
+ */
+export function checkModeOf(choice: RuntimeChoice, files: readonly string[]): CheckMode {
+  if (choice.kind === 'node') return 'node'
+  const own = files.filter(f => !isInLibraryDir(f))
+  if (own.some(f => /\.php$/i.test(f))) return 'script'
+  const top = new Set(own.filter(f => !f.includes('/')))
+  if (own.some(f => /\.py$/i.test(f)) && PY_APP_MARKS.some(n => top.has(n))) return 'script'
+  return choice.kind === 'unsupported' ? 'node' : 'static'
+}
+
+/** 配られるかの判定（isServedPath）に渡す種別。script は全部配られる扱い（重い側。今の static と同じ） */
+export const servedModeOf = (m: CheckMode): RuntimeMode => (m === 'node' ? 'node' : 'static')
+/** アプリとして見るか（node・script） */
+export const isAppCheck = (m: CheckMode): boolean => m !== 'static'
+/** 結果に出すラベル。文は今ある2つ */
+export const checkModeLabel = (m: CheckMode): string => (isAppCheck(m) ? 'アプリとして検査' : 'サイトとして検査')
 
 /**
  * 前回の確認の記録（**最新の1件だけ**・2026-08-21 Ryosuke 提案）。
@@ -93,11 +121,14 @@ export function reportParts(result: { report: string; parts?: readonly ReportPar
 // AI が「後半が確認できない」と指摘していたのは正しかった。
 // いまは全ファイル・全文を、AIが一度に読める大きさに分けて**複数回**確認する。
 /** 1つのかたまりの上限（長いファイルはここで分ける）。 */
-const CHUNK_CHARS = 6000
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const CHUNK_CHARS = 6000
 /** 1回の問い合わせで送る合計の上限。従来の実績（約30,000文字/回）より控えめに取る。 */
-const BATCH_CHARS = 24000
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const BATCH_CHARS = 24000
 /** 問い合わせの回数の上限。**利用量が青天井にならないための歯止め**。 */
-const MAX_BATCHES = 6
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const MAX_BATCHES = 6
 
 // ── 一覧取得の上限（roadmap #17 追補・2026-09-03 Ryosuke「200件で打ち切るのは正しいのか」）──
 // fs:projectFilesInfo の既定 maxFiles=200 は「AIへ構成を伝える用途」の値で、この用途には
@@ -105,12 +136,26 @@ const MAX_BATCHES = 6
 // 上の MAX_BATCHES × BATCH_CHARS が別に歯止めを持っている。**名前だけの走査**は数千件でも
 // 安価なので、チェック用途では上限を実質撤廃する（5,000件。無制限にしないのは、極端に
 // 巨大なフォルダで走査そのものが固まらないための最後の歯止め）。
-const SECURITY_CHECK_MAX_FILES = 5000
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const SECURITY_CHECK_MAX_FILES = 5000
 // チェック対象（コード・設定ファイルを優先）
 // md・txt・svg を含める（2026-09-03 Ryosuke 決定・案1）: どれもテキストなのでAIが読める。
 // README.md やメモに個人情報・接続情報が書かれる実例があり、対象外のままでは警告できない。
 // svg はXMLテキストでスクリプト混入がありうるため、同じ理由で中身を読む対象にする。
-const TARGET_RE = /\.(html?|php|js|mjs|cjs|css|json|ya?ml|sh|md|txt|svg)$|(^|\/)(Dockerfile|\.htaccess)$/i
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const AI_CHECK_CONTENT_EXTS = [
+  'html', 'htm', 'php', 'js', 'mjs', 'cjs', 'css', 'json', 'yaml', 'yml', 'sh', 'md', 'txt', 'svg',
+  'py', 'ts', 'tsx', 'jsx', 'vue', 'svelte', 'ini',
+] as const
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const AI_CHECK_CONTENT_NAMES = ['Dockerfile', '.htaccess', 'Procfile'] as const
+const TARGET_RE = new RegExp(
+  `\\.(${AI_CHECK_CONTENT_EXTS.join('|')})$|(^|\\/)(${AI_CHECK_CONTENT_NAMES.map(n => n.replace(/\./g, '\\.')).join('|')})$`,
+  'i',
+)
+/** 文字として読めない・大きすぎるときに、0.6.44 までと同じ「名前だけ」に戻す拡張子。動画の断片（MPEG-TS）が `.ts` を使うため */
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const NAME_ONLY_WHEN_NOT_TEXT_RE = /\.ts$/i
 // 中身を読むまでもなく公開NGなファイル名の判定は publishExclude.ts の looksSecretByName（唯一の定義）。
 // 依存の一覧（ロックファイル）・Koto のビルド設定・素材の拡張子の定義は shared/publishScanTargets.ts の1か所
 
@@ -135,6 +180,8 @@ export function pickCheckTargets(files: readonly string[], entry?: string | null
   if (entry && files.includes(entry) && !looksSecretByName(entry)) {
     targets = [entry, ...targets.filter(f => f !== entry)]
   }
+  // ライブラリのフォルダ（.venv など）の中は、中身を送らない。外したものは classifyUnchecked で名前だけの扱いになる
+  targets = targets.filter(f => !isInLibraryDir(f))
   return { targets, secretFiles }
 }
 
@@ -164,7 +211,12 @@ export { capList }
  * 中身がまるごと・構造化された形で丸見えになる危険度が明確なものだけ。
  * （md/txt は TARGET_RE 側に入っており、中身はAIが読んで確認する。2026-09-03 追記）
  */
-export const DATA_FILE_RE = /\.(sql|db|sqlite|sqlite3|csv|tsv|bak|old|log|dump|zip|tar|gz|tgz|7z)$|~$|\.orig$/i
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const DATA_FILE_EXTS = [
+  'sql', 'db', 'sqlite', 'sqlite3', 'csv', 'tsv', 'bak', 'old', 'log', 'dump', 'zip', 'tar', 'gz', 'tgz', '7z', 'orig',
+] as const
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const DATA_FILE_RE = new RegExp(`\\.(${DATA_FILE_EXTS.join('|')})$|~$`, 'i')
 
 // ── 対象外ファイルを3分類にする（2026-09-03 Ryosuke 決定・案1）───────────────
 // 実機 v0.6.1 で、画像が「※ 中身を確認していないファイル」に名指しで並ぶ違和感が
@@ -200,6 +252,11 @@ export function classifyUnchecked(
     else others.push(f)
   }
   return { dataLike, assets, others }
+}
+
+/** 名前だけの一覧。ライブラリのフォルダの中の名前を後ろに回す（AI へ送る80件・画面の50件に、利用者のファイルの名前が先に入るように）。ほかの順は変えない */
+export function orderOthers(names: readonly string[]): string[] {
+  return [...names.filter(f => !isInLibraryDir(f)), ...names.filter(f => isInLibraryDir(f))]
 }
 
 /** AIへ渡すかたまり。長いファイルは複数に分かれる。 */
@@ -382,7 +439,7 @@ export async function planAiCheck(projectDir: string, onProgress?: (msg: string)
   let packageJson: unknown | null = null
   try { packageJson = JSON.parse(await window.electronAPI.fs.readFile(`${root}/package.json`)) } catch { /* 無ければ静的 */ }
   const choice = detectRuntime({ packageJson, fileNames: files.filter(f => !f.includes('/')) })
-  const mode: CheckMode = choice.kind === 'static' ? 'static' : 'node'
+  const mode: CheckMode = checkModeOf(choice, files)
   const entry = choice.kind === 'node' ? choice.entry : null
 
   // 機械的に分かる危険（.env等）は名前だけを指摘に含める。**中身は送らない。**
@@ -402,25 +459,29 @@ export async function planAiCheck(projectDir: string, onProgress?: (msg: string)
   const pieces: Piece[] = []
   // 読めなかったファイルは捨てずに控え、報告に「確認していない」と書く（黙って消さない）
   const unreadable: string[] = []
+  // 文字として読めない・大きすぎる .ts（動画の断片など）。名前だけ AI に渡す（要確認にしない）
+  const nameOnly: string[] = []
   for (const f of targets) {
     try {
-      // プロジェクトの中のふつうのファイルだけを読む（リンクで外を指すものは読まず、読めなかった扱い）
-      const r = await window.electronAPI.fs.readForWriteFix(root, f)
+      // プロジェクトの中のふつうのファイルだけを読む。文字でないもの・大きすぎるもの・読めないものは、名前を出して要確認にする（黙って落とさない）
+      const r = await window.electronAPI.fs.readForAiCheck(root, f)
       if (r.state === 'text') pieces.push(...splitIntoPieces(f, r.content))
+      else if ((r.state === 'binary' || r.state === 'too-large') && NAME_ONLY_WHEN_NOT_TEXT_RE.test(f)) nameOnly.push(f)
       else unreadable.push(f)
     } catch { unreadable.push(f) }
   }
   const { batches, skipped, partial } = packBatches(orderPiecesForPacking(pieces, entry))
   // 読む中身が無くても、secretFiles・others の「名前だけ」をAIへ見せたいことがある
-  // （例: プロジェクトが customers.csv・server.py だけで、コードとして読む対象が無い）。
+  // （例: プロジェクトが customers.csv・server.rb だけで、コードとして読む対象が無い）。
   // その場合も最低1回はAIに渡す（そうしないと、それらの指摘が一度もAIの目に触れない）。
-  if (!batches.length && (secretFiles.length || others.length)) batches.push([])
+  const othersAll = orderOthers([...others, ...nameOnly])
+  if (!batches.length && (secretFiles.length || othersAll.length)) batches.push([])
   const split = pieces.some(p => p.total > 1) || batches.length > 1
 
   const plan: AiCheckPlan = {
     root, mode, entry,
-    files: targets.length - unreadable.length - skipped.length,
-    batches, skipped, partial, secretFiles, dataLike, assets, others, truncated, unreadable,
+    files: targets.length - unreadable.length - skipped.length - nameOnly.length,
+    batches, skipped, partial, secretFiles, dataLike, assets, others: othersAll, truncated, unreadable,
     split, nothing: false, promptChars: 0, requests: batches.length,
   }
   plan.promptChars = batches.reduce((n, b) => n + promptForBatch(plan, b).length, 0)
@@ -461,7 +522,7 @@ async function executeAiCheck(
     // ここで抜けないと「中止したのに何分も終わらない」になる）。
     if (ctl.stopped) break
     const nth = batches.length > 1 ? `（${i + 1}/${batches.length}回目）` : ''
-    onProgress?.(mode === 'node'
+    onProgress?.(isAppCheck(mode)
       ? `AIがアプリとして確認しています…${nth}`
       : `AIがサイトとして確認しています…${nth}`)
     const batch = batches[i]
@@ -472,13 +533,13 @@ async function executeAiCheck(
     const sentPieces: SentPiece[] = batch.map(p => {
       const lines = p.text.split('\n')
       if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
-      return { file: p.file, startLine: p.startLine, lines, served: isServedPath(mode, p.file) }
+      return { file: p.file, startLine: p.startLine, lines, served: isServedPath(servedModeOf(mode), p.file) }
     })
     // 公開から外れる秘密らしい名前（.env など）は、AI が指摘しても取り上げない（中身を誰も見ていない）
     const published = new Set(publishedSecretFiles(plan.secretFiles))
     const sentNames: SentName[] = [
-      ...plan.secretFiles.slice(0, SECRET_PROMPT_LIMIT).map(file => ({ file, served: isServedPath(mode, file), ignore: !published.has(file) })),
-      ...plan.others.slice(0, OTHERS_PROMPT_LIMIT).map(file => ({ file, served: isServedPath(mode, file) })),
+      ...plan.secretFiles.slice(0, SECRET_PROMPT_LIMIT).map(file => ({ file, served: isServedPath(servedModeOf(mode), file), ignore: !published.has(file) })),
+      ...plan.others.slice(0, OTHERS_PROMPT_LIMIT).map(file => ({ file, served: isServedPath(servedModeOf(mode), file) })),
     ]
     try {
       // ★ 第2引数（onStart）を**必ず渡す**（2026-09-25 検分の指摘6）。

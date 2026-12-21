@@ -663,7 +663,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
       if (!plan.send) { setError(plan.error); return }
       // **Koto が見つけた場所と、実際に置いたファイルに合わせた書き方を渡す。**
       // 渡さないと AI は自分の記憶で答え、「完了しました」と言い切る
-      window.dispatchEvent(new CustomEvent('sakura:ask-ai', { detail: { text: plan.text } }))
+      window.dispatchEvent(new CustomEvent('sakura:ask-ai', { detail: { text: plan.text, dir: projectDir } }))
       onAskAi?.()
     } finally { setAsking(false) }
   }
@@ -704,7 +704,7 @@ export default function StorageNotice({ projectDir, target, onAskAi }: { project
       setDataLayerLine(rememberLayerLine(projectDir, layer))
       const plan = askAiMoveDataPlan(leftover, layer)
       if (!plan.send) { setError(plan.error); return }
-      window.dispatchEvent(new CustomEvent('sakura:ask-ai', { detail: { text: plan.text } }))
+      window.dispatchEvent(new CustomEvent('sakura:ask-ai', { detail: { text: plan.text, dir: projectDir } }))
       onAskAi?.()
     } finally { setAsking(false) }
   }

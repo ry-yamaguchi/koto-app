@@ -50,8 +50,10 @@ describe('帯の文とボタン（一字一句）', () => {
       all.push(b.message, ...b.actions.map(a => a.label))
     }
     for (const unsaved of [[{ name: 'a.txt' }], [{ name: 'a.txt', syncMark: 'changed' }], [{ name: 'a.txt', syncMark: 'changed' }, { name: 'b.txt' }]]) {
-      const n = quitBlockedNotice(unsaved)
-      all.push(n.title, n.body, n.confirmLabel, n.cancelLabel)
+      for (const route of ['quit', 'close'] as const) {
+        const n = quitBlockedNotice(unsaved, route)
+        all.push(n.title, n.body, n.confirmLabel, n.cancelLabel)
+      }
     }
     const l = leaveUnsavedNotice([{ name: 'a.txt' }])
     all.push(l.title, l.body, l.confirmLabel)
@@ -171,26 +173,26 @@ describe('runBandAction: 押したボタンが、決まった操作を1回だけ
 
 describe('quitBlockedNotice: 終了しなかったときの知らせ', () => {
   it('帯のあるファイル（印のあるタブ）だけなら、ファイルの上の案内を確認し、再度終了するよう言う', () => {
-    const n = quitBlockedNotice([{ name: 'a.html', syncMark: 'changed' }, { name: 'b.css', syncMark: 'missing' }])
+    const n = quitBlockedNotice([{ name: 'a.html', syncMark: 'changed' }, { name: 'b.css', syncMark: 'missing' }], 'quit')
     expect(n.title).toBe('終了しませんでした')
     expect(n.body).toBe('保存できていないファイルがあります。\n・a.html\n・b.css\nファイルの上の案内を確認し、再度終了してください。')
     expect(n.confirmLabel).toBe('ファイルを見る')
     expect(n.cancelLabel).toBe('閉じる')
   })
   it('★★ 帯の無いファイル（書き込みに失敗した・保存の間に編集が続いた）だけなら、無い案内を指さず、権限と空き容量を確かめるよう言う', () => {
-    const n = quitBlockedNotice([{ name: 'a.txt' }])
+    const n = quitBlockedNotice([{ name: 'a.txt' }], 'quit')
     expect(n.body).toBe('保存できていないファイルがあります。\n・a.txt\n保存先の権限と空き容量を確認し、再度終了してください。')
     expect(n.body).not.toContain('ファイルの上の案内')
   })
   it('★ 両方あれば、両方の確かめ先を言う。印が空・不明な値のファイルは、帯の有無を syncBandOf の答えに合わせる', () => {
-    const n = quitBlockedNotice([{ name: 'a.txt', syncMark: 'unreadable' }, { name: 'b.txt', syncMark: '' }])
+    const n = quitBlockedNotice([{ name: 'a.txt', syncMark: 'unreadable' }, { name: 'b.txt', syncMark: '' }], 'quit')
     expect(n.body).toBe('保存できていないファイルがあります。\n・a.txt\n・b.txt\nファイルの上の案内を確認し、案内が出ていないファイルは、保存先の権限と空き容量を確認し、再度終了してください。')
     // 知らない印にも帯は出る（syncBandOf は「読めない」の帯にする）ので、案内を指してよい
-    expect(quitBlockedNotice([{ name: 'a.txt', syncMark: 'weird' }]).body).toContain('ファイルの上の案内を確認し、再度')
+    expect(quitBlockedNotice([{ name: 'a.txt', syncMark: 'weird' }], 'quit').body).toContain('ファイルの上の案内を確認し、再度')
   })
   it('5つを超えたら、残りは件数で言う', () => {
     const names = ['1', '2', '3', '4', '5', '6', '7'].map(n => ({ name: `${n}.txt` }))
-    const n = quitBlockedNotice(names)
+    const n = quitBlockedNotice(names, 'quit')
     expect(n.body).toContain('・5.txt')
     expect(n.body).not.toContain('・6.txt')
     expect(n.body).toContain('ほか 2 件')
@@ -300,7 +302,8 @@ describe('配線: EditorPanel の帯・プレビュー、App の自動保存・�
     expect(app).toContain('const { confirm: askUser, element: confirmElement } = useConfirm()')
     expect(app).toContain('{confirmElement}')
     const body = bodyOf(app, 'notifyUnsaved: unsaved => {', 'quit: () =>')
-    expect(body).toContain('quitBlockedNotice(unsaved)')
+    expect(body).toContain('quitBlockedNotice(unsaved, route)')
+    expect(body).not.toContain('quitBlockedNotice(unsaved)')
     expect(body).not.toContain('window.alert(')
   })
 
@@ -330,12 +333,16 @@ describe('配線: EditorPanel の帯・プレビュー、App の自動保存・�
   it('★★★ プロジェクトを切り替える入口（サイドバー・公開したもの一覧・新規作成）は、すべて changeDir（保存 → 確認）を通る。直に setCurrentDir を呼ぶ形は無い', () => {
     const guard = bodyOf(app, 'const leaveProject = useCallback(', 'const changeDir = useCallback')
     expect(guard).toContain("(action: LeaveAction = 'switch') => saveBeforeLeave({ ...saveDeps, confirmDiscard: unsaved => askUser(leaveUnsavedNotice(unsaved, action)) })")
-    const body = bodyOf(app, 'const changeDir = useCallback(async (dir: string | null): Promise<boolean> => {', 'window.electronAPI.win.onSaveAll')
-    expect(body).toContain('if (dir !== null && dir !== currentDir) {')
-    expect(body).toContain('const ok = await leaveProject()')
+    const body = bodyOf(app, 'const changeDir = useCallback((dir: string | null): Promise<boolean> =>', 'window.electronAPI.win.onSaveAll')
+    expect(body).toContain('switchProjectDir(currentDir, dir, { leave: () => leaveProject(), closeScreens: closeProjectScreens, setDir: setCurrentDir }),\n  [currentDir, leaveProject, closeProjectScreens])')
     expect(body).not.toContain('saveBeforeLeave')
-    expect(body).toContain('if (!ok) return false')
-    expect(body.indexOf('leaveProject()')).toBeLessThan(body.indexOf('setCurrentDir(dir)'))
+    // 確かめ（保存 → 確認）の順は、切り替えの手順の純関数が持つ
+    const sw = strip(read('src/renderer/projectSwitch.ts'))
+    const swBody = bodyOf(sw, 'export async function switchProjectDir(', 'export function isPathInProject')
+    expect(swBody).toContain('if (next !== null && next !== current) {')
+    expect(swBody).toContain('if (!(await ports.leave())) return false')
+    expect(swBody.indexOf('ports.leave()')).toBeLessThan(swBody.indexOf('ports.setDir(next)'))
+    expect(app.split('setDir: setCurrentDir').length - 1).toBe(1)
     expect(app).toContain('onSetDir={changeDir}')
     expect(app).toContain('onOpenProject={dir => { void changeDir(dir) }}')
     expect(app).toContain('if (!(await changeDir(root))) return')
@@ -343,13 +350,12 @@ describe('配線: EditorPanel の帯・プレビュー、App の自動保存・�
     expect(app).not.toContain('onSetDir={setCurrentDir}')
     expect(app).not.toContain('onOpenProject={dir => setCurrentDir(dir)}')
     expect(app).not.toContain('            setCurrentDir(root)\n')
-    // setCurrentDir を直に呼ぶのは、この4か所だけ（保存先の選び直し・チャットの切り替え・起動時の復元・changeDir）。足すときは入口として確かめる
+    // setCurrentDir を直に呼ぶのは、この3か所だけ（保存先の選び直し・チャットの切り替え・起動時の復元。changeDir は渡すだけ）。足すときは入口として確かめる
     const direct = app.split('\n').filter(l => /\bsetCurrentDir\(/.test(l)).map(l => l.trim())
     expect(direct).toEqual([
       'setCurrentDir(base)',
       'setCurrentDir(switchTarget)',
       'if (dir && !cancelled) setCurrentDir(dir)',
-      'setCurrentDir(dir)',
     ])
   })
 

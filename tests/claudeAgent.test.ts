@@ -284,18 +284,18 @@ describe('claudeMonthKey', () => {
 describe('CLAUDE_MODELS / getClaudeModel / setClaudeModel', () => {
   beforeEach(() => localStorage.clear())
 
-  it('exposes the current fixed model IDs (2026-07-29 の公式ラインナップ・must not change without checking docs)', () => {
-    expect(CLAUDE_MODELS.map(m => m.id)).toEqual(['claude-fable-5', 'claude-opus-5', 'claude-sonnet-5', 'claude-haiku-4-5'])
+  it('exposes the current fixed model IDs (2026-12-07 の公式ラインナップ・must not change without checking docs)', () => {
+    expect(CLAUDE_MODELS.map(m => m.id)).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])
   })
 
-  it('defaults to claude-opus-5 when nothing is saved', () => {
+  it('defaults to claude-opus-5-5 when nothing is saved', () => {
     expect(getClaudeModel()).toBe(DEFAULT_CLAUDE_MODEL)
-    expect(DEFAULT_CLAUDE_MODEL).toBe('claude-opus-5')
+    expect(DEFAULT_CLAUDE_MODEL).toBe('claude-opus-5-5')
   })
 
   it('returns the saved model when it is a known ID', () => {
-    setClaudeModel('claude-sonnet-5')
-    expect(getClaudeModel()).toBe('claude-sonnet-5')
+    setClaudeModel('claude-sonnet-5-5')
+    expect(getClaudeModel()).toBe('claude-sonnet-5-5')
   })
 
   it('falls back to the default when a legacy ID (claude-sonnet-4-6) was saved before the lineup update', () => {
@@ -305,7 +305,12 @@ describe('CLAUDE_MODELS / getClaudeModel / setClaudeModel', () => {
 
   it('falls back to the default when the previous default (claude-opus-4-8) was saved (2026-07-29 のラインナップ更新)', () => {
     localStorage.setItem(CLAUDE_MODEL_KEY, 'claude-opus-4-8')
-    expect(getClaudeModel()).toBe('claude-opus-5')
+    expect(getClaudeModel()).toBe(DEFAULT_CLAUDE_MODEL)
+  })
+
+  it('0.6.45 からは claude-opus-5 も同じ（一覧が無いとき＝予備の表に無いので既定へ落ちる）', () => {
+    localStorage.setItem(CLAUDE_MODEL_KEY, 'claude-opus-5')
+    expect(getClaudeModel()).toBe(DEFAULT_CLAUDE_MODEL)
   })
 
   it('falls back to the default when the saved ID is unknown (discontinued/corrupted)', () => {
@@ -348,8 +353,8 @@ describe('getClaudeModel(available) — ライブ取得したモデル一覧を�
 // ── C2c ライブ取得: mergeClaudeModels / cacheClaudeModels / getCachedClaudeModels ──────
 describe('mergeClaudeModels', () => {
   it('known IDs keep the CLAUDE_MODELS label (推奨注記を失わない)', () => {
-    const merged = mergeClaudeModels([{ id: 'claude-opus-5', displayName: 'Claude Opus 5' }])
-    expect(merged).toEqual([{ id: 'claude-opus-5', label: 'Claude Opus 5（コーディング推奨）' }])
+    const merged = mergeClaudeModels([{ id: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' }])
+    expect(merged).toEqual([{ id: 'claude-opus-5-5', label: 'Claude Opus 5.5（コーディング推奨）' }])
   })
 
   it('unknown IDs use the fetched displayName as the label', () => {

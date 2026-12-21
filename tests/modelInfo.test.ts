@@ -325,9 +325,9 @@ describe('配線: モデル選択UI3か所（チャット欄ヘッダー／新�
 
   it('① ModelSelect（描画）: Claude 一覧を渡すとボタンに claudeMode.ts の名前が出て、技術 id は見えない', () => {
     // 閉じた状態のボタンだけを描画（useEffect は動かない・ホバー無しなのでツールチップも出ない）
-    const html = renderToStaticMarkup(createElement(ModelSelect, { models: CLAUDE_MODELS, value: 'claude-sonnet-5', onChange: () => {} }))
-    expect(html).toContain('<span class="truncate">Claude Sonnet 5（バランス）</span>')
-    expect(html).not.toContain('>claude-sonnet-5<')
+    const html = renderToStaticMarkup(createElement(ModelSelect, { models: CLAUDE_MODELS, value: 'claude-sonnet-5-5', onChange: () => {} }))
+    expect(html).toContain('<span class="truncate">Claude Sonnet 5.5（バランス）</span>')
+    expect(html).not.toContain('>claude-sonnet-5-5<')
     // ライブ取得で表に無い新モデル（label は API の displayName）も名前で出る
     const html2 = renderToStaticMarkup(createElement(ModelSelect, { models: [{ id: 'claude-new-model', label: 'Claude New Model' }], value: 'claude-new-model', onChange: () => {} }))
     expect(html2).toContain('<span class="truncate">Claude New Model</span>')
@@ -339,13 +339,14 @@ describe('配線: モデル選択UI3か所（チャット欄ヘッダー／新�
     expect(html3).not.toContain('>preview/Kimi-K2.7-Code<')
   })
 
-  it('Claude 頭脳モードの経路: ChatPanel / NewProjectModal が useClaudeModels の一覧（label 付き）を ModelSelect へ渡している', () => {
+  it('Claude 頭脳モードの経路: ChatPanel / useCreationAi（新規作成）が useClaudeModels の一覧（label 付き）を ModelSelect へ渡している', () => {
     // ChatPanel の一覧は useProjectAiChoice が持つ（Claude のキーの読み込みと一覧の取得を含む）
     expect(fs.readFileSync(path.join(__dirname, '..', 'src/renderer/hooks/useProjectAiChoice.ts'), 'utf-8')).toContain('useClaudeModelList(claudeKey)')
     expect(chatPanelSrc).toContain('const { models, claudeModels, claudeActive, model, claudeModelId } = ai')
     expect(chatPanelSrc).toContain('models={claudeActive ? claudeModels : models}')
-    expect(newProjectSrc).toContain('const claudeModels = useClaudeModels(claudeKey)')
-    expect(newProjectSrc).toContain("models={brain === 'claude' ? claudeModels : sakuraModels}")
+    const creationAiSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/hooks/useCreationAi.ts'), 'utf-8')
+    expect(creationAiSrc).toContain('const claudeModels = useClaudeModels(claudeKey)')
+    expect(creationAiSrc).toContain("brain === 'claude' ? claudeModels : sakuraModels")
   })
 
   it('① ModelSelect.tsx: 説明は pickerTooltip（= modelPickerText(id).description・空なら null）を通し、ボタン直下と一覧枠の最下段の2か所に text-sm で出す', () => {
@@ -394,8 +395,9 @@ describe('配線: モデル選択UI3か所（チャット欄ヘッダー／新�
     expect(chatPanelSrc).toContain('defaultId={claudeActive ? undefined : DEFAULT_MODEL}')
   })
 
-  it('② 新規プロジェクト画面（NewProjectModal.tsx）が ModelSelect に defaultId={brain === \'claude\' ? undefined : DEFAULT_MODEL} を渡している', () => {
-    expect(newProjectSrc).toContain("defaultId={brain === 'claude' ? undefined : DEFAULT_MODEL}")
+  it('② 新規プロジェクトの AI の欄（CreationAiField.tsx）が ModelSelect に defaultId={brain === \'claude\' ? undefined : DEFAULT_MODEL} を渡している', () => {
+    const fieldSrc = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/components/CreationAiField.tsx'), 'utf-8')
+    expect(fieldSrc).toContain("defaultId={brain === 'claude' ? undefined : DEFAULT_MODEL}")
   })
 
   it('③ 設定（SettingsModal.tsx）の「IDEで使うモデル」「チャットで使うモデル」の2つの select: option の見える文字が modelPickerText(id).name（＋priceLabel）', () => {

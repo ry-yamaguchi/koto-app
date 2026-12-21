@@ -2,28 +2,39 @@
 // セキュリティ最重要: すべて execFile（配列引数）で実行し、シェル文字列連結はしない。
 // host/account/リモートパスは下記ヘルパーで厳格に検証してから引数へ渡す。
 import { ipcMain } from 'electron'
-import * as path from 'path'
-import * as fs from 'fs'
 import { execFile } from 'child_process'
 import type { IpcDeps } from './types'
-import { withFailureDetail, failureText } from '../../shared/failureText'
-import { sshNetworkFailureText } from '../sshFailure'
+import { failureText, withFailureDetail } from '../../shared/failureText'
+import { splitFailureDetail, joinFailureDetail } from '../../shared/failureDetail'
+import { friendlySshError, sshKeyPathOf, sshTransportFailureText } from '../remoteSshText'
+import {
+  homeAbsOf,
+  backupDirOf,
+  backupPathOf,
+  BACKUP_FAILED_TEXT,
+  SERVER_FILES_LIST_NAME,
+  type RemoteDownloadResult,
+  type RemoteUploadResult,
+  type FetchedListResult,
+} from '../../shared/serverEdit'
+import { checkProjectDir, downloadToServerEditFs, listFetchedFs } from '../serverEditFs'
+import { snapshotUploadSourceFs } from '../serverEditSnapshot'
 
 // 共通SSHオプション。BatchMode=yes でパスワード要求時は即失敗（鍵認証前提）。
 const SSH_OPTS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o', 'StrictHostKeyChecking=accept-new']
 const SSH_TIMEOUT = 20000 // execFile 側のタイムアウト（ssh の ConnectTimeout と併用）
 
-/** ホスト名の検証。英数字・ドット・ハイフンのみ許可。不正は例外。 */
+/** ホスト名の検証。英数字・ドット・ハイフンのみ許可。先頭は英数字（先頭の「-」は ssh のオプションに読まれる）。不正は例外。 */
 function validateHost(host: string): string {
-  if (typeof host !== 'string' || !/^[A-Za-z0-9.\-]+$/.test(host)) {
+  if (typeof host !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(host)) {
     throw new Error('ホスト名が不正です（英数字・ドット・ハイフンのみ）')
   }
   return host
 }
 
-/** アカウント名の検証。英数字・ドット・アンダースコア・ハイフンのみ許可。不正は例外。 */
+/** アカウント名の検証。英数字・ドット・アンダースコア・ハイフンのみ許可。先頭は英数字（「-」はオプション、「.」「..」は別の場所を指す）。不正は例外。 */
 function validateAccount(acc: string): string {
-  if (typeof acc !== 'string' || !/^[A-Za-z0-9._\-]+$/.test(acc)) {
+  if (typeof acc !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(acc)) {
     throw new Error('アカウント名が不正です（英数字・ドット・アンダースコア・ハイフンのみ）')
   }
   return acc
@@ -66,14 +77,15 @@ function validateRemotePath(p: string, account: string): string {
 const REMOTE_OUTPUT_MAX = 8000
 
 /** execFile を Promise でラップ（タイムアウト・出力上限つき） */
-function runExecFile(cmd: string, args: string[]): Promise<{ ok: boolean; stdout: string; stderr: string; code: number; timedOut: boolean }> {
+function runExecFile(cmd: string, args: string[]): Promise<{ ok: boolean; stdout: string; stderr: string; exitCode: number | null; timedOut: boolean }> {
   return new Promise(resolve => {
     execFile(cmd, args, { timeout: SSH_TIMEOUT, maxBuffer: 4 * 1024 * 1024 }, (err: any, stdout, stderr) => {
       resolve({
         ok: !err,
         stdout: String(stdout ?? '').slice(0, REMOTE_OUTPUT_MAX),
         stderr: String(stderr ?? '').slice(0, REMOTE_OUTPUT_MAX),
-        code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
+        // 終了コード。数でないもの（コマンドが無い ENOENT・時間切れ）は null（「無い」と読まない）
+        exitCode: err ? (typeof err.code === 'number' ? err.code : null) : 0,
         // 時間切れで止めたとき（stderr は空のことが多い）
         timedOut: !!(err && err.killed),
       })
@@ -81,28 +93,59 @@ function runExecFile(cmd: string, args: string[]): Promise<{ ok: boolean; stdout
   })
 }
 
-/** ssh/scp の stderr を初心者向けの日本語メッセージに要約する。要約した文の下に、stderr の原文を「詳細: …」で添える（問い合わせで原因を見分けるため）。 */
-function friendlySshError(stderr: string, opts: { timedOut?: boolean; readOnly?: boolean; checkAt?: string } = {}): string {
-  const s = (stderr || '').toLowerCase()
-  if (s.includes('permission denied') || s.includes('publickey') || s.includes('password')) {
-    return withFailureDetail('SSHで接続できませんでした。公開の「初めての準備」で、SSHを有効にしてSSH鍵を設定してください。', stderr)
+/**
+ * 接続テスト・一覧の失敗。画面は帯の下に鍵の権限を直すコマンドの行を出すので keyCommandShown を渡し、
+ * 同じ stderr から鍵のパスを求めて返す（文の選びと keyPath の有無は同じ関数で決まるので食い違わない）。
+ */
+function keyFailureOf(stderr: string, timedOut: boolean): { ok: false; message: string; keyPath?: string } {
+  const message = friendlySshError(stderr, { timedOut, readOnly: true, keyCommandShown: true })
+  const keyPath = sshKeyPathOf(stderr)
+  return keyPath ? { ok: false, message, keyPath } : { ok: false, message }
+}
+
+/** アップロード本体（仕様書 4-5）。scp は確かめた直後に取った写し（src.copyPath）を送る。送り先は記録の値 */
+async function uploadWithBackup(
+  src: { copyPath: string; remotePath: string },
+  host: string,
+  account: string,
+  rel: string,
+): Promise<RemoteUploadResult> {
+  const remotePath = validateRemotePath(src.remotePath, account)
+  const target = `${account}@${host}`
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-')
+  const dir = validateRemotePath(backupDirOf(account, rel), account)
+  const bak = validateRemotePath(backupPathOf(account, rel, stamp), account)
+
+  const mk = await runExecFile('ssh', [...SSH_OPTS, target, 'mkdir', '-p', '--', dir])
+  if (!mk.ok) {
+    const m = sshTransportFailureText(mk.stderr, { timedOut: mk.timedOut, readOnly: true }) ?? withFailureDetail(BACKUP_FAILED_TEXT, mk.stderr)
+    return { ok: false, backedUp: false, message: m }
   }
-  if (s.includes('host key verification') || s.includes('remote host identification')) {
-    return withFailureDetail('サーバの鍵情報の確認でエラーになりました。known_hosts の設定を確認してください。', stderr)
+  const cp = await runExecFile('ssh', [...SSH_OPTS, target, 'cp', '-f', '--', remotePath, bak])
+  const backedUp = cp.ok
+  if (!backedUp) {
+    // test には「--」を付けない（引数3つの形が POSIX で未規定。パスは必ず「/」で始まる）
+    const t = await runExecFile('ssh', [...SSH_OPTS, target, 'test', '-e', remotePath])
+    if (!t.timedOut && t.exitCode === 1) {
+      // 元のファイルが無いと確かめられた
+    } else if (t.exitCode === 0) {
+      return { ok: false, backedUp: false, message: withFailureDetail(BACKUP_FAILED_TEXT, cp.stderr) }
+    } else {
+      const m = sshTransportFailureText(t.stderr, { timedOut: t.timedOut, readOnly: true }) ?? withFailureDetail(BACKUP_FAILED_TEXT, cp.stderr)
+      return { ok: false, backedUp: false, message: m }
+    }
   }
-  if (s.includes('could not resolve') || s.includes('name or service not known') || s.includes('nodename nor servname')) {
-    return withFailureDetail('ホスト名を解決できませんでした。ホスト名（例: example.sakura.ne.jp）を確認してください。', stderr)
+
+  const r = await runExecFile('scp', [...SSH_OPTS, src.copyPath, `${target}:${remotePath}`])
+  if (!r.ok) {
+    const m = friendlySshError(r.stderr, { timedOut: r.timedOut, checkAt: SERVER_FILES_LIST_NAME })
+    if (!backedUp) return { ok: false, backedUp: false, message: m }
+    // バックアップの場所は、文の後ろでなく詳細の行へ入れる（共有の文はそのまま・原文の後ろに日本語が直結しない）
+    const { text, detail } = splitFailureDetail(m)
+    const message = joinFailureDetail(text, `バックアップ: ${bak}${detail ? ' / ' + detail : ''}`)
+    return { ok: false, backedUp: true, backupPath: bak, message }
   }
-  if (s.includes('connection timed out') || s.includes('operation timed out') || s.includes('connection refused')) {
-    return withFailureDetail('サーバに接続できませんでした（タイムアウト/接続拒否）。ネットワークやSSHの有効化を確認してください。', stderr)
-  }
-  if (s.includes('no such file') || s.includes('not found')) {
-    return withFailureDetail('指定したファイルまたはフォルダが見つかりませんでした。', stderr)
-  }
-  // 回線が切れた・時間切れの失敗は共通の文（上の個別の文に当たらなかったものだけ）。見分けられなければ stderr の原文のまま
-  const network = sshNetworkFailureText(stderr, opts)
-  if (network) return network
-  return (stderr || '').trim().slice(0, 300) || '操作に失敗しました。'
+  return backedUp ? { ok: true, backedUp: true, backupPath: bak, remotePath } : { ok: true, backedUp: false, remotePath }
 }
 
 export function registerRemoteHandlers(_deps: IpcDeps) {
@@ -114,7 +157,7 @@ export function registerRemoteHandlers(_deps: IpcDeps) {
       const target = `${account}@${host}`
       const r = await runExecFile('ssh', [...SSH_OPTS, target, 'echo', 'sakura-ide-ok'])
       if (r.ok && r.stdout.includes('sakura-ide-ok')) return { ok: true }
-      return { ok: false, message: friendlySshError(r.stderr, { timedOut: r.timedOut, readOnly: true }) }
+      return keyFailureOf(r.stderr, r.timedOut)
     } catch (e: any) {
       return { ok: false, message: failureText(e, { readOnly: true }) }
     }
@@ -128,7 +171,7 @@ export function registerRemoteHandlers(_deps: IpcDeps) {
       const rawPath = args.path && args.path.length ? args.path : `/home/${account}/www`
       const remotePath = validateRemotePath(rawPath, account)
       const r = await runExecFile('ssh', [...SSH_OPTS, `${account}@${host}`, 'ls', '-1Ap', '--', remotePath])
-      if (!r.ok) return { ok: false, message: friendlySshError(r.stderr, { timedOut: r.timedOut, readOnly: true }) }
+      if (!r.ok) return keyFailureOf(r.stderr, r.timedOut)
       const entries = r.stdout
         .split('\n')
         .map(s => s.replace(/\r$/, ''))
@@ -143,51 +186,63 @@ export function registerRemoteHandlers(_deps: IpcDeps) {
     }
   })
 
-  // 3. ダウンロード: scp <opts> <target>:<remotePath> <localPath>
-  // localPath は呼び出し側（renderer）がプロジェクト内に解決した絶対パスを渡す（confineToProject相当）。
-  ipcMain.handle('remote:download', async (_, args: { host: string; account: string; remotePath: string; localPath: string }) => {
+  // 3. 取得: scp <opts> <target>:<abs> <一時のファイル>。手元の置き場（<プロジェクト>/.server-edit/<ホームからの相対>）と
+  //    取得元の記録は main が決める。renderer からは手元のパスを受け取らない。
+  ipcMain.handle('remote:download', async (_, args: { host: string; account: string; projectDir: string; remotePath: string }): Promise<RemoteDownloadResult> => {
     try {
       const host = validateHost(args.host)
       const account = validateAccount(args.account)
-      const remotePath = validateRemotePath(args.remotePath, account)
-      const localPath = args.localPath
-      if (typeof localPath !== 'string' || !path.isAbsolute(localPath)) {
-        throw new Error('保存先パスが不正です')
-      }
-      fs.mkdirSync(path.dirname(localPath), { recursive: true }) // 親ディレクトリを作成
-      const r = await runExecFile('scp', [...SSH_OPTS, `${account}@${host}:${remotePath}`, localPath])
-      if (!r.ok) return { ok: false, message: friendlySshError(r.stderr, { timedOut: r.timedOut, readOnly: true }) }
-      return { ok: true, localPath }
+      const { abs, homeRel } = homeAbsOf(validateRemotePath(args.remotePath, account), account)
+      validateRemotePath(abs, account)
+      checkProjectDir(args.projectDir)
+      return await downloadToServerEditFs({
+        projectDir: args.projectDir,
+        host,
+        account,
+        abs,
+        homeRel,
+        now: new Date(),
+        fetch: async tmp => {
+          const r = await runExecFile('scp', [...SSH_OPTS, `${account}@${host}:${abs}`, tmp])
+          if (!r.ok) return { ok: false, message: friendlySshError(r.stderr, { timedOut: r.timedOut, readOnly: true }) }
+          return { ok: true }
+        },
+      })
     } catch (e: any) {
-      // 取得先のフォルダを作れない失敗（権限・空き）もここ。検証の日本語の文は見分けられない失敗として、そのまま通る
+      // 手元の置き場を作れない失敗（権限・空き）もここ。検証の日本語の文は見分けられない失敗として、そのまま通る
       return { ok: false, message: failureText(e, { readOnly: true }) }
     }
   })
 
-  // 4. アップロード（上書き前に自動バックアップ）:
-  //    まず ssh <opts> <target> cp -f -- <remotePath> <remotePath>.bak-<stamp>（対象が無ければ失敗→バックアップ無しで続行）
-  //    その後 scp <opts> <localPath> <target>:<remotePath>
-  ipcMain.handle('remote:upload', async (_, args: { host: string; account: string; remotePath: string; localPath: string }) => {
+  // 4. アップロード。送り先は取得の記録だけが決める（snapshotUploadSourceFs が resolveUploadSourceFs で確かめ、直後に写しを取る）。流れは 仕様書 4-5:
+  //    ssh mkdir -p（バックアップのフォルダ）→ ssh cp -f（~/koto-backup の下へ）→ scp。
+  //    バックアップを作れたと確かめられない限り scp は呼ばない（元のファイルが無いと確かめられた回だけ、なしで送る）。
+  ipcMain.handle('remote:upload', async (_, args: { host: string; account: string; projectDir: string; rel: string }): Promise<RemoteUploadResult> => {
     try {
       const host = validateHost(args.host)
       const account = validateAccount(args.account)
-      const remotePath = validateRemotePath(args.remotePath, account)
-      const localPath = args.localPath
-      if (typeof localPath !== 'string' || !path.isAbsolute(localPath) || !fs.existsSync(localPath)) {
-        throw new Error('アップロード元ファイルが見つかりません')
+      checkProjectDir(args.projectDir)
+      const src = snapshotUploadSourceFs(args.projectDir, host, account, args.rel)
+      if (!src.ok) return { ok: false, backedUp: false, message: src.message }
+      try {
+        return await uploadWithBackup(src, host, account, args.rel)
+      } finally {
+        src.cleanup()
       }
-      const target = `${account}@${host}`
-      // 上書き前バックアップ（配列引数で cp を実行。対象が無ければ失敗→無視）
-      const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-      const backupPath = validateRemotePath(`${remotePath}.bak-${stamp}`, account)
-      const bak = await runExecFile('ssh', [...SSH_OPTS, target, 'cp', '-f', '--', remotePath, backupPath])
-      const backedUp = bak.ok
-      // 本体をアップロード
-      const r = await runExecFile('scp', [...SSH_OPTS, localPath, `${target}:${remotePath}`])
-      if (!r.ok) return { ok: false, backedUp, message: friendlySshError(r.stderr, { timedOut: r.timedOut, checkAt: 'サーバのファイル一覧' }) }
-      return { ok: true, backedUp, backupPath: backedUp ? backupPath : null }
     } catch (e: any) {
       return { ok: false, backedUp: false, message: failureText(e) }
+    }
+  })
+
+  // 5. 取得済みの一覧: <プロジェクト>/.server-edit の中を、取得元の記録と手元の守りに通して返す（取得元不明は remotePath が null）
+  ipcMain.handle('remote:fetchedList', async (_, args: { host: string; account: string; projectDir: string }): Promise<FetchedListResult> => {
+    try {
+      const host = validateHost(args.host)
+      const account = validateAccount(args.account)
+      checkProjectDir(args.projectDir)
+      return { ok: true, files: listFetchedFs(args.projectDir, host, account) }
+    } catch (e: any) {
+      return { ok: false, message: failureText(e, { readOnly: true }) }
     }
   })
 }

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { scanTargetOf, LOCKFILE_RE, ASSET_FILE_RE, isKotoBuildConfig } from '../src/shared/publishScanTargets'
+import { isInLibraryDir, LIBRARY_DIR_NAMES } from '../src/shared/publishScanTargets'
 
 const ROOT = path.join(__dirname, '..')
 
@@ -62,5 +63,17 @@ describe('scanTargetOf: 秘密らしい名前の確かめが、飛ばすより�
   it.each(['credentials.png', 'secret.mp4', 'img/credentials.woff2'])('%s は名前だけ見る', (f) => {
     expect(scanTargetOf(f)).toBe('secret-name')
     expect(scanTargetOf(f, 'github')).toBe('secret-name')
+  })
+})
+
+describe('isInLibraryDir（ライブラリのフォルダの中か）', () => {
+  it.each(['.venv/a.py', 'x/venv/b.py', 'lib/site-packages/c/d.py', '__pycache__/e.pyc'])('%s は真', (f) => {
+    expect(isInLibraryDir(f)).toBe(true)
+  })
+  it.each(['venv.py', 'my.venv/a.py', 'src/venvs/a.py', '.venv'])('%s は偽', (f) => {
+    expect(isInLibraryDir(f)).toBe(false)
+  })
+  it('名前の一覧', () => {
+    expect([...LIBRARY_DIR_NAMES]).toEqual(['.venv', 'venv', 'site-packages', '__pycache__'])
   })
 })

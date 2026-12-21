@@ -219,7 +219,7 @@ describe('ChatPanel: 読めなかった知らせを読み込みの結果から�
 
   it('切り替えで知らせを消す: 読み込みより前（前のプロジェクトの知らせが残らない）', () => {
     expect(at('setLoadUnreadable(null)')).toBeGreaterThan(-1)
-    expect(at('setLoadUnreadable(null)')).toBeLessThan(at('if (!projectDir) { setMessages([]); return }'))
+    expect(at('setLoadUnreadable(null)')).toBeLessThan(at('setMessages([])\n    if (!projectDir) return'))
     expect(at('setLoadUnreadable(null)')).toBeLessThan(at('loadConversationChecked(projectDir)'))
   })
 

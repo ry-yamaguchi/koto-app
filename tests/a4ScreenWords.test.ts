@@ -32,7 +32,7 @@ describe('資料の追加の知らせ（一部の失敗）', () => {
   })
 })
 
-describe('サーバのファイルの失敗の文（原因が無くても途切れない）', () => {
+describe('サーバーのファイルの失敗の文（原因が無くても途切れない）', () => {
   it('原因が無ければ「取得に失敗しました」で終わる（「: 」で途切れない）', () => {
     expect(knowledgeFailureNotice('取得', undefined)).toBe('取得に失敗しました')
     expect(knowledgeFailureNotice('アップロード', '')).toBe('アップロードに失敗しました')
@@ -42,9 +42,11 @@ describe('サーバのファイルの失敗の文（原因が無くても途切�
   })
   it('アップロード後の文は、実際のバックアップの場所を言う（上書きしたファイルの場所を「バックアップ済み」と言わない）', () => {
     const src = read('src/renderer/serverFilesText.ts')
-    expect(src).toContain('元のファイルは ${r.backupPath ?? `${remotePath}.bak-…`} に残しています。')
+    expect(src).toContain('アップロードしました。${backupKeptText(r.backupPath)}')
+    expect(src).not.toContain('.bak-…')
     expect(src).not.toContain('バックアップ済み: ${remotePath}')
-    expect(read('src/renderer/components/ServerFilesModal.tsx')).toContain('uploadDoneNotice(r, remotePath)')
+    expect(read('src/renderer/components/ServerFilesModal.tsx')).toContain('uploadDoneNotice(r)')
+    expect(read('src/renderer/components/ServerFilesModal.tsx')).not.toContain('uploadDoneNotice(r, remotePath)')
   })
 })
 

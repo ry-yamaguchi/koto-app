@@ -128,7 +128,7 @@ export function aiKindForPrompt(kind: AiCheckKind): string {
     case 'input-to-path':
       return '訪問者の入力を、そのままファイルのパスに使っている'
     case 'input-to-query':
-      return '訪問者の入力を、そのままデータの問い合わせの文に使っている'
+      return '訪問者の入力を、SQL などのデータの問い合わせの文に直接入れている（SQL インジェクション）'
     case 'open-admin':
       return '管理・削除などの操作を、確かめなしに誰でも呼べる'
     case 'error-leak':

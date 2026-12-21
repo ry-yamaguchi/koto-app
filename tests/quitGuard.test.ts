@@ -6,6 +6,8 @@ import {
   type QuitDialogOptions,
   QUIT_GUARD_MESSAGE, QUIT_GUARD_CANCEL_LABEL, QUIT_GUARD_QUIT_LABEL, QUIT_GUARD_QUIT_INDEX,
 } from '../src/main/quitGuard'
+import { closeGuardDecision, type CloseMarks, BUSY_CLOSE_INDEX, UNSAVED_LABELS } from '../src/main/closeGuard'
+import type { CloseRoute } from '../src/shared/closeRoute'
 import { listRunningOps, getOps, resetProjectOpsForTests, type RunningOpInfo } from '../src/main/projectOps'
 import { withProjectLock } from '../src/main/projectLock'
 
@@ -25,6 +27,14 @@ import { withProjectLock } from '../src/main/projectLock'
 
 const read = (rel: string) => readFileSync(join(__dirname, '..', rel), 'utf-8')
 const codeOnly = (src: string) => src.split('\n').filter(l => !l.trimStart().startsWith('//') && !l.trimStart().startsWith('*')).join('\n')
+
+// ブロックコメント（/* */）も外して、コードの行だけにする（行を /* と */ で挟んで無効にしても通さない）
+const codeLinesOf = (rel: string) => codeOnly(read(rel).replace(/\/\*[\s\S]*?\*\//g, ''))
+const MARKS: CloseMarks = {
+  hasUnsavedChanges: false, closeBlockingBusy: false, closeBlockingLabel: '', closeBlockingDetail: '', closeBlockingConfirm: '', quitConfirmed: false,
+}
+const MARKS_FOR_BUSY: CloseMarks = { ...MARKS, closeBlockingBusy: true }
+const guardSrc = () => codeLinesOf('src/main/closeGuard.ts')
 
 const META = { target: 'sakura-apprun-dedicated' as const, handler: 'apprunDedicated:teardown' }
 
@@ -471,53 +481,46 @@ describe('macOS のキーの付き方（Electron の原本の写し）: 「キ�
     expect(macKeys({ ...blockedOpts(), cancelId: null })).toEqual({ returnTo: 0, escapeTo: QUIT_GUARD_QUIT_INDEX })
   })
 
-  it('ウィンドウを閉じる確認（main.ts の close の (1)）: Return は「キャンセル」（青くなる）。Escape は何もしない', () => {
-    const main = codeOnly(read('src/main/main.ts'))
-    const at = main.indexOf("mainWindow.on('close', async (e) => {")
-    const part1 = main.slice(at, main.indexOf('if (!hasUnsavedChanges) return', at))
-    const defaultId = Number(part1.match(/defaultId: (\d+),/)?.[1])
-    const cancelId = Number(part1.match(/cancelId: (\d+),/)?.[1])
-    expect(part1.match(/cancelId:/g)).toHaveLength(1) // 省かない
-    const buttons = ['中断してウィンドウを閉じる', 'キャンセル'] // main.ts のボタン（上の配線のテストで形を固定）
-    expect(defaultId).toBe(1)
-    expect(cancelId).toBe(2)
-    expect(cancelId).toBeGreaterThanOrEqual(buttons.length)
-    const k = macKeys({ buttons, defaultId, cancelId })
-    expect(buttons[k.returnTo!]).toBe('キャンセル')
-    expect(k.escapeTo).toBeNull()
-    // 「中断してウィンドウを閉じる」（0 番）に進めるのは 0 を押したときだけ。キャンセル（1）も想定外の値も閉じない
-    expect(part1).toContain('if (response !== 0) return')
-    expect(part1).not.toContain('if (response === 1) return')
+  it('ウィンドウを閉じる確認（closeGuard.ts の処理中の確認）: Return は「キャンセル」（青くなる）。Escape は何もしない', () => {
+    // 差し替えなしと、差し替えあり（公開処理のボタン名）の2通り
+    for (const confirm of ['', 'ウィンドウを閉じる（処理は続きます）']) {
+      const d = closeGuardDecision({ ...MARKS, closeBlockingBusy: true, closeBlockingConfirm: confirm, route: 'close', busyAcknowledged: false })
+      if (d.kind !== 'busy') throw new Error('busy のはず')
+      const o = d.dialog
+      expect(o.defaultId).toBe(1)
+      // cancelId は省かず、ボタンの数以上（範囲外）にする
+      expect(o.cancelId).toBeGreaterThanOrEqual(o.buttons.length)
+      const k = macKeys(o)
+      expect(o.buttons[k.returnTo!]).toBe('キャンセル')
+      expect(k.escapeTo).toBeNull()
+      // 閉じる側（0 番）は差し替えがあればその名前、なければ「中断してウィンドウを閉じる」
+      expect(o.buttons[BUSY_CLOSE_INDEX]).toBe(confirm || '中断してウィンドウを閉じる')
+    }
+    // 「閉じる側」に進めるのは 0 を押したときだけ。キャンセル（1）も想定外の値も閉じない
+    const code = guardSrc().split('\n')
+    expect(code).toContain('export const BUSY_CLOSE_INDEX = 0')
+    expect(code).toContain('            if (answer !== BUSY_CLOSE_INDEX) return')
+    expect(code).not.toContain('            if (answer === 1) return')
   })
 
-  it('未保存の確認（main.ts の close の (2)）は今のまま: 「保存して終了」に Return・「キャンセル」に Escape（別のボタンなので青くなる）', () => {
-    const main = codeOnly(read('src/main/main.ts'))
-    const at = main.indexOf("buttons: ['保存して終了', '保存せずに終了', 'キャンセル'],")
-    expect(at).toBeGreaterThan(0)
-    const block = main.slice(at, at + 200)
-    expect(block).toContain('defaultId: 0,')
-    expect(block).toContain('cancelId: 2,')
-    const k = macKeys({ buttons: ['保存して終了', '保存せずに終了', 'キャンセル'], defaultId: 0, cancelId: 2 })
-    expect(k).toEqual({ returnTo: 0, escapeTo: 2 })
+  it('未保存の確認（closeGuard.ts）は、どちらの道でも「保存して…」に Return・「キャンセル」に Escape（別のボタンなので青くなる）', () => {
+    for (const route of ['quit', 'close'] as CloseRoute[]) {
+      const d = closeGuardDecision({ ...MARKS, hasUnsavedChanges: true, route, busyAcknowledged: false })
+      if (d.kind !== 'unsaved') throw new Error('unsaved のはず')
+      const o = d.dialog
+      expect(o.buttons).toStrictEqual([UNSAVED_LABELS[route].save, UNSAVED_LABELS[route].discard, 'キャンセル'])
+      expect(macKeys(o)).toStrictEqual({ returnTo: 0, escapeTo: 2 })
+    }
   })
 })
 
 // ── 4. main.ts の配線（コメントを除いた実物の呼び出しの形）───────────────────────────────
 
-describe('main.ts の配線: before-quit で判断し、close の (1) だけ飛ばし、(2) は飛ばさない', () => {
-  const main = codeOnly(read('src/main/main.ts'))
+describe('main.ts の配線: before-quit は quitGuard、close は closeGuard につなぐ', () => {
+  const main = codeLinesOf('src/main/main.ts')
+  const mainLines = main.split('\n')
+  const guardLines = guardSrc().split('\n')
   const count = (hay: string, needle: string) => hay.split(needle).length - 1
-
-  /** `mainWindow.on('close', async (e) => {` から、その関数の閉じ（`  })\n}`）まで。 */
-  const closeHandler = (() => {
-    const at = main.indexOf("mainWindow.on('close', async (e) => {")
-    expect(at, "main.ts に mainWindow.on('close') が無い").toBeGreaterThan(0)
-    return main.slice(at, main.indexOf('\n  })\n}', at))
-  })()
-  /** (1) の処理中の警告のブロック（`if (closeBlockingBusy` から (2) の手前まで）と、(2) 以降。 */
-  const at2 = closeHandler.indexOf('if (!hasUnsavedChanges) return')
-  const part1 = closeHandler.slice(0, at2)
-  const part2 = closeHandler.slice(at2)
 
   it('main の記録（listRunningOps）を材料にして、quitGuard を作っている。画面の印を材料にしない', () => {
     expect(main).toContain("import { listRunningOps } from './projectOps'")
@@ -545,20 +548,19 @@ describe('main.ts の配線: before-quit で判断し、close の (1) だけ飛�
     }
   })
 
-  it('★★ close の (1) は「終了する」の印を見て飛ばす', () => {
-    expect(part1).toContain('if (closeBlockingBusy && !quitGuard.isQuitConfirmed()) {')
+  it('★★ 処理中の確認は「終了する」の印を見て飛ばす（印は main の closeGuard の材料から、判断は closeGuard.ts）。振る舞いは CG5・CG24', () => {
+    expect(mainLines).toContain('  marks: () => ({ hasUnsavedChanges, closeBlockingBusy, closeBlockingLabel, closeBlockingDetail, closeBlockingConfirm, quitConfirmed: quitGuard.isQuitConfirmed() }),')
+    expect(guardLines).toContain('  if (input.closeBlockingBusy && !input.quitConfirmed && !input.busyAcknowledged) {')
     // 直す前の形（印を見ない）に戻っていない
-    expect(part1).not.toContain('if (closeBlockingBusy) {')
+    expect(mainLines).not.toContain('    if (closeBlockingBusy) {')
+    expect(guardLines).not.toContain('  if (input.closeBlockingBusy) {')
   })
 
-  it('★★ close の (2)（未保存の確認）は、「終了する」の印では飛ばさない。forceQuit も立てない', () => {
-    expect(at2).toBeGreaterThan(0)
-    // 先頭の門は forceQuit だけ（印を足すと (2) まで飛ぶ）
-    expect(closeHandler.startsWith("mainWindow.on('close', async (e) => {\n    if (forceQuit) return\n")).toBe(true)
-    expect(closeHandler).not.toMatch(/if \(forceQuit \|\|/)
-    expect(part2).not.toContain('isQuitConfirmed')
-    expect(part2).toContain("buttons: ['保存して終了', '保存せずに終了', 'キャンセル'],")
-    // 印の数: 見るのは (1) の1か所だけ
+  it('★★ 未保存の確認は、「終了する」の印では飛ばさない。forceQuit は無い。close の行は closeGuard に渡すだけ。振る舞いは CG5', () => {
+    expect(read('src/main/main.ts')).not.toContain('forceQuit')
+    expect(mainLines.filter(l => l === "  mainWindow.on('close', (e) => closeGuard.onClose(e))")).toHaveLength(1)
+    expect(count(main, "mainWindow.on('close'")).toBe(1)
+    // 印を見るのは closeGuard の材料の1か所だけ
     expect(count(main, 'isQuitConfirmed')).toBe(1)
   })
 
@@ -568,20 +570,21 @@ describe('main.ts の配線: before-quit で判断し、close の (1) だけ飛�
     expect(block).not.toContain('forceQuit')
   })
 
-  it('終了が中断されたら印を戻す: ウィンドウが閉じたとき・未保存の確認が出たとき（どの答えでも）', () => {
-    expect(main).toContain("mainWindow.on('closed', () => { mainWindow = null; quitGuard.reset() })")
-    // (2) は e.preventDefault() で進行中の終了を取り消す。その時点で、答えを待たずに戻す
-    // （「保存して終了」で保存に失敗するとウィンドウは開いたまま・印だけ残って、あとの ⌘Q が聞かずに通り抜けた）
-    expect(part2).toContain('e.preventDefault()\n    quitGuard.reset()\n    const { response } = await dialog.showMessageBox(mainWindow!, {')
-    // 戻すのは 'closed' と (2) の2か所だけ（答えごとの分岐の中には置かない）
-    expect(count(main, 'quitGuard.reset()')).toBe(2)
-    expect(part2).not.toContain('} else {\n      quitGuard.reset()')
+  it('終了が中断されたら印を戻す: ウィンドウが閉じたときは closeGuard.onClosed、確認が出たときは closeGuard の cancelQuit。振る舞いは CG12・CG15・CG31', () => {
+    expect(mainLines.filter(l => l === "  mainWindow.on('closed', () => { mainWindow = null; closeGuard.onClosed() })")).toHaveLength(1)
+    expect(mainLines.filter(l => l === '  cancelQuit: () => quitGuard.reset(),')).toHaveLength(1)
+    expect(count(main, 'quitGuard.reset()')).toBe(1)
+    // 旧い closed の行（印を戻すだけ）に戻っていない
+    expect(main).not.toContain("mainWindow.on('closed', () => { mainWindow = null; quitGuard.reset() })")
   })
 
-  it('ウィンドウを閉じるだけ（赤いボタン・⌘W）の警告は今のまま（ボタン名・文の組み立て）', () => {
-    expect(part1).toContain("buttons: [closeBlockingConfirm || '中断してウィンドウを閉じる', 'キャンセル'],")
-    expect(part1).toContain('detail: closeBlockingDetail || ')
-    expect(part1).toContain('closeBlockingBusy = false\n      mainWindow!.close()')
+  it('ウィンドウを閉じるだけ（赤いボタン・⌘W）の処理中の確認は今のまま（ボタン名・文の組み立ては CG4）。承諾したら閉じ直すだけ', () => {
+    const d = closeGuardDecision({ ...MARKS_FOR_BUSY, route: 'close', busyAcknowledged: false })
+    expect(d).toStrictEqual({
+      kind: 'busy',
+      dialog: { type: 'warning', buttons: ['中断してウィンドウを閉じる', 'キャンセル'], defaultId: 1, cancelId: 2, message: '処理を実行中です', detail: '処理が進行中です。いま閉じると中断されます。' },
+    })
+    expect(guardSrc()).toContain('busyAck = true\n            deps.closeWindow()')
   })
 })
 
@@ -639,5 +642,175 @@ describe('CHANGELOG: 0.6.21 の節に、この修理の項目がある', () => {
     const btn = unreleased.split('\n').find(l => l.startsWith('- **') && l.includes('「ウィンドウを閉じる（処理は続きます）」に直しました'))
     expect(btn, 'ボタン名の項目が見つからない').toBeTruthy()
     expect(btn).toContain('2回目の警告は、0.6.21-rc.1 の実際の画面で確かめました')
+  })
+})
+
+// ── QG: 終了の道の印と、終了のやり直し（closeGuard が使う）────────────────────────────
+
+describe('QG: 終了の道の印と、終了のやり直し（closeGuard が使う）', () => {
+  const RUNNING: readonly RunningOpInfo[] = [{ projectDir: '/p/d', op: '削除', target: 'sakura-apprun-dedicated' } as unknown as RunningOpInfo]
+
+  function qgSetup(opts: { running?: boolean; closeAsking?: () => boolean } = {}) {
+    const log = { prevented: 0, asked: 0, quit: 0 }
+    let release: ((n: number) => void) | null = null
+    let running = opts.running ?? false
+    const guard = createQuitGuard({
+      listRunning: () => (running ? RUNNING : []),
+      ask: () => { log.asked++; return new Promise<number>(r => { release = r }) },
+      quit: () => { log.quit++ },
+      ...(opts.closeAsking ? { closeAsking: opts.closeAsking } : {}),
+    })
+    const beforeQuit = (defaultPrevented?: boolean) => guard.onBeforeQuit(
+      defaultPrevented === undefined
+        ? { preventDefault: () => { log.prevented++ } }
+        : { preventDefault: () => { log.prevented++ }, defaultPrevented },
+    )
+    return { guard, log, beforeQuit, setRunning: (v: boolean) => { running = v }, answer: (n: number) => release?.(n) }
+  }
+
+  it('QG1 走っていない before-quit を通したら isQuitting() が真。reset() で偽。初めは偽', () => {
+    const t = qgSetup()
+    expect(t.guard.isQuitting()).toBe(false)
+    t.beforeQuit()
+    expect(t.log.prevented).toBe(0)
+    expect(t.guard.isQuitting()).toBe(true)
+    t.guard.reset()
+    expect(t.guard.isQuitting()).toBe(false)
+  })
+
+  it('QG2 走っているので止めた before-quit は isQuitting() 偽・blockCount() が +1。聞いている間の連打も止めて +1・偽', async () => {
+    const t = qgSetup({ running: true })
+    expect(t.guard.blockCount()).toBe(0)
+    t.beforeQuit()
+    expect(t.log.prevented).toBe(1)
+    expect(t.guard.isQuitting()).toBe(false)
+    expect(t.guard.blockCount()).toBe(1)
+    t.beforeQuit()
+    expect(t.log.prevented).toBe(2)
+    expect(t.guard.isQuitting()).toBe(false)
+    expect(t.guard.blockCount()).toBe(2)
+    await flush()
+    expect(t.log.asked).toBe(1)
+    t.answer(0)
+    await flush()
+  })
+
+  it('QG3 「終了する」を選んだあとの2回目の before-quit（confirmed の枝）で isQuitting() 真', async () => {
+    const t = qgSetup({ running: true })
+    t.beforeQuit()
+    await flush()
+    t.answer(QUIT_GUARD_QUIT_INDEX)
+    await flush()
+    expect(t.guard.isQuitConfirmed()).toBe(true)
+    expect(t.log.quit).toBe(1)
+    t.beforeQuit()
+    expect(t.log.prevented).toBe(1)
+    expect(t.guard.isQuitting()).toBe(true)
+  })
+
+  it('QG4 defaultPrevented が真の before-quit は、走っていないときも confirmed の枝でも isQuitting() 偽・blockCount() は増えない。持たない event は通す扱い', async () => {
+    const t = qgSetup()
+    t.beforeQuit(true)
+    expect(t.guard.isQuitting()).toBe(false)
+    expect(t.guard.blockCount()).toBe(0)
+    t.beforeQuit(false)
+    expect(t.guard.isQuitting()).toBe(true)
+    t.beforeQuit()
+    expect(t.guard.isQuitting()).toBe(true)
+    // confirmed の枝
+    t.guard.quitAgain(true)
+    t.beforeQuit(true)
+    expect(t.guard.isQuitting()).toBe(false)
+    expect(t.guard.blockCount()).toBe(0)
+    t.beforeQuit()
+    expect(t.guard.isQuitting()).toBe(true)
+    expect(t.log.prevented).toBe(0)
+  })
+
+  it('QG5 quitAgain(true) は isQuitConfirmed() 真・quit 1回で、続く before-quit は走っていても聞かない。quitAgain(false) は偽のまま・quit 1回', async () => {
+    const t = qgSetup({ running: true })
+    t.guard.quitAgain(true)
+    expect(t.guard.isQuitConfirmed()).toBe(true)
+    expect(t.log.quit).toBe(1)
+    t.beforeQuit()
+    expect(t.log.asked).toBe(0)
+    expect(t.log.prevented).toBe(0)
+    expect(t.guard.isQuitting()).toBe(true)
+    const u = qgSetup({ running: true })
+    u.guard.quitAgain(false)
+    expect(u.guard.isQuitConfirmed()).toBe(false)
+    expect(u.log.quit).toBe(1)
+    // Electron の形（app.quit() の中で before-quit が同期に出る）でも、印を立ててから quit するので聞かない
+    const ev = { prevented: 0, asked: 0 }
+    let g!: ReturnType<typeof createQuitGuard>
+    g = createQuitGuard({
+      listRunning: () => RUNNING,
+      ask: () => { ev.asked++; return new Promise<number>(() => {}) },
+      quit: () => { g.onBeforeQuit({ preventDefault: () => { ev.prevented++ } }) },
+    })
+    g.quitAgain(true)
+    await flush()
+    expect(ev.prevented).toBe(0)
+    expect(ev.asked).toBe(0)
+    expect(g.blockCount()).toBe(0)
+    expect(g.isQuitting()).toBe(true)
+  })
+
+  it('QG6 reset() は confirmed と quitting を戻し、blockCount() は戻さない', () => {
+    const t = qgSetup({ running: true })
+    t.beforeQuit()
+    expect(t.guard.blockCount()).toBe(1)
+    t.guard.quitAgain(true)
+    t.beforeQuit()
+    expect(t.guard.isQuitConfirmed()).toBe(true)
+    expect(t.guard.isQuitting()).toBe(true)
+    t.guard.reset()
+    expect(t.guard.isQuitConfirmed()).toBe(false)
+    expect(t.guard.isQuitting()).toBe(false)
+    expect(t.guard.blockCount()).toBe(1)
+  })
+
+  it('QG7 通した（真）あとに、止める before-quit が来たら偽（頭で戻す）', () => {
+    const t = qgSetup()
+    t.beforeQuit()
+    expect(t.guard.isQuitting()).toBe(true)
+    t.setRunning(true)
+    t.beforeQuit()
+    expect(t.guard.isQuitting()).toBe(false)
+    expect(t.log.prevented).toBe(1)
+  })
+
+  it('QG8 closeAsking が真なら、走っていないときも confirmed の枝でも before-quit を止める。偽に戻すともとの振る舞い。渡さなければ今のまま', () => {
+    let flag = true
+    const t = qgSetup({ closeAsking: () => flag })
+    t.beforeQuit()
+    expect(t.log.prevented).toBe(1)
+    expect(t.guard.blockCount()).toBe(1)
+    expect(t.guard.isQuitting()).toBe(false)
+    expect(t.log.asked).toBe(0)
+    // confirmed の枝（quitAgain(true) のあと）でも止める
+    t.guard.quitAgain(true)
+    expect(t.log.quit).toBe(1)
+    t.beforeQuit()
+    expect(t.log.prevented).toBe(2)
+    expect(t.guard.blockCount()).toBe(2)
+    expect(t.guard.isQuitting()).toBe(false)
+    expect(t.log.asked).toBe(0)
+    expect(t.log.quit).toBe(1)
+    // 偽に戻すと、もとの振る舞い
+    flag = false
+    t.beforeQuit()
+    expect(t.log.prevented).toBe(2)
+    expect(t.guard.isQuitting()).toBe(true)
+    // 通した（真）あとに closeAsking が止めたら偽（頭で戻す）
+    flag = true
+    t.beforeQuit()
+    expect(t.log.prevented).toBe(3)
+    expect(t.guard.isQuitting()).toBe(false)
+    // 渡さない形
+    const u = qgSetup()
+    u.beforeQuit()
+    expect(u.log.prevented).toBe(0)
+    expect(u.guard.isQuitting()).toBe(true)
   })
 })

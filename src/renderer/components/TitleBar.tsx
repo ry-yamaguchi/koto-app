@@ -124,7 +124,7 @@ export default function TitleBar({
         )}
         <button
           onClick={onOpenKnowledge}
-          title="資料"
+          title="資料（RAG）"
           style={NO_DRAG}
           className="w-7 h-7 flex items-center justify-center rounded-lg text-ink-secondary hover:text-ink hover:bg-overlay transition-colors text-[15px]"
         >

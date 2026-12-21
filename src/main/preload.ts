@@ -4,6 +4,8 @@ import type { ApprunDedicatedClusterSpec } from './cloud/apprunDedicatedApply'
 import type { AppPublishInput } from './ipc/apprunDedicated'
 import type { ProjectOpsSnapshot } from './projectOps'
 import type { TwinFactsArgs } from '../shared/twinFactsTypes'
+import type { ComposerDraftMirrorOp } from '../shared/composerDraftShape'
+import type { CloseRoute } from '../shared/closeRoute'
 
 contextBridge.exposeInMainWorld('electronAPI', {
   fs: {
@@ -15,6 +17,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     readCheck: (path: string) => ipcRenderer.invoke('fs:readCheck', path),
     /** 「AIに修正させる」用。プロジェクトの中だけを読む（text / missing / unreadable） */
     readForWriteFix: (projectDir: string, rel: string) => ipcRenderer.invoke('fs:readForWriteFix', projectDir, rel),
+    /** 「AIに確認してもらう」用。プロジェクトの中だけを読む（text / missing / too-large / binary / unreadable） */
+    readForAiCheck: (root: string, rel: string) => ipcRenderer.invoke('fs:readForAiCheck', root, rel),
     // AI専用：プロジェクト内に閉じ込めた読み書き（rel はルートからの相対パス）
     readFileInProject: (projectDir: string, rel: string) => ipcRenderer.invoke('fs:readFileInProject', projectDir, rel),
     writeFileInProject: (projectDir: string, rel: string, content: string) => ipcRenderer.invoke('fs:writeFileInProject', projectDir, rel, content),
@@ -132,13 +136,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     run: (cwd: string, command: string) => ipcRenderer.invoke('proc:run', { cwd, command }),
   },
   remote: {
-    // さくらのレンタルサーバ：SSH/SCP によるリモート操作（読み取りは確認不要・書き込みは呼び出し側で確認）
+    // さくらのレンタルサーバ：SSH/SCP によるリモート操作（書き込みは呼び出し側で確認・送り先は main が取得の記録から決める）
     test: (host: string, account: string) => ipcRenderer.invoke('remote:test', { host, account }),
     list: (host: string, account: string, path?: string) => ipcRenderer.invoke('remote:list', { host, account, path }),
-    download: (host: string, account: string, remotePath: string, localPath: string) =>
-      ipcRenderer.invoke('remote:download', { host, account, remotePath, localPath }),
-    upload: (host: string, account: string, remotePath: string, localPath: string) =>
-      ipcRenderer.invoke('remote:upload', { host, account, remotePath, localPath }),
+    download: (host: string, account: string, projectDir: string, remotePath: string) =>
+      ipcRenderer.invoke('remote:download', { host, account, projectDir, remotePath }),
+    upload: (host: string, account: string, projectDir: string, rel: string) =>
+      ipcRenderer.invoke('remote:upload', { host, account, projectDir, rel }),
+    fetchedList: (host: string, account: string, projectDir: string) =>
+      ipcRenderer.invoke('remote:fetchedList', { host, account, projectDir }),
   },
   app: {
     getVersion: () => ipcRenderer.invoke('app:version'),
@@ -594,13 +600,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // closeBlockingDetail/closeBlockingConfirm はその警告文言の差し替え（roadmap #14）。
     setBusy: (busy: boolean, label: string, closeBlockingBusy: boolean, closeBlockingLabel: string, closeBlockingDetail: string, closeBlockingConfirm: string) =>
       ipcRenderer.send('win:busy', busy, label, closeBlockingBusy, closeBlockingLabel, closeBlockingDetail, closeBlockingConfirm),
-    // 「保存して終了」選択時にメインから呼ばれる
-    onSaveAll: (cb: () => void) => {
-      const handler = () => cb()
+    // 「保存して終了」「保存してウィンドウを閉じる」を選んだときに main から呼ばれる。道は 'quit' だけを終了として読む
+    onSaveAll: (cb: (route: CloseRoute) => void) => {
+      const handler = (_e: unknown, route: unknown) => cb(route === 'quit' ? 'quit' : 'close')
       ipcRenderer.on('app:save-all', handler)
       return () => ipcRenderer.removeListener('app:save-all', handler)
     },
-    // 全保存完了後に終了を実行
+    // 全部保存できたら、確認で選んだ道（閉じる・終了）を続けるよう main に頼む
     quitAfterSave: () => ipcRenderer.invoke('win:quit-after-save'),
   },
   backup: {
@@ -716,6 +722,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('approval:changed', handler)
       return () => ipcRenderer.removeListener('approval:changed', handler)
     },
+  },
+  // チャットの打ちかけの写し（composerDrafts:*・P-228）。持ち主は画面の src/renderer/composerDrafts.ts で、
+  // main（src/main/composerDraftStore.ts）はメモリにだけ持つ（保存しない）。送り手と戻し手は src/renderer/composerDraftsMirror.ts。
+  composerDrafts: {
+    apply: (ops: readonly ComposerDraftMirrorOp[]) => ipcRenderer.invoke('composerDrafts:apply', ops),
+    snapshot: () => ipcRenderer.invoke('composerDrafts:snapshot'),
   },
   // AI Engine 経路の1ターンを main で走らせる（B'-3b・土台の入れ替え その1）。
   // renderer 側の配線（useAiChat.ts 等）はまだこの API を呼ばない（その2で行う）。

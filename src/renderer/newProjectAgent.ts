@@ -7,6 +7,7 @@
 // 雛形生成は「チャットへ依頼する」方式なので、ここで選んだ AI とモデルは、作ったプロジェクトで
 // 使うものとして**そのプロジェクトの記憶**になる（creationProjectAi → projectAi.ts。書くのは
 // NewProjectModal.tsx）。設定の既定（使う AI・モデル）は変えない。ここでは判定ロジックのみを持つ。
+// モデルは既定と違うときだけ記憶にする（作者 2026-12-07）。触らなければ設定の既定に従う。
 
 import type { ProjectAiMemory } from './projectAi'
 
@@ -41,23 +42,36 @@ export function defaultCreationBrain(opts: DefaultCreationBrainOpts): CreationBr
 }
 
 /**
- * pickSavedModel — 保存済みのモデル選択（saved）が提供中一覧（availableIds）にまだあればそれを使い、
- * 無ければ既定（fallback）へ、既定も一覧に無ければ一覧の先頭へフォールバックする
- * （claudeMode.ts の getClaudeModel() と同じフォールバック順）。
- * availableIds が空（一覧未取得）のときは saved も fallback も検証できないため fallback をそのまま返す。
+ * creationModelShown — 新規作成のモデルの欄に出す値（純関数）。
+ * 選んだもの（picked）が提供中の一覧（offeredIds）にあればそれ、無ければ既定。
+ * 一覧が空（未取得）のときは検証できないので picked ?? 既定。
  */
-export function pickSavedModel(saved: string | null | undefined, availableIds: string[], fallback: string): string {
-  if (saved && availableIds.includes(saved)) return saved
-  if (availableIds.includes(fallback)) return fallback
-  return availableIds[0] ?? fallback
+export function creationModelShown(picked: string | null, offeredIds: readonly string[], defaultId: string): string {
+  if (offeredIds.length === 0) return picked ?? defaultId
+  return picked && offeredIds.includes(picked) ? picked : defaultId
 }
 
 /**
  * creationProjectAi — 新規作成で選んだ AI とモデルを、作成先のプロジェクトの記憶にする形へ直す（純関数）。
  * 設定の既定は書き換えない。AI を選べない（null）ときは記憶を作らない。
+ * AI はいつも書く。モデルは既定と違うときだけ書く。選ばなかった側のモデルは入れない。
  */
-export function creationProjectAi(o: { brain: CreationBrain | null; claudeModelId: string; sakuraModelId: string }): ProjectAiMemory | null {
-  if (o.brain === 'claude') return { brain: 'claude', claudeModel: o.claudeModelId }
-  if (o.brain === 'sakura') return { brain: 'sakura', sakuraModel: o.sakuraModelId }
+export function creationProjectAi(o: {
+  brain: CreationBrain | null
+  claudeModelId: string
+  sakuraModelId: string
+  claudeDefault: string
+  sakuraDefault: string
+}): ProjectAiMemory | null {
+  if (o.brain === 'claude') {
+    return o.claudeModelId && o.claudeModelId !== o.claudeDefault
+      ? { brain: 'claude', claudeModel: o.claudeModelId }
+      : { brain: 'claude' }
+  }
+  if (o.brain === 'sakura') {
+    return o.sakuraModelId && o.sakuraModelId !== o.sakuraDefault
+      ? { brain: 'sakura', sakuraModel: o.sakuraModelId }
+      : { brain: 'sakura' }
+  }
   return null
 }

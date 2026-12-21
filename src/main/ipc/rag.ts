@@ -37,21 +37,21 @@ export function registerRagHandlers(_deps: IpcDeps) {
     try {
       const doc = await ragClient.uploadDocument(apiKey, { ...args, budgetCheck: budgetCheckForKey(apiKey) })
       return { ok: true, document: doc }
-    } catch (e: any) { return { ok: false, error: failureText(e, { checkAt: '📚 資料の一覧' }) } }
+    } catch (e: any) { return { ok: false, error: failureText(e, { checkAt: '📚 資料の「登録済みの資料」' }) } }
   })
 
   ipcMain.handle('rag:update', async (_, apiKey: string, id: string, fields: { name?: string; tags?: string[] }) => {
     try {
       const doc = await ragClient.updateDocument(apiKey, id, fields)
       return { ok: true, document: doc }
-    } catch (e: any) { return { ok: false, error: failureText(e, { checkAt: '📚 資料の一覧' }) } }
+    } catch (e: any) { return { ok: false, error: failureText(e, { checkAt: '📚 資料の「登録済みの資料」' }) } }
   })
 
   ipcMain.handle('rag:delete', async (_, apiKey: string, id: string) => {
     try {
       await ragClient.deleteDocument(apiKey, id)
       return { ok: true }
-    } catch (e: any) { return { ok: false, error: failureText(e, { checkAt: '📚 資料の一覧' }) } }
+    } catch (e: any) { return { ok: false, error: failureText(e, { checkAt: '📚 資料の「登録済みの資料」' }) } }
   })
 
   ipcMain.handle('rag:chunks', async (_, apiKey: string, documentId: string, opts?: { page?: number; pageSize?: number }) => {

@@ -25,7 +25,8 @@ import {
 // **さくら側や gateway が即座に返す 504 の本文**まで「自分の時間切れ」に化けさせ、
 // 本当の原因（サーバ側の異常）を隠していた（2026-09-23 検分の指摘8・14）。
 
-const SAKURA_BASE_URL = 'https://api.ai.sakura.ad.jp/v1'
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const SAKURA_BASE_URL = 'https://api.ai.sakura.ad.jp/v1'
 // C3: delegate_implementation（claude/tools.ts）からも同じクライアント生成を再利用する。
 // baseURL は既定でさくらの本番エンドポイント。第2引数は tests/sakuraEngine.test.ts が
 // ローカルの http サーバへ向けるためだけの差し替え口（本番の呼び出し側は渡さないので挙動は変わらない）。

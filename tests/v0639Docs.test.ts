@@ -97,7 +97,7 @@ const FROZEN_0638 = '3d17c088a73a923c0e9e2bdea26f2514163eeb2aeec9db0f148deb54079
 
 /** CHANGELOG の節の並びの問題（空なら問題なし）。実物と、書き換えた本文（下の試験）の両方に同じ検査をかける。 */
 const changelogProblems = (changelog: string): string[] => {
-  const sections = sectionsOf(changelog)
+  const sections = sectionsOf(changelog).filter(s => !isVersion('0.6.45')(s)) // 0.6.45 の節（0.6.44 の節の上に載る）の並びは v0645Docs が見る
   const problems: string[] = []
   const unreleased = sections.filter(isUnreleased)
   if (unreleased.length > 1) problems.push(`[未リリース] の節が ${unreleased.length} 個ある`)
@@ -384,7 +384,7 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
   })
 
   it('★★ 0.6.39 と 0.6.38 の節の間に別の版の節が挟まると見つける', () => {
-    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.38', '## 0.6.45 - 2026-11-24\n\n- **試験の項目**: 試験です。\n\n---\n\n')
+    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.38', '## 0.6.46 - 2026-11-24\n\n- **試験の項目**: 試験です。\n\n---\n\n')
     expect(changelogProblems(sandwiched)).toEqual(['0.6.38 の節が、0.6.39 の節の次にない'])
   })
 
@@ -395,7 +395,7 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
     expect(withDefs).toContain(line)
     expect(linkProblems(withDefs)).toEqual([])
     expect(linkProblems(withDefs.replace(line, ''))).not.toEqual([])
-    expect(linkProblems(withDefs.replace('v0.6.38...v0.6.39', 'v0.6.38...v0.6.45'))).not.toEqual([])
+    expect(linkProblems(withDefs.replace('v0.6.38...v0.6.39', 'v0.6.38...v0.6.46'))).not.toEqual([])
     expect(linkProblems(withDefs.replace(line, `${line}${line}`))).not.toEqual([])
     // [0.6.38] の下へ動かした形
     const below = withDefs.replace(line, '').replace('[0.6.38]: https://github.com/ry-yamaguchi/koto/compare/v0.6.37...v0.6.38\n', `[0.6.38]: https://github.com/ry-yamaguchi/koto/compare/v0.6.37...v0.6.38\n${line}`)
@@ -473,7 +473,7 @@ describe('0.6.39 の節の上: 0.6.44・0.6.43・0.6.42・0.6.41・0.6.40 の節
   const summit44 = sectionsOf(CHANGELOG).find(isVersion('0.6.44')) ?? ''
   const capstone = sectionsOf(CHANGELOG).find(isVersion('0.6.42')) ?? ''
   // 見出しの文字列を `## [` と数字の並びで書かない（syncPublic の「角括弧つきの版の見出しで探さない」検査に当たるため。角括弧つきの形を作る試験用）
-  const OTHER = `${'## '}${'[0.6.45]'} - 2026-11-24\n\n- **試験の項目**: 試験です。\n\n---\n\n`
+  const OTHER = `${'## '}${'[0.6.46]'} - 2026-11-24\n\n- **試験の項目**: 試験です。\n\n---\n\n`
   it('★★ 実物は通り、0.6.44・0.6.43・0.6.42・0.6.41・0.6.40 の節が2つ・別の版の節が上にある（0.6.42 の上・0.6.40 と 0.6.39 の間）・0.6.42 と 0.6.41・0.6.41 と 0.6.40 を入れ替えた形・0.6.39 の下へ動いた形は見つける', () => {
     expect(newer.length).toBeGreaterThan(100)
     expect(newest.length).toBeGreaterThan(100)

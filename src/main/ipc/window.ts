@@ -14,7 +14,7 @@ export function registerWindowHandlers(deps: IpcDeps) {
     deps.setBusy(busy, label, closeBlockingBusy, closeBlockingLabel, closeBlockingDetail, closeBlockingConfirm)
   })
 
-  // レンダラが全保存を終えたら呼ぶ → 実際に終了
+  // 画面が全部を保存できたら呼ぶ → 確認で選んだ道（閉じる・終了）を続ける（closeGuard.ts の afterSaveAll）
   ipcMain.handle('win:quit-after-save', () => {
     deps.requestQuitAfterSave()
   })

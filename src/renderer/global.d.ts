@@ -90,6 +90,13 @@ type WriteIfUnchangedResultShape = import('../shared/editorSync').WriteIfUnchang
 type TwinFactsArgsShape = import('../shared/twinFactsTypes').TwinFactsArgs
 type TwinFactsResultShape = import('../shared/twinFactsTypes').TwinFactsResult
 
+// ── チャットの打ちかけの写し（src/shared/composerDraftShape.ts。画面の composerDrafts.ts と main の composerDraftStore.ts が同じ形を使う）──────────
+type ComposerDraftShape = import('../shared/composerDraftShape').ComposerDraft
+type ComposerDraftMirrorOpShape = import('../shared/composerDraftShape').ComposerDraftMirrorOp
+
+// ── remote（🗄 サーバー）の口（src/shared/serverEdit.ts。main の remote.ts と同じ形を使う）──────────
+type RemoteApiShape = import('../shared/serverEdit').RemoteApi
+
 /** 引き取りの候補（shared/publishImport.ts の ImportCandidate と同じ形）。 */
 type ImportCandidate = {
   target: 'vercel' | 'sakura-apprun'
@@ -217,6 +224,7 @@ interface Window {
       /** 読めるかを聞く（読むだけ）。readable / missing（ファイルが無い）/ unreadable（それ以外）。 */
       readCheck(path: string): Promise<'readable' | 'missing' | 'unreadable'>
       readForWriteFix(projectDir: string, rel: string): Promise<{ state: 'text'; content: string } | { state: 'missing' } | { state: 'unreadable' }>
+      readForAiCheck(root: string, rel: string): Promise<{ state: 'text'; content: string; bytes: number } | { state: 'missing' } | { state: 'too-large' } | { state: 'binary' } | { state: 'unreadable' }>
       readFileInProject(projectDir: string, rel: string): Promise<string>
       writeFileInProject(projectDir: string, rel: string, content: string): Promise<void>
       openDialog(opts?: { filters?: { name: string; extensions: string[] }[] }): Promise<string | null>
@@ -371,12 +379,7 @@ interface Window {
     proc: {
       run(cwd: string, command: string): Promise<{ code: number; timedOut: boolean; stdout: string; stderr: string }>
     }
-    remote: {
-      test(host: string, account: string): Promise<{ ok: boolean; message?: string }>
-      list(host: string, account: string, path?: string): Promise<{ ok: boolean; path?: string; entries?: { name: string; isDir: boolean }[]; message?: string }>
-      download(host: string, account: string, remotePath: string, localPath: string): Promise<{ ok: boolean; localPath?: string; message?: string }>
-      upload(host: string, account: string, remotePath: string, localPath: string): Promise<{ ok: boolean; backedUp: boolean; backupPath?: string | null; message?: string }>
-    }
+    remote: RemoteApiShape
     app: {
       getVersion(): Promise<string>
       onOpenCredentials(cb: () => void): () => void
@@ -1186,7 +1189,7 @@ interface Window {
       // （終了時の「実行中です」警告に使う。B'-3d-3: AI応答は main で完走するため対象外）。
       // closeBlockingDetail/closeBlockingConfirm はその警告文言の差し替え（roadmap #14）。
       setBusy(busy: boolean, label: string, closeBlockingBusy: boolean, closeBlockingLabel: string, closeBlockingDetail: string, closeBlockingConfirm: string): void
-      onSaveAll(cb: () => void): () => void
+      onSaveAll(cb: (route: import('../shared/closeRoute').CloseRoute) => void): () => void
       quitAfterSave(): Promise<void>
     }
     // 「前の状態に戻す」（P2-⑧）。作業単位のスナップショット一覧・復元。
@@ -1317,6 +1320,16 @@ interface Window {
       answer(id: string, approved: boolean): Promise<boolean>
       /** main が一覧を変えるたび届く通知（learning.onChanged と同じ作法）。購読解除関数を返す。 */
       onChanged(cb: (list: { id: string; dir: string | null; label: string }[]) => void): () => void
+    }
+    /**
+     * チャットの打ちかけ（文・添付・「画像を使う」の印）の写し。持ち主は画面の src/renderer/composerDrafts.ts で、
+     * main（src/main/composerDraftStore.ts）はメモリにだけ持つ（ディスクにも localStorage にも書かない・Koto を終えると消える）。
+     */
+    composerDrafts: {
+      /** 置き場の変化を写す（打鍵ごと。画像は変わったときだけ）。形の違う操作は main が捨てる */
+      apply(ops: readonly ComposerDraftMirrorOpShape[]): Promise<void>
+      /** 写しを全部（[鍵, 下書き] の組）。画面の始まりに1回読む。読んでも写しは消えない */
+      snapshot(): Promise<Array<[string, ComposerDraftShape]>>
     }
     /**
      * AI Engine 経路の1ターンを main で走らせる（B'-3b・土台の入れ替え その1）。

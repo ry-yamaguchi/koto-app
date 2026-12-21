@@ -39,15 +39,19 @@ describe('公開3パネル: beginActivity に PUBLISH_CLOSE_WARNING を渡して
   }
 })
 
-describe('main.ts: close ダイアログの文言差し替え（#14）', () => {
+describe('closeGuard.ts: close ダイアログの文言差し替え（#14）', () => {
   it('buttons/detail が closeBlockingConfirm/closeBlockingDetail を優先し、旧形の detail 組み立てには戻っていない', () => {
-    const src = stripped('src/main/main.ts')
-    expect(src).toContain("buttons: [closeBlockingConfirm || '中断してウィンドウを閉じる', 'キャンセル'],")
+    const src = stripped('src/main/closeGuard.ts')
+    const main = stripped('src/main/main.ts')
+    expect(src).toContain('buttons: [input.closeBlockingConfirm || CLOSE_BUSY_CONFIRM_FALLBACK, CLOSE_CANCEL_LABEL],')
+    expect(src).toContain("export const CLOSE_BUSY_CONFIRM_FALLBACK = '中断してウィンドウを閉じる'")
     // 2026-10-08 検分 H の双子: closeWarning を渡さない処理のフォールバックのボタン名も、実際の動き（ウィンドウが閉じるだけ・Koto は終了しない）どおり。
     // 旧い名前「中断して終了」は、アプリが終了するように読めた
     expect(src).not.toContain("'中断して終了'")
-    expect(src).toContain('detail: closeBlockingDetail || ')
-    expect(src).not.toContain('detail: `${closeBlockingLabel')
+    expect(main).not.toContain("'中断して終了'")
+    expect(src).toContain('detail: input.closeBlockingDetail || ')
+    expect(src).not.toContain('detail: `${input.closeBlockingLabel')
+    expect(main).not.toContain('detail: `${closeBlockingLabel')
   })
 })
 
@@ -113,18 +117,20 @@ describe('activity.ts: PUBLISH_CLOSE_WARNING の文言（事実と合ってい�
     expect(PUBLISH_CLOSE_WARNING.detail).toContain(PUBLISH_QUIT_STOPS)
   })
 
-  it('★★ ボタンが約束する動き（ウィンドウだけ閉じる・Koto は終了しない）を main の close ハンドラが実際にしている: 確認のあとに app.quit() を呼ばない', () => {
+  it('★★ ボタンが約束する動き（ウィンドウだけ閉じる・Koto は終了しない）を closeGuard の処理中の確認が実際にしている: 確認のあとに終了を呼ばない（振る舞いは CG23）', () => {
+    const guard = stripped('src/main/closeGuard.ts')
     const main = stripped('src/main/main.ts')
-    const from = main.indexOf("mainWindow.on('close', async (e) => {")
-    const to = main.indexOf('if (!hasUnsavedChanges) return', from)
+    const from = guard.indexOf("if (decision.kind === 'busy') {")
+    const to = guard.indexOf('return\n          }', from)
     expect(from).toBeGreaterThan(0)
     expect(to).toBeGreaterThan(from)
-    const block = main.slice(from, to)
-    // 確認に応じたあとにすることは、実行中の印を下ろして、そのウィンドウを閉じ直すだけ
-    expect(block).toContain('closeBlockingBusy = false')
-    expect(block).toContain('mainWindow!.close()')
+    const block = guard.slice(from, to)
+    // 確認に応じたあとにすることは、次の close の1回だけ確認を飛ばして、そのウィンドウを閉じ直すだけ
+    expect(block).toContain('busyAck = true')
+    expect(block).toContain('deps.closeWindow()')
+    expect(block).not.toContain('deps.quit(')
     expect(block).not.toContain('app.quit(')
-    expect(block).not.toContain('forceQuit = true')
+    expect(raw('src/main/main.ts')).not.toContain('forceQuit')
     // macOS は最後のウィンドウを閉じてもアプリを終了しない（処理が続く前提）
     expect(main).toContain("app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })")
   })

@@ -58,7 +58,7 @@ const FROZEN_0633 = '95765dad2fb7465843112c1127a0b135ea2c111ab20966df04ae649f8d3
 
 /** CHANGELOG の節の並びの問題（空なら問題なし）。実物と、書き換えた本文（下の試験）の両方に同じ検査をかける。 */
 const changelogProblems = (changelog: string): string[] => {
-  const sections = sectionsOf(changelog)
+  const sections = sectionsOf(changelog).filter(s => !isVersion('0.6.45')(s)) // 0.6.45 の節（0.6.44 の節の上に載る）の並びは v0645Docs が見る
   const problems: string[] = []
   const unreleased = sections.filter(isUnreleased)
   if (unreleased.length > 1) problems.push(`[未リリース] の節が ${unreleased.length} 個ある`)
@@ -310,7 +310,7 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
   })
 
   it('★★ 0.6.34 と 0.6.33 の節の間に別の版の節が挟まると見つける', () => {
-    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.33', '## 0.6.45 - 2026-11-20\n\n- **試験の項目**: 試験です。\n\n---\n\n')
+    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.33', '## 0.6.46 - 2026-11-20\n\n- **試験の項目**: 試験です。\n\n---\n\n')
     expect(changelogProblems(sandwiched)).toEqual(['0.6.33 の節が、0.6.34 の節の次にない'])
   })
 
@@ -400,7 +400,7 @@ describe('0.6.34 の節の上: 0.6.44・0.6.43・0.6.42・0.6.41・0.6.40・0.6.
   const summit44 = sectionsOf(CHANGELOG).find(isVersion('0.6.44')) ?? ''
   const capstone = sectionsOf(CHANGELOG).find(isVersion('0.6.42')) ?? ''
   // 見出しの文字列を `## [` と数字の並びで書かない（syncPublic の「角括弧つきの版の見出しで探さない」検査に当たるため。角括弧つきの形を作る試験用）
-  const OTHER = `${'## '}${'[0.6.45]'} - 2026-11-20\n\n- **試験の項目**: 試験です。\n\n---\n\n`
+  const OTHER = `${'## '}${'[0.6.46]'} - 2026-11-20\n\n- **試験の項目**: 試験です。\n\n---\n\n`
   it('★★ 実物は通り、0.6.44・0.6.43・0.6.42・0.6.41・0.6.40・0.6.39・0.6.38・0.6.37・0.6.36・0.6.35 の節が2つ・別の版の節が上にある（0.6.36 の上・0.6.35 と 0.6.34 の間）・0.6.36 と 0.6.35 を入れ替えた形・0.6.34 の下へ動いた形は見つける', () => {
     expect(newer.length).toBeGreaterThan(100)
     expect(newest.length).toBeGreaterThan(100)

@@ -178,7 +178,7 @@ describe('標準指示は、送った瞬間に固定して両方の経路へ渡�
 
   it('Claude の回: chatStart の最後の引数に本文が渡る（使わなければ空）', async () => {
     writeStandardInstructionSlot('s3', { body: '短く答える' })
-    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5' })
+    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5-5' })
     rememberProjectInstruction(A, 's3')
     await renderChat({ dir: A, scope: 'project' }).send('こんにちは', [])
     expect(chatStartArgs).toHaveLength(1)
@@ -194,7 +194,7 @@ describe('標準指示は、送った瞬間に固定して両方の経路へ渡�
     store.delete(CLAUDE_CONSENT_VERSION_KEY)
     writeStandardInstructionSlot('s1', { body: '指示A' })
     writeStandardInstructionSlot('s2', { body: '指示B' })
-    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5' })
+    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5-5' })
     rememberProjectInstruction(A, 's1')
     let answer!: (v: boolean) => void
     rt.i = 0

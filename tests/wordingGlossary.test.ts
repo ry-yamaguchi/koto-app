@@ -7,12 +7,13 @@
 //
 // ここは**利用者の目に入る文**に、表で直した言い方が戻っていないことを見張る。
 //   対象: src の .ts / .tsx の**すべて**（renderer・main・shared。main から画面へ返す文も含む）・
-//         README.md・docs/usage-guide.html
+//         README.md・docs/usage-guide.html・docs/security-checks.md（調べている項目の一覧）
 //         （0.6.21 の検分: 最初は対象を components・*Text*・publishLabels・main/ipc に絞っていたため、
 //          直した文の約4割しか守れていなかった。main/cloud・main/claude・shared・renderer の直下を戻しても
 //          全テストが通った。対象は絞らず、例外は下の ALLOWED_LINES に理由つきで書く）
 //   除く: コメント（`//`・`/* … */`・JSX の `{/* … */}`・HTML の `<!-- … -->`）。
 //         コメントや変数名・ログは利用者の目に入らないので、旧い言い方が残っていてもよい。
+//         ただし「窓」は例外: crash.log と起動ログの文も対象にした（crash.log は README が場所を案内し、利用者が開くため。2026-12-07）。
 //
 // 禁じる語は、いずれも「普通の日本語として自然なものは残す」という原則から外れる（たとえ・メモ書き・
 // 内輪の呼び名）ものだけ。たとえば「保存場所」「手順」「最新版」「中身を確かめる」は残すので、ここには書かない。
@@ -43,6 +44,7 @@ const TARGET_FILES: string[] = [
   ...listSourceFiles('src'),
   'README.md',
   'docs/usage-guide.html',
+  'docs/security-checks.md',
 ]
 
 /**
@@ -65,7 +67,7 @@ function blankKeepingNewlines(m: string): string {
  */
 export function stripComments(file: string, text: string): string {
   if (file.endsWith('.html') || file.endsWith('.md')) {
-    return text.replace(/<!--[\s\S]*?-->/g, blankKeepingNewlines)
+    return text.replace(/(?<!`)<!--[\s\S]*?-->/g, blankKeepingNewlines)
   }
   return text
     .replace(BLOCK_COMMENT, blankKeepingNewlines)
@@ -89,6 +91,12 @@ type Rule = {
   instead: string
   /** この行だけは普通の使い方なので許す（行ごと）。 */
   allow?: RegExp[]
+}
+
+/** 「窓」（「窓口」は別の言葉なので除く）。作者 2026-12-07: 「窓」は書かない。時間の範囲の意味の「窓」はコメントとテスト名の中だけで、対象の外。 */
+const MADO_RULE: Rule = {
+  word: /窓(?!口)/,
+  instead: 'ウィンドウ（Koto のウィンドウ）／ダイアログ（確認・知らせ）／画面（【公開】・設定などの大きなもの）',
 }
 
 const RULES: Rule[] = [
@@ -164,6 +172,7 @@ const RULES: Rule[] = [
   { word: /とばしま/, instead: 'スキップしました／行いませんでした' },
   { word: /つなぐ|つながりました|繋ぎます|繋がっ|繋がる/, instead: '接続（サービス同士は「連携」）' },
   // SSH の公開鍵・秘密鍵・ホスト鍵・鍵認証は標準の用語なので、「鍵」そのものは禁じない
+  MADO_RULE,
 ]
 
 type Violation = { file: string; line: number; word: string; instead: string; text: string }
@@ -228,6 +237,7 @@ describe('画面の言葉の見張り: 対象の取り方が正しい（空を�
       'src/renderer/apprunDedicatedActions.ts',
       'README.md',
       'docs/usage-guide.html',
+      'docs/security-checks.md',
     ]) {
       expect(TARGET_FILES, `${must} が対象に入っていない`).toContain(must)
     }
@@ -283,6 +293,10 @@ describe('画面の言葉の見張り: 対象の取り方が正しい（空を�
     expect(html).not.toContain('頭脳')
     expect(html).toContain('まっさら')
     expect(html.split('\n').length).toBe(3)
+    // バッククォートで囲んだ `<!--`（文書の中の説明）はコメントの始まりにしない。本物の閉じの印の行だけが消える
+    const quoted = stripComments('x.md', ['| 注釈の行 | `<!--` で始まる行 |', '| 長い行 | 頭脳 |', '<!-- /check:x -->'].join('\n'))
+    expect(quoted).toContain('頭脳')
+    expect(quoted.split('\n')[2].trim()).toBe('')
   })
 
   it('★ コメントの除き方が暴走していない（1つの /* … */ が長すぎるのは、文字列の中の /* を拾った疑い）', () => {
@@ -326,6 +340,86 @@ describe('画面の言葉の見張り: 対象の取り方が正しい（空を�
   })
 })
 
+// ── 「窓」の見張りを CHANGELOG へ広げる（作者 2026-12-07）──────────────────────────────────
+// 対象は「## [未リリース]」の節と、0.6.44 より新しい版の節だけ。0.6.44 以前の公開済みの節は履歴として書き換えない。
+// 公開の木では見出しの角括弧（`## [0.6.45]`）が外れるので、角括弧の有無によらず節を取る。[未リリース] がまだ無くても落ちない。
+/** CHANGELOG の本文から、見張る節（未リリース・0.6.44 より新しい版）だけを返す。行番号は保つ（見張る節以外は空行にする）。 */
+export function watchedChangelogSections(text: string): string {
+  const lines = text.split('\n')
+  let watched = false
+  return lines.map(l => {
+    const h = l.match(/^## \[?([^\]\s]+)\]?/)
+    if (h) {
+      const name = h[1]!
+      const v = name.match(/^(\d+)\.(\d+)\.(\d+)/)
+      watched = name === '未リリース' || (v !== null && (
+        Number(v[1]) > 0 || Number(v[2]) > 6 || (Number(v[2]) === 6 && Number(v[3]) > 44)))
+    }
+    return watched ? l : ''
+  }).join('\n')
+}
+
+describe('「窓」の見張り: CHANGELOG の未リリースと 0.6.44 より新しい節（作者 2026-12-07）', () => {
+  const LB = '[' // 見出しの角括弧。公開の木の検査（syncPublic）が、版つきの見出しの文字列を直書きすることを禁じる
+  const sample = [
+    '# 変更履歴', '',
+    '## [未リリース]', '- 新しい窓', '- 窓口は許す',
+    `## ${LB}0.6.45] - 2026-12-10`, '- 窓が出る',
+    '## 0.6.44 - 2026-12-05', '- 公開済みの窓',
+    `## ${LB}0.6.9]`, '- 古い窓',
+  ].join('\n')
+  it('★ 節の取り方: 未リリース・0.6.44 より新しい版だけを、角括弧の有無によらず取る', () => {
+    const w = watchedChangelogSections(sample)
+    expect(w.split('\n').length).toBe(sample.split('\n').length)
+    expect(w).toContain('新しい窓')
+    expect(w).toContain('窓が出る')
+    expect(w).not.toContain('公開済みの窓')
+    expect(w).not.toContain('古い窓')
+    // 角括弧なし（公開の木）でも取れる
+    expect(watchedChangelogSections('## 0.6.46\n- 窓\n## 0.6.44\n- 窓')).toContain('- 窓')
+    expect(watchedChangelogSections('## 0.6.44\n- 窓').trim()).toBe('')
+    expect(watchedChangelogSections('## 0.7.0\n- x\n## 1.0.0\n- y')).toContain('- y')
+    // [未リリース] が無くても落ちない
+    expect(() => watchedChangelogSections(`## ${LB}0.6.44]\n- a`)).not.toThrow()
+  })
+  it('★ 検出器は「窓」を見つけ、「窓口」は見つけない', () => {
+    // 画面の文・README・ガイドの見張り（RULES）にも入っている。外すと画面の文に戻っても気づけない
+    expect(RULES).toContain(MADO_RULE)
+    expect(findViolations('CHANGELOG.md', '- 確認の窓を出す', [MADO_RULE]).length).toBeGreaterThan(0)
+    expect(findViolations('CHANGELOG.md', '- 各社の窓口へ', [MADO_RULE])).toEqual([])
+  })
+  it('★ CHANGELOG の「## [未リリース]」の節と 0.6.44 より新しい節に「窓」が無い（0.6.44 以前は履歴として残す）', () => {
+    const text = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf-8')
+    const vs = findViolations('CHANGELOG.md', watchedChangelogSections(text), [MADO_RULE])
+    expect(vs, `「窓」が書かれている:\n${describeViolations(vs)}`).toEqual([])
+  })
+  // 許す書き方（行の中のこの言い回しだけを外してから見る。同じ行のほかの「サーバ」は見つける）:
+  // サービス名「さくらのレンタルサーバ」、ボタンの名前を替えた記録「「🗄 サーバ」から」（今の [未リリース] で当たるのはこの1件）
+  const SERVER_ALLOWED = [/さくらのレンタルサーバ/g, /「🗄 サーバ」から/g]
+  const SERVER_RULE: Rule = { word: /サーバ(?!ー)/, instead: 'サーバー（長音あり）' }
+  const IDE_SPACE_RULE = RULES.find(r => r.word instanceof RegExp && r.word.source === 'IDE モード|Claude モード')!
+  const withoutAllowed = (t: string): string => SERVER_ALLOWED.reduce((acc, re) => acc.replace(re, ''), t)
+  it('★ 検出器は、長音の無い「サーバ」と空白入りの「IDE モード」を見つけ、許す言い回しは見逃す', () => {
+    expect(IDE_SPACE_RULE).toBeDefined()
+    expect(findViolations('CHANGELOG.md', '- IDE モードの 🗑', [IDE_SPACE_RULE]).length).toBeGreaterThan(0)
+    expect(findViolations('CHANGELOG.md', '- IDEモードの 🗑', [IDE_SPACE_RULE])).toEqual([])
+    expect(findViolations('CHANGELOG.md', '- 🗄 サーバのファイル', [SERVER_RULE]).length).toBeGreaterThan(0)
+    expect(findViolations('CHANGELOG.md', '- 🗄 サーバーのファイル', [SERVER_RULE])).toEqual([])
+    expect(findViolations('CHANGELOG.md', withoutAllowed('- さくらのレンタルサーバへ'), [SERVER_RULE])).toEqual([])
+    expect(findViolations('CHANGELOG.md', withoutAllowed('- 「🗄 サーバ」から「🗄 サーバー」に'), [SERVER_RULE])).toEqual([])
+    expect(findViolations('CHANGELOG.md', withoutAllowed('- 「🗄 サーバ」から、サーバのファイル'), [SERVER_RULE]).length).toBeGreaterThan(0)
+  })
+  it('★ CHANGELOG の見張る節に「IDE モード」「サーバ（長音なし）」が無い', () => {
+    const text = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf-8')
+    const watched = watchedChangelogSections(text)
+    const vs = [
+      ...findViolations('CHANGELOG.md', watched, [IDE_SPACE_RULE]),
+      ...findViolations('CHANGELOG.md', withoutAllowed(watched), [SERVER_RULE]),
+    ]
+    expect(vs, `書き方が違う:\n${describeViolations(vs)}`).toEqual([])
+  })
+})
+
 describe('画面の言葉の見張り: 表で直した言い方が、利用者の目に入る文に戻っていない（0.6.21）', () => {
   for (const rule of RULES) {
     const name = typeof rule.word === 'string' ? rule.word : rule.word.source
@@ -358,7 +452,7 @@ describe('使う技術の選択肢は「指定しない」（「空のプロジ�
 //   ・文の中で手順を指すときも「手順N」（「③でプランを…」→「手順3でプランを…」・「⑤⑥」→「手順5・6」）
 //   ・画面上部の3つのボタン（WorkflowBar）は数字なしの「作る」「試す」「公開」。ほかの画面・AI への指示でも「【試す】」「【公開】」と呼ぶ
 //   ・手順ではない列挙は「(1)」「(2)」（半角の括弧と数字）
-// ここは**利用者の目に入る文**（コメントを除く src の .ts / .tsx 全部・README.md・docs/usage-guide.html・
+// ここは**利用者の目に入る文**（コメントを除く src の .ts / .tsx 全部・README.md・docs/usage-guide.html・docs/security-checks.md・
 // koto-data のテンプレート）に丸数字が戻っていないことを見張る。
 // 除く: コメント（上の stripComments と同じ）・CHANGELOG.md（過去の版の記録）・docs の内部文書。
 //

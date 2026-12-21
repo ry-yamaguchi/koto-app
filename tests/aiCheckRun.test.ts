@@ -40,7 +40,7 @@ function setupWindow(contents: Record<string, string>, extraFiles: string[] = []
       fs: {
         exists: async () => false,
         projectFilesInfo: async () => ({ files, truncated: false }),
-        readForWriteFix: async (dir: string, rel: string) => {
+        readForAiCheck: async (dir: string, rel: string) => {
           try { return { state: 'text', content: await g.window.electronAPI.fs.readFile(`${dir}/${rel}`) } } catch { return { state: 'unreadable' } }
         },
         readFile: async (p: string) => {
@@ -156,14 +156,14 @@ describe('返事を信用しない', () => {
   })
 
   it('名前だけ渡したファイルへの指摘は、行なしで入る', async () => {
-    setupWindow({}, ['server.py'])
-    reply = () => J([{ file: 'server.py', line: 0, kind: 'secret-exposed', quote: '', note: '名前が疑わしい' }])
+    setupWindow({}, ['server.rb'])
+    reply = () => J([{ file: 'server.rb', line: 0, kind: 'secret-exposed', quote: '', note: '名前が疑わしい' }])
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', 'key-1')
     expect(r.findings).toHaveLength(1)
-    expect(r.findings![0].file).toBe('server.py')
+    expect(r.findings![0].file).toBe('server.rb')
     expect(r.findings![0].line).toBeUndefined()
-    expect(r.report).toContain('・server.py ')
+    expect(r.report).toContain('・server.rb ')
   })
 })
 
@@ -304,16 +304,16 @@ describe('配られるファイルかどうかで、秘密の指摘の重さが�
   })
 
   it('★ 名前だけ渡したファイルも同じ。public/ の下の名前は now、そうでなければ should', async () => {
-    setupWindow(NODE_FILES, ['public/dump.py', 'tool.py'])
+    setupWindow(NODE_FILES, ['public/dump.rb', 'tool.rb'])
     reply = () => J([
-      { file: 'public/dump.py', line: 0, kind: 'secret-exposed', quote: '', note: '名前が疑わしい' },
-      { file: 'tool.py', line: 0, kind: 'secret-exposed', quote: '', note: '名前が疑わしい' },
+      { file: 'public/dump.rb', line: 0, kind: 'secret-exposed', quote: '', note: '名前が疑わしい' },
+      { file: 'tool.rb', line: 0, kind: 'secret-exposed', quote: '', note: '名前が疑わしい' },
     ])
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')
     const r = await runSecurityCheck('/proj', 'key-1')
     const by = (file: string) => r.findings!.find(x => x.file === file)!
-    expect(by('public/dump.py').severity).toBe('now')
-    expect(by('tool.py').severity).toBe('should')
+    expect(by('public/dump.rb').severity).toBe('now')
+    expect(by('tool.rb').severity).toBe('should')
   })
 
   it('対照: 静的なサイトでは、どのファイルも配られるので now', async () => {
@@ -339,7 +339,7 @@ describe('依頼文に載せていない名前への指摘は、送った名前�
   })
 
   it('★ 対象外の名前が上限（80件）を超えたぶんは、指しても読み取れなかった指摘になる', async () => {
-    const others = Array.from({ length: 81 }, (_, i) => `o${String(i).padStart(2, '0')}.py`)
+    const others = Array.from({ length: 81 }, (_, i) => `o${String(i).padStart(2, '0')}.rb`)
     setupWindow({ 'a.html': PAGE }, others)
     reply = () => J([nameItem(others[79]), nameItem(others[80])])
     const { runSecurityCheck } = await import('../src/renderer/securityCheck')

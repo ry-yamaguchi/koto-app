@@ -28,7 +28,7 @@ function setupWindow(contents: Record<string, string>, extraFiles: string[] = []
       fs: {
         exists: async () => false,
         projectFilesInfo: async () => ({ files, truncated: false }),
-        readForWriteFix: async (dir: string, rel: string) => {
+        readForAiCheck: async (dir: string, rel: string) => {
           try { return { state: 'text', content: await g.window.electronAPI.fs.readFile(`${dir}/${rel}`) } } catch { return { state: 'unreadable' } }
         },
         readFile: async (p: string) => {
@@ -59,9 +59,9 @@ beforeEach(() => {
 describe('planAiCheck は、プロジェクトの外を指すリンクを読まない', () => {
   it('★ 閉じ込めた読み口が「読めない」と答えたファイルは、中身を使わず、読めなかった扱い', async () => {
     setupWindow({ 'a.html': lines(5), 'notes.txt': 'AKIAIOSFODNN7EXAMPLE outside-secret' })
-    const base = g.window.electronAPI.fs.readForWriteFix
+    const base = g.window.electronAPI.fs.readForAiCheck
     // 閉じ込めた口は、リンクで外を指すものを unreadable と答える。素の readFile はそのまま読めてしまう
-    g.window.electronAPI.fs.readForWriteFix = async (dir: string, rel: string) =>
+    g.window.electronAPI.fs.readForAiCheck = async (dir: string, rel: string) =>
       rel === 'notes.txt' ? { state: 'unreadable' } : base(dir, rel)
     const { planAiCheck } = await import('../src/renderer/securityCheck')
     const plan = await planAiCheck('/proj')
@@ -128,11 +128,11 @@ describe('planAiCheck は読むだけ', () => {
   })
 
   it('名前だけ渡すファイル（others）だけの回も、1回送る（promptChars・requests に数える）', async () => {
-    setupWindow({}, ['server.py'])
+    setupWindow({}, ['server.rb'])
     const { planAiCheck, runAiCheck } = await import('../src/renderer/securityCheck')
     const plan = await planAiCheck('/proj')
     expect(plan.nothing).toBe(false)
-    expect(plan.others).toEqual(['server.py'])
+    expect(plan.others).toEqual(['server.rb'])
     expect(plan.files).toBe(0)
     expect(plan.requests).toBe(1)
     await runAiCheck(plan, 'key-1')

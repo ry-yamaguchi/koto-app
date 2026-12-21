@@ -95,7 +95,9 @@ describe('SecurityCheckSection の配線', () => {
   })
   it('修正のボタンは1つで、2つの枠の下。点検の項目と AI の項目を1つの依頼文にする', () => {
     expect(count(s, "window.dispatchEvent(new CustomEvent('sakura:fix-with-ai'")).toBe(1)
-    expect(count(s, '🛠 AIに修正させる')).toBe(1)
+    expect(count(s, '>{WRITE_FIX_BUTTON_LABEL}</button>')).toBe(1)
+    expect(count(s, '🛠 AIに修正させる')).toBe(0)
+    expect(s).toContain("import { WRITE_FIX_BUTTON_LABEL } from '../writeFix'")
     expect(count(s, 'buildSecurityFixPrompt(')).toBe(1)
     expect(s).toContain('const fixPrompt = buildSecurityFixPrompt(mergeFixItems(scan?.fixItems ?? [], fixItemsOf(result?.findings ?? [])))')
     expect(s).toContain('{fixPrompt !== null && !checking && (')

@@ -9,7 +9,7 @@ import GithubSaveModal from '../src/renderer/components/GithubSaveModal'
 import ServerFilesModal from '../src/renderer/components/ServerFilesModal'
 import KnowledgeModal from '../src/renderer/components/KnowledgeModal'
 
-// ── 単独の小窓5つ（履歴・GitHub に保存・サーバのファイル・資料・サイドバーの名前入力）の枠 ──────────────
+// ── 単独の小窓5つ（履歴・GitHub に保存・サーバーのファイル・資料・サイドバーの名前入力）の枠 ──────────────
 // 1) markup: 本物の React で描き、role・aria-modal・aria-labelledby が見出しと結ばれ、✕ に aria-label がある。
 // 2) 振る舞い: 名前入力は本物の manager に登録し、IME 変換中の Esc では閉じず、変換が済んだ Esc で閉じる。
 // 3) ソース: 外枠は Modal・古い外枠（自前の fixed inset-0 の背景）と名前入力の自前 Esc は残さない。
@@ -34,10 +34,10 @@ describe('小窓4つ: 本物の React で描いた markup', () => {
     const h = renderToStaticMarkup(createElement(GithubSaveModal, { projectDir: '/tmp/ws/p', onClose: noop, onOpenCredentials: noop } as any))
     check(h, 'github-save-title', '💾 GitHubに保存')
   })
-  it('★★★ サーバのファイル（閉じているときは何も描かない）', () => {
+  it('★★★ サーバーのファイル（閉じているときは何も描かない）', () => {
     const props = { onClose: noop, projectDir: '/tmp/ws/p', meta: {} }
     expect(renderToStaticMarkup(createElement(ServerFilesModal, { ...props, open: false } as any))).toBe('')
-    check(renderToStaticMarkup(createElement(ServerFilesModal, { ...props, open: true } as any)), 'server-files-title', '🗄 サーバのファイル')
+    check(renderToStaticMarkup(createElement(ServerFilesModal, { ...props, open: true } as any)), 'server-files-title', '🗄 サーバーのファイル')
   })
   it('★★★ 資料（キーの有無どちらでも）', () => {
     for (const apiKey of ['', 'k']) {

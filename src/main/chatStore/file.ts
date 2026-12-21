@@ -10,6 +10,7 @@
 // ファイルなので、fs の読み書きだけで完結し、electron が無くても（Vitest からでも）動く。
 import * as fs from 'fs'
 import * as path from 'path'
+import { atomicWriteFileSync } from '../atomicWriteFs'
 import {
   foldChatLogDetailed,
   rewriteChatLog,
@@ -43,14 +44,6 @@ const cache = new Map<string, { lines: string[]; bytes: number }>()
 export function resetChatLogCache(): void {
   cache.clear()
   resetBrokenCopyMemory() // 壊れた記録の写しの記憶も、アプリを起動し直した状態に戻す
-}
-
-/** mkdir -p してから .tmp に書き、rename する（クラッシュ時の破損防止）。 */
-function atomicWriteFileSync(filePath: string, content: string) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true })
-  const tmp = `${filePath}.tmp`
-  fs.writeFileSync(tmp, content, 'utf-8')
-  fs.renameSync(tmp, filePath)
 }
 
 /** 行の配列の合計バイト数（UTF-8）。 */

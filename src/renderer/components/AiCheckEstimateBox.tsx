@@ -1,4 +1,4 @@
-import { estimateViewOf, type AiEstimate } from '../aiCheckEstimate'
+import { estimateViewOf, AI_CHECK_BUTTON_LABEL, type AiEstimate } from '../aiCheckEstimate'
 import FailureLines from './FailureLines'
 
 // 🛡 の節の「送る前の見積り」の枠。文と、ボタンを出すかの判断は estimateViewOf が決め、ここは描くだけ。
@@ -30,7 +30,7 @@ export default function AiCheckEstimateBox({ estimate, running, disabled, onRun 
           onClick={onRun}
           disabled={disabled}
           className="bg-overlay text-ink border border-line rounded-md px-3 py-1 text-xs font-medium hover:border-sakura disabled:opacity-40"
-        >{running ? '確認中…' : 'AIに確認してもらう'}</button>
+        >{running ? '確認中…' : AI_CHECK_BUTTON_LABEL}</button>
       )}
     </div>
   )

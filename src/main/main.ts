@@ -14,7 +14,9 @@ import { scheduleBrowserCacheTrim } from './browserCacheLimit'
 import { listRunningOps } from './projectOps'
 import { armInFlightOps, inFlightHasWork } from './inFlightOpsArm'
 import { createQuitGuard, createQuitAsk } from './quitGuard'
+import { createCloseGuard } from './closeGuard'
 import { createCrashGuard, createCrashLogWriter } from './crashGuard'
+import { guardNavigation, guardWindowOpen, isDevRun, ownPageUrl, rendererPageOf } from './navigationGuard'
 
 const APP_NAME = 'Koto'
 const SAKURA_AI_URL = 'https://ai.sakura.ad.jp/'
@@ -22,7 +24,6 @@ app.setName(APP_NAME)
 
 let mainWindow: BrowserWindow | null = null
 let hasUnsavedChanges = false
-let forceQuit = false
 // 実行中フラグ（AI応答・公開処理・VPS操作・プロジェクト作成）。renderer の activity.ts が
 // win:busy で通知する。自動更新の再起動ゲート（isBusy()/busyLabel()・アプリごと終了するので
 // AI応答も含めて見る）に使う。
@@ -39,12 +40,12 @@ let closeBlockingDetail = ''
 let closeBlockingConfirm = ''
 
 // ── 終了の歯止め（2026-10-10・rc.1 の実機で、開き直したあとの ⌘Q が警告なしに終了し、削除が途中で止まった）──────
-// 下の 'close' の (1) は、画面が win:busy で登録した印（closeBlockingBusy）しか見ない。その印は「ウィンドウを閉じる」で外れ、
+// 閉じるときの処理中の確認（closeGuard.ts）は、画面が win:busy で登録した印（closeBlockingBusy）しか見ない。その印は「ウィンドウを閉じる」で外れ、
 // 開き直したウィンドウでは、その処理を映す画面を開くまで登録されず、ウィンドウが無いときの ⌘Q は 'close' が起きない——**main の中では処理が走っている
 // （projectOps の記録）のに、聞かずに終了できた。** そこで app の 'before-quit'（⌘Q・Dock・メニューの「終了」のすべてが通る）で、
 // 画面の登録ではなく main の記録（listRunningOps）を直接読んで聞く。判断と流れは quitGuard.ts（electron に触れない）。
-// 「終了する」を選んだあとは、'close' の (1)（処理中の警告）だけ飛ばす——同じことを二重に聞かない。
-// **forceQuit は流用しない**: 立てると 'close' の (2)（未保存の変更の確認）まで飛ばしてしまう。(2) は今までどおり出す。
+// 「終了する」を選んだあとは、閉じるときの処理中の確認だけ飛ばす（closeGuard.ts）——同じことを二重に聞かない。
+// **未保存の確認は、この印で飛ばさない**（closeGuard.ts）。以前は未保存の確認まで飛ばす別の印があり、一度選ぶと Koto を終えるまで確認が出なくなっていた（0.6.45 で無くした）。
 const quitGuard = createQuitGuard({
   listRunning: listRunningOps,
   // ダイアログの設定と、押されたボタンの番号の扱いは quitGuard.ts（偽のダイアログでテスト済み）。ここは electron の dialog につなぐだけ。
@@ -54,6 +55,26 @@ const quitGuard = createQuitGuard({
     showMessageBox: (opts, parent) => (parent ? dialog.showMessageBox(parent, opts) : dialog.showMessageBox(opts)),
   }),
   quit: () => app.quit(),
+  // 閉じるときの確認（closeGuard）を出している間の終了の頼みは、聞かずに止める。closeGuard は下で定義する（この quitGuard を呼ぶ app.on('before-quit') は main.ts の終わりで付けるので、呼ばれる時点で定義済み。順番は QW11 が見る）
+  closeAsking: () => closeGuard.isAsking(),
+})
+
+// ── 閉じるときの確認（処理中・未保存）と、「…して終了」で本当に終わること（0.6.45）──────────────
+// どの確認を出すか・ボタンの名前・答えのあとに閉じるか終了をやり直すかは closeGuard.ts（electron に触れない）。
+// ここは main の印・ダイアログ・ウィンドウ・quitGuard をつなぐだけ。前の形と、直した理由も closeGuard.ts の頭。
+const closeGuard = createCloseGuard({
+  marks: () => ({ hasUnsavedChanges, closeBlockingBusy, closeBlockingLabel, closeBlockingDetail, closeBlockingConfirm, quitConfirmed: quitGuard.isQuitConfirmed() }),
+  quitting: () => quitGuard.isQuitting(),
+  quitBlocks: () => quitGuard.blockCount(),
+  cancelQuit: () => quitGuard.reset(),
+  // ウィンドウがあればそのシートとして出す（前と同じ）。無ければ親なし
+  ask: (opts) => (mainWindow && !mainWindow.isDestroyed() ? dialog.showMessageBox(mainWindow, opts) : dialog.showMessageBox(opts)),
+  requestSaveAll: (route) => sendToWindow(mainWindow, 'app:save-all', route),
+  closeWindow: () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close() },
+  quit: (keepConfirmed) => quitGuard.quitAgain(keepConfirmed),
+  markSaved: () => { hasUnsavedChanges = false },
+  // 閉じたウィンドウの画面が登録した印を下ろす。isBusy・busyLabel（自動更新の門）は触れない
+  forgetWindowMarks: () => { hasUnsavedChanges = false; closeBlockingBusy = false },
 })
 
 // ── 画面の異常と main の例外（落ちた・読み込めない・応答しない・想定外の例外）──────────────────────────
@@ -83,6 +104,8 @@ const crashGuard = createCrashGuard({
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.reload()
   },
   quit: (family) => {
+    // 閉じるときの確認が出ていても終える（その答えは捨てる）。確認の間の終了の頼みを止める closeAsking に、この「終了」を止めさせない
+    closeGuard.abandonAsk()
     if (family === 'renderer') forgetRendererMarks()
     app.quit()
   },
@@ -95,6 +118,13 @@ const crashGuard = createCrashGuard({
 })
 process.on('uncaughtException', (error) => crashGuard.onUncaughtException(error))
 process.on('unhandledRejection', (reason) => crashGuard.onUnhandledRejection(reason))
+
+// 開発の版か。配布した版は NODE_ENV を付けて起動しても開発の版にしない。読み込み・CSP・メニューの開発者ツールが、どれもこれを見る（P-230）
+const IS_DEV = isDevRun(app.isPackaged, process.env.NODE_ENV)
+// Koto の画面。読み込む URL（ownPageUrl）と、画面が移ってよい先（will-navigate）は、どちらもこれから作る（判断は navigationGuard.ts・P-230）
+const RENDERER_PAGE = rendererPageOf(IS_DEV, path.join(__dirname, '../renderer/index.html'))
+// 外部リンクを既定のブラウザで開く（移ってよい先の守りと、新しいウィンドウの守りの両方から呼ぶ）
+const openInBrowser = (url: string) => shell.openExternal(url)
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -113,6 +143,8 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,            // レンダラをサンドボックス化（多層防御）
       webSecurity: true,
+      // 落としたファイル・リンクで画面を移さない（Electron の既定も false。書いて固定する・P-230）
+      navigateOnDragDrop: false,
     }
   })
 
@@ -123,8 +155,8 @@ function createWindow() {
   // BrowserWindow が残り、`mainWindow?.webContents` の `?.` をすり抜けて
   // 「Object has been destroyed」で main プロセスごと落ちる（2026-08-09 実機で発生）。
   // macOS はウィンドウを閉じてもアプリが常駐するため、この状態が普通に起きる。
-  // 終了の歯止めの「終了する」の印も戻す（ウィンドウが閉じただけで Koto が終了しなかったとき、次の ⌘Q で聞かずに終了しないように）
-  mainWindow.on('closed', () => { mainWindow = null; quitGuard.reset() })
+  // 終了の印と、閉じたウィンドウの画面が登録した印（未保存・処理中）を戻す（closeGuard.ts の onClosed）。ウィンドウが閉じただけで Koto が終了しなかったとき、次の ⌘Q で聞かずに終了しないように
+  mainWindow.on('closed', () => { mainWindow = null; closeGuard.onClosed() })
 
   // 画面の異常。読み込みを始める前に付ける（読み込みの失敗を取りこぼさない）
   const crashWc = mainWindow.webContents
@@ -135,109 +167,31 @@ function createWindow() {
   // 応答を待っている最中に窓が閉じたら、待ちも取り消す（窓が無いのに「停止しました」を出さない）
   mainWindow.on('closed', () => crashGuard.onWindowClosed())
 
-  if (process.env.NODE_ENV === 'development') {
-    mainWindow.loadURL('http://localhost:5173')
-    // mainWindow.webContents.openDevTools()
-  } else {
-    mainWindow.loadFile(path.join(__dirname, '../renderer/index.html'))
-  }
+  // 開発の版は Vite、製品の版は index.html を、ownPageUrl が作る URL で読む（% などを含むパスでも、移ってよい先の判断と同じ URL になる・P-230）。開発者ツールを最初から開くときは、次のコメントを外す
+  // mainWindow.webContents.openDevTools()
+  mainWindow.loadURL(ownPageUrl(RENDERER_PAGE))
 
   const wc = mainWindow.webContents
 
-  // 新規ウィンドウ/ポップアップは開かせず、http(s) は既定ブラウザで開く
-  wc.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) shell.openExternal(url)
-    return { action: 'deny' }
-  })
+  // 新しいウィンドウは開かない。http(s) だけ既定のブラウザで開く（判断は navigationGuard.ts・P-230）
+  wc.setWindowOpenHandler(({ url }) => guardWindowOpen(url, openInBrowser))
 
-  // アプリ自身のURL以外への画面遷移を禁止（外部リンクはブラウザで開く）
-  wc.on('will-navigate', (e, url) => {
-    const isDev = process.env.NODE_ENV === 'development'
-    const internal = isDev ? url.startsWith('http://localhost:5173') : url.startsWith('file://')
-    if (!internal) {
-      e.preventDefault()
-      if (/^https?:\/\//.test(url)) shell.openExternal(url)
-    }
-  })
+  // 画面は Koto 自身の画面（RENDERER_PAGE）のほかへ移らない。http(s) は止めて既定のブラウザで開く（判断は navigationGuard.ts・P-230）
+  wc.on('will-navigate', (e) => { guardNavigation(e, RENDERER_PAGE, openInBrowser) })
 
   // WebView の作成を禁止
   wc.on('will-attach-webview', (e) => e.preventDefault())
 
-  // 終了時の確認。(1) 実行中なら最優先で確認（中断されることを明示）→ (2) 未保存の変更（既存ロジック）。
-  //
-  // ── B'-3d-3: (1)が見るのは closeBlockingBusy だけ（isBusy 全体ではない）─────────────
-  // AI応答は main でターンが完走するようになり、窓を閉じても中断されない（activity.ts の
-  // blocksClose コメント参照）。isBusy（自動更新の再起動ゲート用・AI応答も含む）をそのまま
-  // ここで見ると、「実際には中断されないのに中断すると警告する」誤りになるため、
-  // 「本当に閉じると中断されるもの」だけを別に持つ closeBlockingBusy を見る。
-  mainWindow.on('close', async (e) => {
-    if (forceQuit) return
-
-    // (1) 実行中なら最優先で確認する（公開処理・VPS操作・プロジェクト作成の途中で閉じると中断される）。
-    // ただし before-quit で「終了する」を選んだあとは聞かない（同じことを二重に聞かない）。
-    if (closeBlockingBusy && !quitGuard.isQuitConfirmed()) {
-      e.preventDefault()
-      // 公開処理は文言差し替え（roadmap #14）。closeBlockingDetail/closeBlockingConfirm が
-      // 空（未指定）のときだけ、従来どおり「中断されます」の一律文言にフォールバックする。
-      // フォールバックのボタン名も、押したときの実際の動きどおりにする（2026-10-08 検分 H の双子）: 押すと**ウィンドウが閉じる**
-      // だけで、Koto 自体は終了しない（macOS。下の window-all-closed）。この経路（closeWarning を渡さない処理＝新規プロジェクト作成・
-      // 公開済みの取り込み・VPS）は画面側が処理を持っているので、ウィンドウを閉じると処理は実際に中断される——「処理は続きます」ではなく、
-      // 「中断してウィンドウを閉じる」と言う。以前の「中断して終了」は、アプリが終了するように読めた。
-      // （「処理は続きます」〔activity.ts の PUBLISH_CLOSE_CONFIRM_LABEL〕が正しいのは macOS だけ: darwin 以外は window-all-closed で
-      // app.quit() するので処理も止まる。配布は mac だけ〔electron-builder.config.js〕なので今は問題ない。）
-      // defaultId=1（キャンセル）に Return が付いて青くなるよう、cancelId はボタンの数（2）以上にする。cancelId を defaultId と同じ 1 にすると、
-      // macOS ではその Return が Escape に上書きされてどのボタンも青くならず、省くと Electron が defaultId≠0 のとき cancelId=0
-      // （＝閉じる側）を当てる。範囲外の cancelId には Escape が付かない。理由と原本の行は quitGuard.ts の quitGuardDecision のコメント。
-      // 実機で未確認（署名した版の実機でしか確かめられない）。
-      const { response } = await dialog.showMessageBox(mainWindow!, {
-        type: 'warning',
-        buttons: [closeBlockingConfirm || '中断してウィンドウを閉じる', 'キャンセル'],
-        defaultId: 1,
-        cancelId: 2,
-        message: '処理を実行中です',
-        detail: closeBlockingDetail || `${closeBlockingLabel || '処理'}が進行中です。いま閉じると中断されます。`,
-      })
-      if (response !== 0) return // 0（閉じる側）だけ進む。キャンセル（1）も想定外の値も閉じない
-      // 中断を承諾 → busyを解除して閉じ直す（次の再入で未保存確認に進む or そのまま終了）
-      closeBlockingBusy = false
-      mainWindow!.close()
-      return
-    }
-
-    // (2) 未保存の変更があれば確認ダイアログを出す
-    if (!hasUnsavedChanges) return
-    e.preventDefault()
-    // ここで進行中の終了は取り消された。「終了する」の印は、どの答えでもここで戻す（次の ⌘Q でまた聞く）。
-    // 「保存して終了」で保存に失敗するとウィンドウは開いたままになる——印が残っていると、あとの ⌘Q が聞かずに通り抜ける。
-    quitGuard.reset()
-    const { response } = await dialog.showMessageBox(mainWindow!, {
-      type: 'warning',
-      buttons: ['保存して終了', '保存せずに終了', 'キャンセル'],
-      defaultId: 0,
-      cancelId: 2,
-      message: '未保存の変更があります',
-      detail: '保存してから終了しますか？',
-    })
-    if (response === 0) {
-      // 保存してから終了：レンダラに全保存を依頼し、完了後に閉じる
-      sendToWindow(mainWindow, 'app:save-all')
-    } else if (response === 1) {
-      forceQuit = true
-      mainWindow!.close()
-    }
-    // response === 2（キャンセル）: 閉じない
-  })
+  // 閉じるときの確認（処理中・未保存）は closeGuard.ts。止めるときは、この受け口が戻る前に preventDefault する
+  mainWindow.on('close', (e) => closeGuard.onClose(e))
 }
 
 // 全ドメインの IPC ハンドラを登録する（実体は src/main/ipc/ 配下。共有状態は deps で注入）。
 registerAllHandlers({
   getMainWindow: () => mainWindow,
   setHasUnsavedChanges: (dirty: boolean) => { hasUnsavedChanges = dirty },
-  requestQuitAfterSave: () => {
-    forceQuit = true
-    hasUnsavedChanges = false
-    mainWindow?.close()
-  },
+  // 画面が全部を保存できたら（win:quit-after-save）、確認で選んだ道（閉じる・終了）を続ける。名前は前のまま
+  requestQuitAfterSave: () => closeGuard.afterSaveAll(),
   setBusy: (busy: boolean, label: string, closeBlocking: boolean, closeBlockingLabelArg: string, closeBlockingDetailArg: string, closeBlockingConfirmArg: string) => {
     isBusy = busy
     busyLabel = label
@@ -253,7 +207,7 @@ registerAllHandlers({
 
 // Content-Security-Policy（本番のみ。開発時はViteのHMRを壊さないため適用しない）
 function applyCSP() {
-  if (process.env.NODE_ENV === 'development') return
+  if (IS_DEV) return
   session.defaultSession.webRequest.onHeadersReceived((details, cb) => {
     cb({
       responseHeaders: {
@@ -276,7 +230,7 @@ function applyCSP() {
 
 // ドキュメント表示用ウィンドウ（使い方ガイド・ライセンス一覧など）。
 // docs/ 配下の HTML を表示する。パスは app.getAppPath() 基準で解決
-// （開発時もパッケージ時(asar内)も loadFile が動く）。
+// （開発時もパッケージ時(asar内)も、ownPageUrl の file:// の URL で読む）。
 // file をキーに開いているウィンドウを保持し、多重起動を防止する。
 const docWindows = new Map<string, BrowserWindow>()
 
@@ -297,26 +251,23 @@ function openDocWindowAbs(absPath: string, key: string, title: string) {
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
+      // 落としたファイル・リンクで画面を移さない（Koto の画面と同じ・P-230）
+      navigateOnDragDrop: false,
     },
   })
   docWindows.set(key, win)
-  win.loadFile(absPath)
-  // ドキュメント内の http(s) リンクはアプリ内に読み込まず、既定ブラウザで開く
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) shell.openExternal(url)
-    return { action: 'deny' }
-  })
-  win.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith('file://')) {
-      e.preventDefault()
-      if (/^https?:\/\//.test(url)) shell.openExternal(url)
-    }
-  })
+  // このウィンドウ自身の画面。読み込む URL と、移ってよい先は、どちらもこれから作る（P-230）
+  const page = { kind: 'file', path: absPath } as const
+  win.loadURL(ownPageUrl(page))
+  // ドキュメント内の http(s) リンクはアプリ内に読み込まず、既定ブラウザで開く（判断は navigationGuard.ts・P-230）
+  win.webContents.setWindowOpenHandler(({ url }) => guardWindowOpen(url, openInBrowser))
+  // 文書のウィンドウも、開いた HTML のほかへは移らない。http(s) は既定のブラウザで開く（判断は navigationGuard.ts・P-230）
+  win.webContents.on('will-navigate', (e) => { guardNavigation(e, page, openInBrowser) })
   win.on('closed', () => { docWindows.delete(key) })
 }
 
 // docs/ 配下の HTML を表示する。パスは app.getAppPath() 基準で解決
-// （開発時もパッケージ時(asar内)も loadFile が動く）。
+// （開発時もパッケージ時(asar内)も、ownPageUrl の file:// の URL で読む）。
 function openDocWindow(file: string, title: string) {
   openDocWindowAbs(path.join(app.getAppPath(), file), file, title)
 }
@@ -333,7 +284,7 @@ function openChromiumLicense() {
 // macOS 画面上部のアプリケーションメニュー（ヘルプ含む）
 function buildMenu() {
   const isMac = process.platform === 'darwin'
-  const isDev = process.env.NODE_ENV === 'development'
+  const isDev = IS_DEV
 
   app.setAboutPanelOptions({
     applicationName: APP_NAME,

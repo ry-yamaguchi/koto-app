@@ -18,3 +18,6 @@ export const AI_JSON_SCAN_LIMIT = 400
 export const AI_FINDINGS_SHOWN = 30
 /** 指摘が空の塊の前と後ろに、それぞれ付いてよい文字の数（空白・囲みの印を除く）。両方が超えたら、問題なしと読まない。 */
 export const AI_EMPTY_AROUND_MAX_CHARS = 20
+
+/** 中身を読むファイルの大きさの上限（バイト）。0.6.44 までの読み口（readForWriteFix）と同じ値で、大きいファイルの扱いを変えない。 */
+export const AI_CHECK_READ_LIMIT_BYTES = 4_000_000

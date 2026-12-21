@@ -262,10 +262,10 @@ describe('classifyUnchecked（検査対象・secretFiles の残りを dataLike /
   // 2026-09-03 3分類化: md/txt は TARGET_RE 側で中身を読むようになったため、
   // others に残るのは拡張子から判定できない・資産でもないファイルだけになる。
   it('データっぽくも資産でもない対象外ファイルは others に入る（md/txt は targets へ移動済み）', () => {
-    const files = ['test001', 'server.py', 'index.html']
+    const files = ['test001', 'server.rb', 'index.html']
     const { targets } = pickCheckTargets(files)
     const { others } = classifyUnchecked(files, targets, [])
-    expect(others).toEqual(['test001', 'server.py'])
+    expect(others).toEqual(['test001', 'server.rb'])
   })
 
   it('検査対象（targets）はどちらにも入らない', () => {
@@ -745,9 +745,10 @@ describe('セキュリティチェックの配線', () => {
     expect(s.match(/promptForBatch\(/g) ?? []).toHaveLength(3) // 定義1・計画1・実行1
   })
 
-  it('secretFiles・others の名前しか無いプロジェクトでも、最低1回はAIに渡す（黙って落とさない）', () => {
+  it('secretFiles・others・文字でない .ts の名前しか無いプロジェクトでも、最低1回はAIに渡す（黙って落とさない）', () => {
     const s = read('src/renderer/securityCheck.ts')
-    expect(s).toContain("if (!batches.length && (secretFiles.length || others.length)) batches.push([])")
+    expect(s).toContain("if (!batches.length && (secretFiles.length || othersAll.length)) batches.push([])")
+    expect(s).not.toContain("if (!batches.length && (secretFiles.length || others.length)) batches.push([])")
   })
 })
 

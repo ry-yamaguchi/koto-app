@@ -16,6 +16,8 @@ import { shouldTryImagesDirectly } from '../visionSupport'
 import { shouldSendTools } from '../toolSupport'
 import { useProjectAiChoice } from '../hooks/useProjectAiChoice'
 import { useAiChat, type ChatMessage } from '../hooks/useAiChat'
+import { ideDraftKey, setDraftText, setDraftAssetChoice, removeDraftImageAt, clearDraft, importDraftImages } from '../composerDrafts'
+import { useComposerDraft } from '../hooks/useComposerDraft'
 import { IDE_CONTEXT, buildProjectContext, ragStatusContext } from '../aiContext'
 import { onTargetChanged, type TargetChangedDetail } from '../targetCheck'
 import { useTargetCheck } from '../hooks/useTargetCheck'
@@ -29,12 +31,14 @@ import { decideGreeting, runGreeting, isGreetingLeftover } from '../greeting'
 import { isGreetOnOpenEnabled } from '../greetSetting'
 import { useGreetingState } from '../hooks/useGreetingState'
 import { parseRagSettings, autoRagBlock, type RagSettings } from '../ragContext'
+import { addSavedImages, isSavedImage, type SavedImages } from '../savedImages'
+import { acceptProjectMeta, projectMetaFor, type MetaOf } from '../projectSwitch'
 import ModelSelect from './ModelSelect'
 import BrainToggle from './BrainToggle'
 import StandardInstructionSelect from './StandardInstructionSelect'
 import ChatKeyMissing from './ChatKeyMissing'
 import { isChatUsable } from '../claudeMode'
-import { loadConversationView, loadConversationChecked, makeConvClient, convClientOf, opRouteOf, applyOpToConversation, type Op } from '../chatConvClient'
+import { loadConversationView, loadConversationChecked, makeConvClient, convClientOf, opRouteOf, applyOpToConversation, clearConversationOf, type Op } from '../chatConvClient'
 import { IDE_CHAT_BACKUP_PLACE, type UnreadableChat } from '../../shared/chatUnreadable'
 import ChatLoadNotice from './ChatLoadNotice'
 import { applyToMessages, viewSyncDecision } from '../../shared/chatEvents'
@@ -120,7 +124,12 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
     if (turnDir !== null && opRouteOf(turnDir, viewingDirRef.current, clientRef.current !== null) === 'turn') applyOpToConversation(turnDir, op)
     else applyOp(op)
   }, [applyOp])
-  const [input, setInput] = useState('')
+  // 打ちかけの文・添付・「画像を使う」の印は、プロジェクトごとに覚える（composerDrafts.ts。作者の決定 2026-12-08）
+  const draftKey = ideDraftKey(projectDir)
+  const draft = useComposerDraft(draftKey)
+  const input = draft.text
+  const pendingImages = draft.images
+  const assetChoice = draft.assetChoice
   // あいさつ（greet）専用のローディング／中断。送信パイプラインの状態は useAiChat が持つ。
   // どのプロジェクトのあいさつかの印つき（別のプロジェクトでは出さない・止めない。useGreetingState.ts）。
   const greet = useGreetingState(projectDir)
@@ -134,22 +143,15 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
   // （dir を持たないと、プロジェクト切替直後に「前のプロジェクトの文脈」であいさつしてしまう）
   const [projectCtx, setProjectCtx] = useState<{ dir: string; ctx: string } | null>(null)
   // 📚 資料設定（.sakuraide.json の rag キー）。プロジェクト切替や KnowledgeModal での保存後に読み直す。
-  const [ragSettings, setRagSettings] = useState<RagSettings | null>(null)
-  /**
-   * 添付中の画像。**名前も持つ**（プロジェクトへ入れるときのファイル名に使う。
-   * 貼り付けた画像には元の名前が無いので、その場で付ける・2026-08-19）。
-   */
-  const [pendingImages, setPendingImages] = useState<Array<{ url: string; name: string }>>([])
-  const [assetChoice, setAssetChoice] = useState<AssetPurpose | null>(null)
+  const [ragSettingsOf, setRagSettingsOf] = useState<MetaOf<RagSettings>>(null)
+  const ragSettings = projectMetaFor(ragSettingsOf, projectDir ?? null)
   /**
    * もうプロジェクトへ入れた画像（2026-08-19 実機・Ryosuke 指摘）。
    *
    * 入れたあとも会話の中の画像にボタンが残っていた。押すと**同じ画像がもう1枚**
    * 増える（`uniqueName` が `-2` を付ける）。入れ終わったものからは導線を消す。
    */
-  const [savedImages, setSavedImages] = useState<Set<string>>(new Set())
-  // 添付が無くなったら印も外す（次に付けた画像に、前の印が残らないように）
-  useEffect(() => { if (pendingImages.length === 0) setAssetChoice(null) }, [pendingImages.length])
+  const [savedImages, setSavedImages] = useState<SavedImages>(() => new Map())
   const [writeMode, setWriteMode] = useState<WriteMode>(getWriteMode())
   // ── 承認（approveToolCall）は main が持ち主（B'-3d-3）──────────────────────
   // 判定・文面組み立ては main（shared/approvalPlan.ts・chat/approvalStore.ts）が行う。
@@ -279,7 +281,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
    *   ・添付から入れたとき … 送信のときにAIへ添える（画面には出さない）
    *   ・送信済みから入れたとき … 会話に一言だけ残す
    */
-  const putIntoProject = useCallback(async (images: Array<{ url: string; name: string }>, purpose: AssetPurpose) => {
+  const putIntoProject = useCallback(async (images: ReadonlyArray<{ url: string; name: string }>, purpose: AssetPurpose) => {
     const done: string[] = []
     const failed: string[] = []
     const saved: string[] = [] // 入れられた画像そのもの（導線を消すため）
@@ -301,9 +303,9 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
     }
     // ファイル一覧に反映させる（入れたのに見えないと、入ったか分からない）
     if (done.length) onExternalFilesChanged?.(done)
-    if (saved.length) setSavedImages(prev => new Set([...prev, ...saved]))
+    if (saved.length) setSavedImages(prev => addSavedImages(prev, projectDir, saved))
     return { done, failed }
-  }, [projectDir, onExternalFilesChanged])
+  }, [projectDir, aiRoot, onExternalFilesChanged])
 
   const addImages = useCallback(async (files: FileList | File[]) => {
     const list = Array.from(files)
@@ -319,11 +321,8 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
         },
       })
     }
-    for (const f of list) {
-      const url = await fileToDataUrl(f)
-      if (url) setPendingImages(prev => [...prev, { url, name: f.name || defaultImageName(f.type) }])
-    }
-  }, [applyOp])
+    await importDraftImages(draftKey, list, fileToDataUrl)
+  }, [applyOp, draftKey])
 
   // 画面のどこに落とされても、ここで受け取って添付にする（2026-08-19）。
   // **受け口を2つ持たない**ため、実際の取り込みは addImages に一本化する。
@@ -373,11 +372,14 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
   // （sakura-meta-changed イベント。changeTarget 等と同じ仕組み）に読み直す。送信のたびに読む必要はない
   // （このイベント経由で常に最新を保てるため）。
   const reloadRagSettings = useCallback(async (dir: string | null | undefined) => {
-    if (!dir) { setRagSettings(null); return }
+    if (!dir) { setRagSettingsOf(null); return }
+    let settings: RagSettings | null = null
     try {
       const raw = await window.electronAPI.fs.readFile(`${dir}/.sakuraide.json`)
-      setRagSettings(parseRagSettings(JSON.parse(raw)))
-    } catch { setRagSettings(null) }
+      settings = parseRagSettings(JSON.parse(raw))
+    } catch { settings = null }
+    // 読み終えた時点で見ているプロジェクトの分だけ入れる（📚 を押して待つ間に切り替えても、前のプロジェクトの資料の設定を使わない）
+    setRagSettingsOf(prev => acceptProjectMeta(prev, { dir, meta: settings }, viewingDirRef.current))
   }, [])
   useEffect(() => { reloadRagSettings(projectDir) }, [projectDir, reloadRagSettings])
   useEffect(() => {
@@ -418,13 +420,13 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
       if (next) {
         const r = await window.electronAPI.rag.list(apiKey, { pageSize: 1 })
         if (r.ok && (r.documents?.length ?? 0) === 0) {
-          applyOp({
+          applyOpOfTurn({
             kind: 'append',
             msg: {
               role: 'assistant',
               content: '資料がありません。右上の 📚 から登録してください。',
             },
-          })
+          }, projectDir)
           return
         }
       }
@@ -433,7 +435,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
     } finally {
       setRagBusy(false)
     }
-  }, [projectDir, ragBusy, ragSettings, apiKey, reloadRagSettings, applyOp])
+  }, [projectDir, ragBusy, ragSettings, apiKey, reloadRagSettings, applyOp, applyOpOfTurn])
 
   // 会話削除・Claudeモード同意の確認（判断9・2026-09-11）: window.confirm → ConfirmModal（Koto 様式）。
   // useAiChat（Claudeモード同意）とこのコンポーネント自身（会話の全削除）で同じインスタンスを共有する。
@@ -537,6 +539,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
    * （結果の伴わない実況でモデルが混乱するため）。AI へは送信に添えて渡す。
    */
   const importFromMessage = useCallback(async (image: { url: string; name: string }) => {
+    const dirAtStart = projectDir ?? null
     const purpose: AssetPurpose = 'app'
     const { done, failed } = await putIntoProject([image], purpose)
     const shown = [
@@ -544,16 +547,16 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
       ...(failed.length ? [`画像を入れられませんでした: ${failed[0]}`] : []),
     ]
     if (!shown.length) return
-    applyOp({ kind: 'append', msg: { role: 'assistant', content: shown.join('\n'), toolNote: true } })
+    applyOpOfTurn({ kind: 'append', msg: { role: 'assistant', content: shown.join('\n'), toolNote: true } }, dirAtStart)
     if (!done.length) return
     const forAi = done.map(rel => tellAiAboutAsset(rel, purpose)).join('\n')
     // 応答中に割り込まない（そのときは次の発言で伝わるよう履歴に残すだけ）
     if (chat.isLoading) {
-      applyOp({ kind: 'append', msg: { role: 'user', content: forAi, hidden: true } })
+      applyOpOfTurn({ kind: 'append', msg: { role: 'user', content: forAi, hidden: true } }, dirAtStart)
       return
     }
     void chat.send('画像を使えるようにしました。さきほどの依頼を続けてください。', [], forAi)
-  }, [putIntoProject, applyOp, chat])
+  }, [projectDir, putIntoProject, applyOpOfTurn, chat])
 
 
   // プロジェクトごとに会話を読み込む（remount/再起動でも継続）。
@@ -578,7 +581,9 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
     clientRef.current = null // 切替では前の client の完了を待たず、ここで捨てる（main 側は projectDir ごとに独立）
     setConvLoadedDir(null)
     setLoadUnreadable(null)
-    if (!projectDir) { setMessages([]); return }
+    // 前のプロジェクトの吹き出しを、読み込みが済むまで出さない（押させない・部品の状態も持ち越さない）
+    setMessages([])
+    if (!projectDir) return
     loadConversationChecked(projectDir).then(({ messages: msgs, readable, unreadable }) => {
       if (cancelled) return
       setMessages(msgs) // ストアから来たものを映すだけ（ops は送らない）
@@ -763,9 +768,14 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
   // 何を頼むのかを読んでから送れるようにする（勝手に送るとAIが動き出して費用も発生する）。
   useEffect(() => {
     const h = (e: Event) => {
-      const text = (e as CustomEvent<{ text?: string }>).detail?.text
+      const detail = (e as CustomEvent<{ text?: string; dir?: string }>).detail
+      const text = detail?.text
       if (!text) return
-      setInput(text)
+      // 文を作ったプロジェクトの下書きへ入れる（dir が無い送り手は、いま見ているプロジェクト）。そこにあった打ちかけは置き換わる
+      const key = ideDraftKey(detail?.dir ?? viewingDirRef.current)
+      setDraftText(key, text)
+      // 別のプロジェクトの下書きへ入れたときは、いまの入力欄を動かさない
+      if (key !== ideDraftKey(viewingDirRef.current)) return
       setTimeout(() => {
         const ta = textareaRef.current
         if (!ta) return
@@ -785,7 +795,8 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
     const h = (e: Event) => {
       const text = (e as CustomEvent<{ text?: string }>).detail?.text
       if (!text) return
-      if (chat.isLoading) { setInput(text); return } // 応答中は割り込まず、入力欄に置く
+      // 応答中は割り込まず、入力欄に置く
+      if (chat.isLoading) { setDraftText(ideDraftKey(viewingDirRef.current), text); return }
       void chat.send(text, [])
     }
     window.addEventListener('sakura:fix-with-ai', h)
@@ -812,15 +823,15 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
    * 差し込んでいたが、利用者が打った文と混ざって読みにくかった。
    */
   const send = useCallback(async () => {
+    // 送ったプロジェクト（await のあとに切り替えても、案内と AI への一言はこのプロジェクトの会話へ出す）
+    const dirAtStart = projectDir ?? null
     const text = input
     const attached = pendingImages
     const images = attached.map(p => p.url)
     if ((!text.trim() && images.length === 0) || isLoading) return
     if (claudeActive && claudeSendBlocked(projectDir)) { applyOp({ kind: 'append', msg: { role: 'assistant', toolNote: true, content: CLAUDE_OTHER_BUSY_NOTE } }); return }
     const choice = assetChoice
-    setInput('')
-    setPendingImages([])
-    setAssetChoice(null)
+    clearDraft(draftKey)
 
     let forAi = ''
     if (choice && projectDir && attached.length) {
@@ -828,16 +839,16 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
       forAi = done.map(rel => tellAiAboutAsset(rel, choice)).join('\n')
       // このターンは forAi で届く。**次のターン以降も覚えておく**ため履歴にも残す
       // （画面には出さない。getHistory は hidden を AI へ送る・toolNote は送らない）
-      if (forAi) applyOp({ kind: 'append', msg: { role: 'user', content: forAi, hidden: true } })
+      if (forAi) applyOpOfTurn({ kind: 'append', msg: { role: 'user', content: forAi, hidden: true } }, dirAtStart)
       // 入れられなかったときだけ画面に出す（黙って落とさない）
       if (failed.length) {
-        applyOp({
+        applyOpOfTurn({
           kind: 'append',
           msg: {
             role: 'assistant', toolNote: true,
             content: `${failed.length}枚をプロジェクトに入れられませんでした: ${failed[0]}`,
           },
-        })
+        }, dirAtStart)
       }
     }
     // ── 保存していない画像の案内は、Koto が出す（2026-08-19 実機・Ryosuke 指摘）──
@@ -851,11 +862,11 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
     }
     const turn = chat.send(text, images, forAi || undefined)
     // 案内は**AIの返事のあと**に置く（先に出すと、返事に埋もれて読まれない）
-    if (needHint) void turn.then(() => applyOp({
+    if (needHint) void turn.then(() => applyOpOfTurn({
       kind: 'append',
       msg: { role: 'assistant', toolNote: true, content: useImageHint(attached.length) },
-    }))
-  }, [input, pendingImages, isLoading, chat, assetChoice, projectDir, putIntoProject, applyOp, claudeActive])
+    }, dirAtStart))
+  }, [draftKey, input, pendingImages, isLoading, chat, assetChoice, projectDir, putIntoProject, applyOp, applyOpOfTurn, claudeActive])
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
@@ -909,7 +920,8 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
                     confirm: (body) => confirm({ title: '会話をすべて削除します', body, ...(projectDir ? { target: { label: 'プロジェクト', name: projectNameOf(projectDir) } } : {}), confirmLabel: '削除する', danger: true }),
                     // 画面の会話を消すとき、Claude の覚えた会話の番号も忘れる（確定したときだけ。キャンセルでは呼ばれない）
                     clear: clearConversationAction({
-                      clearMessages: () => applyOp({ kind: 'replaceAll', messages: [] }),
+                      // 確認したプロジェクトの会話だけを消す（確認の間に切り替えても、切り替えた先は消さない。chatConvClient.ts）
+                      clearMessages: clearConversationOf(projectDir ?? null, () => viewingDirRef.current, applyOpOfTurn),
                       forgetClaudeSession: chat.forgetClaudeSession,
                     }),
                   },
@@ -1015,7 +1027,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
                             <span className="inline-flex flex-col items-stretch">
                               <img src={src} alt="" className="max-h-32 rounded-lg border border-white/30 object-cover" />
                               {/* 入れ終わった画像には出さない（押すと同じ画像がもう1枚増える） */}
-                              {projectDir && !savedImages.has(src) && (
+                              {projectDir && !isSavedImage(savedImages, projectDir, src) && (
                                 <AssetUseButton onClick={() => void importFromMessage({ url: src, name })} />
                               )}
                             </span>
@@ -1179,7 +1191,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
                 <div key={i} className="relative">
                   <img src={img.url} alt="" className="h-16 w-16 object-cover rounded-lg border border-line" />
                   <button
-                    onClick={() => setPendingImages(prev => prev.filter((_, k) => k !== i))}
+                    onClick={() => removeDraftImageAt(draftKey, i)}
                     className="absolute -top-1.5 -right-1.5 bg-base border border-line text-ink-muted hover:text-sakura rounded-full w-5 h-5 flex items-center justify-center text-[11px]"
                     title="削除"
                   >×</button>
@@ -1202,9 +1214,10 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
             </div>
           )}
           <textarea
+            key={draftKey}
             ref={textareaRef}
             value={input}
-            onChange={e => setInput(e.target.value)}
+            onChange={e => setDraftText(draftKey, e.target.value)}
             onKeyDown={handleKeyDown}
             onPaste={e => {
               // 所見19: 非画像も addImages へ渡し、案内を出せるようにする（filesが空＝テキスト貼付けはそのまま）。
@@ -1241,7 +1254,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
                 checked={assetChoice === 'app'}
                 count={pendingImages.length}
                 // 入れるのは【送信】のとき（ここでは印を付けるだけ）
-                onChange={next => setAssetChoice(next ? 'app' : null)}
+                onChange={next => setDraftAssetChoice(draftKey, next ? 'app' : null)}
               />
             )}
             <div className="flex-1" />

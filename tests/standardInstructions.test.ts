@@ -275,9 +275,9 @@ describe('projectAi の instruction', () => {
   })
   it('applyCreationAi（merged でない）で消える・merged なら残る', () => {
     pa.rememberProjectInstruction('/p', 's1')
-    pa.applyCreationAi({ root: '/p', merged: true, useChat: false, brain: null, claudeModelId: '', sakuraModelId: '' })
+    pa.applyCreationAi({ root: '/p', merged: true, useChat: false, brain: null, claudeModelId: '', sakuraModelId: '', claudeDefault: '', sakuraDefault: '' })
     expect(pa.readProjectAi('/p').instruction).toBe('s1')
-    pa.applyCreationAi({ root: '/p', merged: false, useChat: false, brain: null, claudeModelId: '', sakuraModelId: '' })
+    pa.applyCreationAi({ root: '/p', merged: false, useChat: false, brain: null, claudeModelId: '', sakuraModelId: '', claudeDefault: '', sakuraDefault: '' })
     expect(pa.readProjectAi('/p').instruction).toBeUndefined()
   })
 })

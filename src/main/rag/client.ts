@@ -84,7 +84,7 @@ async function requestJson(
   } catch (e: unknown) {
     // 一覧・取得・質問は読み取り。作る・直す・消すは、途中で切れたら済んだかを確かめてもらう
     throw new Error(connectionFailureMessage(e, 'さくらのAI Engine への通信に失敗しました', {
-      readOnly: opts.readOnly ?? method === 'GET', checkAt: '📚 資料の一覧',
+      readOnly: opts.readOnly ?? method === 'GET', checkAt: '📚 資料の「登録済みの資料」',
     }))
   }
   const text = await res.text()
@@ -280,7 +280,7 @@ export async function uploadDocument(apiKey: string, args: RagUploadArgs): Promi
     if (name === 'TimeoutError' || name === 'AbortError') {
       throw new Error(withFailureDetail('アップロードが時間切れになりました。ファイルサイズを確認して、再度お試しください。', e))
     }
-    throw new Error(connectionFailureMessage(e, 'アップロードに失敗しました', { checkAt: '📚 資料の一覧' }))
+    throw new Error(connectionFailureMessage(e, 'アップロードに失敗しました', { checkAt: '📚 資料の「登録済みの資料」' }))
   }
   const text = await res.text()
   if (!res.ok) throw formatHttpError(res.status, text)

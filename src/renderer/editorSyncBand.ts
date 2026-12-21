@@ -5,6 +5,7 @@
 
 import type { OpenFile, SaveBlock } from './editorTabs'
 import { runReloadExternal } from './confirmedActions'
+import type { CloseRoute } from '../shared/closeRoute'
 
 /** 帯のボタン。 */
 export type BandAction = 'reload' | 'keep' | 'recreate' | 'close' | 'retry'
@@ -119,22 +120,30 @@ function unsavedNames(unsaved: Array<{ name: string }>): string {
   return names.join('\n')
 }
 
+// 保存できなかったときの知らせの、道ごとの文。終了の道は前のまま（取り消しのボタンも「閉じる」のまま）
+// 閉じる道の取り消しのボタンは「キャンセル」: 本文の「再度閉じてください」の横に、知らせを閉じるだけの「閉じる」があると紛らわしい
+const BLOCKED_WORDS: Readonly<Record<CloseRoute, { title: string; again: string; cancel: string }>> = {
+  quit: { title: '終了しませんでした', again: '再度終了してください。', cancel: '閉じる' },
+  close: { title: 'ウィンドウを閉じませんでした', again: '再度閉じてください。', cancel: 'キャンセル' },
+}
+
 /**
- * 「保存して終了」で保存できなかったファイルを知らせる文（終了しなかったとき）。
+ * 「保存して終了」「保存してウィンドウを閉じる」で保存できなかったファイルを知らせる文（終了しなかった・ウィンドウを閉じなかったとき）。道は 'quit' だけを終了と読む。
  * 帯が出ているのは印のあるタブだけ（syncBandOf が返すもの）。印が無いまま残ったタブは、書き込みに失敗したか、保存の間に編集が続いている。
  * 無い案内を指さないよう、帯のあるファイルと無いファイルで確かめる先を言い分ける。
  */
-export function quitBlockedNotice(unsaved: Array<{ name: string; syncMark?: string }>): { title: string; body: string; confirmLabel: string; cancelLabel: string } {
+export function quitBlockedNotice(unsaved: Array<{ name: string; syncMark?: string }>, route: CloseRoute): { title: string; body: string; confirmLabel: string; cancelLabel: string } {
   const guided = unsaved.some(f => syncBandOf(f.syncMark) !== null)
   const plain = unsaved.some(f => syncBandOf(f.syncMark) === null)
   const checks: string[] = []
   if (guided) checks.push('ファイルの上の案内を確認し')
   if (plain) checks.push(guided ? '案内が出ていないファイルは、保存先の権限と空き容量を確認し' : '保存先の権限と空き容量を確認し')
+  const w = BLOCKED_WORDS[route === 'quit' ? 'quit' : 'close']
   return {
-    title: '終了しませんでした',
-    body: `保存できていないファイルがあります。\n${unsavedNames(unsaved)}\n${checks.join('、')}、再度終了してください。`,
+    title: w.title,
+    body: `保存できていないファイルがあります。\n${unsavedNames(unsaved)}\n${checks.join('、')}、${w.again}`,
     confirmLabel: 'ファイルを見る',
-    cancelLabel: '閉じる',
+    cancelLabel: w.cancel,
   }
 }
 

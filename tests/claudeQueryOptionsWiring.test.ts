@@ -67,6 +67,8 @@ import { SECURE_WRITING_RULE } from '../src/shared/secureWritingRule'
 import { UNTRUSTED_RULE } from '../src/shared/untrustedBlock'
 import { standardInstructionBlock } from '../src/shared/standardInstruction'
 import { writeDenialMessage } from '../src/shared/approvalPlan'
+import { DEFAULT_CLAUDE_MODEL as SHARED_DEFAULT_MODEL } from '../src/shared/claudeModelDefault'
+import { CLAUDE_DEFAULT_MODEL } from '../src/main/claude/agent'
 import type { WriteMode } from '../src/shared/approvalPlan'
 
 const ROOT = path.join(__dirname, '..')
@@ -179,6 +181,16 @@ const exists = (rel: string) => fs.existsSync(path.join(writeRoot, rel))
 const inWriteRoot = (rel: string) => path.join(writeRoot, rel)
 
 // ══ 1. allowedTools / permissionMode / settingSources ══════════════════════════════
+
+describe('T1b: model が空なら shared の既定（Opus 5.5）が query() へ渡る', () => {
+  it('model: \'\' → options.model は claude-opus-5-5。指定があればそのまま。main の既定は shared と同じ', async () => {
+    const run = await runChat({ model: '' })
+    expect(run.options.model).toBe('claude-opus-5-5')
+    const run2 = await runChat({ model: 'claude-sonnet-5-5' })
+    expect(run2.options.model).toBe('claude-sonnet-5-5')
+    expect(CLAUDE_DEFAULT_MODEL).toBe(SHARED_DEFAULT_MODEL)
+  })
+})
 
 describe('query() へ実際に渡った options: allowedTools・permissionMode・settingSources（守りが canUseTool を迂回しない）', () => {
   it('前提: 偽の SDK の query() は1回呼ばれ、1ターンが result で終わる（テストが空回りしていない）', async () => {

@@ -156,3 +156,19 @@ export function convClientOf(dir: string): ReturnType<typeof makeConvClient> {
 export function applyOpToConversation(dir: string, op: Op): void {
   convClientOf(dir).apply(op)
 }
+
+/**
+ * 🗑 の確認のあとに会話を消す関数を作る（確認を出したプロジェクトの会話だけを消す）。
+ * 見ているプロジェクトは消す時点で読む。プロジェクトなしで確認を出し、いまはプロジェクトを見ているなら
+ * 何もしない（プロジェクトなしの会話は切り替えで既に空）。
+ */
+export function clearConversationOf(
+  startDir: string | null,
+  viewingDirNow: () => string | null,
+  applyOfTurn: (op: Op, turnDir: string | null) => void,
+): () => void {
+  return () => {
+    if (startDir === null && viewingDirNow() !== null) return
+    applyOfTurn({ kind: 'replaceAll', messages: [] }, startDir)
+  }
+}

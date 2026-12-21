@@ -9,7 +9,7 @@
 //   ・ディスクへ書いたとき   … saveTab（保存）・afterAiWrite（AI の反映）
 // 基準を進めるのは、ディスクの中身を実際に読んだ・書いたときだけ。
 //
-// 書く入口（自動保存・⌘S・プレビュー前・終了時）は、どれも saveTab を通り、止めた印（syncMark）のあるタブは書かない。
+// 書く入口（自動保存・⌘S・プレビュー前・「保存して終了」「保存してウィンドウを閉じる」）は、どれも saveTab を通り、止めた印（syncMark）のあるタブは書かない。
 // 印を外すのは、利用者が帯で選んだ操作（keepMyEdit・recreateTab・reloadTabFromDisk）か、書けたときだけ。
 
 import { decideTabSync, mayWriteTab, type WriteIfUnchangedResult } from '../shared/editorSync'
@@ -276,9 +276,9 @@ export async function previewTab(tab: Pick<OpenFile, 'path' | 'content' | 'isDir
   return true
 }
 
-/** 終了時の保存が使う口。 */
+/** 「保存して終了」「保存してウィンドウを閉じる」の保存が使う口。 */
 export interface QuitDeps extends SaveDeps {
-  /** 保存できなかったタブがあるとき、終了せずに利用者へ知らせる。 */
+  /** 保存できなかったタブがあるとき、終了・ウィンドウを閉じるのをやめて利用者へ知らせる。 */
   notifyUnsaved(unsaved: OpenFile[]): void
   /** 全部保存できたときだけ呼ぶ。 */
   quit(): Promise<unknown>
@@ -296,8 +296,8 @@ export async function saveAllDirty(deps: SaveDeps): Promise<OpenFile[]> {
 }
 
 /**
- * 「保存して終了」。未保存のタブをすべて保存し（saveAllDirty）、全部書けたときだけ終了する。
- * 保存できなかったタブがあれば終了せず、そのタブを知らせる（黙って断られて編集を失わない）。終了したかを返す。
+ * 「保存して終了」「保存してウィンドウを閉じる」。未保存のタブをすべて保存し（saveAllDirty）、全部書けたときだけ、選んだ道を続けるよう main に頼む（quit）。
+ * 保存できなかったタブがあれば続けず、そのタブを知らせる（黙って断られて編集を失わない）。続けたかを返す。
  */
 export async function saveAllAndQuit(deps: QuitDeps): Promise<boolean> {
   const unsaved = await saveAllDirty(deps)

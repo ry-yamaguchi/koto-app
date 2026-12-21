@@ -5,12 +5,24 @@ import Modal from '../ui/Modal'
 import ErrorBand from './ErrorBand'
 import FailureLines from './FailureLines'
 import { knowledgeFailureNotice } from './knowledgeNotice'
+import SshKeyGuide, { SshKeyChmodRow } from './SshKeyGuide'
+import ServerEditUploadSection from './ServerEditUploadSection'
+import {
+  SERVER_FILES_TITLE,
+  SERVER_EDIT_DIR,
+  REVEAL_BUTTON_LABEL,
+  OPEN_BACKUP_DIR_LABEL,
+  backupDirOf,
+  backupDisplayPathOf,
+  type FetchedFile,
+} from '../../shared/serverEdit'
 
-// 「🗄 サーバ」モーダル：さくらのレンタルサーバを SSH 経由で手動操作する（フェーズA＝MVP）。
+// 「🗄 サーバー」の画面：さくらのレンタルサーバを SSH 経由で手動操作する。
 // - 接続テスト（remote:test）
 // - リモート一覧（remote:list、読み取り専用。ディレクトリ移動・パンくず・親へ）
-// - 「取得して編集」：remote:download で プロジェクト内 .server-edit/<相対パス> に保存して開く
-// - 「サーバへアップロード」：.server-edit/ 配下の取得済みファイルを選び remote:upload（上書き前に自動バックアップ）
+// - 「取得して編集」：remote:download で <プロジェクト>/.server-edit/<ホームからの相対パス> に保存して開く（手元の置き場と取得元の記録は main が決める）
+// - 「サーバーへアップロード」：.server-edit/ 配下の取得済みファイルのうち、取得元が分かるものを選び remote:upload
+//   （送り先は取得元の記録だけが決める。上書き前に ~/koto-backup へ自動バックアップ）
 // 認証情報は保管しない（ユーザーのSSH鍵/ssh-agent に委ねる）。読み取りは確認不要、書き込みは常に確認。
 
 interface Props {
@@ -25,31 +37,13 @@ interface RemoteEntry {
   isDir: boolean
 }
 
-// 取得済みファイル（.server-edit/ 配下）と、その元のリモートパス
-interface EditedFile {
-  rel: string        // .server-edit/ からの相対パス（= リモートからの相対パス）
-  localPath: string  // プロジェクト内の絶対パス
-}
-
-const SERVER_EDIT_DIR = '.server-edit'
+// 結果の行の後ろに置くボタンの種類（知らせは showNotice を通し、ボタンの種類を必ず一緒に決める。出さない回は null）
+type NoticeAction = { kind: 'reveal'; path: string } | { kind: 'backupDir'; dir: string }
 
 // 末尾スラッシュを正規化してパスを連結する（リモートパス用）
 function joinRemote(base: string, name: string): string {
   const b = base.endsWith('/') ? base.slice(0, -1) : base
   return `${b}/${name}`
-}
-
-// リモートの絶対パスを、www（公開ディレクトリ）基準の相対パスに変換する。
-// 例: /home/acc/www/foo/bar.html → foo/bar.html。www の外なら home 基準にフォールバック。
-function remoteRelForLocal(remotePath: string, account: string): string {
-  const wwwRoot = `/home/${account}/www/`
-  const homeRoot = `/home/${account}/`
-  let rel = remotePath
-  if (remotePath.startsWith(wwwRoot)) rel = remotePath.slice(wwwRoot.length)
-  else if (remotePath.startsWith(homeRoot)) rel = remotePath.slice(homeRoot.length)
-  else if (remotePath.startsWith('~/')) rel = remotePath.slice(2)
-  else rel = remotePath.replace(/^\/+/, '')
-  return rel.replace(/^\/+/, '')
 }
 
 export default function ServerFilesModal({ open, onClose, projectDir, meta }: Props) {
@@ -61,70 +55,63 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
   // 接続状態: 未テスト / 確認中 / OK / NG
   const [conn, setConn] = useState<'idle' | 'testing' | 'ok' | 'ng'>('idle')
   const [connMsg, setConnMsg] = useState('')
+  const [connKeyPath, setConnKeyPath] = useState('') // 鍵の権限の誤りのとき、chmod の行に出す鍵のパス
 
   // リモート一覧
   const [cwd, setCwd] = useState('') // 現在表示中のリモートパス
   const [entries, setEntries] = useState<RemoteEntry[]>([])
   const [listing, setListing] = useState(false)
   const [listError, setListError] = useState('')
+  const [listKeyPath, setListKeyPath] = useState('')
 
-  // 取得済みファイル一覧（アップロード対象）
-  const [edited, setEdited] = useState<EditedFile[]>([])
+  // 取得済みファイル一覧（取得元が分からないものは remotePath が null）
+  const [edited, setEdited] = useState<FetchedFile[]>([])
+  const [fetchedError, setFetchedError] = useState('')
 
-  // アップロード確認ダイアログの対象
-  const [pendingUpload, setPendingUpload] = useState<EditedFile | null>(null)
+  // アップロード確認ダイアログの対象（取得元の分かるものだけ）
+  const [pendingUpload, setPendingUpload] = useState<FetchedFile | null>(null)
   const [uploading, setUploading] = useState(false)
-  // 操作結果メッセージ（成功/失敗）
+  // 操作結果メッセージ（成功/失敗）と、その行の後ろに置くボタン
   const [notice, setNotice] = useState('')
+  const [noticeAction, setNoticeAction] = useState<NoticeAction | null>(null)
+  const showNotice = (text: string, action: NoticeAction | null = null) => { setNotice(text); setNoticeAction(action) }
 
   // モーダルを開いたら状態を初期化し、www を一覧する
   useEffect(() => {
     if (!open) return
-    setConn('idle'); setConnMsg('')
-    setNotice('')
+    setConn('idle'); setConnMsg(''); setConnKeyPath(''); setListKeyPath('')
+    showNotice('')
+    setFetchedError('')
     setPendingUpload(null)
     setCwd(wwwRoot)
     if (configured) {
       loadList(wwwRoot)
-      refreshEdited()
+      refreshFetched()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  // 取得済みファイル（.server-edit/ 配下）を走査して一覧化する
-  const refreshEdited = useCallback(async () => {
-    if (!projectDir) { setEdited([]); return }
-    const root = `${projectDir}/${SERVER_EDIT_DIR}`
-    try {
-      if (!(await window.electronAPI.fs.exists(root))) { setEdited([]); return }
-      const out: EditedFile[] = []
-      const walk = async (dir: string, rel: string) => {
-        const items = await window.electronAPI.fs.readDir(dir)
-        for (const it of items) {
-          const childRel = rel ? `${rel}/${it.name}` : it.name
-          if (it.isDir) await walk(it.path, childRel)
-          else out.push({ rel: childRel, localPath: it.path })
-        }
-      }
-      await walk(root, '')
-      out.sort((a, b) => a.rel.localeCompare(b.rel))
-      setEdited(out)
-    } catch { setEdited([]) }
-  }, [projectDir])
+  // 取得済みファイル（.server-edit/ 配下）の一覧。取得元の記録と手元の守りを通すのは main（remote:fetchedList）
+  const refreshFetched = useCallback(async () => {
+    if (!projectDir) { setEdited([]); setFetchedError(''); return }
+    const r = await window.electronAPI.remote.fetchedList(host, account, projectDir)
+    if (r.ok) { setEdited(r.files); setFetchedError('') }
+    else { setEdited([]); setFetchedError(r.message) }
+  }, [projectDir, host, account])
 
   // 接続テスト
   const testConn = useCallback(async () => {
     if (!configured) return
-    setConn('testing'); setConnMsg('')
+    setConn('testing'); setConnMsg(''); setConnKeyPath('')
     const r = await window.electronAPI.remote.test(host, account)
-    if (r.ok) { setConn('ok'); setConnMsg('') }
-    else { setConn('ng'); setConnMsg(r.message ?? 'SSHで接続できませんでした。') }
+    if (r.ok) { setConn('ok'); setConnMsg(''); setConnKeyPath('') }
+    else { setConn('ng'); setConnMsg(r.message ?? 'SSHで接続できませんでした。'); setConnKeyPath(r.keyPath ?? '') }
   }, [configured, host, account])
 
   // リモート一覧の取得
   const loadList = useCallback(async (path: string) => {
     if (!configured) return
-    setListing(true); setListError('')
+    setListing(true); setListError(''); setListKeyPath('')
     const r = await window.electronAPI.remote.list(host, account, path)
     setListing(false)
     if (r.ok && r.entries) {
@@ -133,6 +120,7 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
     } else {
       setEntries([])
       setListError(r.message ?? '一覧を取得できませんでした。')
+      setListKeyPath(r.keyPath ?? '')
     }
   }, [configured, host, account])
 
@@ -150,41 +138,39 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
     loadList(parent)
   }
 
-  // 取得して編集：remote:download → .server-edit/<相対> に保存 → エディタで開く
+  // 取得して編集：remote:download → <プロジェクト>/.server-edit/<ホームからの相対> に保存 → エディタで開く
   const fetchAndEdit = async (name: string) => {
-    setNotice('')
-    const remotePath = joinRemote(cwd, name)
-    const rel = remoteRelForLocal(remotePath, account)
-    const localPath = `${projectDir}/${SERVER_EDIT_DIR}/${rel}`
-    const r = await window.electronAPI.remote.download(host, account, remotePath, localPath)
-    if (r.ok && r.localPath) {
-      await refreshEdited()
+    showNotice('')
+    const r = await window.electronAPI.remote.download(host, account, projectDir, joinRemote(cwd, name))
+    if (r.ok) {
+      await refreshFetched()
       // 既存のファイルオープン導線（App側のリスナ）で開く
       window.dispatchEvent(new CustomEvent('sakura:open-file', { detail: r.localPath }))
-      setNotice(`「${name}」を取得して開きました（${SERVER_EDIT_DIR}/${rel}）。`)
+      showNotice(`「${name}」を取得して開きました（${SERVER_EDIT_DIR}/${r.rel}）。`)
+    } else if (r.revealPath) {
+      // 手元に別の取得元のファイルがあって断った回。文はそのまま（前置きを付けると3文になる）
+      showNotice(r.message, { kind: 'reveal', path: r.revealPath })
     } else {
-      setNotice(knowledgeFailureNotice('取得', r.message))
+      showNotice(knowledgeFailureNotice('取得', r.message))
     }
   }
 
-  // アップロード確認 → 実行。リモートパスは取得時の相対パスから www 基準で復元する。
-  const remotePathForEdited = (f: EditedFile) => joinRemote(wwwRoot, f.rel)
-
-  const confirmUpload = (f: EditedFile) => { setNotice(''); setPendingUpload(f) }
+  // アップロード確認 → 実行。送り先は main が取得の記録から決める（ここからは rel だけを渡す）。
+  const confirmUpload = (f: FetchedFile) => { showNotice(''); setPendingUpload(f) }
 
   const doUpload = async () => {
     if (!pendingUpload) return
     const f = pendingUpload
     setUploading(true)
-    const remotePath = remotePathForEdited(f)
-    const r = await window.electronAPI.remote.upload(host, account, remotePath, f.localPath)
+    const r = await window.electronAPI.remote.upload(host, account, projectDir, f.rel)
     setUploading(false)
     setPendingUpload(null)
     if (r.ok) {
-      setNotice(uploadDoneNotice(r, remotePath))
+      showNotice(uploadDoneNotice(r))
     } else {
-      setNotice(knowledgeFailureNotice('アップロード', r.message))
+      showNotice(knowledgeFailureNotice('アップロード', r.message), r.backedUp ? { kind: 'backupDir', dir: backupDirOf(account, f.rel) } : null)
     }
+    await refreshFetched()
   }
 
   if (!open) return null
@@ -194,13 +180,13 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
   const crumbTail = cwd.startsWith(crumbBase) ? cwd.slice(crumbBase.length).replace(/^\//, '') : cwd
 
   return (
-    // 枠は ui/Modal（0.6.26）。Esc・背景クリックも ✕・「閉じる」と同じ onClose を通る（窓の中の確認は枠の中のまま）。
+    // 枠は ui/Modal（0.6.26）。Esc・背景クリックも ✕・「閉じる」と同じ onClose を通る（画面の中の確認は枠の中のまま）。
     <Modal
       onRequestClose={onClose} labelledBy="server-files-title" backdropClassName="bg-black/50 backdrop-blur-sm"
       panelClassName="w-[620px] bg-elevated rounded-2xl border border-line shadow-xl p-6 fade-in"
     >
         <div className="flex items-center justify-between mb-1">
-          <h2 id="server-files-title" className="text-lg font-bold text-ink">🗄 サーバのファイル</h2>
+          <h2 id="server-files-title" className="text-lg font-bold text-ink">{SERVER_FILES_TITLE}</h2>
           <button onClick={onClose} aria-label="閉じる" className="text-ink-muted hover:text-ink text-lg leading-none">×</button>
         </div>
         <p className="text-xs text-ink-muted mb-4 truncate">{configured ? `${account}@${host}` : 'さくらのレンタルサーバ'}</p>
@@ -216,12 +202,12 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
           // ── アップロード確認ダイアログ（書き込みは常に確認） ──
           <div className="space-y-3">
             <div className="rounded-xl border border-brand-yellow/70 bg-surface p-4 space-y-2">
-              <p className="text-sm font-semibold text-ink">サーバへアップロードします</p>
+              <p className="text-sm font-semibold text-ink">サーバーへアップロードします</p>
               <p className="text-sm text-ink-secondary leading-relaxed">
                 <span className="font-mono text-ink">{host}</span> の{' '}
-                <span className="font-mono text-ink break-all">{remotePathForEdited(pendingUpload)}</span>{' '}
+                <span className="font-mono text-ink break-all">{pendingUpload.remotePath}</span>{' '}
                 を上書きします。バックアップ（
-                <span className="font-mono text-ink break-all">{remotePathForEdited(pendingUpload)}.bak-…</span>
+                <span className="font-mono text-ink break-all">{backupDisplayPathOf(pendingUpload.rel)}</span>
                 ）を作成します。
               </p>
             </div>
@@ -240,6 +226,7 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
           </div>
         ) : (
           <div className="space-y-4">
+            <SshKeyGuide />
             {/* 接続状態＋接続テスト */}
             <div className="rounded-xl border border-line bg-surface p-3 flex items-center gap-3">
               <span className="flex-1 text-sm">
@@ -254,12 +241,30 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
               >🔌 接続テスト</button>
             </div>
             {conn === 'ng' && connMsg && (
-              <ErrorBand text={connMsg} />
+              <>
+                <ErrorBand text={connMsg} />
+                {connKeyPath && <SshKeyChmodRow keyPath={connKeyPath} />}
+              </>
             )}
 
             {/* 操作結果メッセージ */}
             {notice && (
-              <p className="text-xs text-ink bg-surface border border-line rounded-lg px-3 py-2 leading-relaxed break-all"><FailureLines text={notice} /></p>
+              <p className="text-xs text-ink bg-surface border border-line rounded-lg px-3 py-2 leading-relaxed break-all">
+                <FailureLines text={notice}>
+                  {noticeAction?.kind === 'reveal' && (
+                    <button
+                      onClick={() => window.electronAPI.shell.showInFolder(noticeAction.path)}
+                      className="ml-2 text-xs font-medium text-sakura hover:underline"
+                    >{REVEAL_BUTTON_LABEL}</button>
+                  )}
+                  {noticeAction?.kind === 'backupDir' && (
+                    <button
+                      onClick={() => loadList(noticeAction.dir)}
+                      className="ml-2 text-xs font-medium text-sakura hover:underline"
+                    >{OPEN_BACKUP_DIR_LABEL}</button>
+                  )}
+                </FailureLines>
+              </p>
             )}
 
             {/* リモート一覧（読み取り専用） */}
@@ -282,7 +287,10 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
               {listing ? (
                 <p className="text-sm text-ink-secondary py-3">読み込み中…</p>
               ) : listError ? (
-                <ErrorBand text={listError} />
+                <>
+                  <ErrorBand text={listError} />
+                  {listKeyPath && <SshKeyChmodRow keyPath={listKeyPath} />}
+                </>
               ) : entries.length === 0 ? (
                 <p className="text-sm text-ink-muted py-3">ファイルがありません。</p>
               ) : (
@@ -310,35 +318,14 @@ export default function ServerFilesModal({ open, onClose, projectDir, meta }: Pr
               )}
             </div>
 
-            {/* サーバへアップロード（取得済みファイル一覧） */}
-            <div className="rounded-xl border border-line bg-surface p-3 space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-semibold text-ink">サーバへアップロード</p>
-                <button
-                  onClick={refreshEdited}
-                  className="flex-none text-xs text-ink-secondary border border-line rounded-md px-2 py-1 hover:border-sakura"
-                >↻ 更新</button>
-              </div>
-              <p className="text-[11px] text-ink-muted leading-relaxed">
-                取得したファイル（{SERVER_EDIT_DIR}/ 配下）をサーバへ戻します。
-              </p>
-              {edited.length === 0 ? (
-                <p className="text-sm text-ink-muted py-2">取得済みのファイルはありません。「取得して編集」で取得してください。</p>
-              ) : (
-                <ul className="divide-y divide-line max-h-44 overflow-y-auto">
-                  {edited.map(f => (
-                    <li key={f.rel} className="flex items-center gap-2 py-1.5">
-                      <span className="flex-none">📝</span>
-                      <span className="flex-1 text-sm text-ink truncate font-mono" title={f.rel}>{f.rel}</span>
-                      <button
-                        onClick={() => confirmUpload(f)}
-                        className="flex-none text-xs font-medium text-sakura hover:underline"
-                      >アップロード</button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            {/* サーバーへアップロード（取得済みファイル一覧） */}
+            <ServerEditUploadSection
+              files={edited}
+              fetchedError={fetchedError}
+              onRefresh={refreshFetched}
+              onUpload={confirmUpload}
+              onReveal={p => window.electronAPI.shell.showInFolder(p)}
+            />
 
             <div className="flex justify-end">
               <button onClick={onClose} className="sakura-gradient text-white rounded-lg px-4 py-2 text-sm font-semibold hover:opacity-90">閉じる</button>

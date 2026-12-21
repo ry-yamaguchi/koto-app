@@ -82,7 +82,7 @@ function runProcess(file: string, args: string[], opts: { env?: NodeJS.ProcessEn
   })
 }
 
-/** ssh/ssh-keyscan の stderr を初心者向けの日本語メッセージへ要約する（remote.ts の friendlySshError と同系統）。 */
+/** ssh/ssh-keyscan の stderr を初心者向けの日本語メッセージへ要約する（remoteSshText.ts の friendlySshError と同系統）。 */
 function friendlyMessage(stderr: string, readOnly = false): string {
   const s = (stderr || '').toLowerCase()
   if (s.includes('permission denied')) {

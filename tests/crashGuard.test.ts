@@ -273,7 +273,7 @@ describe('画面の異常: 窓で聞き、「再読み込み」「終了」を�
     t.guard.onRenderProcessGone({ reason: 'killed' }); await flush()
     expect(t.shown).toHaveLength(1)
     expect(t.logText()).toContain('reason=killed')
-    expect(t.logText()).toContain('別の確認の窓が出ているため')
+    expect(t.logText()).toContain('別の確認ダイアログが出ているため')
     t.answer(t.shown[0].buttons.indexOf('再読み込み')); await flush()
     expect(t.calls).toEqual(['dialog:再読み込み/終了', 'reload'])
     t.advance(CRASH_REPEAT_WINDOW_MS)
@@ -456,7 +456,7 @@ describe('unresponsive／responsive: 戻るのを少し待ち、戻らなけれ�
     t.fireTimers(); await flush()
     expect(t.calls).toEqual([])
     expect(t.logText()).not.toContain('unresponsive')
-    expect(t.logText()).toContain('窓が閉じたため、画面の応答の待ち受けを取り消しました')
+    expect(t.logText()).toContain('ウィンドウが閉じたため、画面の応答の待ち受けを取り消しました')
     // 次の停止（新しい窓）は、また予約する。60秒の「繰り返し」にも数えない（窓を出していない）
     t.guard.onUnresponsive()
     expect(t.timers).toHaveLength(2)
@@ -558,7 +558,7 @@ describe('答えの扱い: 範囲外・窓の失敗・閉じた、は何もし�
     const t = setup({ dialogFails: true })
     t.guard.onUncaughtException(new Error('first')); await flush()
     expect(t.calls).toEqual(['dialog:続ける/終了'])
-    expect(t.logText()).toContain('確認の窓を出せませんでした')
+    expect(t.logText()).toContain('確認ダイアログを出せませんでした')
     t.guard.onUncaughtException(new Error('second')); await flush()
     expect(t.shown).toHaveLength(2)
   })
@@ -710,7 +710,8 @@ describe('createCrashLogWriter: app.getPath(logs) の下の crash.log に、秘�
 // ── 8. main.ts の配線（コメントを除いた実物の呼び出しの形）────────────────────
 
 describe('main.ts の配線: 5つの出来事を全部 crashGuard へ渡す。選り分けは crashGuard.ts だけ', () => {
-  const main = codeOnly(read('src/main/main.ts'))
+  // web.ts の文字列 '*/*;q=0.5' を /* の始まりと読まないよう、ここでは main.ts だけ先にブロックコメントを外す
+  const main = codeOnly(read('src/main/main.ts').replace(/\/\*[\s\S]*?\*\//g, ''))
   const guardSrc = codeOnly(read('src/main/crashGuard.ts'))
   const count = (hay: string, needle: string) => hay.split(needle).length - 1
 
@@ -724,7 +725,7 @@ describe('main.ts の配線: 5つの出来事を全部 crashGuard へ渡す。�
   it('★★ 画面の3つの出来事（4つのイベント）が、読み込みを始める前に、全部そのまま渡されている', () => {
     const at = main.indexOf('const crashWc = mainWindow.webContents')
     expect(at).toBeGreaterThan(0)
-    const load = Math.min(main.indexOf('mainWindow.loadURL(', at), main.indexOf('mainWindow.loadFile(', at))
+    const load = main.indexOf('mainWindow.loadURL(', at)
     expect(load).toBeGreaterThan(at)
     const block = main.slice(at, load)
     expect(block).toContain("crashWc.on('render-process-gone', (_e, details) => crashGuard.onRenderProcessGone(details))")
@@ -744,11 +745,11 @@ describe('main.ts の配線: 5つの出来事を全部 crashGuard へ渡す。�
 
   it('★★ 窓が閉じたら、応答の待ち受けも取り消す（画面の出来事と同じ場所で、読み込みを始める前に付ける）', () => {
     const at = main.indexOf('const crashWc = mainWindow.webContents')
-    const load = Math.min(main.indexOf('mainWindow.loadURL(', at), main.indexOf('mainWindow.loadFile(', at))
+    const load = main.indexOf('mainWindow.loadURL(', at)
     expect(main.slice(at, load)).toContain("mainWindow.on('closed', () => crashGuard.onWindowClosed())")
     expect(count(main, 'crashGuard.onWindowClosed()')).toBe(1)
-    // 終了の歯止めの 'closed'（印を戻す）は、今のまま別の1行
-    expect(main).toContain("mainWindow.on('closed', () => { mainWindow = null; quitGuard.reset() })")
+    // 閉じるときの確認の 'closed'（印を戻す）は、別の1行
+    expect(main).toContain("mainWindow.on('closed', () => { mainWindow = null; closeGuard.onClosed() })")
     // 取り消しの定義は crashGuard.ts の1か所（main.ts に待ち時間や予約を持ち込まない）
     expect(guardSrc).toContain('onWindowClosed: (): void => {')
     expect(main).not.toContain('UNRESPONSIVE_GRACE_MS')
@@ -770,7 +771,7 @@ describe('main.ts の配線: 5つの出来事を全部 crashGuard へ渡す。�
       const block = main.slice(at, main.indexOf('process.on(\'uncaughtException\'', at))
       expect(block, `main.ts の crashGuard の定義に ${w} を書いている`).not.toContain(w)
     }
-    const wcBlock = main.slice(main.indexOf('const crashWc = mainWindow.webContents'), main.indexOf('if (process.env.NODE_ENV === \'development\') {'))
+    const wcBlock = main.slice(main.indexOf('const crashWc = mainWindow.webContents'), main.indexOf('mainWindow.loadURL('))
     for (const w of ['clean-exit', 'isMainFrame &&', 'errorCode !==', '-3']) expect(wcBlock).not.toContain(w)
   })
 

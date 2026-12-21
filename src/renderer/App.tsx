@@ -40,6 +40,7 @@ import {
 import { snapshotBeforeManualSave as snapshotBeforeManualSaveOf, type ManualSnapshotGroup } from './manualSnapshot'
 import { quitBlockedNotice, leaveUnsavedNotice, type LeaveAction } from './editorSyncBand'
 import { useConfirm } from './useConfirm'
+import { switchProjectDir, isPathInProject, acceptProjectMeta, projectMetaFor, type MetaOf } from './projectSwitch'
 
 // 読み込みに失敗しても、領域の「この部分を読み込み直す」でやり直せる（retryableLazy.ts）
 const EditorPanel = createRetryableLazy(() => import('./components/EditorPanel'))
@@ -84,6 +85,8 @@ export default function App() {
   const [overTree, setOverTree] = useState(false)
   const [showTerminal, setShowTerminal] = useState(true)
   const [currentDir, setCurrentDir] = useState<string | null>(null)
+  const currentDirRef = useRef<string | null>(null)
+  currentDirRef.current = currentDir
   // プロジェクトの形が変わった合図（ファイル一覧の更新と、各画面の「根」の取り直しに使う）。
   const [treeRefresh, setTreeRefresh] = useState(0)
   // ターミナルを開く場所も`public/` に揃える（2026-08-20）。
@@ -115,6 +118,13 @@ export default function App() {
   const [showKnowledge, setShowKnowledge] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const [showGithubSave, setShowGithubSave] = useState(false)
+  // プロジェクトに属する画面（作者の決定 2026-12-08）。切り替えたら閉じ、切り替えた先で開き直すと、そのプロジェクトの内容で出る。
+  const closeProjectScreens = useCallback(() => {
+    setShowPublish(false)
+    setShowGithubSave(false)
+    setShowServer(false)
+    setShowHistory(false)
+  }, [])
   const [termExec, setTermExec] = useState<TermExec | null>(null)
 
   // 公開コマンドをターミナルで実行（ターミナルが隠れていれば表示する）
@@ -155,13 +165,15 @@ export default function App() {
   const restartTerminal = useCallback(() => setTermGen(g => g + 1), [])
 
   // プロジェクトのメタ情報（.sakuraide.json）。ワークフローバー・ステータスバーで使う
-  const [projectMeta, setProjectMeta] = useState<ProjectMeta | null>(null)
+  const [projectMetaOf, setProjectMetaOf] = useState<MetaOf<ProjectMeta>>(null)
+  const projectMeta = projectMetaFor(projectMetaOf, currentDir)
   const reloadMeta = useCallback(async (dir: string | null) => {
-    if (!dir) { setProjectMeta(null); return }
-    try {
-      const raw = await window.electronAPI.fs.readFile(`${dir}/.sakuraide.json`)
-      setProjectMeta(JSON.parse(raw))
-    } catch { setProjectMeta(null) } // メタ無し（既存フォルダ等）
+    if (!dir) { setProjectMetaOf(null); return }
+    let meta: ProjectMeta | null = null
+    // メタ無し（既存フォルダ等）は null
+    try { meta = JSON.parse(await window.electronAPI.fs.readFile(`${dir}/.sakuraide.json`)) } catch { meta = null }
+    // 読み終えた時点で見ているプロジェクトのものだけ入れる（素早く切り替えたとき、前のプロジェクトの答えで上書きしない）
+    setProjectMetaOf(prev => acceptProjectMeta(prev, { dir, meta }, currentDirRef.current))
   }, [])
   useEffect(() => { reloadMeta(currentDir) }, [currentDir, reloadMeta])
   useEffect(() => {
@@ -379,7 +391,7 @@ export default function App() {
       filePath, content),
   [currentDir])
 
-  // 保存の処理が見る口（最新のタブの一覧・一覧の更新・退避）。書く入口（自動保存・⌘S・プレビュー前・終了時）と帯の操作は、すべてこれを通る
+  // 保存の処理が見る口（最新のタブの一覧・一覧の更新・退避）。書く入口（自動保存・⌘S・プレビュー前・「保存して終了」「保存してウィンドウを閉じる」）と帯の操作は、すべてこれを通る
   const saveDeps = useMemo(
     () => ({ getFiles: () => openFilesRef.current, updateFiles: setOpenFiles, beforeWrite: snapshotBeforeManualSave }),
     [snapshotBeforeManualSave, setOpenFiles])
@@ -426,6 +438,7 @@ export default function App() {
     if (!base) {
       base = await window.electronAPI.fs.pickDirectory()
       if (!base) throw new Error('保存先のフォルダが選択されていません')
+      closeProjectScreens()
       setCurrentDir(base)
     }
     const clean = cleanAiRelPath(relPath) // 一元定義（shared/publishRoot.ts・掟10）
@@ -443,6 +456,7 @@ export default function App() {
       // 書き込みとツリー更新だけ行い、エディタ・activeFile には触れない。
       if (openFiles.some(f => f.isDirty)) return
       pendingOpenAfterSwitchRef.current = { dir: switchTarget, full }
+      closeProjectScreens()
       setCurrentDir(switchTarget)
       return
     }
@@ -450,7 +464,7 @@ export default function App() {
     // エディタで開く / 既に開いていれば内容と基準を更新
     setOpenFiles(prev => afterAiWrite(prev, full, content))
     setActiveFile(full)
-  }, [currentDir, openFiles, setOpenFiles])
+  }, [currentDir, openFiles, setOpenFiles, closeProjectScreens])
 
   // AIがmainプロセス側（B'-3d-2b・チャットの main 直実行）で書いたファイルを、エディタへ反映する。
   //
@@ -625,44 +639,41 @@ export default function App() {
   useEffect(() => {
     const onOpen = (e: Event) => {
       const p = (e as CustomEvent).detail as string
-      if (typeof p === 'string' && p) openFile(p)
+      // 前のプロジェクトのファイルを、切り替えた先のエディタへ開かない（🗄 の取得が切り替えのあとに返った場合など）
+      if (typeof p === 'string' && p && isPathInProject(p, currentDirRef.current)) openFile(p)
     }
     window.addEventListener('sakura:open-file', onOpen)
     return () => window.removeEventListener('sakura:open-file', onOpen)
   }, [openFile])
 
-  // ── (1) 未保存状態をメインへ通知（終了時の警告に使う） ──
+  // ── 未保存状態をメインへ通知（終了・ウィンドウを閉じるときの未保存の確認に使う。closeGuard.ts） ──
   useEffect(() => {
     window.electronAPI.win.setDirty(anyDirty)
   }, [anyDirty])
 
-  // ── (1)「保存して終了」選択時：全保存してから終了 ──
-  // 書くのは saveFile と同じ道（基準つき・退避つき）。外で変わった・消えた・読めないファイルがあれば、終了せずに知らせる
+  // ── 「保存して終了」「保存してウィンドウを閉じる」を選んだとき：全部保存してから、選んだ道（終了・ウィンドウを閉じる）を続ける ──
+  // 書くのは saveFile と同じ道（基準つき・退避つき）。外で変わった・消えた・読めないファイルがあれば、続けずに知らせる（題は道で言い分ける）
   const { confirm: askUser, element: confirmElement } = useConfirm()
 
   // プロジェクトを切り替える入口（サイドバー・公開したもの一覧・新規作成）は、すべてここを通る。
   // 切り替えるとタブはまるごと入れ替わり、画面の中だけにある編集（保存を止めたタブのもの）は消える。
   // 先に保存し、保存できなかったものがあれば捨ててよいか確かめる。断られたら切り替えない。開いていたプロジェクトを消したとき（null）は確かめない
+  // 切り替えたら【公開】・💾・🗄・🕘 を閉じる（projectSwitch.ts）
   // タブをまるごと手放す前の口（保存 → 確認）。フォルダの整理（ChatPanel）も同じ口を通る
   const leaveProject = useCallback(
     (action: LeaveAction = 'switch') => saveBeforeLeave({ ...saveDeps, confirmDiscard: unsaved => askUser(leaveUnsavedNotice(unsaved, action)) }),
     [saveDeps, askUser])
 
-  const changeDir = useCallback(async (dir: string | null): Promise<boolean> => {
-    if (dir !== null && dir !== currentDir) {
-      const ok = await leaveProject()
-      if (!ok) return false
-    }
-    setCurrentDir(dir)
-    return true
-  }, [currentDir, leaveProject])
+  const changeDir = useCallback((dir: string | null): Promise<boolean> =>
+    switchProjectDir(currentDir, dir, { leave: () => leaveProject(), closeScreens: closeProjectScreens, setDir: setCurrentDir }),
+  [currentDir, leaveProject, closeProjectScreens])
 
   useEffect(() => {
-    return window.electronAPI.win.onSaveAll(() => {
+    return window.electronAPI.win.onSaveAll(route => {
       void saveAllAndQuit({
         ...saveDeps,
         notifyUnsaved: unsaved => {
-          const notice = quitBlockedNotice(unsaved)
+          const notice = quitBlockedNotice(unsaved, route)
           void askUser(notice).then(show => { if (show) { setMode('ide'); setActiveFile(unsaved[0].path) } })
         },
         quit: () => window.electronAPI.win.quitAfterSave(),
@@ -727,7 +738,7 @@ export default function App() {
             この隠す化は害が無いのでそのまま残す（撤去は B'-3e-b 後の任意の後片づけ）。 */}
         <div className={mode === 'chat' ? 'h-full fade-in bg-base' : 'hidden'}>
           <ErrorBoundary scope="region">
-            <ChatApp apiKey={sakuraApiKey} onSetApiKey={setApiKey} onOpenCredentials={() => setShowCredentials(true)} onApplyFile={applyAiFile} />
+            <ChatApp apiKey={sakuraApiKey} onSetApiKey={setApiKey} onOpenCredentials={() => setShowCredentials(true)} onApplyFile={applyAiFile} visible={mode === 'chat'} />
           </ErrorBoundary>
         </div>
         {mode === 'ide' && (
@@ -890,6 +901,7 @@ export default function App() {
 
       {currentDir && (
         <ServerFilesModal
+          key={currentDir}
           open={showServer}
           onClose={() => setShowServer(false)}
           projectDir={currentDir}

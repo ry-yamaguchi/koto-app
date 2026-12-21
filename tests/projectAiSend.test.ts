@@ -115,10 +115,10 @@ function renderChat(o: { dir: string | null; apiKey?: string; model?: string; co
 describe('送る回の使う AI とモデルは、そのプロジェクトの記憶 → 設定の既定で決まる', () => {
   it('T1: 記憶が Claude（モデル sonnet）・既定はオフ・両方のキー → Claude の経路で、そのモデルを chatStart へ渡す', async () => {
     store.set('sakura_claude_mode', 'off')
-    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5' })
+    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5-5' })
     await renderChat({ dir: A }).send('こんにちは', [])
     expect(chatStartArgs).toHaveLength(1)
-    expect(chatStartArgs[0][7]).toBe('claude-sonnet-5')
+    expect(chatStartArgs[0][7]).toBe('claude-sonnet-5-5')
     expect(engineStarts).toHaveLength(0)
   })
 
@@ -138,7 +138,7 @@ describe('送る回の使う AI とモデルは、そのプロジェクトの記
   })
 
   it('T4: 記憶が Claude のとき「さくらのAI Engine に切り替えて続ける」→ A の記憶だけがさくらになり、設定の既定・B は変わらず、送り直しは AI Engine へ', async () => {
-    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5' })
+    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5-5' })
     rememberProjectAi(B, { brain: 'claude' })
     const modeBefore = store.get('sakura_claude_mode') ?? null
     const bBefore = store.get('koto_project_ai:' + B)
@@ -146,7 +146,7 @@ describe('送る回の使う AI とモデルは、そのプロジェクトの記
     chat.switchToAiEngineAndResend('続けて', [])
     await waitUntil(() => engineStarts.length === 1, 'AI Engine へ送り直す')
     expect(readProjectAi(A).brain).toBe('sakura')
-    expect(readProjectAi(A).claudeModel).toBe('claude-sonnet-5') // モデルの記憶には触れない
+    expect(readProjectAi(A).claudeModel).toBe('claude-sonnet-5-5') // モデルの記憶には触れない
     expect(store.get('sakura_claude_mode') ?? null).toBe(modeBefore)
     expect(store.get('koto_project_ai:' + B)).toBe(bBefore)
     expect(chatStartArgs).toHaveLength(0)
@@ -154,18 +154,18 @@ describe('送る回の使う AI とモデルは、そのプロジェクトの記
 
   it('T5a: 同意の確認の窓を待つ間に、記憶のモデルと既定の AI を変えても、その回は最初に読んだモデルの Claude で送る', async () => {
     store.delete(CLAUDE_CONSENT_VERSION_KEY) // 同意はまだ
-    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5' })
+    rememberProjectAi(A, { brain: 'claude', claudeModel: 'claude-sonnet-5-5' })
     let answer!: (v: boolean) => void
     const confirmCalled = vi.fn()
     const confirm = () => new Promise<boolean>(r => { confirmCalled(); answer = r })
     const sent = renderChat({ dir: A, confirm }).send('こんにちは', [])
     await waitUntil(() => confirmCalled.mock.calls.length === 1, '同意の確認が出る')
-    rememberProjectAi(A, { claudeModel: 'claude-haiku-4-5' })
+    rememberProjectAi(A, { claudeModel: 'claude-haiku-5-5' })
     setClaudeMode(false)
     answer(true)
     await sent
     expect(chatStartArgs).toHaveLength(1)
-    expect(chatStartArgs[0][7]).toBe('claude-sonnet-5')
+    expect(chatStartArgs[0][7]).toBe('claude-sonnet-5-5')
     expect(engineStarts).toHaveLength(0)
   })
 

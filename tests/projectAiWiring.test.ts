@@ -22,11 +22,17 @@ describe('NewProjectModal: 作成で選んだ AI とモデルは、作ったプ�
   // 振る舞い（古い記憶を消す・既定を書かない）は tests/projectAi.test.ts の applyCreationAi が固定している。ここは繋がっているかだけ。
 
   it('★★★ 記憶の扱いは applyCreationAi の1行で、onCreated・退避・依頼のイベントより前（同期）', () => {
-    const call = src.indexOf('applyCreationAi({ root: result.root, merged: result.merged, useChat, brain, claudeModelId, sakuraModelId })')
+    const call = src.indexOf('applyCreationAi({ root: result.root, merged: result.merged, useChat, ...creationAiNow({ brain, pickedClaude, pickedSakura }) })')
+    expect(src).not.toContain('applyCreationAi({ root: result.root, merged: result.merged, useChat, brain, claudeModelId, sakuraModelId })')
+    expect(src).toContain('useCreationAi(apiKey)')
     expect(call).toBeGreaterThan(0)
     expect(call).toBeLessThan(src.indexOf('onCreated(result.root, openRelPath)'))
     expect(call).toBeLessThan(src.indexOf('stashNewProjectRequest(result.root, prompt)'))
     expect(call).toBeLessThan(src.indexOf("new CustomEvent('sakura-new-project-request'"))
+  })
+
+  it('★★★ runCreate の依存に pickedClaude・pickedSakura が入っている', () => {
+    expect(src).toContain('onCreated, kind, siteType, brain, claudeKey, pickedClaude, pickedSakura])')
   })
 
   it('★★★ 保存できなかった（useChat のとき）は、onCreated にも依頼にも進まない', () => {
@@ -39,6 +45,48 @@ describe('NewProjectModal: 作成で選んだ AI とモデルは、作ったプ�
     for (const bad of ['setClaudeMode(', 'setClaudeModel(', 'setDefaultModel(', 'rememberProjectAi(', 'forgetProjectAi(', 'sakura_claude_mode', 'sakura_model_ide', 'sakura_claude_model', 'credentials-changed']) {
       expect(src, bad).not.toContain(bad)
     }
+  })
+})
+
+describe('新規作成の AI の欄: 触らなければ覚えない（P-198）', () => {
+  const hook = readCode('src/renderer/hooks/useCreationAi.ts')
+  const forbidden = ['sakura_newproject_model_', 'pickSavedModel(', 'getClaudeModel(', 'getDefaultModel(', 'localStorage.setItem(NEWPROJECT_MODEL', 'forgetProjectModel(', 'setClaudeMode(', 'setClaudeModel(', 'setDefaultModel(', 'sakura_claude_mode', 'sakura_model_ide', 'sakura_claude_model', 'rememberProjectAi(', 'forgetProjectAi(', 'credentials-changed']
+  const files = ['src/renderer/components/NewProjectModal.tsx', 'src/renderer/hooks/useCreationAi.ts', 'src/renderer/components/CreationAiField.tsx']
+  it('★★★ 3つのソース（あれば）に、前回のモデルの鍵・旧い関数・設定の既定を書く口が無い', () => {
+    for (const f of files) {
+      if (!fs.existsSync(path.join(__dirname, '..', f))) continue
+      const code = readCode(f)
+      for (const bad of forbidden) expect(code, `${f}: ${bad}`).not.toContain(bad)
+    }
+  })
+  it('★★★ フックは設定の変更の購読・creationAiNow・選んだ値の state を持つ', () => {
+    expect(hook).toContain('useSyncExternalStore(subscribeAiChoice, getAiChoiceVersion, getAiChoiceVersion)')
+    expect(hook).toContain('creationAiNow({ brain, pickedClaude, pickedSakura })')
+    expect(hook).toContain('const [pickedClaude, setPickedClaude] = useState<string | null>(null)')
+    expect(hook).toContain('const [pickedSakura, setPickedSakura] = useState<string | null>(null)')
+  })
+})
+
+describe('新規作成の AI の欄の切り出し（U3・振る舞いは変えない）', () => {
+  const modal = readCode('src/renderer/components/NewProjectModal.tsx')
+  const fieldSrc = readCode('src/renderer/components/CreationAiField.tsx')
+  it('★★★ NewProjectModal は <CreationAiField {...field} busy={busy} /> を出し、欄の中身は持たない', () => {
+    expect(modal).toContain("{kind !== 'blank' && field && <CreationAiField {...field} busy={busy} />}")
+    expect(modal).not.toContain('<ModelSelect')
+    expect(modal).not.toContain('このあとチャットで作業するAI</label>')
+  })
+  it('★★★ CreationAiField は ModelSelect に field の一覧・値・onChange と defaultId を渡す', () => {
+    expect(fieldSrc).toContain('models={field.models}')
+    expect(fieldSrc).toContain('value={field.value}')
+    expect(fieldSrc).toContain('onChange={field.onChange}')
+    expect(fieldSrc).toContain("defaultId={brain === 'claude' ? undefined : DEFAULT_MODEL}")
+    expect(fieldSrc).toContain("field.chooseBrain('sakura')")
+    expect(fieldSrc).toContain("field.chooseBrain('claude')")
+  })
+  it('★★★ 行数: NewProjectModal は 1,200 行未満、新しい節は 400 行以下', () => {
+    expect(lineCount('src/renderer/components/NewProjectModal.tsx')).toBeLessThan(1200)
+    expect(lineCount('src/renderer/components/CreationAiField.tsx')).toBeLessThanOrEqual(400)
+    expect(lineCount('src/renderer/hooks/useCreationAi.ts')).toBeLessThanOrEqual(400)
   })
 })
 
@@ -81,12 +129,19 @@ describe('古い言い方が残っていない（コメント・文書）', () =
     expect(t).not.toContain('初めて送るときは、これまでどおり Claude の利用の確認が出ます')
     expect(t).toContain('Claude の利用の確認がまだのときは、送る前に出ます。確認はすべてのプロジェクトで共通です')
   })
-  it('README: モデルの保存は新規作成で選んだものも含む', () => {
-    const t = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf-8')
-    expect(t).not.toMatch(/(^|[^や])チャット欄の上で選んだモデルは、そのプロジェクトで覚えます/)
-    const line = t.split('\n').find(l => l.startsWith('- **モデルの保存** — ')) ?? ''
-    expect(line).toMatch(/新規作成やチャット欄の上で選んだモデルは、プロジェクトごとに保存/)
-    expect(line).toMatch(/選んでいないプロジェクトは、設定（⌘ ,）の既定/)
+  it('README とガイド: モデルの保存は、チャット欄の上で選んだものと新規作成で変えたもの', () => {
+    const readme = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf-8')
+    const guide = fs.readFileSync(path.join(__dirname, '..', 'docs', 'usage-guide.html'), 'utf-8')
+    expect(readme).not.toMatch(/(^|[^や])チャット欄の上で選んだモデルは、そのプロジェクトで覚えます/)
+    const lines = [
+      readme.split('\n').find(l => l.startsWith('- **モデルの保存** — ')) ?? '',
+      (guide.split('\n').find(l => l.includes('<li><b>モデルの保存</b>')) ?? '').replace(/<[^>]*>/g, ''),
+    ]
+    for (const line of lines) {
+      expect(line).toMatch(/チャット欄の上で選んだモデルと、新規作成で変えたモデルは、プロジェクトごとに保存/)
+      expect(line).toMatch(/選んでいないプロジェクトは、設定（⌘ ,）の既定/)
+      expect(line).not.toMatch(/新規作成やチャット欄の上で選んだモデルは/)
+    }
   })
 })
 
@@ -164,7 +219,7 @@ describe('StatusBar へ開いているプロジェクトを渡す', () => {
 })
 
 describe('切り出したファイルは 400 行以下', () => {
-  for (const f of ['src/renderer/hooks/useProjectAiChoice.ts', 'src/renderer/components/ChatKeyMissing.tsx', 'src/renderer/projectAi.ts']) {
+  for (const f of ['src/renderer/hooks/useProjectAiChoice.ts', 'src/renderer/components/ChatKeyMissing.tsx', 'src/renderer/projectAi.ts', 'src/renderer/claudeOpus5Clear.ts']) {
     it(f, () => { expect(lineCount(f)).toBeLessThanOrEqual(400) })
   }
 })
@@ -175,5 +230,16 @@ describe('設定: Claude の既定のモデルの欄は、設定の既定の書�
     expect(src).toContain('{hasClaudeKey && (')
     expect(src).toContain('onChange={e => setClaudeModel(e.target.value)}')
     expect(src).toContain('value={getClaudeModel(claudeModels)}')
+  })
+})
+
+describe('Koto が書いた Opus 5 を1回だけ外す（U4・Q-A=1）', () => {
+  const main = readCode('src/renderer/main.tsx')
+  it('★★★ main.tsx は clearSilentOpus5Once({ projects: true }) を1回だけ、描画より前に呼ぶ', () => {
+    const call = 'clearSilentOpus5Once({ projects: true })'
+    expect(main.split(call).length - 1).toBe(1)
+    expect(main.match(/^clearSilentOpus5Once\(\{ projects: true \}\)$/gm)?.length).toBe(1)
+    expect(main.indexOf(call)).toBeGreaterThan(0)
+    expect(main.indexOf(call)).toBeLessThan(main.indexOf('ReactDOM.createRoot('))
   })
 })

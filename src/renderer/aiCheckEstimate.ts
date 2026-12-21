@@ -3,6 +3,10 @@
 // 見積りは、計画（読むだけ・通信なし）と利用量の確かめの戻りから作る。
 // 画面に出す文と、【AIに確認してもらう】を出すかの判断は、ここの estimateViewOf の1か所を通る。
 
+/** 【AIに確認してもらう】のボタンの文字（🛡 の節の見積りの枠が使う）。 */
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const AI_CHECK_BUTTON_LABEL = 'AIに確認してもらう'
+
 /** 送る口が返す文と同じもの（定数を1つにして、見積りの枠と送る口の両方が読む）。 */
 export const NOTHING_TO_CHECK_REPORT = 'チェックするコードファイルがありません。'
 export const OVER_LIMIT_REPORT = 'AI利用上限に達したため、確認を省略しました。'

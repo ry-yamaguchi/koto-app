@@ -198,7 +198,7 @@ describe('projectAi', () => {
       env.store.set('koto_project_ai:/ws/x', JSON.stringify({ v: 1, brain: 'claude', claudeModel: 'c' }))
       for (const k of KEYS) env.store.set(k, 'v-' + k)
     }
-    const base = { root: '/ws/x', merged: false, useChat: false, brain: null, claudeModelId: 'c9', sakuraModelId: 'm9' } as const
+    const base = { root: '/ws/x', merged: false, useChat: false, brain: null, claudeModelId: 'c9', sakuraModelId: 'm9', claudeDefault: 'c-def', sakuraDefault: 's-def' } as const
     const defaultsSame = () => KEYS.every(k => env.store.get(k) === 'v-' + k)
     const touched = () => new Set(env.setKeys)
 
@@ -251,6 +251,107 @@ describe('projectAi', () => {
     })
   })
 
+  describe('新規作成: 触らなければ設定の既定に従う（T5c）', () => {
+    const KEY = 'koto_project_ai:/ws/x'
+    const IDS = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+    const keys = { hasClaudeKey: true, hasEngineKey: true }
+    const b = { root: '/ws/x', merged: false, useChat: true, claudeDefault: 'claude-opus-5-5', sakuraDefault: 's-def', sakuraModelId: 's-def' }
+    it('新しいフォルダ・Claude・触らない → モデルを書かず、設定を替えるとそれに従う', () => {
+      expect(pa.applyCreationAi({ ...b, brain: 'claude', claudeModelId: 'claude-opus-5-5' })).toBe(true)
+      expect(pa.readProjectAi('/ws/x')).toEqual({ brain: 'claude' })
+      env.store.set('sakura_claude_model', 'claude-sonnet-5-5')
+      expect(pa.currentAiChoice('/ws/x', keys, { claudeModelIds: IDS }).claudeModel).toBe('claude-sonnet-5-5')
+    })
+    it('新しいフォルダ・Claude・変えた → 書く。設定を替えても変わらない', () => {
+      expect(pa.applyCreationAi({ ...b, brain: 'claude', claudeModelId: 'claude-haiku-5-5' })).toBe(true)
+      expect(pa.readProjectAi('/ws/x')).toEqual({ brain: 'claude', claudeModel: 'claude-haiku-5-5' })
+      env.store.set('sakura_claude_model', 'claude-sonnet-5-5')
+      expect(pa.currentAiChoice('/ws/x', keys, { claudeModelIds: IDS }).claudeModel).toBe('claude-haiku-5-5')
+    })
+    it('さくら: 触らない／変えた', () => {
+      expect(pa.applyCreationAi({ ...b, brain: 'sakura', claudeModelId: 'claude-opus-5-5' })).toBe(true)
+      expect(pa.readProjectAi('/ws/x')).toEqual({ brain: 'sakura' })
+      expect(pa.applyCreationAi({ ...b, brain: 'sakura', claudeModelId: 'claude-opus-5-5', sakuraModelId: 'm-other' })).toBe(true)
+      expect(pa.readProjectAi('/ws/x')).toEqual({ brain: 'sakura', sakuraModel: 'm-other' })
+    })
+    it('さくらのモデル: 触らないときは設定（sakura_model_ide）に従い、変えたときは記憶に従う', () => {
+      const SIDS = ['s-def', 's-new', 'm-other']
+      env.store.set('sakura_model_ide', 's-def')
+      pa.applyCreationAi({ ...b, brain: 'sakura', claudeModelId: 'claude-opus-5-5' })
+      env.store.set('sakura_model_ide', 's-new')
+      expect(pa.currentAiChoice('/ws/x', keys, { sakuraModelIds: SIDS, claudeModelIds: IDS }).sakuraModel).toBe('s-new')
+      pa.applyCreationAi({ ...b, brain: 'sakura', claudeModelId: 'claude-opus-5-5', sakuraModelId: 'm-other' })
+      env.store.set('sakura_model_ide', 's-def')
+      expect(pa.currentAiChoice('/ws/x', keys, { sakuraModelIds: SIDS, claudeModelIds: IDS }).sakuraModel).toBe('m-other')
+    })
+    const prev = { v: 1, brain: 'claude', claudeModel: 'c', sakuraModel: 's0', instruction: 's1' }
+    it('merged・触らない（K11）: 選んだ側のモデルだけ外れ、もう一方と標準指示は残る', () => {
+      env.store.set(KEY, JSON.stringify(prev))
+      expect(pa.applyCreationAi({ ...b, merged: true, brain: 'claude', claudeModelId: 'claude-opus-5-5' })).toBe(true)
+      expect(pa.readProjectAi('/ws/x')).toEqual({ brain: 'claude', sakuraModel: 's0', instruction: 's1' })
+      expect(pa.currentAiChoice('/ws/x', keys, { claudeModelIds: IDS }).claudeModel).toBe('claude-opus-5-5')
+    })
+    it('merged・変えた: 書き換える', () => {
+      env.store.set(KEY, JSON.stringify(prev))
+      expect(pa.applyCreationAi({ ...b, merged: true, brain: 'claude', claudeModelId: 'claude-haiku-5-5' })).toBe(true)
+      expect(pa.readProjectAi('/ws/x')).toEqual({ brain: 'claude', claudeModel: 'claude-haiku-5-5', sakuraModel: 's0', instruction: 's1' })
+    })
+    it('merged・触らない・さくらを選ぶ: Claude のモデルは残る', () => {
+      env.store.set(KEY, JSON.stringify({ v: 1, brain: 'claude', claudeModel: 'c', sakuraModel: 's0' }))
+      expect(pa.applyCreationAi({ ...b, merged: true, brain: 'sakura', claudeModelId: 'claude-opus-5-5' })).toBe(true)
+      expect(pa.readProjectAi('/ws/x')).toEqual({ brain: 'sakura', claudeModel: 'c' })
+    })
+    it('書けたふりをする保存で、merged・触らない・前の記憶にモデルあり → false（読み戻して残っている）', () => {
+      env.store.set(KEY, JSON.stringify(prev))
+      vi.stubGlobal('localStorage', {
+        getItem: (k: string) => (env.store.has(k) ? env.store.get(k)! : null),
+        setItem: () => {}, removeItem: () => {},
+      })
+      expect(pa.applyCreationAi({ ...b, merged: true, brain: 'claude', claudeModelId: 'claude-opus-5-5' })).toBe(false)
+    })
+    it('設定の既定と、新規作成の前回値の鍵には書かない', () => {
+      env.store.set('sakura_claude_model', 'v')
+      pa.applyCreationAi({ ...b, brain: 'claude', claudeModelId: 'claude-haiku-5-5' })
+      pa.applyCreationAi({ ...b, brain: 'sakura', claudeModelId: 'x', sakuraModelId: 'm-other' })
+      expect(env.store.get('sakura_claude_model')).toBe('v')
+      expect(new Set(env.setKeys)).toEqual(new Set([KEY]))
+      expect(env.store.has('sakura_newproject_model_claude')).toBe(false)
+      expect(env.store.has('sakura_newproject_model_sakura')).toBe(false)
+    })
+  })
+
+  describe('creationAiNow（T6）', () => {
+    const cache = (ids: string[]) => env.store.set('sakura_claude_models_cache', JSON.stringify(ids.map(id => ({ id, label: id }))))
+    const CL = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5']
+    it('設定なし → 既定も欄も opus-5-5（先頭の Fable ではない）', () => {
+      cache(CL)
+      const r = pa.creationAiNow({ brain: 'claude', pickedClaude: null, pickedSakura: null })
+      expect(r.claudeDefault).toBe('claude-opus-5-5')
+      expect(r.claudeModelId).toBe('claude-opus-5-5')
+    })
+    it('設定 sonnet → 既定は sonnet', () => {
+      cache(CL)
+      env.store.set('sakura_claude_model', 'claude-sonnet-5-5')
+      expect(pa.creationAiNow({ brain: 'claude', pickedClaude: null, pickedSakura: null }).claudeDefault).toBe('claude-sonnet-5-5')
+    })
+    it('設定が一覧に無い → opus-5-5', () => {
+      cache(CL)
+      env.store.set('sakura_claude_model', 'claude-gone')
+      expect(pa.creationAiNow({ brain: 'claude', pickedClaude: null, pickedSakura: null }).claudeDefault).toBe('claude-opus-5-5')
+    })
+    it('選んだものは欄に出る・一覧に無ければ既定', () => {
+      cache([...CL, 'claude-haiku-5-5'])
+      expect(pa.creationAiNow({ brain: 'claude', pickedClaude: 'claude-haiku-5-5', pickedSakura: null }).claudeModelId).toBe('claude-haiku-5-5')
+      expect(pa.creationAiNow({ brain: 'claude', pickedClaude: 'claude-gone', pickedSakura: null }).claudeModelId).toBe('claude-opus-5-5')
+    })
+    it('さくら', () => {
+      env.store.set('sakura_model_ide', 'm2')
+      env.store.set('sakura_models_cache', JSON.stringify(['m1', 'm2']))
+      expect(pa.creationAiNow({ brain: 'sakura', pickedClaude: null, pickedSakura: null }).sakuraDefault).toBe('m2')
+      expect(pa.creationAiNow({ brain: 'sakura', pickedClaude: null, pickedSakura: 'm1' }).sakuraModelId).toBe('m1')
+    })
+  })
+
   describe('知らせ', () => {
     function counted(act: () => void): { versionDelta: number; calls: number } {
       const v0 = sig.getAiChoiceVersion()
@@ -262,6 +363,7 @@ describe('projectAi', () => {
     }
     it.each([
       ['rememberProjectAi', () => pa.rememberProjectAi('/p', { brain: 'claude' })],
+      ['applyCreationAi', () => { pa.applyCreationAi({ root: '/p', merged: false, useChat: true, brain: 'claude', claudeModelId: 'c', sakuraModelId: 's', claudeDefault: 'c0', sakuraDefault: 's0' }) }],
       ['forgetProjectModel', () => { pa.rememberProjectModel('/p', 'claude', 'c'); pa.forgetProjectModel('/p', 'claude') }],
       ['forgetProjectAi', () => { pa.rememberProjectBrain('/p', 'claude'); pa.forgetProjectAi('/p') }],
       ['setClaudeMode', () => cm.setClaudeMode(false)],
@@ -288,12 +390,6 @@ describe('projectAi', () => {
       cm.setClaudeMode(true)
       expect(env.dispatchEvent).toHaveBeenCalledTimes(1)
     })
-  })
-
-  it('creationProjectAi: claude・sakura・null の3通り', () => {
-    expect(agent.creationProjectAi({ brain: 'claude', claudeModelId: 'c1', sakuraModelId: 's1' })).toEqual({ brain: 'claude', claudeModel: 'c1' })
-    expect(agent.creationProjectAi({ brain: 'sakura', claudeModelId: 'c1', sakuraModelId: 's1' })).toEqual({ brain: 'sakura', sakuraModel: 's1' })
-    expect(agent.creationProjectAi({ brain: null, claudeModelId: 'c1', sakuraModelId: 's1' })).toBeNull()
   })
 
   describe('syncStoredClaudeDefaultWithOffered', () => {

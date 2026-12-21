@@ -8,6 +8,7 @@ import CopyButton from './CopyButton'
 import { OPEN_BUTTON_CLASS } from '../ui/openButton'
 import { formatPublishedAt } from '../publishStatus'
 import type { PublishedEntry } from '../publishedIndex'
+import { webHrefOf } from '../../shared/webUrl'
 
 export default function PublishedListRow({ entry: e, teardownButton, below, rowBusy, forgetTitle, onOpenProject, onForget }: {
   entry: PublishedEntry
@@ -40,7 +41,7 @@ export default function PublishedListRow({ entry: e, teardownButton, below, rowB
       )}
       {/* 3段目: 開く系は左、🗑・一覧から削除は右端へ寄せる（幅が足りなければ折り返す） */}
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        {e.url && <a href={e.url} className={OPEN_BUTTON_CLASS} title={e.url}>サイトを開く ↗</a>}
+        {e.url && webHrefOf(e.url) && <a href={webHrefOf(e.url)} className={OPEN_BUTTON_CLASS} title={e.url}>サイトを開く ↗</a>}
         <button onClick={() => onOpenProject(e.dir)} className={OPEN_BUTTON_CLASS} title={e.dir}>プロジェクトを開く</button>
         <span className="flex-1" />
         {teardownButton}

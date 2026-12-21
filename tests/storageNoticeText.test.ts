@@ -202,7 +202,8 @@ describe('画面への配線', () => {
     // メモリだけに持っている場所も一緒に渡す（2026-10-01）。ファイルの場所だけの呼び方に戻っていないこと
     expect(src).toContain('askAiRewritePlan(files, layer, memoryFiles)')
     expect(src).not.toContain('const plan = askAiRewritePlan(files, layer)')
-    expect(src).toContain("detail: { text: plan.text }")
+    expect(src.split('detail: { text: plan.text, dir: projectDir }').length - 1).toBe(2)
+    expect(src).not.toContain('detail: { text: plan.text }')
     // 直す前は、場所を持たない固定の文面だった
     expect(src).not.toContain('const ASK_AI_TEXT =')
     expect(src).not.toContain('text: ASK_AI_TEXT')

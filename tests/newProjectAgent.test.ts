@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { defaultCreationBrain, pickSavedModel, creationProjectAi } from '../src/renderer/newProjectAgent'
+import { defaultCreationBrain, creationModelShown, creationProjectAi } from '../src/renderer/newProjectAgent'
 
 describe('defaultCreationBrain — 新規プロジェクト作成の「担当AI」既定選択', () => {
   it('両方のキーあり・Claude頭脳モードon・保存無し → claude', () => {
@@ -40,36 +40,34 @@ describe('defaultCreationBrain — 新規プロジェクト作成の「担当AI�
   })
 })
 
-describe('pickSavedModel — モデル選択の保存値とフォールバック', () => {
-  it('保存値が一覧にあればそれを使う', () => {
-    expect(pickSavedModel('b', ['a', 'b', 'c'], 'a')).toBe('b')
+describe('creationModelShown — 新規作成のモデルの欄に出す値', () => {
+  it('選んだものが一覧にあればそれ', () => {
+    expect(creationModelShown('b', ['a', 'b'], 'a')).toBe('b')
   })
-
-  it('保存値が無い（null）ときは既定（fallback）を使う', () => {
-    expect(pickSavedModel(null, ['a', 'b', 'c'], 'a')).toBe('a')
+  it('選んでいなければ既定', () => {
+    expect(creationModelShown(null, ['a', 'b'], 'a')).toBe('a')
   })
-
-  it('保存値が一覧に無い（提供終了）ときは既定へフォールバックする', () => {
-    expect(pickSavedModel('deprecated-model', ['a', 'b', 'c'], 'a')).toBe('a')
+  it('選んだものが一覧に無ければ既定', () => {
+    expect(creationModelShown('gone', ['a', 'b'], 'a')).toBe('a')
   })
-
-  it('既定（fallback）も一覧に無いときは一覧の先頭を使う', () => {
-    expect(pickSavedModel('deprecated-model', ['a', 'b', 'c'], 'also-gone')).toBe('a')
-  })
-
-  it('一覧が空のときは既定（fallback）をそのまま返す', () => {
-    expect(pickSavedModel('b', [], 'a')).toBe('a')
-    expect(pickSavedModel(null, [], 'a')).toBe('a')
+  it('一覧が空（未取得）なら選んだもの、無ければ既定', () => {
+    expect(creationModelShown('b', [], 'a')).toBe('b')
+    expect(creationModelShown(null, [], 'a')).toBe('a')
   })
 })
 
-describe('creationProjectAi — 新規作成で選んだ AI とモデルを、作ったプロジェクトの記憶の形にする', () => {
-  it('claude なら { brain, claudeModel }、sakura なら { brain, sakuraModel }（選ばなかった側のモデルは入れない）', () => {
-    expect(creationProjectAi({ brain: 'claude', claudeModelId: 'c1', sakuraModelId: 's1' })).toEqual({ brain: 'claude', claudeModel: 'c1' })
-    expect(creationProjectAi({ brain: 'sakura', claudeModelId: 'c1', sakuraModelId: 's1' })).toEqual({ brain: 'sakura', sakuraModel: 's1' })
+describe('creationProjectAi — 新規作成の記憶の形（モデルは既定と違うときだけ）', () => {
+  const o = { claudeModelId: 'c-def', claudeDefault: 'c-def', sakuraModelId: 's1', sakuraDefault: 's-def' }
+  it('Claude: 欄が既定と同じならモデルを入れない・違えば入れる（さくらのモデルは入れない）', () => {
+    expect(creationProjectAi({ ...o, brain: 'claude' })).toEqual({ brain: 'claude' })
+    expect(creationProjectAi({ ...o, brain: 'claude', claudeModelId: 'c-other' })).toEqual({ brain: 'claude', claudeModel: 'c-other' })
   })
-
-  it('AI を選べない（null）ときは記憶を作らない', () => {
-    expect(creationProjectAi({ brain: null, claudeModelId: 'c1', sakuraModelId: 's1' })).toBeNull()
+  it('さくら: 同じ規則（Claude のモデルは入れない）', () => {
+    expect(creationProjectAi({ ...o, brain: 'sakura', sakuraModelId: 's-def' })).toEqual({ brain: 'sakura' })
+    expect(creationProjectAi({ ...o, brain: 'sakura' })).toEqual({ brain: 'sakura', sakuraModel: 's1' })
+  })
+  it('モデルが空なら AI だけ・AI を選べない（null）ときは記憶を作らない', () => {
+    expect(creationProjectAi({ ...o, brain: 'claude', claudeModelId: '' })).toEqual({ brain: 'claude' })
+    expect(creationProjectAi({ ...o, brain: null })).toBeNull()
   })
 })

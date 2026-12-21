@@ -28,6 +28,7 @@
 
 import { PUBLISH_DIR } from './publishRoot'
 import { DATA_LAYER_LOCAL_DIR } from './objectStorage'
+import { SERVER_EDIT_DIR } from './serverEdit'
 
 /**
  * Koto が自分のためにプロジェクト内へ作るフォルダ。**公開物・配布物へ絶対に含めない。**
@@ -63,6 +64,11 @@ import { DATA_LAYER_LOCAL_DIR } from './objectStorage'
  * `shared/objectStorage.ts` の `DATA_LAYER_LOCAL_DIR`（文字列を2か所に書かない・掟10）。
  */
 export const KOTO_INTERNAL_DIRS = ['.sakuraide', '.sakuraide-backup', '.sakura-cloud', DATA_LAYER_LOCAL_DIR] as const
+
+/** Koto が作る作業用のフォルダ。公開・GitHub保存・.dockerignore・.gitignore から外す。AI の書き込み・ゴミ箱は止めない（KOTO_INTERNAL_DIRS に入れない理由。🗄 サーバーで取得した写しを、AI と利用者が直す・捨てるため） */
+export const KOTO_WORK_DIRS = [SERVER_EDIT_DIR] as const
+/** 除外する Koto のフォルダの唯一の一覧。除外の5つの関数はこれだけを使う（関数ごとに足すと穴が空く。過去4回） */
+export const KOTO_EXCLUDED_DIRS = [...KOTO_INTERNAL_DIRS, ...KOTO_WORK_DIRS] as const
 
 /** Koto のメタ情報ファイル（公開設定などを持つ。公開物ではない）。 */
 export const KOTO_INTERNAL_FILES = ['.sakuraide.json'] as const
@@ -132,9 +138,11 @@ export function isSecretFile(name: string): boolean {
 }
 
 /** パスのどこかに credentials / secret を含む名前（フォルダ名でもよい）。 */
-const SECRET_NAME_HINT_RE = /credentials|secret/i
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const SECRET_NAME_HINT_RE = /credentials|secret/i
 /** サービスアカウントの鍵（service-account.json・serviceAccountKey.json・firebase-service-account.json など）。 */
-const SERVICE_ACCOUNT_KEY_RE = /service[-_]?account[^/]*\.json$/i
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const SERVICE_ACCOUNT_KEY_RE = /service[-_]?account[^/]*\.json$/i
 
 /**
  * そのパスが「中身を見なくても、名前だけで秘密が入っていそうだ」と分かるものか。
@@ -154,7 +162,8 @@ export function looksSecretByName(relPath: string): boolean {
  * `looksSecretByName` に当たり、かつ**公開から外していない**名前か（`isSecretFile` に当たらないもの）。
  * `credentials.json`・`service-account.json` のように、名前では疑わしいのに公開物に入るもの。
  * 公開前セキュリティチェックが、AIの答えに関わらず「要確認」にする対象を決める唯一の定義。
- * `.env`・`*.pem` などは、どの公開先でも除外されて公開されないので含めない
+ * `.env`・`*.pem` などは、どの公開先でも、下の階層のものも除外されて公開されないので含めない
+ * （Docker〔エキスパート〕は `dockerignoreLines` の、先頭に `**` と `/` を付けた行で）
  * （含めると、`.env` のある普通のプロジェクトがいつも「要確認」になる。止めすぎも害）。
  */
 export function looksSecretButPublished(relPath: string): boolean {
@@ -172,7 +181,7 @@ export function publishExcludedDirNames(extra: readonly string[] = []): Set<stri
 }
 
 export function excludedDirNames(extra: readonly string[] = []): Set<string> {
-  return new Set<string>([...HEAVY_DIRS, ...KOTO_INTERNAL_DIRS, ...extra])
+  return new Set<string>([...HEAVY_DIRS, ...KOTO_EXCLUDED_DIRS, ...extra])
 }
 
 /**
@@ -247,12 +256,13 @@ export function isPublishedTop(name: string, isDir: boolean, hasPublishDir: bool
 }
 
 /**
- * 秘密ファイルを rsync / zip の「名前パターン」で表したもの。
- * どちらもワイルドカードは `*` なので、SECRET_FILE_PATTERNS と同じ範囲を
- * この2つの形式で書き下す（正規表現をそのまま渡せないため）。
+ * 秘密ファイルを rsync / zip の「名前パターン」で表したもの。`.dockerignore` も（`dockerignoreLines` が先頭に `**` と `/` を付けて）。
+ * どれもワイルドカードは `*` なので、SECRET_FILE_PATTERNS と同じ範囲を
+ * これらの形式で書き下す（正規表現をそのまま渡せないため）。
  * **SECRET_FILE_PATTERNS を増やしたらここも必ず足すこと**（tests/publishExclude.test.ts で対応を固定している）。
  */
-const SECRET_GLOBS = [
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const SECRET_GLOBS = [
   '.env', '.env.*',
   'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519',
   '*.pem', '*.p12', '*.pfx',
@@ -262,7 +272,7 @@ const SECRET_GLOBS = [
 /** rsync の `--exclude='x'` を並べた文字列（先頭に空白1つ付く）。extra は呼び出し側固有の追加分。 */
 export function rsyncExcludeArgs(extra: readonly string[] = []): string {
   // レンタルサーバは `~/www/` へそのまま置く＝**静的に配信される**ので、ビルド設定も外す。
-  const names = [...HEAVY_DIRS, ...KOTO_INTERNAL_DIRS, ...PUBLISH_ONLY_DIRS, ...KOTO_INTERNAL_FILES, ...NOISE_FILES, ...BUILD_CONFIG_FILES, ...SECRET_GLOBS, ...extra]
+  const names = [...HEAVY_DIRS, ...KOTO_EXCLUDED_DIRS, ...PUBLISH_ONLY_DIRS, ...KOTO_INTERNAL_FILES, ...NOISE_FILES, ...BUILD_CONFIG_FILES, ...SECRET_GLOBS, ...extra]
   return names.map(n => ` --exclude='${n}'`).join('')
 }
 
@@ -270,7 +280,7 @@ export function rsyncExcludeArgs(extra: readonly string[] = []): string {
 export function zipExcludePatterns(extra: readonly string[] = []): string[] {
   return [
     ...HEAVY_DIRS.map(d => `${d}/*`),
-    ...KOTO_INTERNAL_DIRS.map(d => `${d}/*`),
+    ...KOTO_EXCLUDED_DIRS.map(d => `${d}/*`),
     ...PUBLISH_ONLY_DIRS.map(d => `${d}/*`),
     ...NOISE_FILES,
     ...KOTO_INTERNAL_FILES,
@@ -292,15 +302,21 @@ export function zipExcludePatterns(extra: readonly string[] = []): string[] {
  * この経路で除外を効かせる方法は `.dockerignore` **しか無い**。
  *
  * ビルド設定（`BUILD_CONFIG_FILES`）は入れない——この経路では Dockerfile が入力そのもの。
+ *
+ * 秘密ファイルは、下の階層に当てる行も書く（本体の行コメントを参照）。`.dockerignore` の `.env` はコンテキストの直下だけに当たり、
+ * 下の階層には `**` が要る（Docker の公式文書 https://docs.docker.com/build/concepts/context/ の
+ * .dockerignore の節。2026-12-07 確かめた）。
  */
 export function dockerignoreLines(): string[] {
   return [
     ...HEAVY_DIRS,
-    ...KOTO_INTERNAL_DIRS,
+    ...KOTO_EXCLUDED_DIRS,
     ...PUBLISH_ONLY_DIRS,
     ...KOTO_INTERNAL_FILES,
     ...NOISE_FILES,
     ...SECRET_GLOBS,
+    // 下の階層にも当てる（.dockerignore の .env は直下だけ。**/.env は任意の深さ）
+    ...SECRET_GLOBS.map(g => `**/${g}`),
   ]
 }
 
@@ -334,5 +350,5 @@ export function missingDockerignoreLines(content: string): string[] {
  * 「Koto で保存すると入るのに、自分で push すると入らない」という食い違いになる。
  */
 export function kotoIgnoreLines(): string[] {
-  return KOTO_INTERNAL_DIRS.map(d => `${d}/`)
+  return KOTO_EXCLUDED_DIRS.map(d => `${d}/`)
 }

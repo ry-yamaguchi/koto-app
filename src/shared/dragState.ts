@@ -60,3 +60,12 @@ export function leftReceiver(relatedTarget: unknown, contains: boolean): boolean
 export function endsDrag(type: string): boolean {
   return type === 'drop' || type === 'dragend' || type === 'mousemove' || type === 'blur'
 }
+
+/**
+ * ウィンドウの見張りが、受け口の外のドラッグを止めるか（純関数・P-230）。
+ * ファイルのドラッグで、まだどの受け口も受けていない（defaultPrevented でない）ときだけ止める。
+ * 文字・リンクのドラッグ（入力欄の中で選んだ文字を動かすなど）は止めない。
+ */
+export function windowDropAction(types: readonly string[] | null | undefined, defaultPrevented: boolean): 'block' | 'leave' {
+  return isFileDrag(types) && !defaultPrevented ? 'block' : 'leave'
+}

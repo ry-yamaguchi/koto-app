@@ -108,7 +108,7 @@ describe('📚 資料（rag）の IPC: 失敗は日本語の文＋詳細', () =>
     expect(splitFailureDetail(read.error ?? '').detail).not.toBe('')
     const write = await call('rag:update', 'id1', { name: 'n' })
     expect(splitFailureDetail(write.error ?? '').text).toContain('済んだか確認できていません')
-    expect(splitFailureDetail(write.error ?? '').text).toContain('📚 資料の一覧')
+    expect(splitFailureDetail(write.error ?? '').text).toContain('📚 資料の「登録済みの資料」')
     expect(splitFailureDetail(write.error ?? '').detail).not.toBe('')
   })
 

@@ -746,7 +746,7 @@ describe('T-5d: 会話の読み込み済みの印（convLoadedDir）は、読み
   it('★★★ 切り替えで印を消す: client を捨てる行の隣で null にし、読み込みより前（切り替えた直後に古い印が残らない）', () => {
     expect(at('clientRef.current = null')).toBeGreaterThan(-1)
     expect(at('setConvLoadedDir(null)')).toBeGreaterThan(at('clientRef.current = null'))
-    expect(at('setConvLoadedDir(null)')).toBeLessThan(at('if (!projectDir) { setMessages([]); return }'))
+    expect(at('setConvLoadedDir(null)')).toBeLessThan(at('setMessages([])\n    if (!projectDir) return'))
     expect(at('setConvLoadedDir(null)')).toBeLessThan(at('loadConversationChecked(projectDir)'))
   })
 
@@ -775,8 +775,9 @@ describe('T-5d: 会話の読み込み済みの印（convLoadedDir）は、読み
 describe('T-5d: プロジェクトを開く入口6つは、すべて projectDir を変えて同じ effect に届く', () => {
   const app = readCode('src/renderer/App.tsx')
 
-  it('★ App.tsx で currentDir を変える入口は6つ（setCurrentDir を直に呼ぶ3か所＋changeDir〔未保存の確かめを通る口。setCurrentDir の呼び出し1か所〕を通る3か所）', () => {
-    expect(countOf(app, 'setCurrentDir(')).toBe(4)
+  it('★ App.tsx で currentDir を変える入口は6つ（setCurrentDir を直に呼ぶ3か所＋changeDir〔未保存の確かめを通る口。setCurrentDir を渡す1か所〕を通る3か所）', () => {
+    expect(countOf(app, 'setCurrentDir(')).toBe(3)
+    expect(countOf(app, 'setDir: setCurrentDir')).toBe(1)
     expect(countOf(app, 'onSetDir={changeDir}')).toBe(1)
     expect(countOf(app, 'void changeDir(dir)')).toBe(1)
     expect(countOf(app, 'await changeDir(root)')).toBe(1)

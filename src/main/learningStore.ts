@@ -15,6 +15,7 @@
 import { app } from 'electron'
 import * as fs from 'fs'
 import * as path from 'path'
+import { atomicWriteFileSync } from './atomicWriteFs'
 import { sanitizeStore, type LearnStore } from '../shared/modelLearning'
 
 export type LearningKind = 'tool' | 'vision'
@@ -100,10 +101,8 @@ function storeFor(kind: LearningKind): LearnStore {
 function saveNow(): void {
   const file = learningFilePath()
   try {
-    fs.mkdirSync(path.dirname(file), { recursive: true })
-    const tmp = `${file}.tmp`
-    fs.writeFileSync(tmp, JSON.stringify({ v: 1, toolSupport: toolStore, visionSupport: visionStore }), 'utf-8')
-    fs.renameSync(tmp, file) // クラッシュ時の破損防止（chatStore/file.ts の atomicWriteFileSync と同じ作法）
+    // クラッシュ時の破損防止（.tmp へ書いて rename する atomicWriteFileSync）
+    atomicWriteFileSync(file, JSON.stringify({ v: 1, toolSupport: toolStore, visionSupport: visionStore }))
   } catch {
     // 保存できなくても致命的ではない（次回また学習し直すだけ・旧localStorage実装のコメントを踏襲）
   }

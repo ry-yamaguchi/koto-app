@@ -6,29 +6,12 @@
 // 道具の入力のパスを realpath で解き（外を指すリンクも外になる）、プロジェクトのフォルダの中かを見る。
 // どちらかが外なら断る（利用者には聞かない）。
 
-import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
+import { realpathLoose } from '../realpathLoose'
 
 /** 読み取りの道具の名前（SDK 内蔵）。 */
 export const CONFINED_READ_TOOLS: ReadonlySet<string> = new Set(['Read', 'Glob', 'Grep'])
-
-/** 存在する一番近い祖先を realpath で解き、残りを足す（まだ無いパスでも、途中のリンクを解いた絶対パスを返す）。 */
-function realpathLoose(abs: string): string {
-  let current = abs
-  const rest: string[] = []
-  for (;;) {
-    try {
-      const real = fs.realpathSync(current)
-      return rest.length > 0 ? path.join(real, ...rest.reverse()) : real
-    } catch {
-      const parent = path.dirname(current)
-      if (parent === current) return abs
-      rest.push(path.basename(current))
-      current = parent
-    }
-  }
-}
 
 function expandHome(p: string): string {
   return p === '~' || p.startsWith('~/') ? path.join(os.homedir(), p.slice(1)) : p

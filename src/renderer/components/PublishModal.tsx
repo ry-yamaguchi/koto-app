@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { getTargetProfile, isAutoPublishTarget } from '../targetProfiles'
 import StorageNotice from './StorageNotice'
 import Modal from '../ui/Modal'
+import { webHrefOf } from '../../shared/webUrl'
 import { canForgetRow, PUBLISH_TARGET_CONSOLE, PUBLISH_TARGET_LABEL, buildPublishStatusRows, isStale, formatPublishedAt, parseApprunLegacy, judgePendingPublish, pendingPublishMessage, latestPublishedTarget, isKnownPublishTarget, type PendingPublish, type PublishTargetKind } from '../publishStatus'
 import { mergeProjectMetaThenLoad, forgetPublishTargetThenLoad, dismissInterruptedPublish, loadPublishSnapshot, rentalDestinationPatch, type PublishSnapshot } from '../projectMeta'
 import type { TermExecOutcome } from '../termExec'
@@ -32,6 +33,7 @@ import { appRunSharedCardNote, otherTargetPriceNote } from '../../shared/cloudCo
 import ErrorBand from './ErrorBand'
 import FailureLines from './FailureLines'
 import StatusIcon from './ui/StatusIcon'
+import FirstTimeGuide from '../ui/FirstTimeGuide'
 
 // 「🚀 公開」モーダル：
 // - .sakuraide.json の公開先・設定を読み、フォーム入力（次回から再入力不要）
@@ -525,9 +527,9 @@ export default function PublishModal({ projectDir, apiKey, onClose, onRun, onOpe
               return (
                 <div className="rounded-xl border border-sakura/40 bg-surface p-4 space-y-2">
                   {rentalDone ? (
-                    siteUrl?.startsWith('http') && (
+                    webHrefOf(siteUrl) && (
                       <a
-                        href={siteUrl}
+                        href={webHrefOf(siteUrl)}
                         className="inline-block sakura-gradient text-white rounded-lg px-4 py-2 text-sm font-semibold hover:opacity-90"
                       >🌐 公開したサイトを開く</a>
                     )
@@ -818,8 +820,8 @@ export function OpFinishedCard({ rec }: { rec: ProjectOpRecordShape }) {
       {warnings.map((w, i) => (
         <p key={i} className="text-xs text-ink leading-relaxed whitespace-pre-wrap select-text"><FailureLines text={warningLine(w)} /></p>
       ))}
-      {r?.url?.startsWith('http') && (
-        <a href={r.url} className="text-xs text-sakura hover:underline break-all">{r.url}</a>
+      {r?.url && webHrefOf(r.url) && (
+        <a href={webHrefOf(r.url)} className="text-xs text-sakura hover:underline break-all">{r.url}</a>
       )}
       {lines.length > 0 && (
         <details className="text-[11px] text-ink-muted">
@@ -891,7 +893,9 @@ function PublishStatusBox({ publish, latestChangeAt, apprunLegacy, onForget }: {
               {row.url && (
                 <>
                   {' '}
-                  <a href={row.url} className="text-sakura hover:underline break-all">{row.url}</a>
+                  {webHrefOf(row.url)
+                    ? <a href={webHrefOf(row.url)} className="text-sakura hover:underline break-all">{row.url}</a>
+                    : <span className="break-all select-text">{row.url}</span>}
                 </>
               )}
               {stale && (
@@ -932,20 +936,6 @@ function PublishStatusBox({ publish, latestChangeAt, apprunLegacy, onForget }: {
         })}
       </ul>
     </div>
-  )
-}
-
-// 折りたたみ式の「初めての準備」ガイド。初期状態は閉じている。
-function FirstTimeGuide({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <details className="rounded-xl border border-brand-yellow/70 bg-surface p-3">
-      <summary className="text-sm font-semibold text-ink cursor-pointer list-none flex items-center gap-1">
-        {title}
-      </summary>
-      <div className="text-xs text-ink-secondary leading-relaxed mt-2 space-y-2">
-        {children}
-      </div>
-    </details>
   )
 }
 

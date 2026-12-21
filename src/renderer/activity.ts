@@ -87,7 +87,7 @@ export function beginActivity(
 
 // ── 窓を閉じるときの警告（公開・作成・破棄の全部で、この1つの文だけを使う）──────────
 //
-// ■ いつ出るか（原本: src/main/main.ts の `mainWindow.on('close')`）
+// ■ いつ出るか（原本: src/main/closeGuard.ts の closeGuardDecision。入口は src/main/main.ts の `mainWindow.on('close')`）
 //   **Koto の窓を閉じようとしたとき**（✗・⌘W・⌘Q など）に、いま beginActivity が
 //   走っていれば出る。**公開ダイアログ（PublishModal）を閉じるとき（× や外側のクリック）には出ない**
 //   ——あれは画面の中の部品を外すだけで、main には何も伝わらない。
@@ -106,8 +106,8 @@ export function beginActivity(
 //     「中断された可能性」が出る（pending が残るため。judgePendingPublish）。
 //
 // ■ 確認ボタンの名前は「ウィンドウを閉じる（処理は続きます）」（2026-10-08 検分 H・実際の動きどおり）
-//   このダイアログで確認ボタンを押したときに main がするのは、`closeBlockingBusy = false; mainWindow.close()` ——
-//   **ウィンドウを閉じるだけ**で、アプリは終了しない（src/main/main.ts の close ハンドラ。macOS は window-all-closed で終了しない設計）。
+//   このダイアログで確認ボタンを押したときに main がするのは、そのウィンドウを閉じ直すことだけ ——
+//   **ウィンドウを閉じるだけ**で、アプリは終了しない（src/main/closeGuard.ts の処理中の確認。macOS は window-all-closed で終了しない設計）。
 //   ⌘Q・Dock の「終了」から来た場合も、`app.quit()` は最初のウィンドウの close を `preventDefault` で止めたところで中断されており、
 //   確認のあとに閉じるのはそのウィンドウだけ。以前のボタン名「閉じて終了」は、押せば Koto が終了するように読め、
 //   処理も止まると思わせた（実際は処理が裏で続く）。事実と逆の名前なので直した。
@@ -116,7 +116,7 @@ export function beginActivity(
 //   Electron を起動した確認はしていない（コードを読んだ範囲）。⌘Q で押したあと Koto が残ることは、実機で一度見ておくとよい。
 //   「処理は続きます」が正しいのは macOS だけ（main.ts の window-all-closed は darwin 以外では app.quit() する）。配布は mac だけ
 //   （electron-builder.config.js）なので今は問題ない。別の OS を配るときは、このボタン名を見直すこと。
-//   closeWarning を渡さない処理（新規プロジェクト作成・公開済みの取り込み・VPS）のボタン名は main.ts のフォールバック
+//   closeWarning を渡さない処理（新規プロジェクト作成・公開済みの取り込み・VPS）のボタン名は closeGuard.ts の CLOSE_BUSY_CONFIRM_FALLBACK
 //   「中断してウィンドウを閉じる」（画面側が処理を持つので、ウィンドウを閉じると処理は実際に中断される）。
 //
 // 以前は公開の3パネルと専有型の作成・破棄が「公開の記録も Koto に残りません」（**事実と違う**。

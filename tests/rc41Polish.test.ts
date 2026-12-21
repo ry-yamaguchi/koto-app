@@ -88,13 +88,12 @@ describe('資料の窓: 取り込みが長引いたときの文は、いま出�
   })
 })
 
-describe('サーバのファイル: アップロードの知らせ。バックアップの有無は事実だけを言う', () => {
-  it('★ 取れた: 残した場所を言う（場所が無いときは .bak-… の形）', () => {
-    expect(uploadDoneNotice({ backedUp: true, backupPath: '/home/a/www/x.bak-1' }, '/home/a/www/x')).toBe('アップロードしました。元のファイルは /home/a/www/x.bak-1 に残しています。')
-    expect(uploadDoneNotice({ backedUp: true, backupPath: null }, '/home/a/www/x')).toContain('/home/a/www/x.bak-…')
+describe('サーバーのファイル: アップロードの知らせ。バックアップの有無は事実だけを言う', () => {
+  it('★ 取れた: 残した場所を言う', () => {
+    expect(uploadDoneNotice({ backedUp: true, backupPath: '/home/a/koto-backup/x.bak-1' })).toBe('アップロードしました。元のファイルは /home/a/koto-backup/x.bak-1 に残しています。')
   })
   it('★ 取れていない: 「新規のため」と決めつけず、取れていないという事実だけ', () => {
-    const t = uploadDoneNotice({ backedUp: false }, '/home/a/www/x')
+    const t = uploadDoneNotice({ backedUp: false })
     expect(t).toBe('アップロードしました。バックアップは取れていません。')
     expect(t).not.toContain('新規')
   })

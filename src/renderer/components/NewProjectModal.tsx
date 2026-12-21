@@ -1,18 +1,13 @@
 import { failureText } from '../../shared/failureText'
-import React, { useState, useCallback, useEffect, useRef } from 'react'
+import React, { useState, useCallback, useEffect } from 'react'
 import SakuraLogo from './SakuraLogo'
-import { getDefaultModel, DEFAULT_MODEL } from '../usage'
 import { isAvailableTarget, getTargetProfile, type TargetId } from '../targetProfiles'
 import { beginActivity } from '../activity'
-import { useModels } from '../hooks/useModels'
-import { useClaudeModels } from '../hooks/useClaudeModels'
-import ModelSelect from './ModelSelect'
+import { useCreationAi } from '../hooks/useCreationAi'
+import CreationAiField from './CreationAiField'
 import Modal from '../ui/Modal'
 import { shouldCloseNewProject } from '../newProjectClose'
-import { getAnthropicToken } from './CredentialsModal'
-import { isClaudeModeEnabled, getClaudeModel } from '../claudeMode'
-import { defaultCreationBrain, pickSavedModel, type CreationBrain } from '../newProjectAgent'
-import { applyCreationAi } from '../projectAi'
+import { applyCreationAi, creationAiNow } from '../projectAi'
 import { buildNewProjectRequest, stashNewProjectRequest, SITE_TYPES } from '../newProjectRequest'
 import { skipMigrationForTarget } from '../../shared/migratePlan'
 // 雛形に書き出す除外（deploy.sh / .dockerignore / .gitignore）は、
@@ -24,11 +19,8 @@ import ImportFromPublishedPanel from './ImportFromPublishedPanel'
 import { getWorkspaceDir, WORKSPACE_KEY } from '../workspace'
 import ErrorBand from './ErrorBand'
 
-// 「このあとチャットで作業するAI」の選択（作成実行時に、作ったプロジェクトで使う AI とモデルとして覚える。
-// 設定の既定は変えない。詳しくは runCreate 内のコメント参照）。選んだ内容は次回の初期値として localStorage に覚えておく。
-const NEWPROJECT_AGENT_KEY = 'sakura_newproject_agent'
-const NEWPROJECT_MODEL_SAKURA_KEY = 'sakura_newproject_model_sakura'
-const NEWPROJECT_MODEL_CLAUDE_KEY = 'sakura_newproject_model_claude'
+// 「このあとチャットで作業するAI」の選択（useCreationAi）。作成のとき、作ったプロジェクトの記憶にする。
+// 使う AI は次回の初期値として覚え、モデルは覚えない（欄は設定の既定から始める）。
 
 // プロジェクト名に使える文字（半角英数字・ハイフン・アンダースコア・ドット）
 const NAME_OK = /^[A-Za-z0-9._-]+$/
@@ -638,71 +630,8 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
   const [error, setError] = useState('')
   const [conflict, setConflict] = useState<{ path: string; suggestion: string } | null>(null)
 
-  // ── 「このあとチャットで作業するAI」（使う AI＋モデル）。選択中はこの画面内だけの状態だが、
-  //    作成を実行した瞬間（runCreate）に、作ったプロジェクトの記憶として書く（projectAi.ts）。
-  //    設定の既定（使う AI・モデル）は変えない。
-  //    選んだ内容は localStorage にも覚えて次回この画面を開いたときの初期値にする。
-  const [claudeKey, setClaudeKey] = useState('')
-  const sakuraModels = useModels(apiKey)
-  const claudeModels = useClaudeModels(claudeKey)
-  // brain: 両方/片方のキーの有無から初期値を決める（defaultCreationBrain）。Claudeキーの取得は非同期
-  // なので、まずさくらキーだけで暫定判定し（同期・ちらつき防止）、取得後に一度だけ確定させる。
-  const [brain, setBrain] = useState<CreationBrain | null>(() =>
-    defaultCreationBrain({
-      hasSakuraKey: !!apiKey,
-      hasClaudeKey: false,
-      claudeModeOn: isClaudeModeEnabled(),
-      saved: localStorage.getItem(NEWPROJECT_AGENT_KEY),
-    })
-  )
-  const brainInitRef = useRef(false)
-  const [sakuraModelId, setSakuraModelId] = useState(() =>
-    pickSavedModel(localStorage.getItem(NEWPROJECT_MODEL_SAKURA_KEY), sakuraModels.map(m => m.id), getDefaultModel('ide'))
-  )
-  const [claudeModelId, setClaudeModelId] = useState(() =>
-    pickSavedModel(localStorage.getItem(NEWPROJECT_MODEL_CLAUDE_KEY), claudeModels.map(m => m.id), getClaudeModel())
-  )
-
-  // Claudeキーを読み込み、担当AIの初期値を確定させる（初回のみ。以降はユーザーの選択を尊重する）。
-  useEffect(() => {
-    let cancelled = false
-    ;(async () => {
-      const key = await getAnthropicToken()
-      if (cancelled) return
-      setClaudeKey(key ?? '')
-      if (!brainInitRef.current) {
-        brainInitRef.current = true
-        setBrain(defaultCreationBrain({
-          hasSakuraKey: !!apiKey,
-          hasClaudeKey: !!key,
-          claudeModeOn: isClaudeModeEnabled(),
-          saved: localStorage.getItem(NEWPROJECT_AGENT_KEY),
-        }))
-      }
-    })()
-    return () => { cancelled = true }
-  }, [apiKey])
-
-  // モデル一覧のライブ取得完了後、選択中のIDが提供終了などで一覧に無ければ有効なIDへ差し替える
-  // （ChatPanel.tsx の自己修復ロジックと同じ考え方）。
-  useEffect(() => {
-    if (!sakuraModels.length) return
-    if (sakuraModels.some(m => m.id === sakuraModelId)) return
-    setSakuraModelId(pickSavedModel(null, sakuraModels.map(m => m.id), getDefaultModel('ide')))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sakuraModels])
-  useEffect(() => {
-    if (!claudeModels.length) return
-    if (claudeModels.some(m => m.id === claudeModelId)) return
-    setClaudeModelId(pickSavedModel(null, claudeModels.map(m => m.id), getClaudeModel()))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [claudeModels])
-
-  // 担当AIの選択を変更する（唯一の書き込み口。次回の初期値として localStorage に覚える）。
-  const chooseBrain = (b: CreationBrain) => {
-    setBrain(b)
-    localStorage.setItem(NEWPROJECT_AGENT_KEY, b)
-  }
+  // 「このあとチャットで作業するAI」（使う AI＋モデル）の状態は useCreationAi（作成のとき、作ったプロジェクトの記憶にする）。
+  const { claudeKey, brain, pickedClaude, pickedSakura, field } = useCreationAi(apiKey)
 
   // Initialise the location to the app workspace root（既定は W-121 の規則。新しく入れた人は
   // ~/Koto、すでに ~/SAKURAIDE がある人はそのまま）、or the last-used workspace if the user
@@ -833,7 +762,8 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
       // onCreated・退避・依頼のイベントより前に、同期で書く（依頼の回は、この記憶から使う AI とモデルを決める）。
       // 新しく作ったフォルダは、同じパスに前にあったプロジェクトの記憶を先に消す（まっさらでも）。
       // 既存のフォルダの中に作った（merged）ときは、そのフォルダが既にプロジェクトかもしれないので消さずに重ねる。
-      const aiSaved = applyCreationAi({ root: result.root, merged: result.merged, useChat, brain, claudeModelId, sakuraModelId })
+      // merged は消さずに重ねる。選んだ側のモデルは、欄が既定と同じなら外す（欄に出ていた値で作る）。
+      const aiSaved = applyCreationAi({ root: result.root, merged: result.merged, useChat, ...creationAiNow({ brain, pickedClaude, pickedSakura }) })
       if (!aiSaved && useChat) {
         // 使う AI を保存できなかったときは、依頼を送らない（設定の既定の AI で、利用者が選んでいない課金が始まらないように）。
         setError(`フォルダ「${result.root}」は作りましたが、使う AI を保存できず開いていません。サイドバーから開き、チャット欄の上で選んでください。`)
@@ -871,7 +801,7 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
     } finally {
       endActivity()
     }
-  }, [parentDir, template, target, description, apiKey, onCreated, kind, siteType, brain, claudeKey, sakuraModelId, claudeModelId])
+  }, [parentDir, template, target, description, apiKey, onCreated, kind, siteType, brain, claudeKey, pickedClaude, pickedSakura])
 
   const create = useCallback(() => runCreate(name, false), [runCreate, name])
 
@@ -1151,62 +1081,9 @@ export default function NewProjectModal({ apiKey, onClose, onCreated, onOpenCred
           </div>
           )}
 
-          {/* このあとチャットで作業するAI（使う AI＋モデル）。キーが登録されているものだけ表示する。
-              まっさらはチャットへ依頼しないため出さない（brain が null＝どちらのキーも無いときも出さない）。
-              選んだものは、作成実行時（runCreate）に、作ったプロジェクトで使うものとして覚える
-              （設定の既定は変えない）。 */}
-          {kind !== 'blank' && brain && (
-            <div>
-              <label className="text-xs font-semibold text-ink-secondary">このあとチャットで作業するAI</label>
-              {apiKey && claudeKey ? (
-                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
-                  <button
-                    onClick={() => chooseBrain('sakura')}
-                    disabled={busy}
-                    className={`px-3 py-2 rounded-lg text-xs font-medium border text-left transition-colors disabled:opacity-50 ${
-                      brain === 'sakura'
-                        ? 'sakura-gradient text-white border-transparent'
-                        : 'bg-surface text-ink-secondary border-line hover:text-ink hover:border-sakura'
-                    }`}
-                  >
-                    さくらのAI Engine
-                  </button>
-                  <button
-                    onClick={() => chooseBrain('claude')}
-                    disabled={busy}
-                    className={`px-3 py-2 rounded-lg text-xs font-medium border text-left transition-colors disabled:opacity-50 ${
-                      brain === 'claude'
-                        ? 'sakura-gradient text-white border-transparent'
-                        : 'bg-surface text-ink-secondary border-line hover:text-ink hover:border-sakura'
-                    }`}
-                  >
-                    Claude
-                  </button>
-                </div>
-              ) : (
-                <p className="mt-1.5 text-xs text-ink-secondary">
-                  {brain === 'claude' ? 'Claude' : 'さくらのAI Engine'}
-                </p>
-              )}
-              <div className="mt-1.5 flex items-center gap-1.5">
-                <span className="text-[11px] text-ink-muted">モデル:</span>
-                <ModelSelect
-                  models={brain === 'claude' ? claudeModels : sakuraModels}
-                  value={brain === 'claude' ? claudeModelId : sakuraModelId}
-                  onChange={id => {
-                    if (brain === 'claude') {
-                      setClaudeModelId(id)
-                      localStorage.setItem(NEWPROJECT_MODEL_CLAUDE_KEY, id)
-                    } else {
-                      setSakuraModelId(id)
-                      localStorage.setItem(NEWPROJECT_MODEL_SAKURA_KEY, id)
-                    }
-                  }}
-                  defaultId={brain === 'claude' ? undefined : DEFAULT_MODEL}
-                />
-              </div>
-            </div>
-          )}
+          {/* このあとチャットで作業するAI（使う AI＋モデル）。まっさらはチャットへ依頼しないため出さない。
+              使う AI はいつも、モデルは既定と変えたときだけ、作ったプロジェクトの記憶にする（CreationAiField・useCreationAi）。 */}
+          {kind !== 'blank' && field && <CreationAiField {...field} busy={busy} />}
 
           {/* No-key notice（まっさらは雛形も作らないので、この注意は不要） */}
           {!apiKey && !claudeKey && !busy && kind !== 'blank' && (

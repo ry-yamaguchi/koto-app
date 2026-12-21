@@ -5,10 +5,10 @@
 // window・IPC には触れない。
 
 import { notifyAiChoiceChanged } from './aiChoiceSignal'
-import { DEFAULT_CLAUDE_MODEL, getClaudeModelListState, getSavedClaudeModel, isClaudeModeEnabled } from './claudeMode'
+import { DEFAULT_CLAUDE_MODEL, getClaudeModelListState, pickClaudeFallback, getSavedClaudeModel, isClaudeModeEnabled } from './claudeMode'
 import { getDefaultModel, getSakuraModelList } from './usage'
 import { pickBestModel } from '../shared/modelInfo'
-import { creationProjectAi, type CreationBrain } from './newProjectAgent'
+import { creationProjectAi, creationModelShown, type CreationBrain } from './newProjectAgent'
 import { isStandardInstructionChoice, type StandardInstructionChoice } from '../shared/standardInstruction'
 
 export type AiBrain = 'claude' | 'sakura'
@@ -136,27 +136,53 @@ export function forgetProjectAi(dir: string | null | undefined): boolean {
   }
 }
 
+export type CreationAi = {
+  brain: CreationBrain | null
+  /** 欄に出ている値＝作成で使う値 */
+  claudeModelId: string
+  sakuraModelId: string
+  /** 記憶の無いプロジェクトが使う値 */
+  claudeDefault: string
+  sakuraDefault: string
+}
+
+/** 新規作成の欄に出す値と、作成で使う値を決める（同期）。表示と作成の両方がここを通る。 */
+export function creationAiNow(o: { brain: CreationBrain | null; pickedClaude: string | null; pickedSakura: string | null }): CreationAi {
+  const now = aiChoiceInputsNow(null)
+  const d = resolveAiChoice({ ...now, memory: {}, hasClaudeKey: true, hasEngineKey: true })
+  return {
+    brain: o.brain,
+    claudeDefault: d.claudeModel,
+    sakuraDefault: d.sakuraModel,
+    claudeModelId: creationModelShown(o.pickedClaude, now.claudeModelIds, d.claudeModel),
+    sakuraModelId: creationModelShown(o.pickedSakura, now.sakuraModelIds, d.sakuraModel),
+  }
+}
+
 /**
  * 新規作成のあとの、作ったプロジェクトの記憶の扱い（作成のたびにここを通す）。
  * - 新しく作ったフォルダ（merged でない）は、useChat によらず先に、同じパスに前にあった記憶を消す。
- * - useChat のときは、選んだ AI とモデルをそのプロジェクトの記憶に書く（merged なら今の記憶に重ねる）。
+ * - useChat のときは、選んだ AI を記憶に書く。モデルは欄が既定と違うときだけ書く。
+ *   merged で欄が既定と同じなら、選んだ側のモデルの記憶を外す（欄に出ていた値で作る）。
+ *   もう一方の AI のモデルと標準指示は残す。
  * - 書くのは koto_project_ai:<root> だけ。設定の既定には触れない。
  * 戻り値は、記憶が意図どおりになったか（消せなかった・書けなかった・読み戻して違うときは false）。
  */
-export function applyCreationAi(o: {
-  root: string
-  merged: boolean
-  useChat: boolean
-  brain: CreationBrain | null
-  claudeModelId: string
-  sakuraModelId: string
-}): boolean {
+export function applyCreationAi(o: { root: string; merged: boolean; useChat: boolean } & CreationAi): boolean {
   let ok = true
   if (!o.merged && !forgetProjectAi(o.root)) ok = false
   if (o.useChat) {
-    const mem = creationProjectAi({ brain: o.brain, claudeModelId: o.claudeModelId, sakuraModelId: o.sakuraModelId })
-    if (mem) {
-      if (!rememberProjectAi(o.root, mem) || readProjectAi(o.root).brain !== mem.brain) ok = false
+    const mem = creationProjectAi(o)
+    if (mem && mem.brain) {
+      const field = mem.brain === 'claude' ? 'claudeModel' : 'sakuraModel'
+      const next: ProjectAiMemory = { ...readProjectAi(o.root), brain: mem.brain }
+      const want = mem[field]
+      if (want) next[field] = want
+      else delete next[field]
+      if (writeMemory(o.root, next)) notifyAiChoiceChanged()
+      else ok = false
+      const back = readProjectAi(o.root)
+      if (back.brain !== mem.brain || back[field] !== want) ok = false
     }
   }
   return ok
@@ -181,7 +207,7 @@ function pickOffered(cands: (string | null | undefined)[], ids: readonly string[
  * 使う AI とモデルを決める唯一の場所（純関数）。
  * - 記憶 → 既定の順。記憶は項目ごと。
  * - さくらを望んでいてさくらのキーが無いときは null（Claude のキーがあっても黙って Claude にしない）。
- * - 提供終了（一覧に無い）モデルは、記憶 → 既定 → 一覧の最適の順に落とす。
+ * - 提供終了（一覧に無い）モデルは、記憶 → 既定 → 落とし先（Claude は pickClaudeFallback、さくらは一覧の最適）の順に落とす。
  *   Claude の DEFAULT_CLAUDE_MODEL は落とし先の候補としてだけ使い、提供終了には数えない。
  */
 export function resolveAiChoice(i: AiChoiceInput): AiChoice {
@@ -197,7 +223,7 @@ export function resolveAiChoice(i: AiChoiceInput): AiChoice {
   const sakuraWants = [i.memory.sakuraModel, i.defaults.sakuraModel]
   const claudeWants = [i.memory.claudeModel, i.defaults.claudeModel]
   const sakuraModel = pickOffered(sakuraWants, i.sakuraModelIds, ids => pickBestModel(ids))
-  const claudeModel = pickOffered([...claudeWants, DEFAULT_CLAUDE_MODEL], i.claudeModelIds, ids => ids[0])
+  const claudeModel = pickOffered([...claudeWants, DEFAULT_CLAUDE_MODEL], i.claudeModelIds, pickClaudeFallback)
 
   const retired: AiRetired[] = []
   const check = (b: AiBrain, wants: (string | null | undefined)[], ids: readonly string[], to: string, mem: string | undefined) => {

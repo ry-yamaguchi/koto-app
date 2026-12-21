@@ -517,6 +517,14 @@ function searchSpanOf(text: string, shape: Pick<SecretShapeBase, 'until'>): numb
   return end
 }
 
+/**
+ * 形の一覧（id・種類・警告するか）。文書の一覧と突き合わせるための読み口。並びは SECRET_SHAPES のまま。
+ */
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export function secretShapeCatalog(): ReadonlyArray<{ id: string; kind: SecretShapeKind; warns: boolean }> {
+  return SECRET_SHAPES.map(s => ({ id: s.id, kind: s.kind, warns: !s.maskOnly }))
+}
+
 export function findSecretShapes(text: string): SecretFinding[] {
   const src = String(text ?? '')
   const starts = lineStartsOf(src)

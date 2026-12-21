@@ -68,7 +68,8 @@ function capNames(names: readonly string[], limit: number): string[] {
   return capList(names.map(cleanPath), limit)
 }
 
-const NOTE_HEADING = '念のため'
+// 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
+export const NOTE_HEADING = '念のため'
 
 /**
  * 回ごとの結果を1つにまとめる（純関数）。

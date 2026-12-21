@@ -19,7 +19,7 @@ import StatusIcon, { type StatusKind } from './ui/StatusIcon'
 // ＋ このプロジェクトのチャットで資料を使うかの設定（R2・セクション4）
 // ＋ Webから資料を作る（ナレッジコレクター・R3）
 // ＋ さくらの資料パック（既定URLセットの一括取り込み・roadmap.md N-2）。
-// CredentialsModal / ServerFilesModal と同じモーダル様式。UI文言に「RAG」「ベクトル」「埋め込み」は出さない。
+// CredentialsModal / ServerFilesModal と同じモーダル様式。UI文言に「ベクトル」「埋め込み」は出さない。「RAG」は入口（📚 のツールチップと見出し）に1回だけ括弧で添える（作者 2026-12-07）。
 // タブ3つ: 「📚 登録済みの資料」（R1/R2の既存セクション）／「🌐 Webから資料を作る」（R3・KnowledgeCollectorTab）／
 // 「📦 さくらの資料パック」（KnowledgePacksTab）。
 
@@ -399,7 +399,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
         <div className="flex items-center gap-2.5 px-6 pt-6 pb-4 sticky top-0 bg-elevated z-10">
           <SakuraLogo size={24} />
           <div>
-            <h2 id="knowledge-modal-title" className="text-lg font-bold text-ink">📚 資料</h2>
+            <h2 id="knowledge-modal-title" className="text-lg font-bold text-ink">📚 資料（RAG）</h2>
           </div>
           <button onClick={onClose} aria-label="閉じる" className="ml-auto text-ink-muted hover:text-ink w-7 h-7 rounded-lg hover:bg-overlay">✕</button>
         </div>

@@ -14,7 +14,7 @@ import { MATERIALS_DIR } from '../src/shared/publishExclude'
 // 公開前セキュリティチェックの一覧取得（fs:projectFilesInfo）は、既定では WALK_IGNORE_DIRS
 // （node_modules/.git/dist/build/vendor/…）＋ドット始まりフォルダを丸ごと飛ばして歩いていた。
 // だが実際の公開経路（src/main/vercel/client.ts collectDeployFiles・src/main/cloud/imageBuild.ts
-// copyTree）が除外するのは publishExcludedDirNames()（HEAVY_DIRS＋KOTO_INTERNAL_DIRS＋
+// copyTree）が除外するのは publishExcludedDirNames()（HEAVY_DIRS＋KOTO_EXCLUDED_DIRS＋
 // PUBLISH_ONLY_DIRS）だけで、dist/build/out や .well-known 等は除外していない
 // （vercel/client.ts のコメント「dist/build 等のビルド成果物は除外しない」・実装 copyTree で確認済み）。
 // つまり従来の既定走査は「公開されるのに検査の目に入らない」ものを取りこぼしていた

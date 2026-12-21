@@ -339,7 +339,7 @@ function setup(opts: {
       fs: {
         exists: async () => false, // public/ は無い（公開の根はプロジェクト直下）
         projectFilesInfo: async () => ({ files: Object.keys(files), truncated: false }),
-        readForWriteFix: async (dir: string, rel: string) => {
+        readForAiCheck: async (dir: string, rel: string) => {
           try { return { state: 'text', content: await g.window.electronAPI.fs.readFile(`${dir}/${rel}`) } } catch { return { state: 'unreadable' } }
         },
         readFile: async (p: string) => {
@@ -376,7 +376,7 @@ async function run() {
 describe('送る側（runSecurityCheck）に実際に流す', () => {
   it('★ 1回目の返事を読めなくても、秘密らしい名前・名前だけのファイルは2回目以降の要求にも載り、報告にも残る', async () => {
     setup({
-      extra: { 'credentials.json': '{"k":"LEAK_MARKER_1"}', 'server.py': 'LEAK_MARKER_2 = 1' },
+      extra: { 'credentials.json': '{"k":"LEAK_MARKER_1"}', 'server.rb': 'LEAK_MARKER_2 = 1' },
       chat: async (call) => { if (call === 0) throw new Error('timeout'); return OK_REPLY },
     })
     const r = await run()
@@ -384,7 +384,7 @@ describe('送る側（runSecurityCheck）に実際に流す', () => {
     expect(sent).toHaveLength(3)
     for (const [i, body] of sent.entries()) {
       expect(body, `${i + 1}回目に secretFiles の名前`).toContain('次のファイルは名前からして公開NGの可能性が高い: credentials.json')
-      expect(body, `${i + 1}回目に名前だけのファイル`).toContain('server.py')
+      expect(body, `${i + 1}回目に名前だけのファイル`).toContain('server.rb')
     }
     // 中身は、どの回にも載らない
     expect(sent.join('\n')).not.toContain('LEAK_MARKER_1')

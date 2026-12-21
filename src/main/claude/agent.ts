@@ -51,12 +51,13 @@ import { requiresConfirmation } from '../../shared/aiToolsCore'
 import { planApproval, writeDenialMessage, runCommandDenialMessage, fetchUrlApprovalLabel, fetchUrlDenialMessage, type WriteMode } from '../../shared/approvalPlan'
 import { CONFINED_READ_TOOLS, readTargetOutsideProject, readOutsideDenialMessage } from './readConfinement'
 import { requestApproval } from '../chat/approvalStore'
+import { DEFAULT_CLAUDE_MODEL } from '../../shared/claudeModelDefault'
 import { createWriteWatch, type WriteWatch } from '../../shared/writeWatch'
 import { readForWatch } from '../writeWatchRead'
 
 /** Claude頭脳モードの既定モデル（dev-plan.md C2 で指定）。
- *  renderer の DEFAULT_CLAUDE_MODEL（claudeMode.ts）と一致させること（未指定時のみ使う保険）。 */
-export const CLAUDE_DEFAULT_MODEL = 'claude-opus-5'
+ *  既定は src/shared/claudeModelDefault.ts の1つ（renderer と同じ値。未指定時のみ使う保険）。 */
+export const CLAUDE_DEFAULT_MODEL = DEFAULT_CLAUDE_MODEL
 
 /** resume した番号の会話が SDK 側に無いときの誤りの文（実測: "No conversation found with session ID: <番号>"）。
  *  番号は問わず、大文字小文字も区別しない。 */
@@ -507,7 +508,7 @@ export function startClaudeChat(params: StartClaudeChatParams, sdkOverride?: Cla
 
   const options: Options = {
     cwd: writeRoot,
-    // C2c: renderer で選択されたモデル（claudeMode.ts CLAUDE_MODELS）。未指定時は既定定数。
+    // C2c: renderer で選択されたモデル（claudeMode.ts CLAUDE_MODELS）。未指定時は既定（src/shared/claudeModelDefault.ts の1つ）。
     model: model || CLAUDE_DEFAULT_MODEL,
     resume: resumeSessionId ?? undefined,
     // env は process.env を丸ごと置き換える仕様（マージされない）ため、自分で写してから

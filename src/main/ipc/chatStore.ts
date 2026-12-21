@@ -24,8 +24,8 @@
 // chatStore/paths.ts に定義があり、そちらからも import される）。
 import { ipcMain, app } from 'electron'
 import * as fs from 'fs'
-import * as path from 'path'
 import type { IpcDeps } from './types'
+import { atomicWriteFileSync } from '../atomicWriteFs'
 import { projectChatPath, appChatPath, isValidJson } from '../chatStore/paths'
 import { loadProjectChatFile, saveProjectChatFile } from '../chatStore/file'
 import { loadConversationState, applyConversationOps, flushConversations, setApplyListener, type Op } from '../chat/convStore'
@@ -38,14 +38,6 @@ function readFileOrNull(filePath: string): string | null {
   } catch {
     return null
   }
-}
-
-/** mkdir -p してから .tmp に書き、rename する（クラッシュ時の破損防止）。単独チャット（chat:saveApp）専用。 */
-function atomicWriteFileSync(filePath: string, content: string) {
-  fs.mkdirSync(path.dirname(filePath), { recursive: true })
-  const tmp = `${filePath}.tmp`
-  fs.writeFileSync(tmp, content, 'utf-8')
-  fs.renameSync(tmp, filePath)
 }
 
 export function registerChatStoreHandlers(deps: IpcDeps) {

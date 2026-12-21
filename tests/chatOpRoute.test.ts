@@ -8,7 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import * as fs from 'fs'
 import * as path from 'path'
-import { opRouteOf, applyOpToConversation, type Op } from '../src/renderer/chatConvClient'
+import { opRouteOf, applyOpToConversation, clearConversationOf, type Op } from '../src/renderer/chatConvClient'
 
 const ROOT = path.join(__dirname, '..')
 
@@ -113,12 +113,49 @@ describe('C. 配線（ChatPanel.tsx）', () => {
     expect(src).toContain('if (!clientRef.current) { appliedDuringLoadRef.current = true; return }')
     expect(src).toContain('if (appliedDuringLoadRef.current) {')
     expect(src).toContain('useEffect(() => { viewingDirRef.current = projectDir ?? null }, [projectDir])')
-    expect(src).toContain("import { loadConversationView, loadConversationChecked, makeConvClient, convClientOf, opRouteOf, applyOpToConversation, type Op } from '../chatConvClient'")
+    expect(src).toContain("import { loadConversationView, loadConversationChecked, makeConvClient, convClientOf, opRouteOf, applyOpToConversation, clearConversationOf, type Op } from '../chatConvClient'")
+    expect(src).not.toContain("applyOpToConversation, type Op } from '../chatConvClient'")
   })
 
   it('単独チャット（ChatApp）は、セッションを閉じ込めた applyOp のまま（変えない）', () => {
     const app = readCode('src/renderer/components/ChatApp.tsx')
     expect(app).toContain('onMessageEvent: (ev) => applyOp(ev),')
     expect(app).toContain('const applyOp = useCallback((op: Op) => {\n    const client = getConvClient(activeId)')
+  })
+})
+
+describe('C1. clearConversationOf（🗑 の確認のあとに消す先）', () => {
+  const make = () => {
+    const calls: Array<{ op: Op; turnDir: string | null }> = []
+    const apply = (op: Op, turnDir: string | null) => { calls.push({ op, turnDir }) }
+    return { calls, apply }
+  }
+  it('プロジェクトなしで押し、いまもプロジェクトなしなら、プロジェクトなしの会話を消す', () => {
+    const { calls, apply } = make()
+    clearConversationOf(null, () => null, apply)()
+    expect(calls).toEqual([{ op: { kind: 'replaceAll', messages: [] }, turnDir: null }])
+  })
+  it('プロジェクトなしで押して、確認の間にプロジェクトへ切り替えたら、何も消さない', () => {
+    const { calls, apply } = make()
+    clearConversationOf(null, () => '/b', apply)()
+    expect(calls).toEqual([])
+  })
+  it('A で押して B に切り替えても、消すのは A の会話', () => {
+    const { calls, apply } = make()
+    clearConversationOf('/a', () => '/b', apply)()
+    expect(calls).toEqual([{ op: { kind: 'replaceAll', messages: [] }, turnDir: '/a' }])
+  })
+  it('A で押して A のままなら、A の会話を消す', () => {
+    const { calls, apply } = make()
+    clearConversationOf('/a', () => '/a', apply)()
+    expect(calls).toEqual([{ op: { kind: 'replaceAll', messages: [] }, turnDir: '/a' }])
+  })
+  it('見ているプロジェクトは、消す時点で読む（作った時点ではない）', () => {
+    const { calls, apply } = make()
+    let v: string | null = null
+    const f = clearConversationOf(null, () => v, apply)
+    v = '/b'
+    f()
+    expect(calls).toEqual([])
   })
 })

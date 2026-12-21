@@ -77,7 +77,8 @@ describe('描き口の配線（ソースの形。当て先は一意）', () => {
 
   it('設定の「Koto の更新」と ServerFilesModal の知らせは FailureLines で描く', () => {
     once(read('renderer/components/SettingsModal.tsx'), '<FailureLines text={updateStatusText(update) ||')
-    once(read('renderer/components/ServerFilesModal.tsx'), '<FailureLines text={notice} />')
+    once(read('renderer/components/ServerFilesModal.tsx'), '<FailureLines text={notice}>')
+    expect(read('renderer/components/ServerFilesModal.tsx')).not.toContain('<FailureLines text={notice} />')
     expect(read('renderer/components/ServerFilesModal.tsx')).not.toContain('break-all">{notice}</p>')
   })
 

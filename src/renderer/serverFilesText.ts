@@ -1,8 +1,9 @@
-// serverFilesText.ts — サーバのファイル（ServerFilesModal）の、アップロードが済んだあとの知らせの文（1か所）。
-// main（remote:upload）の `backedUp` は「上書き前のコピー（cp）が成功したか」だけを言う。失敗の理由は区別しない
-// （サーバにまだ無いファイルでも、権限・空き容量・接続の失敗でも false）。だから false を「新規のため」と言わない。
+// serverFilesText.ts — サーバーのファイル（ServerFilesModal）の、アップロードが済んだあとの知らせの文（1か所）。
+// main（remote:upload）の `backedUp: false` は、元のファイルがサーバーに無いと確かめられた回だけ（それ以外は送らない）。
+// それでも「新規のため」とは言わない（取れていないという事実だけを言う）。`backedUp: true` は場所を必ず持つ。
+import { backupKeptText } from '../shared/serverEdit'
 
-export function uploadDoneNotice(r: { backedUp: boolean; backupPath?: string | null }, remotePath: string): string {
-  if (r.backedUp) return `アップロードしました。元のファイルは ${r.backupPath ?? `${remotePath}.bak-…`} に残しています。`
+export function uploadDoneNotice(r: { backedUp: true; backupPath: string } | { backedUp: false }): string {
+  if (r.backedUp) return `アップロードしました。${backupKeptText(r.backupPath)}`
   return 'アップロードしました。バックアップは取れていません。'
 }
