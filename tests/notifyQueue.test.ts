@@ -120,21 +120,21 @@ describe('useConfirm の notify: 続けて2回呼んでも両方解決する。O
   })
 })
 
-describe('useConfirmChoices の confirm は pending が1つ（記録: 続けて2回呼ぶと先は解決されない）', () => {
-  it('★★ 先の Promise は解決されないまま、後のものだけが答えを受ける。直すとここが落ちるので、useConfirm の notify と同じ作りへ直すこと', async () => {
+describe('useConfirmChoices の confirm も、続けて2回呼ぶと先はキャンセルで解決する（P-251）', () => {
+  it('★★ 先の Promise は false で解決し、後のものだけが実行の答えを受ける', async () => {
     rt.slots = []
     let latest!: ReturnType<typeof useConfirmChoices>
     const render = () => { rt.i = 0; latest = useConfirmChoices() }
     rt.rerender = render
     render()
-    let firstSettled = false
-    latest.confirm({ title: '1', body: '1' }).then(() => { firstSettled = true })
+    let firstValue: boolean | null = null
+    latest.confirm({ title: '1', body: '1' }).then(v => { firstValue = v })
     const second = latest.confirm({ title: '2', body: '2' })
     const el = latest.element as ReactElement<any>
     expect(el.props.title).toBe('2')
     el.props.onConfirm()
     expect(await second).toBe(true)
     await new Promise(r => setTimeout(r, 0))
-    expect(firstSettled).toBe(false)
+    expect(firstValue).toBe(false)
   })
 })

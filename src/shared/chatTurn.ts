@@ -22,8 +22,8 @@ import { type ChatEvent } from './chatEvents'
 import { failureBubbleOf, undoEmptyBubble, requestTextOf, requestBubbleOf } from './chatFailure'
 import { streamTimeoutMessage, compactTimeoutDetail, isSdkTimeoutError, type StreamTimeoutKind } from './chatTimeouts'
 import { isToolError } from './toolExecCore'
-import { stripRemoteHead } from './failureText'
-import { joinFailureDetail, wrapFailureText } from './failureDetail'
+import { stripRemoteHead, classifyFailure } from './failureText'
+import { joinFailureDetail, foldFailureIntoDetail } from './failureDetail'
 // 実行できなかった操作の呼び名は、実行中の見出しと**同じ表**から作る（掟10）。
 import { toolActionName, unexecutedToolsNote } from './aiToolsCore'
 // W-47: 既定モデル（Kimi K2.7 Code）を使っている最中は、その名前を「切り替えて」の案内に出さない。
@@ -117,7 +117,8 @@ export type CompactPlanLike = { base: string | null; from: number; to: number; m
 /** 純粋関数の束。呼び出し側が本物の実装（renderer の各モジュール）から組み立てて渡す。 */
 export type TurnHelpers = {
   /** thrown は catch で受けた値そのもの。message だけでは、回線断と証明書の失敗（cause.code）を見分けられない。 */
-  formatChatError(msg: string, engine?: 'sakura' | 'claude', thrown?: unknown): string
+  /** purpose: 'compact' は【🗂 まとめる】・自動のまとめの失敗（次にすることが「送信」でない文）。既定は 'chat'。 */
+  formatChatError(msg: string, engine?: 'sakura' | 'claude', thrown?: unknown, purpose?: 'chat' | 'compact'): string
   condenseReasoning(text: string): string
   hasTextToolMarkup(text: string): boolean
   stripToolMarkup(text: string): string
@@ -204,6 +205,13 @@ export type EngineTurnPorts = {
   }
   /** 「まとめ失敗の警告は1度だけ」の印。初回だけ true を返し、以後 false。 */
   compactWarnOnce(): boolean | Promise<boolean>
+  /** 自動のまとめの失敗の数（P-235・お金の歯止め）。鍵は `compactFailureKey`（会話|モデル|plan.from）。
+   *  同じ鍵で COMPACT_FAILURE_LIMIT 回続けて失敗したら blocked が true になり、自動のまとめの依頼を送らない。
+   *  実体は main の turnRunner.ts の1か所（永続化しない）。手動の【🗂 まとめる】は見ない・数えない。 */
+  compactFailures: {
+    blocked(key: string): boolean | Promise<boolean>
+    failed(key: string): void | Promise<void>
+  }
   /** このターンで AI が書いたファイルの点検。ターンの終わりに1回だけ呼ぶ。問題が残っていなければ null。 */
   writeWatch: { finish(): Promise<WriteCheckNotice | null> }
   h: TurnHelpers
@@ -262,7 +270,18 @@ function isCompactTimeout(e: any): boolean {
 /** まとめ作りの結果。手動で押したときは**理由も見せる**ので、失敗を文言で返す。
  *  ⏹ 停止（isAbortError）はエラー文言にせず別枠で返す：呼び出し元がターンごと終える判断をする。
  *  時間切れ（timedOut）も別枠：文言は chatTimeouts.ts の一元定義から作る（秒数を手で書かない）。 */
-type CompactOutcome = { msg: TurnMessage } | { error: string } | { aborted: true } | { timedOut: true }
+type CompactOutcome = { msg: TurnMessage } | { error: string; called?: boolean } | { aborted: true } | { timedOut: true }
+// error・timedOut のうち、API を実際に呼んだうえでの失敗は called: true（timedOut は常にそう）。
+// 呼ぶ前に断った回（キーが無い・利用額の上限）は called を付けない＝失敗の数に入れない。
+
+/** 自動のまとめを、同じ鍵で続けて何回失敗したら止めるか（P-235。1か所）。 */
+export const COMPACT_FAILURE_LIMIT = 3
+
+/** 失敗を数える鍵（会話・モデル・plan.from）。plan.from はまとめが成功すると変わるので、成功・モデルの変更で数え直しになる。
+ *  JSON にするので、パスに `|` などが入っていても会話の部分を取り違えない（main の compactState.ts が会話の分だけを捨てる）。 */
+export function compactFailureKey(convDir: string | null, model: string, from: number): string {
+  return JSON.stringify([convDir ?? '@chat-app', model, from])
+}
 
 /**
  * 決めた範囲を1件の「まとめ」に畳む（**元の会話は消さない**）。
@@ -306,7 +325,7 @@ export async function runCompact(
       res.usage?.completion_tokens ?? (await ports.usage.estimate(res.content ?? '')),
     )
     const text = ports.h.acceptSummary(res.content ?? '')
-    if (!text) return { error: `「${ports.h.modelLabel(model)}」の返事が空でした。別のモデルでお試しください。` }
+    if (!text) return { error: `「${ports.h.modelLabel(model)}」の返事からまとめを作れませんでした。別のモデルでお試しください。`, called: true }
     return { msg: { role: 'assistant', content: text, summary: { upTo: plan.to, mark: plan.mark } } }
   } catch (e: any) {
     // ⏹ 停止はエラーではない。まとめ以外の失敗（ネットワーク断・空応答等）と区別して返す
@@ -315,21 +334,32 @@ export async function runCompact(
     // 時間切れは formatChatError へ渡さない（該当分岐が無く、SDK の 'Request timed out.' が
     // **英語のまま**画面に出る）。利用者向けの日本語は chatTimeouts.ts の一元定義から作る。
     if (isCompactTimeout(e)) return { timedOut: true }
-    return { error: ports.h.formatChatError(stripRemoteHead(e), 'sakura', e) }
+    // 呼んだ（＝お金がかかったかもしれない）かは、さくらへ届かなかったと分かる失敗だけ偽（P-235b）。見分けられない・届いたか分からない失敗は数える側。
+    // SDK の再試行で、どれか1回の試みが届いたかもしれないときは、投げられた最後の失敗が「届かなかった」でも数える
+    // （engine.ts の runSakuraChat が mayHaveReached を付ける）。
+    const reached = (e as { mayHaveReached?: unknown } | null)?.mayHaveReached === true
+    return { error: ports.h.formatChatError(stripRemoteHead(e), 'sakura', e, 'compact'), called: reached || classifyFailure(e).sent !== 'no' }
   } finally {
     ports.emit({ kind: 'status', value: '' })
   }
 }
 
+/** 自動のまとめが失敗したときの警告の本文。すべての失敗（時間切れを含む）で同じ文。理由と原文は詳細へ（作者 2026-12-15）。 */
+export const COMPACT_AUTO_FAILURE_TEXT = 'まとめを作れませんでした。古いやり取りの一部はAIへ送れていません。【🗂 まとめる】を押してください。'
+
 /** 送るものが予算を超えていたら、送信の前に自動で畳む。**自動の失敗は黙る**（利用者は
  *  そもそも「まとめが要る状態」を知らないため）。ただし**実際に送れなくなったときは1度だけ伝える**。 */
 async function compactIfNeeded(
-  spec: Pick<EngineTurnSpec, 'apiKey' | 'model'>,
+  spec: Pick<EngineTurnSpec, 'apiKey' | 'model' | 'convDir'>,
   ports: EngineTurnPorts,
   history: TurnMessage[],
 ): Promise<TurnMessage | { aborted: true } | null> {
   const plan = ports.h.planCompact(history)
   if (!plan) return null
+  // P-235: 同じ鍵で続けて失敗していたら、さくらへ何も送らず「まとめが作れなかった」ときと同じ道（黙って続ける）へ進む。
+  // 警告は、失敗が続いた最初の回にすでに1度出ている。
+  const failKey = compactFailureKey(spec.convDir, spec.model, plan.from)
+  if (await ports.compactFailures.blocked(failKey)) return null
   const r = await runCompact(spec, ports, history, plan)
   // ⏹ 停止はそのまま呼び出し元（runEngineTurn）へ伝える。まとめ以外の失敗（下）とは違い、
   // 「黙って続ける」対象ではない——利用者が止めた以上、ターンごと終える判断は呼び出し元がする。
@@ -337,9 +367,12 @@ async function compactIfNeeded(
   if ('msg' in r) return r.msg
   // 時間切れも「まとめが作れなかった」ぶんは同じ扱い（黙って続ける・1度だけ警告）。
   // 違うのは理由の文言だけなので、ここで日本語に直してから同じ道へ合流させる。
-  // 時間切れは、理由の文（「再度お試しください」で終わる）を本文に載せない——次の操作が2回出るため。秒数と回数は詳細へ送る。
+  // 本文はすべての失敗で同じ固定の文（COMPACT_AUTO_FAILURE_TEXT）。理由の文（「再度お試しください」で終わる）は本文に載せない——次の操作が2回出るため。
+  // 理由の文と原文（時間切れは秒数と回数）は詳細へ送る（原文を捨てない）。
   const timedOutNow = 'timedOut' in r
   const reason = timedOutNow ? '' : (r as { error: string }).error
+  // 数えるのは、API を実際に呼んだうえでの失敗だけ（呼ぶ前に断った回・⏹ 停止は数えない）。
+  if (timedOutNow || (r as { called?: boolean }).called) await ports.compactFailures.failed(failKey)
   // ここへ来た時点で、送る量は予算を超えている＝**古いやり取りの一部が送れていない**。
   // 黙って忘れられるより、やり直せる手があることを1度だけ伝える。
   if (await ports.compactWarnOnce()) {
@@ -347,14 +380,10 @@ async function compactIfNeeded(
       kind: 'append',
       msg: {
         role: 'assistant', toolNote: true,
-        // 原文（詳細）は最後の行に残し、「そのため…」の前に挟まない。
+        // 原文（詳細）は最後の行に残す。
         content: timedOutNow
-          ? joinFailureDetail(
-            'まとめを作れませんでした。古いやり取りの一部はAIへ送れていません。【🗂 まとめる】を押してください。',
-            compactTimeoutDetail(),
-          )
-          : wrapFailureText(reason, t => `${t}
-古いやり取りの一部はAIへ送れていません。【🗂 まとめる】を押してください。`),
+          ? joinFailureDetail(COMPACT_AUTO_FAILURE_TEXT, compactTimeoutDetail())
+          : foldFailureIntoDetail(reason, COMPACT_AUTO_FAILURE_TEXT),
       },
     })
   }

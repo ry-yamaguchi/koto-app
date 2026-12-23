@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
 import type { Server } from 'node:http'
 import { runSakuraStream, runSakuraChat } from '../src/main/sakura/engine'
 
@@ -241,5 +243,64 @@ describe('runSakuraChat: system が捨てられるモデルでは user へ畳み
     const msgs = received[0]?.messages
     expect(msgs.map((m: any) => m.role)).toEqual(['system', 'user'])
     expect(msgs[0].content).toBe('境界ガードの指示')
+  })
+})
+
+// P-235b・R3-1: SDK の自動の再試行は最後の試みの失敗だけを投げる。1回目が届いたあとで切れ、2回目が
+// 「つながらなかった」（ECONNREFUSED）で終わっても、届いたかもしれない印（mayHaveReached）が付くこと。
+describe('runSakuraChat: 再試行をまたいで「届いたかもしれない」を覚える', () => {
+  const req = (port: number) => ({ apiKey: 'k', model: 'm', messages: [{ role: 'user', content: 'x' }], baseURL: `http://127.0.0.1:${port}/v1`, timeoutMs: 2000 })
+
+  it('1回目は要求を受けてから切断し、再試行は接続を断られる → 印が付く', async () => {
+    const port = await listen((rq, res) => {
+      rq.resume()
+      rq.on('end', () => { server?.close(); rq.socket.destroy() })
+      void res
+    })
+    const err: any = await runSakuraChat(req(port)).then(() => null, e => e)
+    expect(err).toBeTruthy()
+    expect(err.mayHaveReached).toBe(true)
+  })
+
+  it('1回目は届いて 500 が返り、再試行は接続を断られる → 印が付く（応答が返った試みも覚える）', async () => {
+    const port = await listen((rq, res) => {
+      rq.resume()
+      rq.on('end', () => {
+        server?.close()
+        res.writeHead(500, { 'content-type': 'application/json', connection: 'close' })
+        res.end(JSON.stringify({ error: { message: 'boom' } }))
+      })
+    })
+    const err: any = await runSakuraChat(req(port)).then(() => null, e => e)
+    expect(err).toBeTruthy()
+    expect(err.mayHaveReached).toBe(true)
+  })
+
+  it('対照: 最初から閉じたポート（どの試みも届かない）には印が付かない', async () => {
+    const port = await listen(() => {})
+    server?.close(); server = null
+    await new Promise(r => setTimeout(r, 50))
+    const err: any = await runSakuraChat(req(port)).then(() => null, e => e)
+    expect(err).toBeTruthy()
+    expect(err.mayHaveReached).toBeUndefined()
+  })
+})
+
+// 見直しの F1（2026-12-15）: さくらの client を作るのは sakuraClient の1か所だけ。
+// runSakuraChat の包み（trackedClient）が別に new OpenAI すると、sakuraClient に足した設定（ヘッダ・時間など）が
+// runSakuraChat にだけ効かない双子になる（写しで defaultHeaders を足す変異で確かめた）。
+describe('さくらの client を作るのは sakuraClient の1か所', () => {
+  const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(d => {
+    const p = path.join(dir, d.name)
+    return d.isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(d.name) ? [p] : []
+  })
+  it('コメントでない `new OpenAI(` は src 全体で engine.ts の sakuraClient の1行だけ', () => {
+    const hits = walk(path.join(__dirname, '..', 'src')).flatMap(f => fs.readFileSync(f, 'utf8').split('\n')
+      .map((line, i) => ({ f: path.relative(path.join(__dirname, '..'), f), i: i + 1, line }))
+      .filter(x => x.line.includes('new OpenAI(') && !/^\s*(\/\/|\*)/.test(x.line)))
+    expect(hits.map(h => h.f)).toEqual([path.join('src', 'main', 'sakura', 'engine.ts')])
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'main', 'sakura', 'engine.ts'), 'utf8')
+    expect(src).toContain('export function sakuraClient(apiKey: string, baseURL: string = SAKURA_BASE_URL, opts?: { fetch?: unknown }) {\n  return new OpenAI(')
+    expect(src).toContain('const client = sakuraClient(apiKey, baseURL, { fetch: wrapped })')
   })
 })

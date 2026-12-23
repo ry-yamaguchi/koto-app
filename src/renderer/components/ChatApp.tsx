@@ -505,7 +505,7 @@ export default function ChatApp({ apiKey, onSetApiKey, onOpenCredentials, onAppl
             🔑 APIキーを登録する
           </button>
           <p className="text-xs text-ink-muted text-center mt-4">
-            <a href="https://ai.sakura.ad.jp/" className="text-sakura-soft hover:underline">さくらのAI Engine</a> で取得
+            <a href="https://ai.sakura.ad.jp/sakura-ai/ai-engine/" className="text-sakura-soft hover:underline">さくらのAI Engine</a> で取得
           </p>
         </div>
       </div>

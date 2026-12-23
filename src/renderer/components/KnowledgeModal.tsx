@@ -13,6 +13,7 @@ import { setBaseline, getBaseline, pruneBaselines } from '../knowledgeBaseline'
 import { isSubmitEnter } from '../keyInput'
 import { knowledgeFailureNotice, sourcePageFailureText } from './knowledgeNotice'
 import Modal from '../ui/Modal'
+import { KNOWLEDGE_COST_NOTE } from '../../shared/dataDestinationNotes'
 import StatusIcon, { type StatusKind } from './ui/StatusIcon'
 
 // 「📚 資料」モーダル：さくらのAI Engine RAG API を使った資料（ドキュメント）管理（R1）
@@ -419,6 +420,10 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
               className={`px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${tab === 'packs' ? 'border-sakura text-ink' : 'border-transparent text-ink-secondary hover:text-ink'}`}
             >📦 さくらの資料パック</button>
           </div>
+        )}
+
+        {apiKey && (
+          <p className="px-6 pt-3 text-[11px] text-ink-muted leading-relaxed">{KNOWLEDGE_COST_NOTE}</p>
         )}
 
         <div className="px-6 pb-6 space-y-4 pt-4">

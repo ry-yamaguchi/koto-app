@@ -44,7 +44,7 @@ const DIRECT_PATHS = [
   'emit', 'setAbort', 'notifyActivity', 'chatStream', 'chatOnce', 'usage.estimate', 'h',
   'toolSupport.shouldSendTools', 'toolSupport.isKnownToolCapable', 'toolSupport.record',
   'vision.shouldTryDirect', 'vision.record', 'vision.defaultModel',
-  'usage.check', 'usage.record', 'compactWarnOnce',
+  'usage.check', 'usage.record', 'compactWarnOnce', 'compactFailures.blocked', 'compactFailures.failed',
   'executeTool', 'approveToolCall', 'getHistory', 'writeWatch.finish',
 ]
 
@@ -87,6 +87,7 @@ describe('ASK_PATHS ⇄ EngineTurnPorts', () => {
         defaultModel: mark('vision.defaultModel'),
       },
       compactWarnOnce: mark('compactWarnOnce'),
+      compactFailures: { blocked: mark('compactFailures.blocked'), failed: mark('compactFailures.failed') },
       writeWatch: { finish: async () => { seen.push('writeWatch.finish'); return null } },
       h: dummyH,
     }
@@ -116,6 +117,8 @@ describe('ASK_PATHS ⇄ EngineTurnPorts', () => {
     await ports.vision.record('model', true)
     await ports.vision.defaultModel()
     await ports.compactWarnOnce()
+    await ports.compactFailures.blocked('k')
+    await ports.compactFailures.failed('k')
     await ports.writeWatch.finish()
     seen.push('h') // h は呼び出しではなく値なので、ここで手動計上する
 

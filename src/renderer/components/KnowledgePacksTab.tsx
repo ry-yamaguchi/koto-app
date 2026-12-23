@@ -143,7 +143,6 @@ export default function KnowledgePacksTab({ apiKey, onUploaded }: Props) {
             会話1回あたり最大 約{costPerTurnYen.toFixed(1)}円増えます
             （{modelLabel(model)}・関連する話題のときだけ、最大{maxCharsPerTurn.toLocaleString()}字を追加）。
           </p>
-          <p>取り込みは最初の一回だけです。</p>
         </div>
       </details>
 

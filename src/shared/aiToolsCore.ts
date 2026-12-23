@@ -15,6 +15,7 @@ import { PUBLISH_DIR_LABEL } from './publishRoot'
 import { isConnectionFailureMessage } from './connectionFailure'
 import { classifyFailure, failureText, stripRemoteHead, withFailureDetail } from './failureText'
 import { joinFailureDetail, splitFailureDetail } from './failureDetail'
+import { isModelUnavailableMessage } from './modelUnavailable'
 
 const FETCH_URL_TOOL = {
   type: 'function',
@@ -296,6 +297,8 @@ export function isToolUnsupportedError(message?: string): boolean {
 
 /** チャットの失敗の文のうち、「もう一度」の言い方（共通の層 shared/failureText.ts の tail に渡す）。 */
 const CHAT_RETRY = '再度送信してください'
+/** formatChatError の用途。'compact' は【🗂 まとめる】・自動のまとめの失敗（文の「再度送信してください」だけを替える。判定は同じ）。 */
+export type ChatErrorPurpose = 'chat' | 'compact'
 /** 回線断の文を得るために共通の層へ渡す、openai SDK の回線断の文面（'Connection error.'）。 */
 const OFFLINE_SAMPLE = 'Connection error.'
 
@@ -304,8 +307,9 @@ const OFFLINE_SAMPLE = 'Connection error.'
  *  チャットは送り直しても二重にはならないので、読み取りと同じ文（「操作が済んだかは…」とは言わない）にする。
  *  thrown は投げられた値そのもの。openai の APIConnectionError は message が 'Connection error.' だけで、
  *  証明書の失敗などの印（cause.code）は値の中にしか無いので、渡されたら文面より先にそれを見る。 */
-function chatNetworkFailureText(message: string, thrown?: unknown): string | null {
-  const opts = { readOnly: true, tail: CHAT_RETRY }
+function chatNetworkFailureText(message: string, thrown?: unknown, purpose: ChatErrorPurpose = 'chat'): string | null {
+  // 【🗂 まとめる】・自動のまとめの失敗は、押したのが送信ではないので「再度送信」と言わず、共通の層の既定（再度お試しください）にする。
+  const opts = purpose === 'compact' ? { readOnly: true } : { readOnly: true, tail: CHAT_RETRY }
   const source = thrown ?? message
   const failure = classifyFailure(source)
   // 「接続できなかった」と言うもの: 回線断・errno 名で見分けた切れ／時間切れ（つなぐ段の失敗）・共通の層が知らない回線断の文面
@@ -331,7 +335,8 @@ function chatNetworkFailureText(message: string, thrown?: unknown): string | nul
  *  「さくらのAI Engineのキーを確認」と誤案内していた問題の修正）。
  *  thrown は catch で受けた値そのもの（あれば渡す）。message だけでは、openai の 'Connection error.' の奥にある
  *  証明書の失敗（cause.code）と回線断を見分けられない。 */
-export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' = 'sakura', thrown?: unknown): string {
+export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' = 'sakura', thrown?: unknown, purpose: ChatErrorPurpose = 'chat'): string {
+  const compact = purpose === 'compact'
   // IPC の英語の頭と、main が載せた種類の印は、どの呼び出し元から来ても画面に出さない（最後の分岐は原文を出すため）
   const stripped = rawMessage ? stripRemoteHead(rawMessage) : rawMessage
   // main（Claude の events.ts）が付けた「詳細:」の最後の行は、判定にかけず、最後の行へそのまま運ぶ。
@@ -362,18 +367,26 @@ export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' 
       'Claude を利用できませんでした。Claude Console（platform.claude.com）でクレジット残高・請求設定を確認してください。'
     )
   }
-  // レート制限（429）。両経路共通。
+  // 使えないモデル（さくらのAI Engine の 400 "This model is not available"）。403 など状態番号の分岐より前に見る。両経路共通。
+  if (isModelUnavailableMessage(message) || isModelUnavailableMessage(carriedDetail)) {
+    return withDetail(compact ? '選んだモデルは使えませんでした。モデルを選び直してください。' : '選んだモデルは使えませんでした。モデルを選び直して再度送信してください。')
+  }
+  // レート制限（429）。さくらのAI Engine だけ、月ごとの利用枠の確認へ誘導する。
   if (/\b429\b|rate limit|too many requests|overloaded/.test(m)) {
-    return withDetail('混み合っています。少し待って、再度送信してください。')
+    if (compact) return withDetail('混み合っていて、まとめを作れませんでした。続くときは、さくらのコントロールパネルで月ごとの利用枠を確認してください。')
+    return withDetail(engine === 'sakura'
+      ? '混み合っています。少し待って再度送信し、続くときはさくらのコントロールパネルで月ごとの利用枠を確認してください。'
+      : '混み合っています。少し待って、再度送信してください。')
   }
   // コンテキスト（会話）が長くなりすぎた場合。両経路共通。
   if (/context (length|window)|maximum context|too long|token limit|context_length|exceeds? .*token/.test(m)) {
+    if (compact) return withDetail('まとめる量が多すぎて、まとめを作れませんでした。別のモデルでお試しください。')
     return withDetail('会話が長くなりすぎました。🗑 で会話をクリアして、続きを頼んでください。')
   }
   // ここから下は原因ごとの文。どれも engine によらず同じ文（キーの案内は 401 と 403 だけ）。英語の原文・パス・製品名は画面に出さない。
   // 通信の失敗（回線断・時間切れ・安全な接続）を状態番号より先に見る（アドレス・ホスト名の数字〔例 'connect ETIMEDOUT 203.0.113.5:500'〕を状態番号と取り違えないため）。
   // 状態番号で始まる失敗は、本文に network などを含んでも通信の失敗に数えない（connectionFailure.ts・failureText.ts）。
-  const network = chatNetworkFailureText(message || '', thrown)
+  const network = chatNetworkFailureText(message || '', thrown, purpose)
   if (network) return network
   // 403（キーにその操作の権限が無い。403 はモデルに限らない）。
   if (/\b403\b|forbidden|permission_error/.test(m)) {
@@ -381,11 +394,11 @@ export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' 
   }
   // 404（選んでいるモデルが無い）。
   if (/\b404\b|model_not_found|not_found_error/.test(m)) {
-    return withDetail('選んだモデルが見つかりません（404）。モデルを選び直して再度送信してください。')
+    return withDetail(compact ? '選んだモデルが見つかりません（404）。モデルを選び直してください。' : '選んだモデルが見つかりません（404）。モデルを選び直して再度送信してください。')
   }
   // 500 番台（サービス側の一時的な問題）。
   if (/\b(500|502|503|504)\b|internal server error|bad gateway|service unavailable|gateway timeout/.test(m)) {
-    return withDetail('AI のサービス側で一時的な問題が起きています。しばらく待って、再度送信してください。')
+    return withDetail(compact ? 'AI のサービス側で一時的な問題が起きています。しばらく待って、再度お試しください。' : 'AI のサービス側で一時的な問題が起きています。しばらく待って、再度送信してください。')
   }
   // Claude が正常に動かなかった（Agent SDK の例外文）。実行ファイルが無い・起動できないときだけでなく、動いたあとで終わったとき
   // （process exited with code N のあとに stderr の末尾が付く）にも出るので、末尾の原因を上で先に見て、どれでもなければこの文にする。
@@ -399,6 +412,8 @@ export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' 
   }
   // Koto 自身の日本語の文（Claude の失敗の表の文など）は、そのまま出す。「エラー: 」も案内の行も付けない（文に再試行の案内がすでにある）。
   if (/[ぁ-んァ-ヶ一-龠]/.test(message || '')) return joinFailureDetail(message, carriedDetail)
+  // まとめの失敗: 見分けられない英語の原文は、一般の文にして原文を詳細へ（「エラー: 」も案内の行も付けない）。
+  if (compact) return withDetail('まとめを作れませんでした。')
   const keyHint = engine === 'claude' ? 'Claude のAPIキー' : 'APIキーと利用上限'
   return joinFailureDetail(`エラー: ${message}\n\nうまくいかないときは: 再度送信するか、認証情報（🔑）で${keyHint}を確認してください。`, carriedDetail)
 }

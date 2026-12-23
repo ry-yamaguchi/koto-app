@@ -205,6 +205,7 @@ function makePorts(cfg: Cfg) {
     },
     vision: { shouldTryDirect: () => cfg.visionDirect ?? true, record: () => {}, defaultModel: () => 'vision-model' },
     compactWarnOnce: () => false,
+    compactFailures: { blocked: () => false, failed: () => {} },
     writeWatch: { finish: async () => null },
     h: cfg.toolsThrow === 'toolsFor' ? { ...helpers, toolsFor: () => { throw new Error('tools list failed (test)') } } : helpers,
   }

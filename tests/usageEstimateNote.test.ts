@@ -26,6 +26,12 @@ describe('利用額の見立ての断り（P-145）', () => {
     expect(src).not.toContain('無料枠')
     expect(src).toContain('実際の請求と月ごとの利用枠は')
   })
+  it('初回の案内（OnboardingModal）にも「無料」「無償」と書かない。カードの登録を言う（P-231）', () => {
+    const src = read('src/renderer/components/OnboardingModal.tsx')
+    expect(src).not.toMatch(/無料|無償/)
+    expect(src).toContain('クレジットカード')
+    for (const rel of ['README.md', 'docs/usage-guide.html']) expect(read(rel), rel).toContain('クレジットカード')
+  })
 })
 
 describe('資料（RAG）の料金の説明（P-144）', () => {

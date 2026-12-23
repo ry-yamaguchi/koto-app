@@ -25,7 +25,8 @@ import { isServedPath, type RuntimeMode } from '../shared/securityFindings'
 import { mergeCheckResults, publishedSecretFiles, type BatchResult } from './aiCheckMerge'
 import { detectRuntime, type RuntimeChoice } from '../shared/runtimeDetect'
 import { resolvePublishRoot } from './publishRootRenderer'
-import { failureText } from '../shared/failureText'
+import { failureText, withFailureDetail } from '../shared/failureText'
+import { isModelUnavailableMessage, AI_CHECK_MODEL_UNAVAILABLE } from '../shared/modelUnavailable'
 import { NOTHING_TO_CHECK_REPORT, OVER_LIMIT_REPORT } from './aiCheckEstimate'
 
 /** どちらとして検査するか。 */
@@ -569,7 +570,9 @@ async function executeAiCheck(
       // 中止で切れた通信は「失敗」として数えない（押した本人に失敗を報告しない）。
       if (ctl.stopped) break
       // チェック失敗で公開を止めない（skip扱い。ユーザーには表示する）
-      results.push({ state: 'failed', report: failureText(e, { readOnly: true }), files: sentFiles })
+      // 使えないモデルは、設定の既定のモデルを選び直す案内にする（原文は詳細に残す）
+      const modelGone = isModelUnavailableMessage(String((e as any)?.message ?? e))
+      results.push({ state: 'failed', report: modelGone ? withFailureDetail(AI_CHECK_MODEL_UNAVAILABLE, e) : failureText(e, { readOnly: true }), files: sentFiles })
     } finally {
       ctl.abortCurrent = null
     }

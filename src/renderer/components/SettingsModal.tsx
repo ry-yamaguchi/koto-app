@@ -596,6 +596,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
                 ))}
               </ul>
               <p className="pt-1">{unknownPriceRuleText()}</p>
+              <p className="pt-1">月ごとの利用枠は、リクエストの回数で数えます。</p>
               <p className="pt-1">
                 実際の請求と月ごとの利用枠は{' '}
                 <a href="https://www.sakura.ad.jp/aipf/ai-engine/" className="text-sakura hover:underline">さくらのAI Engine 公式</a>

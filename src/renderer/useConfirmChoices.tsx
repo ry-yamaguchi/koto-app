@@ -16,6 +16,7 @@
 import { useCallback, useState } from 'react'
 import ConfirmModal, { type ConfirmChoice } from './components/ConfirmModal'
 import { resolveConfirm, type ConfirmOptions } from './useConfirm'
+import { createConfirmSlot, type ShownConfirm } from './confirmSlot'
 
 export type { ConfirmChoice }
 export type ConfirmWithChoicesOptions = ConfirmOptions & { choices: ConfirmChoice[] }
@@ -42,49 +43,53 @@ export function resolveConfirmWithChoices(
   return { confirmed: true, choices: out }
 }
 
-type Pending = {
-  opts: ConfirmOptions
-  choices: ConfirmChoice[]
-  values: Record<string, boolean>
-  /** どのボタンで閉じたか → 呼び出し元の Promise を解決する。 */
-  done: (choice: 'confirm' | 'cancel', values: Record<string, unknown>) => void
-}
+type Pending = { opts: ConfirmOptions; choices: ConfirmChoice[] }
 
 /**
- * 注意: `pending` は1つ。続けて2回呼ぶと、先の Promise は解決されないまま上書きされる（tests/notifyQueue.test.ts が形を記録する）。
- * 通知（notify）を出すのは useConfirm だけで、こちらの使い手（破棄とプロジェクトの削除）は確認を await してから次へ進む
- * 直列の流れで、続けて2つは出さない。そのため待ち行列にはしていない（続けて出す使い手が現れたら、useConfirm の notify と同じ作りにする）。
+ * 1つの ConfirmModal で、選択の無い確認（confirm）と選択つきの確認（confirmWithChoices）の両方を出す。
+ * 確認は1つ出す。出ている間に次が来たら、前を「キャンセル」で答えて替える（confirmSlot.ts・P-251）。
+ * チェックの値は確認の番号に結ぶ。替わったあとの古いチェックは、次の確認に入らない。
  */
-/** 1つの ConfirmModal で、選択の無い確認（confirm）と選択つきの確認（confirmWithChoices）の両方を出す。 */
 export function useConfirmChoices() {
-  const [pending, setPending] = useState<Pending | null>(null)
+  const [shown, setShown] = useState<ShownConfirm<Pending> | null>(null)
+  const [slot] = useState(() => createConfirmSlot<Pending, Record<string, boolean>>(setShown))
+  const [checks, setChecks] = useState<{ id: number; values: Record<string, boolean> } | null>(null)
+  // 答えるときに読む最新の値（描画で閉じ込めた値でなく、いまの値を渡す。useRef の代わりの可変の入れ物）
+  const [latest] = useState(() => ({ id: 0, values: {} as Record<string, boolean> }))
+  const pending = shown?.options ?? null
+  // 画面に出す値・答えに渡す値は、出ている確認の番号と同じときだけ使う（違えば既定のチェックから）
+  const currentValues = (): Record<string, boolean> => (shown && checks && checks.id === shown.id ? checks.values : {})
 
   const confirm = useCallback((opts: ConfirmOptions): Promise<boolean> => {
-    return new Promise<boolean>(resolve => {
-      setPending({ opts, choices: [], values: {}, done: choice => resolve(resolveConfirm(choice)) })
-    })
-  }, [])
+    return slot.ask({ opts, choices: [] }).then(a => resolveConfirm(a.choice))
+  }, [slot])
 
   const confirmWithChoices = useCallback((opts: ConfirmWithChoicesOptions): Promise<ConfirmWithChoicesAnswer> => {
-    return new Promise<ConfirmWithChoicesAnswer>(resolve => {
-      const { choices, ...rest } = opts
-      setPending({ opts: rest, choices, values: {}, done: (choice, values) => resolve(resolveConfirmWithChoices(choice, choices, values)) })
-    })
-  }, [])
+    const { choices, ...rest } = opts
+    return slot.ask({ opts: rest, choices }).then(a => resolveConfirmWithChoices(a.choice, choices, a.extra ?? {}))
+  }, [slot])
 
-  const answer = useCallback((choice: 'confirm' | 'cancel') => {
-    setPending(current => {
-      if (current) current.done(choice, current.values)
-      return null
-    })
-  }, [])
+  const toggle = useCallback((cid: string, checked: boolean) => {
+    const cur = slot.current()
+    if (!cur) return
+    latest.values = { ...(latest.id === cur.id ? latest.values : {}), [cid]: checked }
+    latest.id = cur.id
+    const values = latest.values
+    setChecks(prev => ({ id: cur.id, values: { ...(prev && prev.id === cur.id ? prev.values : {}), ...values } }))
+  }, [slot, latest])
 
-  const toggle = useCallback((id: string, checked: boolean) => {
-    setPending(current => (current ? { ...current, values: { ...current.values, [id]: checked } } : current))
-  }, [])
+  const finish = (id: number, choice: 'confirm' | 'cancel'): void => {
+    const values = latest.id === id ? latest.values : {}
+    if (slot.answer(id, choice, choice === 'confirm' ? values : undefined)) {
+      latest.id = 0
+      latest.values = {}
+      setChecks(null)
+    }
+  }
 
   const element = (
     <ConfirmModal
+      key={shown ? `confirm-${shown.id}` : 'confirm-none'}
       open={pending !== null}
       title={pending?.opts.title ?? ''}
       body={pending?.opts.body ?? ''}
@@ -94,10 +99,10 @@ export function useConfirmChoices() {
       target={pending?.opts.target}
       initialFocus={pending?.opts.initialFocus}
       choices={pending?.choices}
-      choiceValues={pending ? Object.fromEntries(pending.choices.map(c => [c.id, choiceValueOf(c, pending.values)])) : undefined}
-      onToggleChoice={toggle}
-      onConfirm={() => answer('confirm')}
-      onCancel={() => answer('cancel')}
+      choiceValues={pending ? Object.fromEntries(pending.choices.map(c => [c.id, choiceValueOf(c, currentValues())])) : undefined}
+      onToggleChoice={(cid, checked) => { if (shown && slot.current()?.id === shown.id) toggle(cid, checked) }}
+      onConfirm={() => { if (shown) finish(shown.id, 'confirm') }}
+      onCancel={() => { if (shown) finish(shown.id, 'cancel') }}
     />
   )
 

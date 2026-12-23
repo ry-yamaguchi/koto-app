@@ -72,7 +72,8 @@ function statusError(status: number, message: string): Error {
 }
 
 /** main の経路（runEngineTurn）は IPC を通さず、投げられた値のまま formatChatError に渡す。手動のまとめも同じ文になるはず。 */
-const mainSentence = (e: unknown): string => formatChatError((e as Error).message, 'sakura', e)
+// 【🗂 まとめる】の失敗の文（P-239）。runCompact の catch が 'compact' を渡すので、同じ用途で作る。
+const mainSentence = (e: unknown): string => formatChatError((e as Error).message, 'sakura', e, 'compact')
 
 const CASES: Array<[string, () => Error, RegExp]> = [
   ['安全な接続（証明書の期限切れ）', () => connectionError('CERT_HAS_EXPIRED'), /^安全な接続を確認できませんでした/],
@@ -97,7 +98,8 @@ describe('手動の 🗂 まとめる: IPC を越えた失敗も main の経路�
     h.thrown = new Error('something odd')
     const r: any = await runCompact({ apiKey: 'k', model: 'test-model' }, ports(), HISTORY, PLAN)
     expect(r.error).toBe(mainSentence(new Error('something odd')))
-    expect(r.error).toContain('エラー: something odd')
+    expect(r.error).toMatch(/^まとめを作れませんでした。\n詳細: something odd$/)
+    expect(r.error).not.toContain('エラー:')
   })
 
   it('セキュリティチェックの口（同じ sakura.chat）も、頭と印の無い文を受け取る', async () => {
@@ -123,7 +125,7 @@ describe('IPC を越える失敗を受ける口（ソースの形）', () => {
   it('セキュリティチェックの失敗は、頭・印を落とした日本語の文にする', () => {
     const src = read('src/renderer/securityCheck.ts')
     // 結果の枠の見出しが失敗を言うので、失敗の文（詳細つき）をそのまま出す
-    expect(src).toContain('report: failureText(e, { readOnly: true }), files: sentFiles')
+    expect(src).toContain('report: modelGone ? withFailureDetail(AI_CHECK_MODEL_UNAVAILABLE, e) : failureText(e, { readOnly: true }), files: sentFiles')
     expect(src).not.toContain('チェックに失敗しました（')
     expect(src).not.toContain("`チェックに失敗しました（${failureText(e, { readOnly: true }).replace(/。$/, '')}）。`")
     expect(src).not.toContain('チェックに失敗しました（${e?.message ?? e}）')
@@ -131,7 +133,7 @@ describe('IPC を越える失敗を受ける口（ソースの形）', () => {
 
   it('まとめ作りは、頭・印を落とした文と投げられた値を formatChatError に渡す', () => {
     const src = read('src/shared/chatTurn.ts')
-    expect(src).toContain("ports.h.formatChatError(stripRemoteHead(e), 'sakura', e)")
+    expect(src).toContain("ports.h.formatChatError(stripRemoteHead(e), 'sakura', e, 'compact')")
     expect(src).not.toContain("ports.h.formatChatError(e?.message ?? String(e), 'sakura', e)")
   })
 })

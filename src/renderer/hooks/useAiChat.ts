@@ -406,6 +406,9 @@ export function useAiChat(args: UseAiChatArgs) {
       compactWarnedRef.current = true
       return true
     },
+    // 失敗の数は main（turnRunner.ts）が持つ。この buildPorts は手動の【🗂 まとめる】（runCompact）と main からの ask の答えに使われ、
+    // どちらも compactFailures を呼ばない（ASK_PATHS に無い・手動は止めない・数えない＝P-235）ので、型を満たすだけの実装。
+    compactFailures: { blocked: () => false, failed: () => {} },
     // 本番の書き込みは main 側が持つ。型のための何もしない実装。
     writeWatch: { finish: async () => null },
     h: {
@@ -734,6 +737,7 @@ export function useAiChat(args: UseAiChatArgs) {
           const agreed = await confirm({
             title: 'Claudeモードを使いますか',
             body: claudeConsentBody(isClaudeConsentReconfirm(), !!apiKey),
+            sameQuestion: 'claude-consent',
             confirmLabel: '同意して使う',
             danger: false,
             initialFocus: 'cancel',

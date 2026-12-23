@@ -671,6 +671,42 @@ describe('閉じたら、開く前の要素へフォーカスを戻す', () => {
   })
 })
 
+// ── 確認ダイアログの差し替え（P-251）──────────────────────────────
+
+describe('確認が別の確認に替わるときのフォーカスの戻り先', () => {
+  it('★★ MM1 古い確認の後片づけが先、新しい確認が後。最後に閉じると、開いた元へ戻る', () => {
+    const { doc, mgr } = setup()
+    const opener = doc.el('開いた元')
+    doc.activeElement = opener
+    const frameA = doc.frame('A', ['a-cancel', 'a-ok'])
+    const a = openWindow(mgr, frameA)
+    frameA.tabbables[1].focus()
+    a.handle.close()
+    const frameB = doc.frame('B', ['b-cancel', 'b-ok'])
+    const b = openWindow(mgr, frameB)
+    frameB.tabbables[0].focus()
+    b.handle.close()
+    expect(doc.activeElement).toBe(opener)
+  })
+
+  it('★ MM2 逆の順（B を開いてから A を閉じる）でも、B を閉じると開いた元へ戻る', () => {
+    const { doc, mgr } = setup()
+    const opener = doc.el('開いた元')
+    doc.activeElement = opener
+    const frameA = doc.frame('A', ['a1'])
+    const a = openWindow(mgr, frameA)
+    frameA.tabbables[0].focus()
+    const frameB = doc.frame('B', ['b1'])
+    const b = openWindow(mgr, frameB)
+    frameB.tabbables[0].focus()
+    // 古い確認の中の要素は、外れたあと画面に無い
+    frameA.tabbables[0].isConnected = false
+    a.handle.close()
+    b.handle.close()
+    expect(doc.activeElement).toBe(opener)
+  })
+})
+
 // ── 深さと z-index ──────────────────────────────────────────────────
 
 describe('開いた順の深さ', () => {

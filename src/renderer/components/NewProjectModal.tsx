@@ -153,7 +153,7 @@ function guideFile(name: string): GenFile {
       `## 次のステップ\n\n` +
       `1. **APIキーを登録する**\n` +
       `   - メニュー「Koto」→「認証情報（APIキー）…」（⇧⌘,）を開き、さくらのAI Engine または Claude のAPIキーを入力\n` +
-      `   - さくらのAI Engineのキーは [さくらのAI Engine](https://ai.sakura.ad.jp/) で取得できます\n` +
+      `   - さくらのAI Engineのキーは [さくらのAI Engine](https://ai.sakura.ad.jp/sakura-ai/ai-engine/) で取得できます\n` +
       `   - Claudeのキーは [Claude Console](https://platform.claude.com) で取得できます\n` +
       `2. **AIに開発を依頼する**\n` +
       `   - キー登録後、チャットで「このプロジェクトに〇〇を実装して」と依頼するとコードを生成します\n\n` +

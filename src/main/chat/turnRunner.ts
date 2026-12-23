@@ -40,6 +40,7 @@ import * as path from 'path'
 import type { IpcDeps } from '../ipc/types'
 import { createAskBridge, type AskBridge } from './askBridge'
 import { applyConversationOps, loadConversation } from './convStore'
+import { compactBlocked, compactFailed, compactWarnOnceFor, resetCompactWarnedForTest, resetCompactFailuresForTest } from './compactState'
 import { requestApproval, cancelApprovalsForTurn } from './approvalStore'
 import { runEngineTurn, type EngineTurnPorts, type TurnHelpers } from '../../shared/chatTurn'
 import { noteWritten, unexpectedFailureAppends, type WrittenState } from '../../shared/chatFailure'
@@ -118,22 +119,17 @@ export function defaultVisionModelFor(models: { id: string }[]): string {
   return ids.find(isVisionModel) ?? DEFAULT_VISION_MODEL
 }
 
-// ── compactWarnOnce（B'-3d-1b）: 「まとめ失敗の警告は1度だけ」の印を main が直接持つ ─────────
-//
-// 以前（renderer 側の compactWarnedRef）は「1度だけ」の寿命が **ChatPanel のマウント・
-// モード切替でリセット**されていた（コンポーネントの useRef なので画面が作り直されると消える）。
-// main へ移したことで、寿命は **main プロセスの寿命**（アプリ起動ごと）× **会話キー別**へ変わる。
-// キーは payload.spec.toolsProjectDir（無ければ単独チャット扱いで '@chat-app' に束ねる）。
-// 会話ごとに1つの印を持つようになるぶん、「会話ごとに1度」という本来の意味に近づき、
-// **窓を閉じてもターンが止まらない**（B'-3d の目的そのもの）——renderer 側の印はウィンドウが
-// 生きていないと読み書きできなかったが、main のメモリはウィンドウの有無に関係なく生きている。
-// 永続化はしない（アプリを再起動すれば全会話の印はリセットされる。学習キャッシュ・利用実績と
-// 違い、ファイルに残す価値が無い一過性の状態のため）。
-const compactWarned = new Set<string>()
+// ── compactWarnOnce（B'-3d-1b）・compactFailures（P-235）: 印と数は ./compactState.ts の1か所 ──────
+// 「まとめ失敗の警告は1度だけ」の印は会話キー（convDir。B'-3e-b: 単独チャットもセッション擬似 dir を
+// convDir に持つため、常に会話ごとに固有。convDir が無い異常系だけ '@chat-app' に束ねる）ごと。
+// 失敗の数は shared/chatTurn.ts の compactFailureKey（会話・モデル・plan.from）ごと。どちらも永続化しない。
+// 会話を空にする・消すときは convStore.ts が ./compactState.ts の discardCompactState で両方を捨てる。
+export { resetCompactWarnedForTest, resetCompactFailuresForTest }
 
-/** テスト用: モジュール内の Set をリセットする。本番コードはこれを呼ばない。 */
-export function resetCompactWarnedForTest(): void {
-  compactWarned.clear()
+/** main が持つ失敗の数の口（buildMainPorts が ports.compactFailures として渡す）。 */
+export const mainCompactFailures: EngineTurnPorts['compactFailures'] = {
+  blocked: (key) => compactBlocked(key),
+  failed: (key) => { compactFailed(key) },
 }
 
 /** ターンごとの管理表の1件。 */
@@ -384,15 +380,11 @@ export function buildMainPorts(turnId: string, wc: WebContents, payload: TurnSta
       record: (model, supported) => recordLearning('vision', model, supported),
       defaultModel: () => defaultVisionModelFor(payload.spec.models),
     },
-    // B'-3d-1b: 上のコメント（compactWarned）参照。会話キー（convDir。B'-3e-b: 単独チャットも
+    // B'-3d-1b: ./compactState.ts の compactWarnOnceFor（と上のコメント）参照。会話キー（convDir。B'-3e-b: 単独チャットも
     // セッション擬似 dir を convDir に持つため、常に会話ごとに固有の鍵になる。convDir が無い
     // 異常系だけ '@chat-app' に束ねる）ごとに初回だけ true を返す。
-    compactWarnOnce: () => {
-      const key = payload.spec.convDir ?? '@chat-app'
-      if (compactWarned.has(key)) return false
-      compactWarned.add(key)
-      return true
-    },
+    compactWarnOnce: () => compactWarnOnceFor(payload.spec.convDir ?? '@chat-app'),
+    compactFailures: mainCompactFailures,
     h,
   }
 }

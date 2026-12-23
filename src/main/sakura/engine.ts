@@ -15,6 +15,7 @@ import { newStreamState, applyChunk, finishedToolCalls } from '../../shared/stre
 import { pickContent } from '../../shared/chatContent'
 import { foldSystemForModel } from '../../shared/modelInfo'
 import { forEachChunkWithIdleTimeout } from '../../shared/streamIdle'
+import { classifyFailure } from '../../shared/failureText'
 import {
   STREAM_FIRST_CHUNK_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS, STREAM_MAX_RETRIES,
   NON_STREAM_TIMEOUT_MS, NON_STREAM_MAX_RETRIES, isSdkTimeoutError, type StreamTimeoutKind,
@@ -30,8 +31,35 @@ export const SAKURA_BASE_URL = 'https://api.ai.sakura.ad.jp/v1'
 // C3: delegate_implementation（claude/tools.ts）からも同じクライアント生成を再利用する。
 // baseURL は既定でさくらの本番エンドポイント。第2引数は tests/sakuraEngine.test.ts が
 // ローカルの http サーバへ向けるためだけの差し替え口（本番の呼び出し側は渡さないので挙動は変わらない）。
-export function sakuraClient(apiKey: string, baseURL: string = SAKURA_BASE_URL) {
-  return new OpenAI({ apiKey, baseURL })
+// opts.fetch は runSakuraChat の trackedClient だけが渡す（試みごとの「届いたかもしれない」を覚える包み）。
+// **client を作るのはここの1か所**（双子にしない。ここへ足した設定が runSakuraChat にも効くように）。
+export function sakuraClient(apiKey: string, baseURL: string = SAKURA_BASE_URL, opts?: { fetch?: unknown }) {
+  return new OpenAI(opts?.fetch ? { apiKey, baseURL, fetch: opts.fetch as any } : { apiKey, baseURL })
+}
+
+/**
+ * 試みごとに「さくらへ届いたかもしれないか」を覚える fetch の包み（P-235b・R3-1）。
+ * SDK の自動の再試行（maxRetries）は、**最後の試みの失敗だけ**を投げる。1回目が届いたあとで切れ、
+ * 2回目が「つながらなかった」で終わると、投げられた値だけを見る判定は「届かなかった」と読んでしまう。
+ * 応答が返った、または失敗が sent !== 'no'（classifyFailure の1か所）だった試みが1つでもあれば reached。
+ * 投げる値には mayHaveReached = true を付ける（shared/chatTurn.ts の runCompact が読む）。
+ */
+function trackedClient(apiKey: string, baseURL: string | undefined) {
+  const base: any = (sakuraClient(apiKey, baseURL) as any).fetch
+  const state = { reached: false }
+  const wrapped = async (...a: any[]) => {
+    try {
+      const r = await base.call(undefined, ...a)
+      state.reached = true
+      return r
+    } catch (e) {
+      if (classifyFailure(e).sent !== 'no') state.reached = true
+      throw e
+    }
+  }
+  // 包む元は SDK の既定の fetch（Node では node-fetch。失敗の形を classifyFailure がそのまま読む）。
+  const client = sakuraClient(apiKey, baseURL, { fetch: wrapped })
+  return { client, state }
 }
 
 // コンテキスト長が小さいモデル（例: llm-jp-3.1-8x13b は 4096＝入力+出力の合計）では、
@@ -79,7 +107,7 @@ export async function runSakuraChat(
   },
   cbs?: { onAbortReady?: (abort: () => void) => void },
 ): Promise<{ content: string; usage: any | null }> {
-  const client = sakuraClient(args.apiKey, args.baseURL)
+  const { client, state: reach } = trackedClient(args.apiKey, args.baseURL)
   const requested = args.maxTokens ?? 4096
   const controller = new AbortController()
   // リクエストを始める前に中断関数を渡す（応答待ちの間に ⏹ が押されても中断できるように）。
@@ -92,13 +120,21 @@ export async function runSakuraChat(
     { model: args.model, messages: messages as any, max_tokens: maxTokens, temperature: args.temperature },
     { signal: controller.signal, timeout: args.timeoutMs ?? NON_STREAM_TIMEOUT_MS, maxRetries: NON_STREAM_MAX_RETRIES },
   )
+  const mark = (err: any) => {
+    if (reach.reached && err && typeof err === 'object') { try { err.mayHaveReached = true } catch { /* 凍結された値は印なし */ } }
+    return err
+  }
   let res
   try {
     res = await mk(requested)
   } catch (err: any) {
     const safe = isContextLimitError(err?.message ?? '') ? safeMaxTokens(err?.message ?? '', requested) : null
-    if (safe == null) throw err // abort による例外もここを通ってそのまま投げ直される
-    res = await mk(safe) // モデルのコンテキスト上限に合わせて縮めて再試行
+    if (safe == null) throw mark(err) // abort による例外もここを通ってそのまま投げ直される
+    try {
+      res = await mk(safe) // モデルのコンテキスト上限に合わせて縮めて再試行
+    } catch (err2: any) {
+      throw mark(err2)
+    }
   }
   // 推論型モデルは本文が空で、答えが reasoning 側に入ることがある（shared/chatContent.ts）。
   return { content: pickContent(res.choices?.[0]?.message), usage: res.usage ?? null }

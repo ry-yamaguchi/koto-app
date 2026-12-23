@@ -65,4 +65,14 @@ describe('セキュリティチェックの失敗の report に、原文が最�
     // 画面に出す parts も同じ文（最後の part の最後の行が詳細）
     expect(r.parts?.map(p => p.text).join('\n')).toBe(r.report)
   })
+
+  it('使えないモデル: 設定の欄とボタンの名前を言う文になり、原文は最後の行に残る（429 など別の失敗は変えない）', async () => {
+    setupWindow(async () => { throw new Error("Error invoking remote method 'sakura:chat': Error: 400 This model is not available") })
+    const { runSecurityCheck } = await import('../src/renderer/securityCheck')
+    const r = await runSecurityCheck('/proj', 'key-1')
+    expect(r.verdict).toBe('skip')
+    const { text, detail } = splitFailureDetail(r.report)
+    expect(text).toBe('AI の確認に使うモデルは使えませんでした。設定の「IDEで使うモデル（さくらのAI Engine）」を選び直して、再度「AIに確認してもらう」を押してください。')
+    expect(detail).toContain('This model is not available')
+  })
 })

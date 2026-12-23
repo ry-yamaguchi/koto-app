@@ -3,7 +3,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import OpenAI from 'openai'
 import {
-  runEngineTurn, runCompact, REPEAT_LIMIT,
+  runEngineTurn, runCompact, REPEAT_LIMIT, COMPACT_FAILURE_LIMIT,
   type EngineTurnSpec, type EngineTurnPorts, type TurnMessage, type TurnHelpers, type CompactPlanLike,
 } from '../src/shared/chatTurn'
 
@@ -106,6 +106,8 @@ interface PortsConfig {
   knownCapable?: Record<string, boolean> // isKnownToolCapable（既定 false）
   visionDirect?: Record<string, boolean> // shouldTryDirect（既定 true）
   visionDefault?: string
+  /** 失敗の数の表（main の Map の代わり）。省略時は数えない（blocked は常に false）。 */
+  failureCounts?: Map<string, number>
   compactWarn?: boolean[] // compactWarnOnce() の返り値の列（既定 [true, false, false, ...]）
   /** 指定すると、writeWatch.finish() がこれを返す（呼ばれたことは log に 'writeWatch.finish' で残る）。省略時は null を返し、log に残さない。 */
   writeWatch?: () => Promise<WriteCheckNotice | null>
@@ -201,6 +203,10 @@ function makePorts(cfg: PortsConfig): { ports: EngineTurnPorts; log: Log; stream
       compactWarnIdx++
       return v
     },
+    compactFailures: {
+      blocked: (key) => (cfg.failureCounts?.get(key) ?? 0) >= COMPACT_FAILURE_LIMIT,
+      failed: (key) => { cfg.failureCounts?.set(key, (cfg.failureCounts.get(key) ?? 0) + 1) },
+    },
     writeWatch: {
       finish: async () => {
         if (!cfg.writeWatch) return null
@@ -246,6 +252,10 @@ function wrapPortsAsync(ports: EngineTurnPorts): EngineTurnPorts {
       defaultModel: () => Promise.resolve(ports.vision.defaultModel()),
     },
     compactWarnOnce: () => Promise.resolve(ports.compactWarnOnce()),
+    compactFailures: {
+      blocked: (k) => Promise.resolve(ports.compactFailures.blocked(k)),
+      failed: (k) => Promise.resolve(ports.compactFailures.failed(k)),
+    },
     writeWatch: { finish: () => Promise.resolve(ports.writeWatch.finish()) },
   }
 }
@@ -869,7 +879,8 @@ describe('runEngineTurn', () => {
     expect(warn).toBeTruthy()
     const content = String(warn.ev.msg.content)
     const { text, detail } = splitFailureDetail(content)
-    expect(text).toBe(`${TLS_TEXT}\n古いやり取りの一部はAIへ送れていません。【🗂 まとめる】を押してください。`)
+    expect(text).toBe('まとめを作れませんでした。古いやり取りの一部はAIへ送れていません。【🗂 まとめる】を押してください。')
+    expect(detail).toContain(TLS_TEXT)
     expect(detail).toContain('SELF_SIGNED_CERT_IN_CHAIN')
     expect(content.endsWith(`\n詳細: ${detail}`)).toBe(true)
   })
@@ -1301,5 +1312,138 @@ describe('runCompact', () => {
     const plan: CompactPlanLike = { base: null, from: 0, to: 2, mark: 'm' }
     const r = await runCompact({ apiKey: 'k', model: 'modelA' }, ports, [{ role: 'user', content: 'a' }], plan)
     expect(r).toEqual({ aborted: true })
+  })
+})
+
+// ── P-235: 自動のまとめを、同じ鍵で続けて COMPACT_FAILURE_LIMIT 回失敗したら止める（お金の歯止め） ─────
+// 偽の ports で runEngineTurn を流し、まとめの依頼（chatOnce）の回数と、会話の送信（chatStream）の回数を数える。
+describe('P-235 自動のまとめの失敗の歯止め', () => {
+  const big = 'あ'.repeat(400)
+  const history25: TurnMessage[] = Array.from({ length: 25 }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content: big }))
+  // 先頭に1件足すと plan.from（本文列の位置）は同じ 0 のまま。まとめを持つ履歴にして from を変える。
+  type Kind = 'bad' | 'error' | 'timeout' | 'abort' | 'ok'
+  const timeoutError = () => Object.assign(new Error('Request timed out.'), {})
+
+  /** 1回の送信を流す。kind は、この回のまとめの依頼（chatOnce）の返し方。 */
+  async function turn(counts: Map<string, number>, kind: Kind, o: { history?: TurnMessage[]; model?: string; usageAllowed?: boolean[]; apiKey?: string } = {}) {
+    const { ports, log } = makePorts({
+      history: o.history ?? history25,
+      stream: [{ content: '本文', toolCalls: null }],
+      failureCounts: counts,
+      usageAllowed: o.usageAllowed,
+    })
+    let onceCalls = 0
+    ports.chatOnce = async () => {
+      onceCalls++
+      if (kind === 'error') throw new Error('network down')
+      if (kind === 'timeout') throw timeoutError()
+      if (kind === 'abort') throw Object.assign(new Error('Request was aborted.'), { name: 'APIUserAbortError' })
+      if (kind === 'ok') return { content: '## まとめ\nこれまでの要点です。20文字以上の本文が必要なので伸ばしています。', usage: { prompt_tokens: 1, completion_tokens: 1 } }
+      return { content: '返事が空でまとめとして受理されない文章', usage: { prompt_tokens: 1, completion_tokens: 1 } }
+    }
+    await runEngineTurn(makeSpec({ model: o.model ?? 'modelA', apiKey: o.apiKey ?? 'key-1' }), ports)
+    return { onceCalls, streamCalls: log.filter((e) => e.tag === 'chatStream').length, log }
+  }
+
+  it('上限は 3 回', () => { expect(COMPACT_FAILURE_LIMIT).toBe(3) })
+
+  it('使えない返事・エラー・時間切れを混ぜて3回続けて失敗 → 4回目はまとめの依頼が0回で、会話の送信は進む', async () => {
+    const counts = new Map<string, number>()
+    for (const kind of ['bad', 'error', 'timeout'] as Kind[]) {
+      const r = await turn(counts, kind)
+      expect(r.onceCalls).toBe(1)
+      expect(r.streamCalls).toBe(1)
+    }
+    const r4 = await turn(counts, 'bad')
+    expect(r4.onceCalls).toBe(0)
+    expect(r4.streamCalls).toBe(1)
+    // 画面の最後は本文（黙って続けた）
+    expect(replayMessages(r4.log).slice(-1)[0].content).toBe('本文')
+  })
+
+  it('2回までの失敗では止まらない（3回目もまだ依頼する）', async () => {
+    const counts = new Map<string, number>()
+    await turn(counts, 'bad'); await turn(counts, 'error')
+    expect((await turn(counts, 'bad')).onceCalls).toBe(1)
+  })
+
+  it('⏹ の停止は数えない: 停止を3回はさんでも止まらない', async () => {
+    const counts = new Map<string, number>()
+    for (let i = 0; i < 3; i++) expect((await turn(counts, 'abort')).onceCalls).toBe(1)
+    expect(counts.size).toBe(0)
+    expect((await turn(counts, 'bad')).onceCalls).toBe(1)
+  })
+
+  it('停止は連続の失敗を途切れさせない・数にも足さない（失敗2回→停止→失敗は3回目として数える）', async () => {
+    const counts = new Map<string, number>()
+    await turn(counts, 'bad'); await turn(counts, 'bad')
+    await turn(counts, 'abort')
+    expect((await turn(counts, 'bad')).onceCalls).toBe(1) // 3回目の失敗
+    expect((await turn(counts, 'bad')).onceCalls).toBe(0) // 4回目は止まる
+  })
+
+  it('利用額の上限で断った回は数えない（API を呼ばない）', async () => {
+    const counts = new Map<string, number>()
+    for (let i = 0; i < 3; i++) {
+      // 1回目の usage.check（ターンの入口）は通し、2回目（まとめの前）で断る
+      const r = await turn(counts, 'bad', { usageAllowed: [true, false] })
+      expect(r.onceCalls).toBe(0)
+    }
+    expect(counts.size).toBe(0)
+    expect((await turn(counts, 'bad')).onceCalls).toBe(1) // 止まっていない
+  })
+
+  it('キーが無くて断った回は数えない', async () => {
+    const counts = new Map<string, number>()
+    for (let i = 0; i < 3; i++) await turn(counts, 'bad', { apiKey: '' })
+    expect(counts.size).toBe(0)
+  })
+
+  it('モデルを替えると、また依頼する（鍵にモデルが入っている）', async () => {
+    const counts = new Map<string, number>()
+    for (let i = 0; i < 3; i++) await turn(counts, 'bad')
+    expect((await turn(counts, 'bad')).onceCalls).toBe(0)
+    expect((await turn(counts, 'bad', { model: 'modelB' })).onceCalls).toBe(1)
+  })
+
+  it('成功のあと plan.from が変わると、また依頼する', async () => {
+    const counts = new Map<string, number>()
+    for (let i = 0; i < 3; i++) await turn(counts, 'bad')
+    expect((await turn(counts, 'bad')).onceCalls).toBe(0)
+    // まとめが成功したあとの履歴（まとめが先頭 8 件を覆う）では plan.from が 8 になる
+    const body: TurnMessage[] = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content: big }))
+    const summarized: TurnMessage[] = [
+      ...body.slice(0, 8),
+      { role: 'assistant', content: '昔の作業のまとめです', summary: { upTo: 8, mark: `${body[7].role}:${body[7].content.length}:${body[7].content.slice(0, 32)}` } } as any,
+      ...body.slice(8),
+    ]
+    const plan = planCompact(summarized as any)
+    const planBefore = planCompact(history25 as any)
+    expect(plan).not.toBeNull()
+    expect(plan!.from).not.toBe(planBefore!.from)
+    expect((await turn(counts, 'bad', { history: summarized })).onceCalls).toBe(1)
+  })
+
+  it('手動の runCompact は、数が3に達していても依頼する・数えない', async () => {
+    const counts = new Map<string, number>()
+    for (let i = 0; i < 3; i++) await turn(counts, 'bad')
+    const before = [...counts.values()]
+    const { ports } = makePorts({ stream: [], failureCounts: counts, chatOnce: { content: '返事が空でまとめとして受理されない文章' } })
+    let calls = 0
+    const orig = ports.chatOnce
+    ports.chatOnce = async (r) => { calls++; return orig(r) }
+    const plan: CompactPlanLike = { base: null, from: 0, to: 20, mark: 'm' }
+    const r = await runCompact({ apiKey: 'k', model: 'modelA' }, ports, history25, plan)
+    expect(calls).toBe(1)
+    expect('error' in r).toBe(true)
+    expect([...counts.values()]).toEqual(before)
+  })
+
+  it('使えない返事の文は「からまとめを作れませんでした」（空とは限らない）', async () => {
+    const { ports } = makePorts({ stream: [], chatOnce: { content: '受理されない' } })
+    const plan: CompactPlanLike = { base: null, from: 0, to: 20, mark: 'm' }
+    const r: any = await runCompact({ apiKey: 'k', model: 'modelA' }, ports, history25, plan)
+    expect(r.error).toContain('の返事からまとめを作れませんでした。別のモデルでお試しください。')
+    expect(r.error).not.toContain('空')
   })
 })

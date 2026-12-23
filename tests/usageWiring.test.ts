@@ -41,11 +41,14 @@ describe('turnRunner.ts: usage.*/compactWarnOnce はもう bridge.ask ではな�
     expect(src).toContain('record: (model, promptTokens, completionTokens) => recordUsage(hashKey(payload.spec.apiKey), model, promptTokens, completionTokens),')
   })
 
-  it('compactWarnOnce が Set ベースで main に直接持たれている', () => {
-    expect(src).toContain('const compactWarned = new Set<string>()')
-    expect(src).toContain('if (compactWarned.has(key)) return false')
-    expect(src).toContain('compactWarned.add(key)')
-    expect(src).toContain('export function resetCompactWarnedForTest(): void {')
+  it('compactWarnOnce が Set ベースで main に直接持たれている（置き場は compactState.ts の1か所。turnRunner はそれを呼ぶだけ）', () => {
+    const state = readCode('src/main/chat/compactState.ts')
+    expect(state).toContain('const warned = new Set<string>()')
+    expect(state).toContain('if (warned.has(conv)) return false')
+    expect(state).toContain('warned.add(conv)')
+    expect(state).toContain('export function resetCompactWarnedForTest(): void {')
+    expect(src).toContain("compactWarnOnce: () => compactWarnOnceFor(payload.spec.convDir ?? '@chat-app'),")
+    expect(src).not.toContain('new Set<string>()')
   })
 })
 

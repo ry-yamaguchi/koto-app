@@ -33,6 +33,7 @@ import { useCallback, useState } from 'react'
 import ConfirmModal, { type ConfirmInitialFocus, type ConfirmTargetInfo } from './components/ConfirmModal'
 import NotifyModal from './components/NotifyModal'
 import { createNotifyQueue, type NotifyOptions } from './notifyQueue'
+import { createConfirmSlot, type ShownConfirm } from './confirmSlot'
 
 export type { NotifyOptions }
 
@@ -49,9 +50,20 @@ export interface ConfirmOptions {
    * （Claude の同意・前のバージョンへ戻す・専有型の公開）。無ければ実行。useConfirmChoices の confirm も同じ型を使う。
    */
   initialFocus?: ConfirmInitialFocus
+  /**
+   * 同じ問いの印。印が同じで画面に出るものが全部同じ確認が重なったら、1つの答えを両方へ渡す。画面には出さない。
+   * いまは Claude の初回の同意だけが使う。
+   */
+  sameQuestion?: string
 }
 
-type PendingConfirm = ConfirmOptions & { resolve: (value: boolean) => void }
+/** 重なった2つの確認が「同じ問い」か（H2）。印が空でなく同じで、画面に出るものが全部同じときだけ真。 */
+export function isSameQuestion(a: ConfirmOptions, b: ConfirmOptions): boolean {
+  if (typeof a.sameQuestion !== 'string' || a.sameQuestion === '' || a.sameQuestion !== b.sameQuestion) return false
+  return a.title === b.title && a.body === b.body && a.confirmLabel === b.confirmLabel && a.cancelLabel === b.cancelLabel &&
+    a.danger === b.danger && a.initialFocus === b.initialFocus &&
+    a.target?.label === b.target?.label && a.target?.name === b.target?.name && a.target?.note === b.target?.note
+}
 
 /**
  * ConfirmModal のどちらのボタンが押されたか（'confirm' | 'cancel'）を、
@@ -64,13 +76,13 @@ export function resolveConfirm(choice: 'confirm' | 'cancel'): boolean {
 }
 
 // ── notify（OK が1つだけの通知。window.alert の代わり・0.6.26）──────────────────────────
-// 確認（confirm）の `pending` は1つ（呼び手が答えを await してから次へ進む）。通知は続けて呼ばれうるので、
-// 待ち行列（notifyQueue.ts）に積み、前の通知が閉じるまで次を出さない（先の Promise を取りこぼさない）。
-// useConfirmChoices の `pending` も1つだが、そちらは notify を出さず、使い手（破棄とプロジェクトの削除）は
-// 確認を await してから次へ進む直列の流れで、続けて2つ出さない。ここでは直さない。
+// 確認は持ち主ごとに1つ出す。出ている間に次が来たら、前を「キャンセル」で答えて替える（confirmSlot.ts・P-251）。
+// 通知は続けて呼ばれうるので、待ち行列（notifyQueue.ts）に積み、前の通知が閉じるまで次を出さない（先の Promise を取りこぼさない）。
 
 export function useConfirm() {
-  const [pending, setPending] = useState<PendingConfirm | null>(null)
+  const [shown, setShown] = useState<ShownConfirm<ConfirmOptions> | null>(null)
+  const [slot] = useState(() => createConfirmSlot<ConfirmOptions>(setShown, isSameQuestion))
+  const pending = shown?.options ?? null
   const [notice, setNotice] = useState<NotifyOptions | null>(null)
   // 待ち行列は初回の1つを使い回す（useState の初期化関数で作る）
   const [queue] = useState(() => createNotifyQueue(setNotice))
@@ -79,21 +91,13 @@ export function useConfirm() {
   const closeNotice = useCallback(() => queue.dismiss(), [queue])
 
   const confirm = useCallback((opts: ConfirmOptions): Promise<boolean> => {
-    return new Promise<boolean>(resolve => {
-      setPending({ ...opts, resolve })
-    })
-  }, [])
-
-  const answer = useCallback((choice: 'confirm' | 'cancel') => {
-    setPending(current => {
-      if (current) current.resolve(resolveConfirm(choice))
-      return null
-    })
-  }, [])
+    return slot.ask(opts).then(a => resolveConfirm(a.choice))
+  }, [slot])
 
   const element = (
     <>
     <ConfirmModal
+      key={shown ? `confirm-${shown.id}` : 'confirm-none'}
       open={pending !== null}
       title={pending?.title ?? ''}
       body={pending?.body ?? ''}
@@ -102,8 +106,8 @@ export function useConfirm() {
       danger={pending?.danger}
       target={pending?.target}
       initialFocus={pending?.initialFocus}
-      onConfirm={() => answer('confirm')}
-      onCancel={() => answer('cancel')}
+      onConfirm={() => { if (shown) slot.answer(shown.id, 'confirm') }}
+      onCancel={() => { if (shown) slot.answer(shown.id, 'cancel') }}
     />
     <NotifyModal
       open={notice !== null}

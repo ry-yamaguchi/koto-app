@@ -106,15 +106,15 @@ export default function OnboardingModal({ onSetApiKey, onClose, onCreateProject,
         <div>
           <h2 id={ONBOARDING_TITLE_ID} className="text-lg font-bold text-ink mb-3">APIキーの取得</h2>
           <p className="text-sm text-ink-secondary mb-4">
-            AIを使うには、さくらのAI EngineのAPIキーを登録します。登録と無料枠内の利用は無料で、超えると料金がかかることがあります。
+            AIを使うには、さくらのAI EngineのAPIキーを登録します。申し込みにはクレジットカードの登録と電話番号の認証が要り、使った量に応じて料金がかかることがあります。
           </p>
           <p className="text-[11px] text-ink-muted mb-4">{AI_ENGINE_SEND_NOTE}</p>
           <ol className="text-sm text-ink-secondary space-y-3 list-decimal list-inside bg-surface border border-line rounded-xl p-4 mb-6">
             <li>
-              <a href="https://ai.sakura.ad.jp/" className="text-sakura hover:text-sakura-soft underline">さくらのAI Engine</a>
+              <a href="https://ai.sakura.ad.jp/sakura-ai/ai-engine/" className="text-sakura hover:text-sakura-soft underline">さくらのAI Engine</a>
               {' '}にアクセスしてログイン（さくらのアカウント）
             </li>
-            <li>コントロールパネルでAPIキー（アカウントトークン）を発行</li>
+            <li>コントロールパネルでプランを選び、APIキー（アカウントトークン）を発行</li>
             <li>コピーして次の画面で貼り付け</li>
           </ol>
           <div className="flex items-center justify-between">

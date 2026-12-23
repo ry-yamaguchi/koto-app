@@ -19,7 +19,7 @@ import { createCrashGuard, createCrashLogWriter } from './crashGuard'
 import { guardNavigation, guardWindowOpen, isDevRun, ownPageUrl, rendererPageOf } from './navigationGuard'
 
 const APP_NAME = 'Koto'
-const SAKURA_AI_URL = 'https://ai.sakura.ad.jp/'
+const SAKURA_AI_URL = 'https://ai.sakura.ad.jp/sakura-ai/ai-engine/'
 app.setName(APP_NAME)
 
 let mainWindow: BrowserWindow | null = null

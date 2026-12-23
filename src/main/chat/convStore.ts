@@ -21,6 +21,7 @@ import { listBrokenCopies } from '../chatStore/brokenCopy'
 import { applyToMessages, type ChatEvent } from '../../shared/chatEvents'
 import { forStorage } from '../../shared/chatStorage'
 import type { TurnMessage } from '../../shared/chatTurn'
+import { discardCompactState } from './compactState'
 
 /** 会話への書き換え1件。message系の出来事（append/replaceLast/removeLast）に加え、
  *  renderer 側の「丸ごと差し替え」（あいさつ・kickoff・全削除・移行など）を replaceAll で表す。 */
@@ -203,6 +204,9 @@ function scheduleSave(projectDir: string, entry: Entry): void {
 export function applyConversationOps(projectDir: string, ops: Op[], opts?: { flushNow?: boolean }): void {
   const entry = ensureEntry(projectDir)
   for (const op of ops) {
+    // 会話を空にする操作（🗑 の replaceAll []）は、自動のまとめの失敗の数と警告の印を数え直しにする（P-235b）。
+    // 中身つきの replaceAll（移行・あいさつ）は会話を空にする操作ではないので捨てない。
+    if (op.kind === 'replaceAll' && op.messages.length === 0) discardCompactState(projectDir)
     entry.messages = op.kind === 'replaceAll' ? op.messages : applyToMessages(entry.messages, op)
     // 1 op 当てるごとに通知する（まとめて1回にしない＝replaceLast の連打がそのまま画面にも届くように。
     // B-1a）。length は当てた直後の件数（画面側の同期照合＝shared/chatEvents.ts の viewSyncDecision に使う）。
@@ -252,6 +256,7 @@ export function resetConversations(): void {
  */
 export function dropConversation(projectDir: string): void {
   shownUnreadable.delete(projectDir)
+  discardCompactState(projectDir) // 会話ごと消すので、まとめの失敗の数と警告の印も捨てる（P-235b）
   const entry = store.get(projectDir)
   if (!entry) return
   if (entry.timer) clearTimeout(entry.timer)

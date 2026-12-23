@@ -15,6 +15,9 @@ const CONNECTION = 'インターネットに接続できませんでした。接
 const FORBIDDEN = 'APIキーにこの操作の権限がありません（403）。認証情報（🔑）でキーを確認するか、別のモデルを選んでください。'
 const NOT_FOUND = '選んだモデルが見つかりません（404）。モデルを選び直して再度送信してください。'
 const SERVER = 'AI のサービス側で一時的な問題が起きています。しばらく待って、再度送信してください。'
+const SAKURA_429 = '混み合っています。少し待って再度送信し、続くときはさくらのコントロールパネルで月ごとの利用枠を確認してください。'
+const CLAUDE_429 = '混み合っています。少し待って、再度送信してください。'
+const MODEL_GONE = '選んだモデルは使えませんでした。モデルを選び直して再度送信してください。'
 const CLAUDE = 'Claude が正常に動きませんでした。Koto を再起動して、再度送信してください。'
 // 共通の層（shared/failureText.ts）の文を、チャットの言い方（再度送信してください）にしたもの
 const TIMEOUT = '時間内に返事がありませんでした。少し待って、再度送信してください。'
@@ -141,7 +144,7 @@ describe('formatChatError - 時間切れ・安全な接続', () => {
   })
 
   it('★ 順序: 429・会話が長すぎる・401 は、時間切れより先（既存の文のまま）', () => {
-    expect(fmt('429 Too Many Requests')).toBe('混み合っています。少し待って、再度送信してください。')
+    expect(fmt('429 Too Many Requests')).toBe(SAKURA_429)
     expect(fmt('401 Unauthorized')).toContain('APIキーが認証されませんでした（401）')
   })
 
@@ -197,7 +200,7 @@ describe('formatChatError - 投げられた値（第3引数）の印を見る', 
     const e401 = Object.assign(new Error('401 Unauthorized'), { status: 401 })
     expect(fmt(e401.message, 'sakura', e401)).toContain('APIキーが認証されませんでした（401）')
     const e429 = Object.assign(new Error('429 Too Many Requests'), { status: 429 })
-    expect(fmt(e429.message, 'sakura', e429)).toBe('混み合っています。少し待って、再度送信してください。')
+    expect(fmt(e429.message, 'sakura', e429)).toBe(SAKURA_429)
   })
 
   it('値が文字列でも壊れない（catch で受けたのが文字列のとき）', () => {
@@ -367,8 +370,29 @@ describe('formatChatError - 分岐の順序', () => {
     )
   })
 
-  it('429 は既存の文のまま', () => {
-    expect(fmt('429 Too Many Requests')).toBe('混み合っています。少し待って、再度送信してください。')
+  it('429 は、さくらだけ利用枠の確認へ誘導する（Claude は今の文のまま。原文は詳細に残る）', () => {
+    expect(fmt('429 Too Many Requests')).toBe(SAKURA_429)
+    expect(fmt('429 Too Many Requests', 'sakura')).toBe(SAKURA_429)
+    expect(fmt('429 Too Many Requests', 'claude')).toBe(CLAUDE_429)
+    expect(splitFailureDetail(formatChatError('429 Too Many Requests', 'sakura')).detail).toContain('429')
+    expect(splitFailureDetail(formatChatError('429 Too Many Requests', 'claude')).detail).toContain('429')
+  })
+
+  it('使えないモデル（This model is not available）は、403・429 より前に見て、どちらの経路でも同じ文。原文は詳細に残る', () => {
+    for (const engine of ENGINES) {
+      for (const raw of [
+        '400 This model is not available',
+        'THIS MODEL IS NOT AVAILABLE',
+        "Error invoking remote method 'sakura:chat': Error: 400 This model is not available.",
+        'Forbidden 403: this model is not available for you',
+        '429 this model is not available',
+      ]) {
+        const { text, detail } = splitFailureDetail(formatChatError(raw, engine))
+        expect(text).toBe(MODEL_GONE)
+        expect(detail.toLowerCase()).toContain('this model is not available')
+      }
+    }
+    expect(formatChatError('400 This model is not available', 'sakura')).not.toContain('うまくいかないときは')
   })
 
   it('403 と 404 が両方出ていれば 403 を先に見る', () => {

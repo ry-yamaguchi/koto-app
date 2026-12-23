@@ -67,7 +67,7 @@ const FROZEN_0643 = '337d5eaf1de45ae7bdf56db7630bddad3a13969f477f9d140eb7ffd8449
 
 /** CHANGELOG の節の並びの問題（空なら問題なし）。実物と、書き換えた本文（下の試験）の両方に同じ検査をかける。 */
 const changelogProblems = (changelog: string): string[] => {
-  const sections = sectionsOf(changelog).filter(s => !isVersion('0.6.45')(s)) // 0.6.45 の節（0.6.44 の節の上に載る）の並びは v0645Docs が見る
+  const sections = sectionsOf(changelog).filter(s => !isVersion('0.6.45')(s) && !isVersion('0.6.46')(s)) // 0.6.45・0.6.46 の節（0.6.44 の節の上に載る）の並びは v0645Docs・v0646Docs が見る
   const problems: string[] = []
   const unreleased = sections.filter(isUnreleased)
   if (unreleased.length > 1) problems.push(`[未リリース] の節が ${unreleased.length} 個ある`)
@@ -88,7 +88,7 @@ const changelogProblems = (changelog: string): string[] => {
 /** 末尾のリンクの定義（私有の木だけにある。公開の木では消えるので、1つも無ければ検査しない）の問題。 */
 const LINK_0644 = '[0.6.44]: https://github.com/ry-yamaguchi/koto/compare/v0.6.43...v0.6.44'
 const linkProblems = (changelog: string): string[] => {
-  const defs = changelog.split('\n').filter(l => /^\[\d+\.\d+\.\d+\]: /.test(l) && !l.startsWith('[0.6.45]:')) // [0.6.45] の定義（[0.6.44] の直前）は v0645Docs が見る
+  const defs = changelog.split('\n').filter(l => /^\[\d+\.\d+\.\d+\]: /.test(l) && !l.startsWith('[0.6.45]:') && !l.startsWith('[0.6.46]:')) // [0.6.45]・[0.6.46] の定義（[0.6.44] の上）は v0645Docs・v0646Docs が見る
   if (defs.length === 0) return []
   const at = defs.indexOf(LINK_0644)
   if (defs.filter(l => l.startsWith('[0.6.44]:')).length !== 1 || at < 0) return ['[0.6.44] のリンクの定義が、決めた形で1つだけ無い']
@@ -358,7 +358,7 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
   })
 
   it('★★ 0.6.44 と 0.6.43 の節の間に別の版の節が挟まると見つける', () => {
-    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.43', '## 0.6.46 - 2026-12-06\n\n- **試験の項目**: 試験です。\n\n---\n\n')
+    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.43', '## 0.6.47 - 2026-12-06\n\n- **試験の項目**: 試験です。\n\n---\n\n')
     expect(changelogProblems(sandwiched)).toEqual(['0.6.43 の節が、0.6.44 の節の次にない'])
   })
 
