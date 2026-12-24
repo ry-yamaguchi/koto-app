@@ -543,7 +543,7 @@ export function registrationLines(n, { today, knownModelIds = [] }) {
   }
   out.push('    src/shared/modelInfo.ts の MODEL_PURPOSE へ（目的はページに無い。お知らせで確かめて埋める。分からなければこの行は足さない）:')
   out.push(n.noFreeTier
-    ? `      '${n.id}': { purpose: '（目的）', note: '無償枠なし' },`
+    ? `      '${n.id}': { purpose: '（目的）', note: '利用枠の対象外' },`
     : `      '${n.id}': { purpose: '（目的）' },`)
   return out
 }

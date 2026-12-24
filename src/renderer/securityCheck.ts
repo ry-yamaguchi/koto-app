@@ -26,6 +26,8 @@ import { mergeCheckResults, publishedSecretFiles, type BatchResult } from './aiC
 import { detectRuntime, type RuntimeChoice } from '../shared/runtimeDetect'
 import { resolvePublishRoot } from './publishRootRenderer'
 import { failureText, withFailureDetail } from '../shared/failureText'
+import { joinFailureDetail } from '../shared/failureDetail'
+import { isOutputLimit, OUTPUT_LIMIT_SECURITY_TEXT } from '../shared/outputLimit'
 import { isModelUnavailableMessage, AI_CHECK_MODEL_UNAVAILABLE } from '../shared/modelUnavailable'
 import { NOTHING_TO_CHECK_REPORT, OVER_LIMIT_REPORT } from './aiCheckEstimate'
 
@@ -505,6 +507,11 @@ const STOPPED_REPORT = '最後まで確認していません。'
 const NO_KEY_REPORT = 'APIキーが未設定のため確認できませんでした。認証情報で設定してください。'
 const UNREADABLE_REPLY_REPORT = 'AI の返事を確認できませんでした。再度実行するか、別のモデルを選んでください。'
 
+/** AI の確認で送るモデル（設定の IDE の既定）。見積りの名前と送り先は、ここ1か所から読む。 */
+export function aiCheckModel(): string {
+  return getDefaultModel('ide')
+}
+
 async function executeAiCheck(
   plan: AiCheckPlan,
   apiKey: string,
@@ -513,7 +520,7 @@ async function executeAiCheck(
   warning?: string,
 ): Promise<SecurityCheckResult> {
   const { mode, batches } = plan
-  const model = getDefaultModel()
+  const model = aiCheckModel()
   const results: BatchResult[] = []
   // 利用量の歯止めは**全体予算のブロック（checkBeforeRequest）に一本化**する
   // （2026-08-21 Ryosuke 指定）。この機能だけが回ごとに独自の判断を持つと、
@@ -562,6 +569,11 @@ async function executeAiCheck(
       }, (abort) => { ctl.abortCurrent = abort })
       const raw = (res.content ?? '').trim()
       recordUsage(apiKey, model, res.usage?.prompt_tokens ?? estimateTokens(userPrompt), res.usage?.completion_tokens ?? estimateTokens(raw))
+      // 出力の上限で止まった返事は、途中に指摘が見えても読まない（その回は確認できなかった回）。利用量は上で記録済み。
+      if (isOutputLimit(res.finishReason)) {
+        results.push({ state: 'failed', report: joinFailureDetail(OUTPUT_LIMIT_SECURITY_TEXT, 'finish_reason: length'), files: sentFiles })
+        continue
+      }
       const parsed = parseAiReply(raw, { pieces: sentPieces, names: sentNames })
       results.push(parsed.state === 'ok'
         ? { state: 'ok', findings: parsed.findings, malformed: parsed.malformed, cut: parsed.cut, files: sentFiles }

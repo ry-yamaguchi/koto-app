@@ -2,7 +2,8 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { fetchModels, getSakuraModelList, modelLabel } from '../usage'
 import { subscribeModelList, getModelListVersion } from '../modelListSignal'
 
-export interface ModelOption { id: string; label: string }
+/** sakura: さくらのAI Engine の一覧の行の印。モデルの欄の吹き出しに単価を出すかを決める（Claude の一覧には付けない） */
+export interface ModelOption { id: string; label: string; sakura?: true }
 
 /**
  * 利用可能なモデル一覧を返すフック。
@@ -30,7 +31,7 @@ export function useModelList(apiKey: string): { models: ModelOption[]; live: boo
   }, [apiKey])
 
   const { ids, live } = getSakuraModelList()
-  return { models: ids.map(id => ({ id, label: modelLabel(id) })), live }
+  return { models: ids.map(id => ({ id, label: modelLabel(id), sakura: true as const })), live }
 }
 
 /**

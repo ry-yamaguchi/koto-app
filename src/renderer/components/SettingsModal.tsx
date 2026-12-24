@@ -505,7 +505,7 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
             </select>
             {ideDesc && <p className="mt-1 text-sm text-ink-secondary">{ideDesc}</p>}
             <p className="mt-1 text-[11px] text-ink-muted">
-              モデルをまだ選んでいないプロジェクトと、🛡 簡易セキュリティチェックで使います。
+              モデルをまだ選んでいないプロジェクト、🛡 簡易セキュリティチェック、📚 資料の検索で使います。
             </p>
           </div>
 

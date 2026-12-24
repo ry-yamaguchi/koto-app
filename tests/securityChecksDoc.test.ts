@@ -333,7 +333,10 @@ describe('一覧の文書: 画面の名前', () => {
     expect(countIn(section, '🛠 AIに修正させる')).toBe(0)
     expect(countIn(read('src/renderer/components/GithubSaveModal.tsx'), '>💾 GitHubに保存</h2>')).toBe(1)
     expect(countIn(read('src/renderer/components/SettingsModal.tsx'), '>IDEで使うモデル（さくらのAI Engine）</label>')).toBe(1)
-    expect(countIn(read('src/renderer/securityCheck.ts'), 'const model = getDefaultModel()')).toBe(1)
+    const sc = read('src/renderer/securityCheck.ts')
+    expect(countIn(sc, 'const model = aiCheckModel()')).toBe(1)
+    expect(countIn(sc, "export function aiCheckModel(): string {\n  return getDefaultModel('ide')\n}")).toBe(1)
+    expect(countIn(sc, 'const model = getDefaultModel()')).toBe(0)
     expect(countIn(read('src/renderer/components/AiCheckEstimateBox.tsx'), "'AIに確認してもらう'")).toBe(0)
   })
 })
@@ -363,8 +366,9 @@ const insideLines = new Set<number>()
 for (const n of REGION_NAMES) for (let i = startIdx(n)[0]; i <= endIdx(n)[0]; i++) insideLines.add(i)
 const outsideText = (): string[] => DOC_LINES.filter((l, i) => !insideLines.has(i) && l.trim() !== '')
 
-/** 囲みの外の文の文字数の上限。U2 の実測 3,287 字を100字単位で切り上げた値（作者 2026-12-07「上限を上げよう、なにかした後にすぐ修正をしないと忘れてしまう」）。 */
-const OUTSIDE_LIMIT = 3_300
+/** 囲みの外の文の文字数の上限。U2 の実測 3,287 字を100字単位で切り上げた値（作者 2026-12-07「上限を上げよう、なにかした後にすぐ修正をしないと忘れてしまう」）。
+ *  0.6.47 で「出力の上限で止まった返事」の1行を足し、実測 3,336 字＋20字にした（作者 2026-12-17「上げる」）。 */
+const OUTSIDE_LIMIT = 3_356
 
 /** 文の数: 「。」の数。`` ` `` の中と全角の括弧の中は数えない。 */
 const sentenceCount = (text: string): number => (text.replace(/`[^`]*`/g, '').replace(/（[^）]*）/g, '').match(/。/g) ?? []).length

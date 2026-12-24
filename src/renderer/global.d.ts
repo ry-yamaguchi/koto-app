@@ -497,16 +497,15 @@ interface Window {
         /** 「⏹ 停止」用の中断関数を受け取る（chatStream の onStart と同じ形）。
          *  **要求を送る前に**呼ばれるので、返事が一度も返ってこない相手でも止められる。 */
         onStart?: (abort: () => void) => void,
-      ): Promise<{ content: string; usage: { prompt_tokens?: number; completion_tokens?: number } | null }>
+      ): Promise<import('../shared/sakuraResult').SakuraChatResult>
       chatStream(
         args: { apiKey: string; model: string; messages: { role: string; content: any; tool_calls?: any[]; tool_call_id?: string }[]; maxTokens?: number; tools?: any[] },
         onChunk: (delta: string) => void,
         onStart?: (abort: () => void) => void,
         /** 推論モデルの「思考」の差分。届いた分をそのまま渡す（進行中の表示に使う）。 */
         onReasoning?: (delta: string) => void,
-        /** timedOut: 待ち時間の上限（shared/chatTimeouts.ts）で打ち切ったとき。
-         *  'first'＝返事が始まらなかった／'idle'＝返事の途中で止まった。⏹ 停止（aborted）とは別物。 */
-      ): Promise<{ usage: { prompt_tokens?: number; completion_tokens?: number } | null; aborted?: boolean; timedOut?: 'first' | 'idle'; toolCalls?: any[] | null; reasoningText?: string | null }>
+        /** 戻り値の型は shared/sakuraResult.ts（timedOut・finishReason の意味もそこ）。 */
+      ): Promise<import('../shared/sakuraResult').SakuraStreamResult>
     }
     secure: {
       available(): Promise<boolean>

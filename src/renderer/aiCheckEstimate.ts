@@ -1,7 +1,9 @@
 // aiCheckEstimate.ts — AI の確認の「送る前の見積り」の文と、送ってよいかの判断（純関数。画面の部品は読まない）。
 //
 // 見積りは、計画（読むだけ・通信なし）と利用量の確かめの戻りから作る。
-// 画面に出す文と、【AIに確認してもらう】を出すかの判断は、ここの estimateViewOf の1か所を通る。
+// 画面に出す文と、【AIに確認してもらう】を出すかの判断は、ここの judge の1か所を通る
+// （文は estimateViewOf、送れるかは canSendOf。送れるかの判断は、使うモデルの名前によらない）。
+import { modelLabel } from '../shared/modelInfo'
 
 /** 【AIに確認してもらう】のボタンの文字（🛡 の節の見積りの枠が使う）。 */
 // 変えたら docs/security-checks.md の一覧も同じ作業で直す（網は tests/securityChecksDoc.test.ts）
@@ -53,32 +55,45 @@ export function groupDigits(n: number): string {
   return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 }
 
+type Judged =
+  | { canSend: false; lines: EstimateLine[] }
+  | { canSend: true; plan: EstimatePlan; budget: EstimateBudget }
+
 /** 判断の順: 例外 → 上限で止める → 送るものが無い（対象が無い・送る回が無い）→ 送れる（名前だけ・中身つき）。 */
-export function estimateViewOf(est: AiEstimate): EstimateView {
+function judge(est: AiEstimate): Judged {
   if (est.state === 'failed') {
     return {
-      lines: [{ kind: 'text', text: ESTIMATE_PREPARE_FAILED }, { kind: 'failure', text: est.failure }],
       canSend: false,
+      lines: [{ kind: 'text', text: ESTIMATE_PREPARE_FAILED }, { kind: 'failure', text: est.failure }],
     }
   }
   const { plan, budget } = est
   if (!budget.allowed) {
-    return { lines: [{ kind: 'text', text: budget.message || OVER_LIMIT_REPORT }], canSend: false }
+    return { canSend: false, lines: [{ kind: 'text', text: budget.message || OVER_LIMIT_REPORT }] }
   }
   if (plan.nothing) {
-    return { lines: [{ kind: 'text', text: NOTHING_TO_CHECK_REPORT }], canSend: false }
+    return { canSend: false, lines: [{ kind: 'text', text: NOTHING_TO_CHECK_REPORT }] }
   }
   // 読めるファイルが1つも無かった回は、送る回が無い（結果の枠ではなく、ここで言う）
   if (plan.requests <= 0) {
-    return { lines: [{ kind: 'text', text: ESTIMATE_NOTHING_TO_SEND }], canSend: false }
+    return { canSend: false, lines: [{ kind: 'text', text: ESTIMATE_NOTHING_TO_SEND }] }
   }
+  return { canSend: true, plan, budget }
+}
+
+/** 見積りの文。model は送るモデルの id（名前は modelLabel の表示名で、「」で囲んで言う）。 */
+export function estimateViewOf(est: AiEstimate, model: string): EstimateView {
+  const j = judge(est)
+  if (!j.canSend) return { lines: j.lines, canSend: false }
+  const { plan, budget } = j
   // 中身を送るファイルが無く、ファイルの名前だけを伝える回
   const size = plan.files <= 0
-    ? `ファイルの名前だけ（約${groupDigits(plan.promptChars)}文字）を、`
+    ? `ファイルの名前だけの約${groupDigits(plan.promptChars)}文字を、`
     : `${plan.files}個のファイル・約${groupDigits(plan.promptChars)}文字を、`
+  const to = `「${modelLabel(model)}」へ送ります。`
   const head = plan.requests >= 2
-    ? `${size}${plan.requests}回に分けて さくらのAI Engine へ送ります。`
-    : `${size}さくらのAI Engine へ送ります。`
+    ? `${size}${plan.requests}回に分けて${to}`
+    : `${size}${to}`
   const lines: EstimateLine[] = [{ kind: 'text', text: head }]
   if (plan.skipped.length >= 1) lines.push({ kind: 'note', text: `量が多いため、${plan.skipped.length}個のファイルは送りません。` })
   if (plan.partial.length >= 1) lines.push({ kind: 'note', text: `量が多いため、${plan.partial.length}個のファイルは途中までしか送りません。` })
@@ -88,5 +103,5 @@ export function estimateViewOf(est: AiEstimate): EstimateView {
 
 /** 送ってよい見積りか。見積りが無い（null）ときは送らない。 */
 export function canSendOf(est: AiEstimate | null | undefined): boolean {
-  return !!est && estimateViewOf(est).canSend
+  return !!est && judge(est).canSend
 }

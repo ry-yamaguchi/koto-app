@@ -739,7 +739,8 @@ describe('runEngineTurn: 時間切れ', () => {
     // （当て先が他の行に出ないよう、受け取りの形ごと・直す前の形の禁止つきで書く・掟10）。
     // 振る舞いそのもの（時間切れで短い1文に差し替わる）は tests/greeting.test.ts が偽の ports で固定している。
     const src = fs.readFileSync(path.join(__dirname, '..', 'src/renderer/greeting.ts'), 'utf8')
-    expect(src).toContain('const { usage, timedOut } = await ports.chatStream(')
+    expect(src).toContain('const { usage, timedOut, aborted, finishReason } = await ports.chatStream(')
+    expect(src).not.toContain('const { usage, timedOut } = await ports.chatStream(') // 時間切れだけを見ていた形
     expect(src).not.toContain('const { usage } = await ports.chatStream(') // 直す前の形
     // W-103（2026-09-27 決定）: streamTimeoutMessage（「もう一度お試しください」の定型文）は
     // 「つくりたいものを教えてください」と並ぶと迷わせるため使わず、あいさつ専用の短い1文にする。

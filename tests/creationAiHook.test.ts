@@ -144,6 +144,21 @@ describe('useCreationAi', () => {
     expect(r.field!.value).toBe('claude-opus-5-5')
   })
 
+  it('単価の印: さくらを選んだ field.models の全行が sakura: true、Claude を選んだ行には無い（本物の useModels・useClaudeModels を通す）', async () => {
+    rt.token = 'ck'
+    let r = await settle('sk')
+    r.field!.chooseBrain('sakura')
+    r = render('sk')
+    expect(r.brain).toBe('sakura')
+    expect(r.field!.models.length).toBeGreaterThan(0)
+    for (const m of r.field!.models) expect((m as { sakura?: true }).sakura).toBe(true)
+    r.field!.chooseBrain('claude')
+    r = render('sk')
+    expect(r.brain).toBe('claude')
+    expect(r.field!.models.length).toBeGreaterThan(0)
+    for (const m of r.field!.models) expect('sakura' in m).toBe(false)
+  })
+
   it('キーが無ければ field は null', async () => {
     const r = await settle('')
     expect(r.field).toBeNull()

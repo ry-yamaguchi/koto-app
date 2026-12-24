@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   isImageFileName, safeAssetName, destinationDir, uniqueName, tellAiAboutAsset,
-  assetSavedNote, useImageHint, ASSET_USE_LABEL,
+  assetSavedNote, useImageHint, unsavedImageNoteForAi, ASSET_USE_LABEL,
 } from '../src/shared/assetImport'
-import { IDE_CONTEXT } from '../src/renderer/aiContext'
+import { IDE_CONTEXT, CHAT_CONTEXT } from '../src/renderer/aiContext'
 import { MATERIALS_DIR } from '../src/shared/publishExclude'
 
 // ── 2026-08-19 Ryosuke 提案 ─────────────────────────────────────────
@@ -476,7 +476,42 @@ describe('保存していない画像への案内', () => {
     expect(block).toContain('useImageHint(attached.length)')
   })
 
-  it('★★ AI には「説明するな」と、そのターンで伝える', () => {
-    expect(block).toContain('保存のしかた・ボタン名・手順は説明しないでください')
+  it('★★ AI への一言は、そのターンで unsavedImageNoteForAi を添える', () => {
+    expect(block).toContain('if (needHint) {\n      forAi = [forAi, unsavedImageNoteForAi(attached.length)]')
+  })
+})
+
+// ── 保存していなくても、画像への質問には答える（2026-12-23 実機）──
+// 左右の色を聞いた回に「この画像を使うには保存が必要です。」だけが返り、色が答えられなかった。
+describe('保存していない画像を付けた回の、AI への一言', () => {
+  it('★★ 1枚の文', () => {
+    expect(unsavedImageNoteForAi(1)).toBe(
+      '（Koto より）この画像はまだプロジェクトに保存されていません。画像についての質問や、画像を参考にする作業は、そのまま行ってください。画像そのものをアプリやページに入れる作業を頼まれたときだけ、その作業は行わず、「この画像を使うには保存が必要です」と1文だけ伝えてください。保存のしかた・ボタン名・手順は説明しないでください（Koto が画面で案内します）。',
+    )
+  })
+
+  it('★★ 2枚以上の文', () => {
+    const two = '（Koto より）これらの画像はまだプロジェクトに保存されていません。画像についての質問や、画像を参考にする作業は、そのまま行ってください。画像そのものをアプリやページに入れる作業を頼まれたときだけ、その作業は行わず、「これらの画像を使うには保存が必要です」と1文だけ伝えてください。保存のしかた・ボタン名・手順は説明しないでください（Koto が画面で案内します）。'
+    expect(unsavedImageNoteForAi(2)).toBe(two)
+    expect(unsavedImageNoteForAi(5)).toBe(two)
+  })
+
+  it('★★ 質問と参考にする作業は止めない', () => {
+    expect(unsavedImageNoteForAi(1)).toContain('質問や、画像を参考にする作業は、そのまま')
+  })
+
+  it('★★ 直す前の文が src のどこにも残っていない', () => {
+    const root = join(__dirname, '..', 'src')
+    const left = readdirSync(root, { recursive: true, encoding: 'utf-8' })
+      .filter(f => /\.tsx?$/.test(f))
+      .filter(f => readFileSync(join(root, f), 'utf-8').includes('保存が要る作業は行わず'))
+    expect(left).toEqual([])
+  })
+
+  it('★★ IDE の指示にも同じ決まりがあり、チャットモードには無い', () => {
+    const rule = '  まだ保存されていない画像を、アプリやページに入れる作業を頼まれたら、「この画像を使うには保存が必要です」と1文だけ伝えること。画像についての質問や、画像を参考にする作業は、保存していなくてもそのまま行うこと。\n'
+    expect(IDE_CONTEXT).toContain(rule)
+    expect(CHAT_CONTEXT).not.toContain('まだ保存されていない画像')
+    expect(CHAT_CONTEXT).not.toContain('保存していなくてもそのまま')
   })
 })

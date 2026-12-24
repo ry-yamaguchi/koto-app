@@ -37,14 +37,37 @@ describe('toolSupportOf（実測の種＋TTL付きキャッシュ）', () => {
     expect(toolSupportOf(empty, 'preview/Kimi-K2.7-Code')).toBeNull()
   })
 
-  it('旧ブロックリストにあった preview/・vision系・gpt-oss（120b以外）も、種から外れたため未確認(null)', () => {
-    expect(toolSupportOf(empty, 'preview/Qwen3-VL-30B-A3B-Instruct')).toBeNull()
+  it('種: Qwen3-VL・Phi-4 mini・Qwen3 0.6B は 2026-12-17 の実測で非対応(false)', () => {
+    expect(toolSupportOf(empty, 'preview/Qwen3-VL-30B-A3B-Instruct')).toBe(false)
+    expect(toolSupportOf(empty, 'preview/Phi-4-mini-instruct-cpu')).toBe(false)
+    expect(toolSupportOf(empty, 'preview/Qwen3-0.6B-cpu')).toBe(false)
+  })
+
+  it('旧ブロックリストにあった preview/・vision系・gpt-oss（120b以外）は、種から外れたため未確認(null)', () => {
     expect(toolSupportOf(empty, 'preview/Phi-4-multimodal-instruct')).toBeNull()
     expect(toolSupportOf(empty, 'gpt-oss-20b')).toBeNull()
   })
 
   it('未知のモデル名は未確認(null)', () => {
     expect(toolSupportOf(empty, 'some-brand-new-model')).toBeNull()
+  })
+
+  it('種は id の完全一致だけ。似た名前（gpt-oss の別名・llm-jp-x）には当てない', () => {
+    for (const id of ['GPT-OSS-120B', 'gpt-oss-120b-x', 'preview/gpt-oss-120b', 'llm-jp-x', 'llm-jp-3.1-8x13b-instruct4-x', '__proto__', 'constructor']) {
+      expect(toolSupportOf(empty, id)).toBeNull()
+    }
+  })
+
+  it('何も覚えていない Weblab-MedLLM は null（gpt-oss の種に当たらない）。ツールは送る', () => {
+    const med = 'preview/Weblab-MedLLM-gpt-oss-120b'
+    expect(toolSupportOf(empty, med)).toBeNull()
+    expect(isKnownToolCapable(empty, med)).toBe(false)
+    expect(shouldSendTools(empty, med)).toBe(true)
+  })
+
+  it('覚えた値は種より先（llm-jp に true を覚えたらそれに従う）', () => {
+    const id = 'llm-jp-3.1-8x13b-instruct4'
+    expect(toolSupportOf({ [id]: { supported: true, at: Date.now() } }, id)).toBe(true)
   })
 })
 
@@ -61,6 +84,9 @@ describe('shouldSendTools（未確認は楽観的に送る）', () => {
 
   it('既知で非対応(false)のモデルは false', () => {
     expect(shouldSendTools(empty, 'llm-jp-3.1-8x13b-instruct4')).toBe(false)
+    expect(shouldSendTools(empty, 'preview/Qwen3-VL-30B-A3B-Instruct')).toBe(false)
+    expect(shouldSendTools(empty, 'preview/Phi-4-mini-instruct-cpu')).toBe(false)
+    expect(shouldSendTools(empty, 'preview/Qwen3-0.6B-cpu')).toBe(false)
   })
 })
 
@@ -146,7 +172,12 @@ describe('visionSupportOf: 未確認のモデルは、まずそのまま試す',
 
   it('実測で確定しているものは、最初から対応として扱う', () => {
     expect(visionSupportOf(empty, 'preview/Qwen3-VL-30B-A3B-Instruct')).toBe(true)
-    expect(visionSupportOf(empty, 'preview/Phi-4-multimodal-instruct')).toBe(true)
+    // 名前に multimodal を含むだけでは種にしない（提供終了の Phi-4-multimodal は表に無く、未確認）
+    expect(visionSupportOf(empty, 'preview/Phi-4-multimodal-instruct')).toBeNull()
+  })
+
+  it('名前に -VL- を含むだけのモデルにも種は当てない（表に無ければ未確認）', () => {
+    expect(visionSupportOf(empty, 'preview/Other-VL-Model')).toBeNull()
   })
 })
 

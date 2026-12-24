@@ -40,9 +40,18 @@ describe('小窓4つ: 本物の React で描いた markup', () => {
     check(renderToStaticMarkup(createElement(ServerFilesModal, { ...props, open: true } as any)), 'server-files-title', '🗄 サーバーのファイル')
   })
   it('★★★ 資料（キーの有無どちらでも）', () => {
-    for (const apiKey of ['', 'k']) {
-      const h = renderToStaticMarkup(createElement(KnowledgeModal, { apiKey, onClose: noop, onOpenCredentials: noop, projectDir: '/tmp/ws/p' } as any))
-      check(h, 'knowledge-modal-title', '📚 資料')
+    // 手順3 の「モデル: …」が設定の既定（localStorage）を読むため、空の記憶を用意する
+    // 置いた記憶は終わりに外し、後のテストへ残さない
+    const g = globalThis as any
+    const placed = !g.localStorage
+    if (placed) g.localStorage = { getItem: () => null, setItem: () => {}, removeItem: () => {} }
+    try {
+      for (const apiKey of ['', 'k']) {
+        const h = renderToStaticMarkup(createElement(KnowledgeModal, { apiKey, onClose: noop, onOpenCredentials: noop, projectDir: '/tmp/ws/p' } as any))
+        check(h, 'knowledge-modal-title', '📚 資料')
+      }
+    } finally {
+      if (placed) delete g.localStorage
     }
   })
 })

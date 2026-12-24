@@ -2,15 +2,17 @@ import { estimateViewOf, AI_CHECK_BUTTON_LABEL, type AiEstimate } from '../aiChe
 import FailureLines from './FailureLines'
 
 // 🛡 の節の「送る前の見積り」の枠。文と、ボタンを出すかの判断は estimateViewOf が決め、ここは描くだけ。
-export default function AiCheckEstimateBox({ estimate, running, disabled, onRun }: {
+export default function AiCheckEstimateBox({ estimate, model, running, disabled, onRun }: {
   estimate: AiEstimate
+  /** 送るモデルの id（見積りの1行目に名前を出す） */
+  model: string
   /** AI の確認が走っている間（札を「確認中…」にする） */
   running: boolean
   /** 点検・AI の確認のどちらかが走っている間は押せない */
   disabled: boolean
   onRun: () => void
 }) {
-  const view = estimateViewOf(estimate)
+  const view = estimateViewOf(estimate, model)
   return (
     <div className="rounded-lg border border-line p-3 space-y-1 select-text">
       {view.lines.map((l, i) => {

@@ -721,26 +721,65 @@ describe('runEngineTurn', () => {
     expect(msgs.some((m: any) => m.role === 'user' && String(m.content).includes('最近の依頼'))).toBe(true)
   })
 
-  // 12. ルーティング
+  // 12. ルーティング（替える先は toolRoute.ts。表にあり・利用枠の対象のモデルだけ）
+  const KIMI = 'preview/Kimi-K2.7-Code'
+  const GPT_OSS = 'gpt-oss-120b'
+  const MEDLLM = 'preview/Weblab-MedLLM-gpt-oss-120b'
+  const markupStream = '<|tool_calls_section_begin|>functions.write_file:0{}<|tool_calls_section_end|>'
+
   it('ルーティング: hadToolMarkup かつ isKnownToolCapable のモデルがある → routed イベント → removeLast → 🔀 append → そのモデルで再実行', async () => {
     const { ports, log } = makePorts({
       stream: [
-        { content: '<|tool_calls_section_begin|>functions.write_file:0{}<|tool_calls_section_end|>', toolCalls: null },
-        { content: 'modelB で実行しました', toolCalls: null },
+        { content: markupStream, toolCalls: null },
+        { content: 'GPT-OSS で実行しました', toolCalls: null },
       ],
-      knownCapable: { modelB: true },
+      knownCapable: { [GPT_OSS]: true },
     })
-    await runEngineTurn(makeSpec(), ports)
+    await runEngineTurn(makeSpec({ model: KIMI, models: [{ id: KIMI }, { id: GPT_OSS }] }), ports)
     const routedEv = log.find((e) => e.tag === 'emit' && e.ev.kind === 'routed')
-    expect(routedEv).toEqual({ tag: 'emit', ev: { kind: 'routed', value: 'modelB' } })
+    expect(routedEv).toEqual({ tag: 'emit', ev: { kind: 'routed', value: GPT_OSS } })
     const idxRouted = log.indexOf(routedEv)
     expect(log[idxRouted + 1]).toEqual({ tag: 'emit', ev: { kind: 'removeLast' } })
     expect(log[idxRouted + 2].tag).toBe('emit')
     expect(log[idxRouted + 2].ev.kind).toBe('append')
-    expect(log[idxRouted + 2].ev.msg.content).toContain('ツールが使える「modelB」で実行します。')
-    expect(log[idxRouted + 2].ev.msg.content).toContain('modelB')
+    expect(log[idxRouted + 2].ev.msg.content).toContain('ツールが使える「GPT-OSS 120B」で実行します。')
     const streams = log.filter((e) => e.tag === 'chatStream')
-    expect(streams[1].model).toBe('modelB')
+    expect(streams[1].model).toBe(GPT_OSS)
+  })
+
+  it('ルーティング: 利用枠の対象外の MedLLM は、既知でツール対応と覚えていても替える先にしない（routed が出ず、どの要求も MedLLM でない）', async () => {
+    const { ports, log } = makePorts({
+      stream: [{ content: markupStream, toolCalls: null }],
+      knownCapable: { [MEDLLM]: true },
+    })
+    await runEngineTurn(makeSpec({ model: KIMI, models: [{ id: KIMI }, { id: MEDLLM }] }), ports)
+    expect(log.some((e) => e.tag === 'emit' && e.ev.kind === 'routed')).toBe(false)
+    expect(log.filter((e) => e.tag === 'chatStream').every((e) => e.model !== MEDLLM)).toBe(true)
+  })
+
+  it('ルーティング: 候補が無ければ替えない（routed も🔀の案内も出ない）。表に無いモデルは候補にならない', async () => {
+    const { ports, log } = makePorts({
+      stream: [{ content: markupStream, toolCalls: null }],
+      knownCapable: { 'plamo-3.0-prime': true },
+    })
+    await runEngineTurn(makeSpec({ model: KIMI, models: [{ id: KIMI }, { id: 'plamo-3.0-prime' }] }), ports)
+    expect(log.some((e) => e.tag === 'emit' && (e.ev.kind === 'routed' || (e.ev.kind === 'append' && String(e.ev.msg?.content).includes('ツールが使える「'))))).toBe(false)
+    expect(log.filter((e) => e.tag === 'chatStream').every((e) => e.model === KIMI)).toBe(true)
+  })
+
+  it('ルーティング: ports の pickBestModel が候補の外の id を返しても、その id では実行しない（既知でツール対応と覚えていても）', async () => {
+    const OUTSIDE = 'plamo-3.0-prime'
+    const { ports, log } = makePorts({
+      stream: [
+        { content: markupStream, toolCalls: null },
+        { content: '実行しました', toolCalls: null },
+      ],
+      knownCapable: { [OUTSIDE]: true },
+    })
+    ports.h = { ...h, pickBestModel: () => OUTSIDE }
+    await runEngineTurn(makeSpec({ model: KIMI, models: [{ id: KIMI }, { id: GPT_OSS }] }), ports)
+    expect(log.filter((e) => e.tag === 'chatStream').every((e) => e.model !== OUTSIDE)).toBe(true)
+    expect(log.some((e) => e.tag === 'emit' && e.ev.kind === 'routed' && e.ev.value === OUTSIDE)).toBe(false)
   })
 
   // 13. 停止
@@ -916,6 +955,40 @@ describe('runEngineTurn', () => {
     expect(secondUserMsg.role).toBe('user')
     expect(secondUserMsg.content).toContain('画像の説明文です')
     expect(secondUserMsg.content).toContain('# 添付画像の内容（AIによる読み取り）')
+  })
+
+  // 19b. 画像の読み取りは、status '' を出すのが使用量の記録より前（readImagesOnce の onStreamEnd）
+  const statusClearedBeforeRecord = (log: Log) => {
+    const at = log.findIndex((e) => e.tag === 'chatStream' && e.model === 'vision-model')
+    expect(at).toBeGreaterThanOrEqual(0)
+    const cleared = log.findIndex((e, i) => i > at && e.tag === 'emit' && e.ev.kind === 'status' && e.ev.value === '')
+    const recorded = log.findIndex((e, i) => i > at && e.tag === 'usage.record' && e.model === 'vision-model')
+    expect(cleared).toBeGreaterThan(at)
+    expect(recorded).toBeGreaterThan(at)
+    expect(cleared).toBeLessThan(recorded)
+  }
+
+  it('二段構えの画像の読み取り: status を空に戻す出来事が、視覚モデルの使用量の記録より前', async () => {
+    const { ports, log } = makePorts({
+      visionDirect: { modelA: false },
+      visionDefault: 'vision-model',
+      stream: [{ content: '画像の説明文です' }, { content: '本文です', toolCalls: null }],
+    })
+    await runEngineTurn(makeSpec({ images: ['data:image/png;base64,xxx'], twoStageVision: true }), ports)
+    statusClearedBeforeRecord(log)
+  })
+
+  it('readImagesAsText（画像をそのまま渡した回の、ツール形式の崩れのあとの読み取り）も、status を空に戻すのが使用量の記録より前', async () => {
+    const { ports, log } = makePorts({
+      visionDefault: 'vision-model',
+      stream: [
+        { content: '<|tool_calls_section_begin|>functions.write_file:0{}<|tool_calls_section_end|>', toolCalls: null },
+        { content: '画像の説明文です' },
+        { content: '本文です', toolCalls: null },
+      ],
+    })
+    await runEngineTurn(makeSpec({ images: ['data:image/png;base64,xxx'] }), ports)
+    statusClearedBeforeRecord(log)
   })
 
   // 20. vision 直接切替（twoStage 無し）

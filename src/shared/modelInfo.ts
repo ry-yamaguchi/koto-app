@@ -10,12 +10,13 @@
 //   1. 差分チェック:  SAKURA_API_KEY=<キー> npm run check:models
 //      → 提供モデルと下記 MODELS/VISION_MODELS/PRICING を突き合わせ、
 //        新規モデル／提供終了／価格未設定 を一覧表示する（scripts/check-models.mjs）
+//        modelSpecs.ts の表の id とこの3つの一致は tests/modelSpecs.test.ts が固める
 //   2. 公開単価はさくらの情報で確認（APIから取れないため手動）:
 //      https://ai.sakura.ad.jp/sakura-ai/ai-engine/ ／ コントロールパネルの提供モデル
 //      → 料金の照合（キー不要）: npm run check:pricing（製品ページの公式料金表 × PRICING・scripts/check-pricing.mjs）
 //      公式の料金表にあるが入れないと決めたモデルは scripts/lib/pricingDeclined.mjs の DECLINED に足す（毎週の照合で新顔として失敗しなくなる）
-//   3. 差分を MODELS / VISION_MODELS / PRICING に反映し、DEFAULT_MODEL を
-//      「その時点でコード作成に最も適したモデル」に見直す
+//   3. 差分を MODELS / VISION_MODELS / PRICING と、仕様の表 src/shared/modelSpecs.ts（モデルの行）に
+//      反映し、DEFAULT_MODEL を「その時点でコード作成に最も適したモデル」に見直す
 //   最終確認: v0.1.0（2026-06 時点の最適は旧世代のコード特化480Bモデル）
 //   2026-09-04 見直し: 旧世代のコード特化モデル（480B/30B）が提供終了。check:models 実測で
 //     8モデルへ世代交代（詳細は下の MODELS のコメント）。
@@ -82,8 +83,8 @@ export function modelLabel(id: string): string {
 // → 2026-09-15 Ryosuke さん実機判断で**表示を逆に**: 見える文字はモデル名（modelLabel）、目的の
 //   説明はマウスオーバー。各画面は下の modelPickerText() を呼ぶ（purposeLabel は説明の元として残す）。
 //
-// 根拠: 2026-09-10 の実測（README の (1) の「対応している機能」の表）と、上の MODELS/VISION_MODELS の
-// 各コメント（実測の tools/vision 対応）。**表に無い新しいモデルは載せない**
+// 根拠: 2026-09-10 の実測と、上の MODELS/VISION_MODELS の各コメント（実測の tools/vision 対応）。
+// README の (1) の「対応している機能」の表は、2026-12-17 に公式の記載と実測を並べる形にした。**表に無い新しいモデルは載せない**
 // （推測で目的を付けない＝掟1の実測主義）→ purposeLabel は未知の id には技術名を返す。
 // ============================================================================
 export const MODEL_PURPOSE: Record<string, { purpose: string; note?: string }> = {
@@ -95,9 +96,10 @@ export const MODEL_PURPOSE: Record<string, { purpose: string; note?: string }> =
   'llm-jp-3.1-8x13b-instruct4': { purpose: '日本語特化', note: 'ツール非対応・文脈を無視することあり' },
   'preview/Qwen3-0.6B-cpu': { purpose: '小型', note: 'ツール非対応' },
   'preview/Phi-4-mini-instruct-cpu': { purpose: '小型', note: 'ツール非対応' },
-  'preview/Weblab-MedLLM-gpt-oss-120b': { purpose: '医療特化', note: '無償枠なし' },
-  'preview/GLM-5.3-Flash': { purpose: '画像も読める', note: '推論型' },
-  'preview/DeepSeek-V4.1-Flash-1017': { purpose: '画像も読める', note: '推論型' },
+  'preview/Weblab-MedLLM-gpt-oss-120b': { purpose: '医療特化', note: '利用枠の対象外' },
+  // 2026-12-17 作者 問12「ア」: 画像は Kimi・Gemma 4・Qwen3.6 も読める（README の表）ので、「画像も読める」をやめて GPT-OSS・Qwen3.6 と同じ「推論型」にした
+  'preview/GLM-5.3-Flash': { purpose: '推論型' },
+  'preview/DeepSeek-V4.1-Flash-1017': { purpose: '推論型' },
 }
 
 /**

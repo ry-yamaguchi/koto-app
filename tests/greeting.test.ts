@@ -181,6 +181,8 @@ function makePorts(opts: {
   deltas?: Array<string | (() => void)>
   usage?: { prompt_tokens?: number; completion_tokens?: number } | null
   timedOut?: 'first' | 'idle'
+  aborted?: boolean
+  finishReason?: string | null
   streamThrows?: Error
   recordThrows?: Error
 } = {}) {
@@ -196,7 +198,7 @@ function makePorts(opts: {
       onAbort(abortFn)
       if (opts.streamThrows) throw opts.streamThrows
       for (const d of opts.deltas ?? ['こんにちは']) { if (typeof d === 'function') d(); else onDelta(d) }
-      return { usage: opts.usage === undefined ? { prompt_tokens: 120, completion_tokens: 30 } : opts.usage, timedOut: opts.timedOut }
+      return { usage: opts.usage === undefined ? { prompt_tokens: 120, completion_tokens: 30 } : opts.usage, timedOut: opts.timedOut, aborted: opts.aborted, finishReason: opts.finishReason }
     },
     recordUsage: (...a) => { rec('recordUsage', ...a); if (opts.recordThrows) throw opts.recordThrows },
     estimateTokens: (text) => { rec('estimateTokens', text); return text.length },
@@ -455,6 +457,46 @@ describe('T-5b: runGreeting — 時間切れ・失敗', () => {
   })
 })
 
+describe('T-5b: runGreeting — 返事が空のまま終わった回（出力の上限を含む）', () => {
+  it('★ 本文が空で ⏹ でも時間切れでもない → 最後の replaceAll が失敗の1文だけ。warn は1回で finish_reason を残す', async () => {
+    for (const finishReason of ['length', 'stop', null, undefined]) {
+      const { ports, calls } = makePorts({ deltas: [], finishReason })
+      await runGreeting(run, ports)
+      const replaces = ops(calls).filter(o => o.kind === 'replaceAll')
+      expect(replaces[replaces.length - 1]).toEqual({ kind: 'replaceAll', messages: [{ role: 'assistant', content: FAILED }] })
+      expect(isGreetingLeftover(replaces[replaces.length - 1].messages)).toBe(false) // 開き直しても頼み直さない
+      expect(ofName(calls, 'warn')).toHaveLength(1)
+      expect(ofName(calls, 'recordUsage')).toHaveLength(1)
+    }
+    const { ports, calls } = makePorts({ deltas: [], finishReason: 'length' })
+    await runGreeting(run, ports)
+    expect(String(ofName(calls, 'warn')[0].args[0])).toContain('length')
+  })
+
+  it('空白だけの本文も空として扱う', async () => {
+    const { ports, calls } = makePorts({ deltas: [' ', '\n'], finishReason: 'length' })
+    await runGreeting(run, ports)
+    expect(ops(calls).pop()).toEqual({ kind: 'replaceAll', messages: [{ role: 'assistant', content: FAILED }] })
+  })
+
+  it('★ ⏹ で本文が空なら今のまま（失敗の文にせず、あいさつの残りが残る）', async () => {
+    const { ports, calls } = makePorts({ deltas: [], aborted: true, usage: null })
+    await runGreeting(run, ports)
+    const last = ops(calls).pop()
+    expect(last.messages).toHaveLength(2)
+    expect(isGreetingLeftover(last.messages)).toBe(true)
+    expect(ofName(calls, 'warn')).toHaveLength(0)
+  })
+
+  it('本文があれば length でもそのまま（失敗の文にしない）', async () => {
+    const { ports, calls } = makePorts({ deltas: ['こんにちは'], finishReason: 'length' })
+    await runGreeting(run, ports)
+    const last = ops(calls).pop()
+    expect(last.messages[1]).toEqual({ role: 'assistant', content: 'こんにちは' })
+    expect(ofName(calls, 'warn')).toHaveLength(0)
+  })
+})
+
 describe('T-5b: runGreeting — ⏹ 停止', () => {
   it('chatStream が渡した中断関数を setAbort へ渡し、終わったら null で外す', async () => {
     const { ports, calls, abortFn } = makePorts()
@@ -709,8 +751,8 @@ describe('T-5d: ChatPanel の effect が decideGreeting を1か所で通る（�
     const g = readCode('src/renderer/greeting.ts')
     expect(countOf(g, 'ports.applyOpToDir(')).toBe(1)
     expect(g).toContain('const emit = (op: Op): void => { ports.applyOpToDir(dir, op) }')
-    // 書き換えの入口 6か所（キー無しの固定文・最初の吹き出し・返事の更新・時間切れ文・失敗文・あとから足す知らせ）は、すべて emit
-    expect(countOf(g, 'emit({')).toBe(6)
+    // 書き換えの入口 7か所（キー無しの固定文・最初の吹き出し・返事の更新・時間切れ文・返事が空だった回の失敗文・例外の失敗文・あとから足す知らせ）は、すべて emit
+    expect(countOf(g, 'emit({')).toBe(7)
   })
 
   it('greeting.ts は window・electronAPI・localStorage に触れない（ports だけで外へ出る）', () => {

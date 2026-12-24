@@ -48,7 +48,7 @@ describe('未確認のモデルは、まずそのまま試す（ミラー経由�
 
   it('実測で確定しているものは、最初から対応として扱う', () => {
     expect(visionSupportOf('preview/Qwen3-VL-30B-A3B-Instruct')).toBe(true)
-    expect(visionSupportOf('preview/Phi-4-multimodal-instruct')).toBe(true)
+    expect(visionSupportOf('preview/Phi-4-multimodal-instruct')).toBeNull()
   })
 })
 
@@ -129,6 +129,13 @@ describe('サーバーの返事を見分ける', () => {
     expect(isImageUnsupportedError('invalid content type: image_url')).toBe(true)
   })
 
+  it('2026-12-17 の実測（測り1c）: 画像に非対応のモデルが返した 400 の本文を見分ける', () => {
+    // measure/rest-image.txt の生の本文（さくらのAI Engine・2色の 64×64 を送った回）
+    expect(isImageUnsupportedError('HTTP 400: {"error":{"message":"llm-jp/llm-jp-3.1-8x13b-instruct4 is not a multimodal model None","type":"BadRequestError","param":null,"code":400},"model":"llm-jp-3.1-8x13b-instruct4"}')).toBe(true)
+    expect(isImageUnsupportedError('HTTP 400: {"error":{"message":"Qwen/Qwen3-0.6B is not a multimodal model","type":"BadRequestError","param":null,"code":400},"model":"preview/Qwen3-0.6B-cpu"}')).toBe(true)
+    expect(isImageUnsupportedError('HTTP 400: {"error":{"message":"microsoft/Phi-4-mini-instruct is not a multimodal model","type":"BadRequestError","param":null,"code":400},"model":"preview/Phi-4-mini-instruct-cpu"}')).toBe(true)
+  })
+
   it('★ 混雑や通信の失敗を「非対応」と決めつけない', () => {
     // ここで記録してしまうと、**対応しているモデルが二段構えのまま固定される**
     expect(isImageUnsupportedError('429 Too Many Requests')).toBe(false)
@@ -152,11 +159,14 @@ describe('まず今のモデルで試す配線', () => {
   // B'-3a（2026-08-28）: この判定・エージェントループ本体は src/shared/chatTurn.ts へ移った
   // （ports.vision.shouldTryDirect / ports.vision.record 経由で同じ実体を呼ぶ）。
   const chatTurn = read('src/shared/chatTurn.ts')
+  // 0.6.47 単位6: 画像を受け取るモデルの決め方は chatTurnImages.ts へ移った（chatTurn.ts は呼ぶだけ）。
+  const chatTurnImages = read('src/shared/chatTurnImages.ts')
 
   it('★ 名前の一覧ではなく、学習した記録で決める', () => {
     // B'-3b: ports.vision.shouldTryDirect が非同期にもなり得る形（T | Promise<T>）になったため
     // await が付いた（実装の判断はそのまま。読み取り方が変わっただけ）。
-    expect(chatTurn).toMatch(/needsVisionHandoff = hasImages && !\(await ports\.vision\.shouldTryDirect\(model\)\)/)
+    expect(chatTurnImages).toMatch(/needsVisionHandoff = hasImages && !\(await ports\.vision\.shouldTryDirect\(model\)\)/)
+    expect(chatTurn).toContain('await imageReceiverOf(ports, model, hasImages, twoStageVision)')
   })
 
   it('★ 受け取れなかったら記録して、その場は視覚モデルへ回す', () => {

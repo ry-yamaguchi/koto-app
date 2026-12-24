@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ModelOption } from '../hooks/useModels'
 import { modelPickerText, orderModelsForPicker } from '../../shared/modelInfo'
+import { priceLine } from '../../shared/usageBudget'
 
 interface Props {
   models: ModelOption[]
@@ -16,12 +17,16 @@ interface Props {
 }
 
 /**
- * マウスオーバーで出す説明（純関数）。modelPickerText(id).description が空（表に無い未知の id）なら
- * null を返し、呼び出し側はツールチップを出さない。判断はここ1つを通す（掟10）。
+ * マウスオーバーで出す行（純関数）。説明があればその行、さくらのモデル（sakura）のときだけ単価の行を足す。
+ * 説明も単価も無ければ空配列で、呼び出し側は吹き出しを出さない。判断はここ1つを通す（掟10）。
+ * 単価の文は設定の欄と同じ priceLine（表に無い id は数字を出さない）。
  */
-export function pickerTooltip(id: string): string | null {
+export function pickerTooltipLines(id: string, sakura: boolean): string[] {
+  const lines: string[] = []
   const description = modelPickerText(id).description
-  return description ? description : null
+  if (description) lines.push(description)
+  if (sakura) lines.push(priceLine(id))
+  return lines
 }
 
 /**
@@ -84,9 +89,9 @@ export default function ModelSelect({ models, value, onChange, buttonClassName, 
   const current = models.find(m => m.id === value)
   const currentName = value ? modelPickerText(value, current?.label).name : ''
   // ボタン直下のツールチップ（開いている間はドロップダウンと重なるので出さない）
-  const buttonTip = !open && buttonHover && value ? pickerTooltip(value) : null
+  const buttonTip = !open && buttonHover && value ? pickerTooltipLines(value, !!current?.sakura) : []
   // 一覧の最下段の説明欄（マウスオーバー中の行の説明。行から外れたら消す）
-  const listTip = hoverId ? pickerTooltip(hoverId) : null
+  const listTip = hoverId ? pickerTooltipLines(hoverId, !!models.find(m => m.id === hoverId)?.sakura) : []
 
   return (
     <div className="relative min-w-0 shrink" ref={ref}>
@@ -100,8 +105,8 @@ export default function ModelSelect({ models, value, onChange, buttonClassName, 
         <span className="truncate">{currentName}</span>
         <span className="text-ink-muted">▾</span>
       </button>
-      {buttonTip && (
-        <div className={`absolute ${side} top-full mt-1 z-40 bg-elevated border border-line rounded-md px-2 py-1 shadow-lg text-sm text-ink whitespace-nowrap pointer-events-none`}>{buttonTip}</div>
+      {buttonTip.length > 0 && (
+        <div className={`absolute ${side} top-full mt-1 z-40 bg-elevated border border-line rounded-md px-2 py-1 shadow-lg text-sm text-ink whitespace-nowrap pointer-events-none`}>{buttonTip.map(l => <div key={l}>{l}</div>)}</div>
       )}
       {open && (
         <div className={`absolute ${side} top-full mt-1 z-30 min-w-full bg-elevated border border-line-soft rounded-lg shadow-lg`}>
@@ -122,8 +127,8 @@ export default function ModelSelect({ models, value, onChange, buttonClassName, 
               )
             })}
           </div>
-          {listTip && (
-            <div className="border-t border-line-soft px-3 py-1.5 text-sm text-ink whitespace-nowrap">{listTip}</div>
+          {listTip.length > 0 && (
+            <div className="border-t border-line-soft px-3 py-1.5 text-sm text-ink whitespace-nowrap">{listTip.map(l => <div key={l}>{l}</div>)}</div>
           )}
         </div>
       )}

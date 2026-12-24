@@ -65,7 +65,7 @@ const FROZEN_0639 = '6c8f49ad7e4666a60351c69121f90f932c148f15290dfb5308b699e3f21
 
 /** CHANGELOG の節の並びの問題（空なら問題なし）。実物と、書き換えた本文（下の試験）の両方に同じ検査をかける。 */
 const changelogProblems = (changelog: string): string[] => {
-  const sections = sectionsOf(changelog).filter(s => !isVersion('0.6.45')(s) && !isVersion('0.6.46')(s)) // 0.6.45・0.6.46 の節（0.6.44 の節の上に載る）の並びは v0645Docs・v0646Docs が見る
+  const sections = sectionsOf(changelog).filter(s => !isVersion('0.6.45')(s) && !isVersion('0.6.46')(s) && !isVersion('0.6.47')(s)) // 0.6.45・0.6.46・0.6.47 の節（0.6.44 の節の上に載る）の並びは v0645Docs・v0646Docs・v0647Docs が見る
   const problems: string[] = []
   const unreleased = sections.filter(isUnreleased)
   if (unreleased.length > 1) problems.push(`[未リリース] の節が ${unreleased.length} 個ある`)
@@ -350,7 +350,7 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
   })
 
   it('★★ 0.6.40 と 0.6.39 の節の間に別の版の節が挟まると見つける', () => {
-    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.39', '## 0.6.47 - 2026-11-26\n\n- **試験の項目**: 試験です。\n\n---\n\n')
+    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.39', '## 0.6.48 - 2026-11-26\n\n- **試験の項目**: 試験です。\n\n---\n\n')
     expect(changelogProblems(sandwiched)).toEqual(['0.6.39 の節が、0.6.40 の節の次にない'])
   })
 
@@ -438,7 +438,7 @@ describe('0.6.40 の節の上: 0.6.44・0.6.43・0.6.42・0.6.41 の節（1つ�
   const sovereign = sectionsOf(CHANGELOG).find(isVersion('0.6.43')) ?? ''
   const summit44 = sectionsOf(CHANGELOG).find(isVersion('0.6.44')) ?? ''
   // 見出しの文字列を `## [` と数字の並びで書かない（syncPublic の「角括弧つきの版の見出しで探さない」検査に当たるため。角括弧つきの形を作る試験用）
-  const OTHER = `${'## '}${'[0.6.47]'} - 2026-11-26\n\n- **試験の項目**: 試験です。\n\n---\n\n`
+  const OTHER = `${'## '}${'[0.6.48]'} - 2026-11-26\n\n- **試験の項目**: 試験です。\n\n---\n\n`
   it('★★ 実物は通り、0.6.44・0.6.43・0.6.42・0.6.41 の節が2つ・別の版の節が上にある（0.6.43 の上・0.6.41 と 0.6.40 の間）・0.6.43 と 0.6.42・0.6.42 と 0.6.41 を入れ替えた形・0.6.40 の下へ動いた形は見つける', () => {
     expect(newer.length).toBeGreaterThan(100)
     expect(newest.length).toBeGreaterThan(100)

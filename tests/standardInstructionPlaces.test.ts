@@ -69,7 +69,7 @@ describe('標準指示を添える口は2つだけ', () => {
   })
 
   it('入れない口は標準指示を知らない（まとめ・公開前の確認・あいさつ・sakura.ts）', () => {
-    for (const rel of ['src/shared/chatTurn.ts', 'src/renderer/securityCheck.ts', 'src/renderer/greeting.ts', 'src/main/ipc/sakura.ts', 'src/renderer/components/KnowledgeModal.tsx', 'src/shared/aiCheckPrompt.ts', 'src/main/ipc/rag.ts', 'src/main/claude/tools.ts', 'src/shared/historyCompact.ts', 'src/renderer/aiContext.ts']) {
+    for (const rel of ['src/shared/chatTurn.ts', 'src/shared/chatCompact.ts', 'src/renderer/securityCheck.ts', 'src/renderer/greeting.ts', 'src/main/ipc/sakura.ts', 'src/renderer/components/KnowledgeModal.tsx', 'src/shared/aiCheckPrompt.ts', 'src/main/ipc/rag.ts', 'src/main/claude/tools.ts', 'src/shared/historyCompact.ts', 'src/renderer/aiContext.ts']) {
       const src = fs.readFileSync(path.join(ROOT, rel), 'utf8')
       expect(src, rel).not.toMatch(/StandardInstruction|standardInstruction/)
     }

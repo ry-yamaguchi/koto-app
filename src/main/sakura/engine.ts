@@ -16,9 +16,10 @@ import { pickContent } from '../../shared/chatContent'
 import { foldSystemForModel } from '../../shared/modelInfo'
 import { forEachChunkWithIdleTimeout } from '../../shared/streamIdle'
 import { classifyFailure } from '../../shared/failureText'
+import type { SakuraChatResult, SakuraStreamResult } from '../../shared/sakuraResult'
 import {
   STREAM_FIRST_CHUNK_TIMEOUT_MS, STREAM_IDLE_TIMEOUT_MS, STREAM_MAX_RETRIES,
-  NON_STREAM_TIMEOUT_MS, NON_STREAM_MAX_RETRIES, isSdkTimeoutError, type StreamTimeoutKind,
+  NON_STREAM_TIMEOUT_MS, NON_STREAM_MAX_RETRIES, isSdkTimeoutError,
 } from '../../shared/chatTimeouts'
 
 // 時間切れ（openai SDK の APIConnectionTimeoutError）の判定は shared/chatTimeouts.ts に
@@ -106,7 +107,7 @@ export async function runSakuraChat(
     timeoutMs?: number
   },
   cbs?: { onAbortReady?: (abort: () => void) => void },
-): Promise<{ content: string; usage: any | null }> {
+): Promise<SakuraChatResult> {
   const { client, state: reach } = trackedClient(args.apiKey, args.baseURL)
   const requested = args.maxTokens ?? 4096
   const controller = new AbortController()
@@ -137,7 +138,8 @@ export async function runSakuraChat(
     }
   }
   // 推論型モデルは本文が空で、答えが reasoning 側に入ることがある（shared/chatContent.ts）。
-  return { content: pickContent(res.choices?.[0]?.message), usage: res.usage ?? null }
+  const fr = res.choices?.[0]?.finish_reason
+  return { content: pickContent(res.choices?.[0]?.message), usage: res.usage ?? null, finishReason: typeof fr === 'string' ? fr : null }
 }
 
 /**
@@ -168,7 +170,7 @@ export async function runSakuraStream(
     idleMs?: number
   },
   cbs: { onDelta(d: string): void; onReasoning(d: string): void; onAbortReady(abort: () => void): void },
-): Promise<{ usage: any; aborted?: boolean; timedOut?: StreamTimeoutKind; toolCalls?: any[] | null; reasoningText?: string | null }> {
+): Promise<SakuraStreamResult> {
   let abortRequested = false
   try {
     const client = sakuraClient(args.apiKey, args.baseURL)
@@ -270,6 +272,7 @@ export async function runSakuraStream(
       usage,
       toolCalls: finishedToolCalls(state),
       reasoningText: state.reasoning || null,
+      finishReason: state.finishReason,
     }
   } catch (err: any) {
     // ユーザーによる停止はエラーではなく正常終了として扱う

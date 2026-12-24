@@ -114,9 +114,17 @@ export function priceFor(model: string): Price {
  * 「実際より高い」とは言わない（上の限界のとおり、断定できない）。何で数えるかだけを言う。
  */
 export function priceLabel(model: string): string {
-  if (!isPriceKnown(model)) return '（料金表になし・見積もり）'
+  return `（${priceLine(model)}）`
+}
+
+/**
+ * 単価の文そのもの（括弧なし）。設定の選ぶ欄（priceLabel）とモデルの欄の吹き出し（ModelSelect）が
+ * 同じ文を出すよう、書式はここ1つに置く。
+ */
+export function priceLine(model: string): string {
+  if (!isPriceKnown(model)) return '料金表になし・見積もり'
   const p = PRICING[model]
-  return `（入力¥${p.in} / 出力¥${p.out} ・100万トークン）`
+  return `入力¥${p.in} / 出力¥${p.out} ・100万トークン`
 }
 
 /**

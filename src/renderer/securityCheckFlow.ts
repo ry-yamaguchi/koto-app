@@ -6,7 +6,7 @@
 //   2. 【AIに確認してもらう】: 見積りが「送れる」ときだけ、送る口（runSecurityCheck の役）を呼ぶ。
 // 送る口を呼ぶのは runAiFlow の1か所だけ。AI の確認が、点検のあとに勝手に始まることは無い。
 
-import { estimateViewOf, type AiEstimate, type EstimateBudget, type EstimatePlan } from './aiCheckEstimate'
+import { canSendOf, type AiEstimate, type EstimateBudget, type EstimatePlan } from './aiCheckEstimate'
 import { failureText } from '../shared/failureText'
 import type { PublishScanOutcome } from './publishScanRun'
 import type { CheckRecord, SecurityCheckResult } from './securityCheck'
@@ -31,7 +31,7 @@ export function createRunGate(): RunGate {
   }
 }
 
-/** 見積りを作る。例外は投げず、失敗の見積りにして返す。利用量の確かめが止めるなら、計画の中身によらず送らない（判断は estimateViewOf）。 */
+/** 見積りを作る。例外は投げず、失敗の見積りにして返す。利用量の確かめが止めるなら、計画の中身によらず送らない（判断は aiCheckEstimate の judge）。 */
 export async function makeEstimate(
   projectDir: string,
   apiKey: string,
@@ -120,7 +120,7 @@ export async function runAiFlow(a: {
   const started = a.projectDir
   try {
     if (!a.apiKey) return 'no-key'
-    if (!a.estimate || !estimateViewOf(a.estimate).canSend) return 'not-sendable'
+    if (!a.estimate || !canSendOf(a.estimate)) return 'not-sendable'
     a.on.start()
     try {
       let r: SecurityCheckResult

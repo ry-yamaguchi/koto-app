@@ -192,6 +192,18 @@ describe('B-2: ⚠️（見てほしい合図）の配線', () => {
     expect(start).toBeGreaterThan(-1)
     expect(end).toBeGreaterThan(start)
     expect(src.slice(start, end)).not.toContain("kind: 'attention'")
+    // さくらへ頼む部分は chatCompact.ts へ移した。そちらにも足さない・emit も呼ばない（掟7）。
+    const compact = readCode('src/shared/chatCompact.ts')
+    expect(compact).not.toContain("kind: 'attention'")
+    expect(compact).not.toContain('emit(')
+    // status の2つの emit は runCompact（chatTurn.ts）が持つ。呼び出しの形ごと固定する。
+    const thin = src.slice(start, src.indexOf('/** 自動のまとめが失敗したときの警告の本文'))
+    expect(thin).toContain("ports.emit({ kind: 'status', value: 'これまでの内容をまとめています…' })")
+    expect(thin).toContain("ports.emit({ kind: 'status', value: '' })")
+    expect(thin).toContain('const refused = await compactRefusal(spec, ports)')
+    expect(thin.indexOf('compactRefusal(')).toBeLessThan(thin.indexOf("value: 'これまでの内容をまとめています…'"))
+    // 直す前の形（頼む部分を chatTurn.ts の中に持つ）を禁じる
+    expect(src).not.toContain('await ports.chatOnce(')
   })
 
   // ── エラーの結末は invoke の返り値でも伝える（追い越し対策）──────────────────

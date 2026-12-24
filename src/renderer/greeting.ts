@@ -11,6 +11,7 @@ import type { Op } from './chatConvClient'
 import { GREETING_SYSTEM, greetingContextOf } from './aiContext'
 import { formatChatError } from '../shared/aiToolsCore'
 import { stripRemoteHead } from '../shared/failureText'
+import type { SakuraStreamResult } from '../shared/sakuraResult'
 
 /** AI Engine のキーが無く Claude だけのときに出す固定の一言。AI へは何も送らない。 */
 export const GREETING_FIXED_TEXT = 'こんにちは！つくりたいものを日本語で教えてください。'
@@ -128,7 +129,7 @@ export interface GreetingPorts {
     req: GreetingStreamRequest,
     onDelta: (delta: string) => void,
     onAbort: (abort: () => void) => void,
-  ): Promise<{ usage: { prompt_tokens?: number; completion_tokens?: number } | null; timedOut?: 'first' | 'idle' }>
+  ): Promise<SakuraStreamResult>
   /** 利用量の記録。 */
   recordUsage(apiKey: string, model: string, promptTokens: number, completionTokens: number): void
   /** 利用量が返らなかったときの見積もり。 */
@@ -193,7 +194,8 @@ export async function runGreeting(run: GreetingRun, ports: GreetingPorts): Promi
     // この吹き出しにだけ時刻表示が新しく出てしまう。
     emit({ kind: 'replaceAll', messages: [{ role: 'user', content: kickoff, hidden: true }, { role: 'assistant', content: '' }] })
     // 時間切れは例外ではなく timedOut で返るので、受け取らないと空の吹き出しのまま終わる。
-    const { usage, timedOut } = await ports.chatStream(
+    // 返事が空のまま終わる回（⏹ でも時間切れでもない。出力の上限で考えだけで止まった回を含む）も、同じ短い1文にする。
+    const { usage, timedOut, aborted, finishReason } = await ports.chatStream(
       {
         apiKey,
         model,
@@ -208,6 +210,9 @@ export async function runGreeting(run: GreetingRun, ports: GreetingPorts): Promi
     )
     if (timedOut) {
       emit({ kind: 'replaceAll', messages: [{ role: 'assistant', content: GREETING_TIMED_OUT_TEXT }] })
+    } else if (!aborted && text.trim() === '') {
+      ports.warn(`greeting empty reply (finish_reason: ${finishReason ?? 'none'})`)
+      emit({ kind: 'replaceAll', messages: [{ role: 'assistant', content: GREETING_FAILED_TEXT }] })
     }
     ports.recordUsage(apiKey, model, usage?.prompt_tokens ?? ports.estimateTokens(sys + kickoff), usage?.completion_tokens ?? ports.estimateTokens(text))
   } catch (e: any) {

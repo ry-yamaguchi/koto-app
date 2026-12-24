@@ -69,7 +69,13 @@ describe('Weblab-MedLLM の表示（原本に書いてあることだけを言�
     expect(MODELS.map(m => m.id)).toContain(MED)
     const t = modelPickerText(MED)
     expect(t.name).toBe('Weblab-MedLLM 120B（医療・プレビュー）')
-    expect(t.description).toBe('医療特化（無償枠なし）')
+    expect(t.description).toBe('医療特化（利用枠の対象外）')
+  })
+
+  it('★ 説明の note は「利用枠の対象外」で、「無償」「無料」と言わない', () => {
+    const p = MODEL_PURPOSE[MED]
+    expect(p.note).toBe('利用枠の対象外')
+    expect(p.note).not.toMatch(/無償|無料/)
   })
 
   // 新しい会話の既定（MODELS[0]）にしない。医療特化で、コード作成の既定には向かない

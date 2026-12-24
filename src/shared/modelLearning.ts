@@ -9,9 +9,11 @@
 //
 // ここでは「記録（store）をどう判定へ使うか」だけを純関数として切り出す。store の持ち主
 // （読み書き・永続化）は main（src/main/learningStore.ts）へ移し、renderer はその写し
-// （src/renderer/learningMirror.ts）を読むだけにする。**判定ロジック・TTL・種（seed）は
-// 移設前の renderer/toolSupport.ts・renderer/visionSupport.ts から一切変えていない**
-// （振る舞い不変。コメントも資産なのでそのまま移す）。
+// （src/renderer/learningMirror.ts）を読むだけにする。**判定ロジックと TTL は
+// 移設前の renderer/toolSupport.ts・renderer/visionSupport.ts から変えていない**（振る舞い不変）。
+// 種（seed）は modelSpecs.ts の表から id の完全一致で引く（名前の正規表現は持たない）。
+
+import { modelSpecOf } from './modelSpecs'
 
 /** 記録1件（対応/非対応の実測結果と、記録した時刻）。 */
 export interface StoredEntry { supported: boolean; at: number }
@@ -40,11 +42,10 @@ export type ToolSupport = boolean | null
  *  古い判定は捨てて再確認する（30日）。vision と同じ値だが、意味の違いが分かるよう定数は別名で持つ。 */
 export const TOOL_SUPPORT_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
-// 実測で確定している「種」。ここに載っていないモデルは全て null（未確認）として扱い、
-// 実際に試した結果から学習する（旧ブロックリストの preview\/|-VL-|multimodal|kimi|gpt-oss は
-// 「未確認」に含まれる＝今回の誤判定の原因だったため種から外した）。
-const TOOL_SEED_TRUE = /gpt-oss-120b/i // 2026-07-16 ユーザー実測（probe-models.mjs）: tools=ok（Kimi K2.6 は提供終了のため外した。根拠: 公式の終了案内 2026-10-14、2026-11-11 の check-pricing で公開料金表に無いこと）
-const TOOL_SEED_FALSE = /llm-jp/i // 2026-07-14 実測: サーバー側がツール非対応で400
+// 実測で確定している「種」は modelSpecs.ts の表（seed.tools）から、id の完全一致で引く。
+// 表に無いモデル・seed の無いモデルは全て null（未確認）として扱い、実際に試した結果から学習する
+// （旧ブロックリストの preview\/|-VL-|kimi|gpt-oss は「未確認」に含まれる＝誤判定の原因だったため種から外した。
+// 名前の部分一致では種を持たない）。
 
 /**
  * モデルのツール対応状況を判定する。判定順:
@@ -55,9 +56,7 @@ const TOOL_SEED_FALSE = /llm-jp/i // 2026-07-14 実測: サーバー側がツー
 export function toolSupportOf(store: LearnStore, model: string, now: number = Date.now()): ToolSupport {
   const cached = store[model]
   if (cached && now - cached.at < TOOL_SUPPORT_TTL_MS) return cached.supported
-  if (TOOL_SEED_TRUE.test(model)) return true
-  if (TOOL_SEED_FALSE.test(model)) return false
-  return null
+  return modelSpecOf(model)?.seed.tools ?? null
 }
 
 /** ツールを送るべきか。既知で非対応（false）の場合だけ送らない。未確認（null）は楽観的に送る。 */
@@ -89,28 +88,25 @@ export function isKnownToolCapable(store: LearnStore, model: string, now: number
  *  tool と同じ値だが、意味の違いが分かるよう定数は別名で持つ。 */
 export const VISION_SUPPORT_TTL_MS = 30 * 24 * 60 * 60 * 1000
 
-// 実測で確定している種。`-VL-` / `multimodal` は画像専用として提供されているもの、
-// （Kimi K2.6 は 2026-07-14 に実測で直接読めたが、提供終了したため種から外した。根拠: 公式の終了案内 2026-10-14、2026-11-11 の check-pricing で公開料金表に無いこと。）
-// 2026-11-20 の実測: preview/DeepSeek-V4.1-Flash-1017 は verify-vision.mjs で画像に答え（見本の色も合った）、
-//   作者が送った実際の写真（たぬき）も正しく答えた。
-//   preview/GLM-5.3-Flash は、作者が実際に画像を送って内容を理解したことを確かめた（verify-vision.mjs の見本は
-//   半分透けた赤で「黒」と答えたが、透明を黒の背景として読んだもので、読めていた）。どちらも種 true。
-//   名前は完全一致で比べる（似た名前の別のモデルに当てない）。
-// （vision には「非対応と確定している種」は無い＝すべて未確認から始まり、実測で学習する。）
-const VISION_SEED_TRUE = /-VL-|multimodal/i
-const VISION_SEED_TRUE_IDS: ReadonlySet<string> = new Set(['preview/DeepSeek-V4.1-Flash-1017', 'preview/GLM-5.3-Flash'])
+// 実測で確定している種は modelSpecs.ts の表（seed.vision）から、id の完全一致で引く
+// （似た名前の別のモデルに当てない）。根拠の実測は表の各行のコメントにある。
+// vision は seed にしない。原本（公式の表）が「画像を送っても黙って捨てる」（ignored）と書くモデルは、
+// 覚えた記録より先に「読めない」を返す（下の visionSupportOf の最初の行）。種は記録の後に効くので、
+// 記録に「読める」が残っていると画像をそのまま渡してしまうため。原本が変わったら modelSpecs.ts の表を直す。
+// （ignored 以外のモデルは未確認から始まり、実測で学習する。）
 
 /**
  * 画像入力の対応状況を判定する（純関数・記録を読むだけ）。判定順:
- * 1. TTL内（30日）の実測キャッシュ
- * 2. 実測で確定している種（seed）
- * 3. null（未確認）
+ * 1. 原本が「画像を捨てる」（vision: ignored）と書くモデルは false（記録より先）
+ * 2. TTL内（30日）の実測キャッシュ
+ * 3. 実測で確定している種（seed）
+ * 4. null（未確認）
  */
 export function visionSupportOf(store: LearnStore, model: string, now: number = Date.now()): ToolSupport {
+  if (modelSpecOf(model)?.vision === 'ignored') return false
   const cached = store[model]
   if (cached && now - cached.at < VISION_SUPPORT_TTL_MS) return cached.supported
-  if (VISION_SEED_TRUE.test(model) || VISION_SEED_TRUE_IDS.has(model)) return true
-  return null
+  return modelSpecOf(model)?.seed.vision ?? null
 }
 
 /**

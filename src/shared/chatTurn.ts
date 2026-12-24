@@ -20,9 +20,13 @@
 import { type ChatEvent } from './chatEvents'
 // 失敗の吹き出し（「もう一度送る」の印つき・表示専用）は、ここ1か所で作る。
 import { failureBubbleOf, undoEmptyBubble, requestTextOf, requestBubbleOf } from './chatFailure'
-import { streamTimeoutMessage, compactTimeoutDetail, isSdkTimeoutError, type StreamTimeoutKind } from './chatTimeouts'
+import { streamTimeoutMessage, compactTimeoutDetail, type StreamTimeoutKind } from './chatTimeouts'
+import { COMPACT_FAILURE_LIMIT, compactFailureKey, compactRefusal, compactMessagesOf, compactCall, type CompactOutcome } from './chatCompact'
+import { imageReceiverOf, readImagesOnce } from './chatTurnImages'
+import { imageCountStopOf } from './imageLimits'
+import type { SakuraStreamResult } from './sakuraResult'
+import { stopNoteOf } from './outputLimit'
 import { isToolError } from './toolExecCore'
-import { stripRemoteHead, classifyFailure } from './failureText'
 import { joinFailureDetail, foldFailureIntoDetail } from './failureDetail'
 // 実行できなかった操作の呼び名は、実行中の見出しと**同じ表**から作る（掟10）。
 import { toolActionName, unexecutedToolsNote } from './aiToolsCore'
@@ -30,6 +34,8 @@ import { toolActionName, unexecutedToolsNote } from './aiToolsCore'
 import { DEFAULT_MODEL } from './modelInfo'
 // W-21: 「上限を超えています」の知らせを、同じ会話・同じキー・同じ月で1度だけにするための鍵（下の usageWarned）。
 import { hashKey, thisMonth } from './usageBudget'
+// ツールの崩れで別のモデルへ替えるときの替える先の選び（お金の歯止めは modelSpecs.ts の表）。
+import { pickToolRoute } from './toolRoute'
 import type { WriteFixMark, WriteCheckNotice } from './securityFindings'
 
 // メッセージの形（renderer の ChatMessage と構造的に同じ。shared から renderer を import しない）
@@ -70,21 +76,13 @@ export type TurnMessage = {
 }
 
 // APIへ送る1メッセージ（tool_calls / tool 結果を含む OpenAI 互換形）。useAiChat.ts の ApiMsg と同じ形。
-type ApiMsg = { role: string; content: any; tool_calls?: any[]; tool_call_id?: string }
+export type ApiMsg = { role: string; content: any; tool_calls?: any[]; tool_call_id?: string }
 
 // ストリーミング1回の要求と結果（window.electronAPI.sakura.chatStream と同じ形）
 export type StreamRequest = { apiKey: string; model: string; messages: any[]; maxTokens: number; tools?: any[] }
 // ⚠️ 仕様書は usage を `{...} | undefined` としていたが、実体（global.d.ts の sakura.chatStream /
 // sakura.chat）は `{...} | null` を返す。呼び出し側（window.electronAPI.sakura.*）の実際の型に合わせた。
-export type StreamResult = {
-  usage?: { prompt_tokens?: number; completion_tokens?: number } | null
-  aborted?: boolean
-  /** 待ち時間の上限（shared/chatTimeouts.ts）で打ち切ったとき。⏹ 停止（aborted）とは**別物**で、
-   *  画面に出す言葉も分ける（押してもいないのに「停止しました」と出さないため・2026-09-23 実機）。 */
-  timedOut?: StreamTimeoutKind
-  toolCalls?: any[] | null
-  reasoningText?: string | null
-}
+export type StreamResult = SakuraStreamResult
 
 /** ターンの入力（送信の瞬間に確定する値）。 */
 export type EngineTurnSpec = {
@@ -136,7 +134,8 @@ export type TurnHelpers = {
   toolStatusLabel(name: string, argsJson: string): string
   modelLabel(id: string): string
   // ⚠️ 仕様書は string | null としていたが、実体（usage.ts）は候補が無くても既定モデルの
-  // 文字列を返すため null にならない。呼び出し側（isKnownToolCapable(best) に渡す）に合わせた。
+  // 文字列を返すため null にならない。替える先の選び（toolRoute.ts）は候補が空なら呼ばず、
+  // 返った id が候補に無ければ使わない。
   pickBestModel(ids: string[]): string
   writingTools: readonly string[]           // WRITING_TOOLS
   extractUrls(text: string): string[]
@@ -171,7 +170,7 @@ export type UsageCheckResult = { allowed: boolean; message?: string; warning?: s
 export type EngineTurnPorts = {
   emit(ev: ChatEvent<TurnMessage>): void
   chatStream(req: StreamRequest, onDelta: (d: string) => void, onAbortReady: (abort: () => void) => void, onThinking: (d: string) => void): Promise<StreamResult>
-  chatOnce(req: { apiKey: string; model: string; messages: any[]; maxTokens: number }): Promise<{ content?: string; usage?: { prompt_tokens?: number; completion_tokens?: number } | null }>
+  chatOnce(req: { apiKey: string; model: string; messages: any[]; maxTokens: number }): Promise<{ content?: string; usage?: { prompt_tokens?: number; completion_tokens?: number } | null; finishReason?: string | null }>
   getHistory(): TurnMessage[] | Promise<TurnMessage[]>
   buildSystemPrompt(): string | Promise<string>
   onUserMessage?(text: string, isFirst: boolean): void | Promise<void>
@@ -217,71 +216,14 @@ export type EngineTurnPorts = {
   h: TurnHelpers
 }
 
-/**
- * Array.prototype.find の非同期版（B'-3b）。
- *
- * ── なぜ要るか ──────────────────────────────────────────────────
- * ports.toolSupport.isKnownToolCapable / shouldSendTools が `T | Promise<T>` になったため、
- * `ids.find(id => ports.toolSupport.isKnownToolCapable(id))` のように述語の中で呼ぶと、
- * 素の `.find()` は Promise を（常に truthy として）誤判定してしまう。
- * 先頭から順に await しながら最初の一致を返す、同じ選び方をする代わり。
- */
-async function findAsync<T>(items: readonly T[], pred: (item: T) => boolean | Promise<boolean>): Promise<T | undefined> {
-  for (const item of items) {
-    if (await pred(item)) return item
-  }
-  return undefined
-}
-
 /** まったく同じツール呼び出し（名前＋引数）がこの回数だけ連続したら暴走とみなして中断する。
  *  周回数の上限（maxRounds）を 5→25 に引き上げた代わりの歯止め（2026-07-23）。
  *  2 = 「同じ呼び出しが3回目に入ったら止める」（1回の再試行は正常な挙動として許容する）。 */
 export const REPEAT_LIMIT = 2
 
-/**
- * ⏹ 停止による例外かどうか（main/sakura/engine.ts の runSakuraStream の catch とまったく同じ判定）。
- *
- * ── なぜここに複製するか（0.3.50・roadmap「次の改善2件」その1）─────────────
- * shared は main（electron 依存）を import できないので、判定ロジックをここへ複製する。
- * runCompact が呼ぶ ports.chatOnce の実体（main/sakura/engine.ts の runSakuraChat）は、
- * ⏹ 停止時に openai SDK の APIUserAbortError を **catch せずそのまま投げる**設計にした
- * （engine.ts のコメント参照）。ここで「それはエラーではなく⏹停止」と判定し直す。
- * main 側の判定を直したら、ここも合わせて直すこと。
- */
-function isAbortError(e: any): boolean {
-  return e?.name === 'APIUserAbortError' || /abort/i.test(e?.message ?? '')
-}
-
-/**
- * まとめ作りが**待ち時間の上限**で終わったかどうか（2026-09-23 検分の指摘1）。
- *
- * ── なぜ要るか ────────────────────────────────────────────────
- * runSakuraChat に NON_STREAM_TIMEOUT_MS を入れたことで、まとめ作りが初めて時間切れで
- * 終わるようになった。そのとき投げられるのは openai の APIConnectionTimeoutError で、
- * message は 'Request timed out.'。上の isAbortError（/abort/i）には当たらないので、
- * そのまま formatChatError へ落ち、画面に **英語のまま**「⚠️ エラー: Request timed out.」と
- * 出ていた（手動の【🗂 まとめる】は r.error を直接吹き出しにする）。
- * 判定は shared/chatTimeouts.ts の一元定義（isSdkTimeoutError）を使う。
- */
-function isCompactTimeout(e: any): boolean {
-  return isSdkTimeoutError(e)
-}
-
-/** まとめ作りの結果。手動で押したときは**理由も見せる**ので、失敗を文言で返す。
- *  ⏹ 停止（isAbortError）はエラー文言にせず別枠で返す：呼び出し元がターンごと終える判断をする。
- *  時間切れ（timedOut）も別枠：文言は chatTimeouts.ts の一元定義から作る（秒数を手で書かない）。 */
-type CompactOutcome = { msg: TurnMessage } | { error: string; called?: boolean } | { aborted: true } | { timedOut: true }
-// error・timedOut のうち、API を実際に呼んだうえでの失敗は called: true（timedOut は常にそう）。
-// 呼ぶ前に断った回（キーが無い・利用額の上限）は called を付けない＝失敗の数に入れない。
-
-/** 自動のまとめを、同じ鍵で続けて何回失敗したら止めるか（P-235。1か所）。 */
-export const COMPACT_FAILURE_LIMIT = 3
-
-/** 失敗を数える鍵（会話・モデル・plan.from）。plan.from はまとめが成功すると変わるので、成功・モデルの変更で数え直しになる。
- *  JSON にするので、パスに `|` などが入っていても会話の部分を取り違えない（main の compactState.ts が会話の分だけを捨てる）。 */
-export function compactFailureKey(convDir: string | null, model: string, from: number): string {
-  return JSON.stringify([convDir ?? '@chat-app', model, from])
-}
+// まとめの部品（⏹ の判定・結果の型・失敗の数の鍵・さくらへ頼む部分）は chatCompact.ts。ここから同じ名前で再公開する。
+export { COMPACT_FAILURE_LIMIT, compactFailureKey }
+export type { CompactOutcome }
 
 /**
  * 決めた範囲を1件の「まとめ」に畳む（**元の会話は消さない**）。
@@ -293,6 +235,8 @@ export function compactFailureKey(convDir: string | null, model: string, from: n
  * ・**まとめは「いま選んでいるモデル」で作る**（利用者の知らない経路・料金を使わない）。
  * ・**黙ってやらない。** 会話に「🗂 ここまでの内容をまとめました」を残す。
  * ・**失敗しても送信は止めない。** まとめが無いだけで、従来どおり動く。
+ *
+ * 頼む部分は chatCompact.ts（emit しない）。status を出すのはここだけで、キーと利用額の確かめを通った後だけ。
  */
 export async function runCompact(
   spec: Pick<EngineTurnSpec, 'apiKey' | 'model'>,
@@ -300,45 +244,12 @@ export async function runCompact(
   history: TurnMessage[],
   plan: CompactPlanLike,
 ): Promise<CompactOutcome> {
-  const { apiKey, model } = spec
-  if (!apiKey || !model) return { error: 'さくらのAI Engine のキーが登録されていないため、まとめを作れません。' }
-  // 予算の上限に達しているときは作らない（まとめのために上限を超えない）。
-  if (!(await ports.usage.check()).allowed) {
-    // W-6: 止まる基準はキーごとの上限なので、案内先も ⚙️ 設定ではなく 認証情報 にそろえる。
-    return { error: '利用額が上限に達しているため、まとめを作れません。上限は認証情報で変えられます。' }
-  }
-  // 材料には**書き込み・実行の実況も混ぜる**（どのファイルを変えたかは本文に残らない）。
-  const { system, user } = ports.h.compactPrompt(plan.base, ports.h.compactSource(history, plan.from, plan.to))
+  const refused = await compactRefusal(spec, ports)
+  if (refused) return refused
+  const prompt = compactMessagesOf(ports, history, plan)
   ports.emit({ kind: 'status', value: 'これまでの内容をまとめています…' })
   try {
-    const res = await ports.chatOnce({
-      apiKey,
-      model,
-      messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
-      // 推論型モデルは考えるだけで上限に達し、本文にたどり着けないことがある
-      // （2026-08-20 実機: 2048 では思考の途中で打ち切られていた）。余裕を持たせる。
-      maxTokens: 4096,
-    })
-    await ports.usage.record(
-      model,
-      res.usage?.prompt_tokens ?? (await ports.usage.estimate(system + user)),
-      res.usage?.completion_tokens ?? (await ports.usage.estimate(res.content ?? '')),
-    )
-    const text = ports.h.acceptSummary(res.content ?? '')
-    if (!text) return { error: `「${ports.h.modelLabel(model)}」の返事からまとめを作れませんでした。別のモデルでお試しください。`, called: true }
-    return { msg: { role: 'assistant', content: text, summary: { upTo: plan.to, mark: plan.mark } } }
-  } catch (e: any) {
-    // ⏹ 停止はエラーではない。まとめ以外の失敗（ネットワーク断・空応答等）と区別して返す
-    // （呼び出し元の分岐先が全く違う: エラーは「黙って続ける・1度だけ警告」、⏹停止は「ターンごと終える」）。
-    if (isAbortError(e)) return { aborted: true }
-    // 時間切れは formatChatError へ渡さない（該当分岐が無く、SDK の 'Request timed out.' が
-    // **英語のまま**画面に出る）。利用者向けの日本語は chatTimeouts.ts の一元定義から作る。
-    if (isCompactTimeout(e)) return { timedOut: true }
-    // 呼んだ（＝お金がかかったかもしれない）かは、さくらへ届かなかったと分かる失敗だけ偽（P-235b）。見分けられない・届いたか分からない失敗は数える側。
-    // SDK の再試行で、どれか1回の試みが届いたかもしれないときは、投げられた最後の失敗が「届かなかった」でも数える
-    // （engine.ts の runSakuraChat が mayHaveReached を付ける）。
-    const reached = (e as { mayHaveReached?: unknown } | null)?.mayHaveReached === true
-    return { error: ports.h.formatChatError(stripRemoteHead(e), 'sakura', e, 'compact'), called: reached || classifyFailure(e).sent !== 'no' }
+    return await compactCall(spec, ports, plan, prompt)
   } finally {
     ports.emit({ kind: 'status', value: '' })
   }
@@ -448,17 +359,9 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
     return { endedWithError: false } // 上限到達は案内であってエラーではない（⚠️ は立てない）
   }
 
-  // 画像があり選択中モデルが画像非対応な場合の扱い：
-  // - twoStageVision 有効時は「視覚モデルで読み取り→本来のモデルで実行」の2段階にする（ツールを使えるようにするため）。
-  // - 無効時（従来）は、このターンだけvisionモデルに丸ごと切り替える。
-  // ── まず今のモデルで試す（2026-08-19 Ryosuke 提案）────────────────────
-  // 名前の一覧（isVisionModel）で決め打ちすると、**一覧に載っていない対応モデルは
-  // 永久に二段構え**になり、1回分よけいに時間と費用がかかる。
-  // ツール対応と同じで、**未確認は楽観的にそのまま渡し、結果から学習する**。
-  // 既知で非対応のときだけ二段構えにする。
-  const needsVisionHandoff = hasImages && !(await ports.vision.shouldTryDirect(model))
-  const twoStage = needsVisionHandoff && twoStageVision
-  let useModel = needsVisionHandoff && !twoStage ? await ports.vision.defaultModel() : model
+  // 画像があり選択中モデルが画像非対応な場合の扱い（判断の中身は chatTurnImages.ts）
+  const { needsVisionHandoff, twoStage, useModel: imageModel } = await imageReceiverOf(ports, model, hasImages, twoStageVision)
+  let useModel = imageModel
   // B: この会話で既にツール作業へ割り振り済みなら、最初からツール対応モデルで実行（再試行を省く）
   if (!hasImages && routedModel && !(await ports.toolSupport.shouldSendTools(model))) useModel = routedModel
   const switched = useModel !== model
@@ -468,6 +371,15 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
   const isFirst = historyBefore.length === 0
   const userMsg: TurnMessage = requestBubbleOf(rawText, images)
   ports.emit({ kind: 'append', msg: userMsg })
+  // P1: 画像を受け取るモデルが1回の枚数の上限を超えるなら、送らずに止める（利用上限の止めと同じ形。案内は AI へ送らない）。
+  // 受け取るのは、視覚モデルへ回すときはその視覚モデル、直に渡すときは useModel（二段構えでは useModel が元のモデルのままなので見ない）
+  if (hasImages) {
+    const stop = imageCountStopOf(needsVisionHandoff ? await ports.vision.defaultModel() : imageModel, images.length)
+    if (stop) {
+      ports.emit({ kind: 'append', msg: { role: 'assistant', content: stop, toolNote: true } })
+      return { endedWithError: false } // 上限の案内であってエラーではない（⚠️ は立てない）
+    }
+  }
   await ports.onUserMessage?.(text, isFirst)
   // W-21: 「止める」設定がオフで上限を超えているときは、止めずに続ける代わりに知らせる（同じ会話では1度だけ）。
   // 利用者の吹き出しの**あと**に出す（自分の発言より前に警告が来ると、何への警告か分からない）。
@@ -554,26 +466,12 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
      */
     const readImagesAsText = async (attemptIsEmpty = false): Promise<string | null> => {
       const visionModel = await ports.vision.defaultModel()
+      // P3: 画像を読むモデルが枚数の上限を超えるなら、要求を出さずに「読めなかった」の道へ（文は足さない）
+      if (imageCountStopOf(visionModel, images.length)) return null
       ports.emit({ kind: 'status', value: '画像を読み取っています…' })
-      const visionMessages: ApiMsg[] = [
-        { role: 'system', content: 'あなたは画像読み取り係です。添付画像の内容を客観的に詳しく説明してください（画面の構成要素、表示されている文言やエラーメッセージ、状態、気になる点）。修正案や次の行動の提案は書かないでください。' },
-        {
-          role: 'user',
-          content: [
-            ...(text ? [{ type: 'text', text }] : []),
-            ...images.map(url => ({ type: 'image_url', image_url: { url } })),
-          ],
-        },
-      ]
-      let acc = ''
-      const { usage: u, aborted, timedOut } = await ports.chatStream(
-        { apiKey, model: visionModel, messages: visionMessages, maxTokens: 1024, tools: undefined },
-        (delta) => { ports.notifyActivity(); acc += delta },
-        (abortFn) => { ports.setAbort(abortFn) },
-        () => { ports.notifyActivity() },
+      const { acc, aborted, timedOut } = await readImagesOnce(
+        ports, { apiKey, visionModel, text, images }, () => { ports.emit({ kind: 'status', value: '' }) },
       )
-      ports.emit({ kind: 'status', value: '' })
-      await ports.usage.record(visionModel, u?.prompt_tokens ?? (await ports.usage.estimate(text)), u?.completion_tokens ?? (await ports.usage.estimate(acc)))
       // ── 時間切れは黙って終わらせない（2026-09-23 検分の指摘9）──────────────
       // 直す前は timedOut を受け取っておらず（aborted は false・acc は空）、ここで黙って
       // null を返していた。利用者には「画像かモデルが悪い」としか見えず、同じ操作を
@@ -593,30 +491,8 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
       const visionModel = await ports.vision.defaultModel()
       ports.emit({ kind: 'append', msg: { role: 'assistant', content: `画像を「${ports.h.modelLabel(visionModel)}」で読み取り、「${ports.h.modelLabel(useModel)}」で実行します。`, toolNote: true } })
       ports.emit({ kind: 'status', value: '画像を読み取っています…' })
-      const visionMessages: ApiMsg[] = [
-        { role: 'system', content: 'あなたは画像読み取り係です。添付画像の内容を客観的に詳しく説明してください（画面の構成要素、表示されている文言やエラーメッセージ、状態、気になる点）。修正案や次の行動の提案は書かないでください。' },
-        {
-          role: 'user',
-          content: [
-            ...(text ? [{ type: 'text', text }] : []),
-            ...images.map(url => ({ type: 'image_url', image_url: { url } })),
-          ],
-        },
-      ]
-      let descAcc = ''
-      const { usage: visionUsage, aborted: visionAborted, timedOut: visionTimedOut } = await ports.chatStream(
-        { apiKey, model: visionModel, messages: visionMessages, maxTokens: 1024, tools: undefined },
-        (delta) => { ports.notifyActivity(); descAcc += delta }, // 差分は表示しない（statusNoteのみ表示のまま）
-        (abortFn) => { ports.setAbort(abortFn) },
-        // 画像読み取り（2段階処理の1段目）は statusNote だけを見せる作りなので、思考は表示しない。
-        // 停滞判定のリセットだけ行う（推論モデルが読み取り役のときに「止まった」と誤表示しないため）。
-        () => { ports.notifyActivity() },
-      )
-      ports.emit({ kind: 'status', value: '' })
-      await ports.usage.record(
-        visionModel,
-        visionUsage?.prompt_tokens ?? (await ports.usage.estimate(text)),
-        visionUsage?.completion_tokens ?? (await ports.usage.estimate(descAcc)),
+      const { acc: descAcc, aborted: visionAborted, timedOut: visionTimedOut } = await readImagesOnce(
+        ports, { apiKey, visionModel, text, images }, () => { ports.emit({ kind: 'status', value: '' }) },
       )
       if (visionAborted) {
         ports.emit({ kind: 'replaceLast', msg: { role: 'assistant', content: '（⏹ 停止しました）' } })
@@ -646,7 +522,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
     }
 
     // 1回分のストリーミングを実行して本文を返す（吹き出しを1つ追加して流し込む）
-    const streamOnce = async (apiMessages: ApiMsg[], noTools = false): Promise<{ content: string; aborted?: boolean; timedOut?: StreamTimeoutKind; toolCalls?: any[] | null; toolFailed?: boolean; hadToolMarkup?: boolean }> => {
+    const streamOnce = async (apiMessages: ApiMsg[], noTools = false): Promise<{ content: string; aborted?: boolean; timedOut?: StreamTimeoutKind; outputLimit?: boolean; toolCalls?: any[] | null; toolFailed?: boolean; hadToolMarkup?: boolean }> => {
       let acc = ''
       let thinkingAcc = '' // 推論モデルの思考（表示専用。APIにも履歴にも渡さない）
       // ツールの一覧は、吹き出しを足す前に決める。ここで投げても空の吹き出しが残らないように、
@@ -654,7 +530,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
       const tools = (!noTools && (await ports.toolSupport.shouldSendTools(useModel))) ? ports.h.toolsFor(toolsProjectDir, !!search, hasRag) : undefined
       ports.emit({ kind: 'append', msg: { role: 'assistant', content: '' } })
       // 投げたときは、中身が空のままの吹き出しをここで取り除く（空の assistant を履歴に残さない。末尾の .catch）
-      const { usage, aborted, timedOut, toolCalls, reasoningText } = await ports.chatStream(
+      const { usage, aborted, timedOut, toolCalls, reasoningText, finishReason } = await ports.chatStream(
         // maxTokens=16384: 推論型モデル（Kimi 等）は推論でトークンを消費してから write_file の引数として
         // ファイル全文を吐くため、4096 だと引数JSONが途中で切れて 400 になっていた（2026-07-14）。
         // 上限を超えるモデルは main 側（sakura.ts）が context-limit を検出して自動で縮めて再試行する。
@@ -681,23 +557,19 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
         } catch { /* 元の失敗を優先する */ }
         throw err
       })
-      // 時間切れの文（待ち時間の上限で打ち切ったとき）。AI が途中まで書いた本文には足さず、最後に別の吹き出し
+      // 止まった理由の文（時間切れ・出力の上限）。AI が途中まで書いた本文には足さず、最後に別の吹き出し
       // （失敗の吹き出し＝表示専用・「もう一度送る」の印つき）として出す。途中の本文は AI の発言のまま残る。
-      let timeoutNote: string | null = null
+      // ⏹ とは違う言葉を出す（押してもいないのに「停止しました」と出ると取り違える）。判断は stopNoteOf。
+      const { note: stopNote, outputLimit } = stopNoteOf({ aborted, timedOut, finishReason, hasToolCalls: !!toolCalls?.length })
       if (aborted) {
         acc += '\n\n（⏹ 停止しました）'
         ports.emit({ kind: 'replaceLast', msg: { role: 'assistant', content: acc, thinking: thinkingAcc || undefined } })
-      } else if (timedOut) {
-        // 待ち時間の上限で打ち切った（2026-09-23 実機）。**⏹ とは違う言葉**を出す——
-        // 押してもいないのに「停止しました」と出ると、利用者が自分の操作と取り違える。
-        // 黙って終わらせないこと（直す前は、固まったまま画面に何も出なかった）。
-        timeoutNote = streamTimeoutMessage(timedOut)
       }
       // 失敗の兆候：本文もツール呼び出しも無い（reasoningフォールバックがaccを書き換える前に判定する）。
       // 時間切れは理由が分かっているので、兆候に数えない（ツール無しの再試行も、推論の本文化もしない）
-      const toolFailed = !acc.trim() && !toolCalls?.length && !timeoutNote
+      const toolFailed = !acc.trim() && !toolCalls?.length && !stopNote
       // 推論型モデル対策：本文が空でツール呼び出しも無い場合、reasoningに出た回答を本文として使う
-      if (!acc.trim() && !toolCalls?.length && !timeoutNote && reasoningText?.trim()) {
+      if (!acc.trim() && !toolCalls?.length && !stopNote && reasoningText?.trim()) {
         acc = ports.h.condenseReasoning(reasoningText)
         ports.emit({ kind: 'replaceLast', msg: { role: 'assistant', content: acc, thinking: thinkingAcc || undefined } })
       }
@@ -707,11 +579,11 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
         acc = ports.h.stripToolMarkup(acc)
         ports.emit({ kind: 'replaceLast', msg: { role: 'assistant', content: acc, thinking: thinkingAcc || undefined } })
       }
-      if (timeoutNote) {
-        // 途中の本文があればその後ろに足す。無ければ、空の吹き出し（思考だけのこともある）を時間切れの文に差し替える
+      if (stopNote) {
+        // 途中の本文があればその後ろに足す。無ければ、空の吹き出し（思考だけのこともある）を止まった理由の文に差し替える
         ports.emit(acc.trim()
-          ? { kind: 'append', msg: failureBubbleOf(timeoutNote) }
-          : { kind: 'replaceLast', msg: failureBubbleOf(timeoutNote, { thinking: thinkingAcc || undefined }) })
+          ? { kind: 'append', msg: failureBubbleOf(stopNote) }
+          : { kind: 'replaceLast', msg: failureBubbleOf(stopNote, { thinking: thinkingAcc || undefined }) })
       }
       // 利用量を記録（usageが無ければ文字数から見積り）
       await ports.usage.record(
@@ -719,7 +591,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
         usage?.prompt_tokens ?? (await ports.usage.estimate(inputText)),
         usage?.completion_tokens ?? (await ports.usage.estimate(acc)),
       )
-      return { content: acc, aborted, timedOut, toolCalls, toolFailed, hadToolMarkup }
+      return { content: acc, aborted, timedOut, outputLimit, toolCalls, toolFailed, hadToolMarkup }
     }
 
     // ── まとめ等の system 行は、先頭の system に畳み込む（2026-08-31 実機・Ryosuke）────
@@ -785,6 +657,12 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
           await ports.vision.record(useModel, false)
           triedVisionFallback = true
           const fallback = await ports.vision.defaultModel()
+          // P2: 回し先が枚数の上限を超えるなら、読み取りの文は出さず案内だけを出して抜ける
+          const fallbackStop = imageCountStopOf(fallback, images.length)
+          if (fallbackStop) {
+            ports.emit({ kind: 'append', msg: { role: 'assistant', content: fallbackStop, toolNote: true } })
+            break
+          }
           ports.emit({
             kind: 'append',
             msg: {
@@ -804,6 +682,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
       // 時間切れ（2026-09-23 実機）。理由は streamOnce が既に吹き出しへ書いているので、
       // ここは**次のラウンドへ進まない**ことだけを引き受ける（再試行で更に待たせない）。
       if (r.timedOut) break
+      if (r.outputLimit) break
       // 成功の記録：構造化ツール呼び出しが返った＝ツール対応の決定的証拠。次回以降は迷わず送る。
       if (r.toolCalls?.length) await ports.toolSupport.record(useModel, true)
       // 画像を渡して本文が返った＝**このモデルは画像を受け取れる**という証拠。
@@ -821,6 +700,7 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
         ports.emit({ kind: 'status', value: '' })
         if (r.aborted) break
         if (r.timedOut) break
+        if (r.outputLimit) break
       }
       if (r.hadToolMarkup) sawToolMarkup = true
       // モデル割り振り：テキスト形式のツールコールを吐いた＝構造化ツールを扱えない
@@ -856,15 +736,9 @@ export async function runEngineTurn(spec: EngineTurnSpec, ports: EngineTurnPorts
         // ツールを送っていた（=構造化ツールを扱えないという決定的な証拠）場合だけ非対応を記録する。
         if (await ports.toolSupport.shouldSendTools(useModel)) await ports.toolSupport.record(useModel, false)
         const ids = models.map(m => m.id)
-        const best = ports.h.pickBestModel(ids)
-        // 切替先は「既知で対応」を優先し、無ければ「既知で非対応ではない（未確認）」モデルを試す。
-        // 直前に非対応と記録した useModel 自身と、既知で非対応のモデルは避ける。
-        const capable = (await ports.toolSupport.isKnownToolCapable(best))
-          ? best
-          : ((await findAsync(ids, id => ports.toolSupport.isKnownToolCapable(id)))
-            ?? (await findAsync(ids, async id => id !== useModel && (await ports.toolSupport.shouldSendTools(id))))
-            ?? best)
-        if (capable !== useModel) {
+        // 切替先は toolRoute.ts が選ぶ（表にあり・利用枠の対象のモデルだけ。無ければ null で替えない）。
+        const capable = await pickToolRoute(ids, useModel, ports.toolSupport, ports.h.pickBestModel)
+        if (capable) {
           routed = true
           useModel = capable
           ports.emit({ kind: 'routed', value: capable }) // B: この会話では以降もこのモデルで実行（再試行を省く）

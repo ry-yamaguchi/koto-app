@@ -10,7 +10,7 @@ const PLAN: EstimatePlan = { files: 3, promptChars: 1200, requests: 1, skipped: 
 const made = (plan: Partial<EstimatePlan> = {}, budget: { allowed: boolean; message?: string; warning?: string } = { allowed: true }): AiEstimate =>
   ({ state: 'made', plan: { ...PLAN, ...plan }, budget })
 const render = (estimate: AiEstimate, over: { running?: boolean; disabled?: boolean } = {}) =>
-  renderToStaticMarkup(React.createElement(AiCheckEstimateBox, { estimate, running: over.running ?? false, disabled: over.disabled ?? false, onRun: () => {} }))
+  renderToStaticMarkup(React.createElement(AiCheckEstimateBox, { estimate, model: 'preview/Kimi-K2.7-Code', running: over.running ?? false, disabled: over.disabled ?? false, onRun: () => {} }))
 const buttons = (html: string) => (html.match(/<button/g) ?? []).length
 
 describe('見積りの枠の描画', () => {
@@ -18,7 +18,7 @@ describe('見積りの枠の描画', () => {
     const h = render(made())
     expect(buttons(h)).toBe(1)
     expect(h).toContain('>AIに確認してもらう</button>')
-    expect(h).toContain('3個のファイル・約1,200文字を、さくらのAI Engine へ送ります。')
+    expect(h).toContain('3個のファイル・約1,200文字を、「Kimi K2.7 Code（プレビュー）」へ送ります。')
     expect(h).not.toContain('disabled=""')
   })
   it('上限で止める・送るものが無い・作れなかった、のどれでもボタンを出さない', () => {

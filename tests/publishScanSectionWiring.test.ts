@@ -55,7 +55,7 @@ describe('SecurityCheckSection の配線', () => {
     expect(count(s, 'setRunDir(null)')).toBe(2)
   })
   it('見積りの枠は点検の結果の下・AI の結果の前に1回だけ。キーが消えたら出さない', () => {
-    const el = '{estimate && apiKey && (\n        <AiCheckEstimateBox estimate={estimate} running={aiRunning && mine} disabled={checking} onRun={runAi} />'
+    const el = '{estimate && apiKey && (\n        <AiCheckEstimateBox estimate={estimate} model={aiCheckModel()} running={aiRunning && mine} disabled={checking} onRun={runAi} />'
     expect(count(s, el)).toBe(1)
     expect(count(s, '{scan && <PublishScanResult view={scan.view} />}')).toBe(1)
     expect(s.indexOf('{scan && <PublishScanResult')).toBeLessThan(s.indexOf(el))

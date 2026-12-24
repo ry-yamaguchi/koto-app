@@ -121,6 +121,95 @@ describe('runSakuraStream: ⏹ 停止しても「停止しました」が出な�
   })
 })
 
+describe('終わりの理由（finish_reason）を運ぶ', () => {
+  const streamArgs = (port: number) => ({ apiKey: 'test-key', model: 'test-model', messages: [{ role: 'user', content: 'hi' }], baseURL: `http://127.0.0.1:${port}/v1` })
+  const cbs = { onDelta: () => {}, onReasoning: () => {}, onAbortReady: () => {} }
+  const sse = (frames: unknown[]) => async (_req: http.IncomingMessage, res: http.ServerResponse) => {
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' })
+    for (const f of frames) res.write(sseChunk(f))
+    res.write('data: [DONE]\n\n')
+    res.end()
+  }
+  const frame = (delta: object, finish: string | null) => ({ id: 'x', object: 'chat.completion.chunk', created: 0, model: 'test', choices: [{ index: 0, delta, finish_reason: finish }] })
+
+  it('考えだけを送って length で終えると、runSakuraStream は finishReason length と reasoningText を返す', async () => {
+    const port = await listen(sse([frame({ reasoning_content: '考え中' }, null), frame({}, 'length')]))
+    const r = await runSakuraStream(streamArgs(port), cbs)
+    expect(r.finishReason).toBe('length')
+    expect(r.reasoningText).toBe('考え中')
+  })
+
+  it('finish_reason を送らなければ null', async () => {
+    const port = await listen(sse([frame({ content: 'a' }, null)]))
+    const r = await runSakuraStream(streamArgs(port), cbs)
+    expect(r.finishReason).toBeNull()
+  })
+
+  it('非ストリームの length は runSakuraChat の finishReason になる', async () => {
+    const port = await listen((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({
+        id: 'x', object: 'chat.completion', created: 0, model: 'test',
+        choices: [{ index: 0, message: { role: 'assistant', content: '途中' }, finish_reason: 'length' }],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }))
+    })
+    const r = await runSakuraChat({ apiKey: 'test-key', model: 'test-model', messages: [{ role: 'user', content: 'hi' }], baseURL: `http://127.0.0.1:${port}/v1` })
+    expect(r.finishReason).toBe('length')
+  })
+
+  it.each([
+    ['finish_reason が無い', undefined],
+    ['finish_reason が null', null],
+    ['finish_reason が文字列でない（数）', 1],
+    ['finish_reason が文字列でない（真偽）', true],
+  ])('非ストリームで %s なら runSakuraChat の finishReason は null', async (_label, fr) => {
+    const choice: Record<string, unknown> = { index: 0, message: { role: 'assistant', content: '本文' } }
+    if (fr !== undefined) choice.finish_reason = fr
+    const port = await listen((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({
+        id: 'x', object: 'chat.completion', created: 0, model: 'test',
+        choices: [choice],
+        usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+      }))
+    })
+    const r = await runSakuraChat({ apiKey: 'test-key', model: 'test-model', messages: [{ role: 'user', content: 'hi' }], baseURL: `http://127.0.0.1:${port}/v1` })
+    expect(r.finishReason).toBeNull()
+  })
+
+  it('⏹（aborted）で返すときは finishReason を持たない', async () => {
+    const port = await listen((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' })
+      let i = 0
+      const timer = setInterval(() => { i++; res.write(sseChunk(frame({ content: `c${i} ` }, null))) }, 15)
+      req.on('close', () => clearInterval(timer))
+      res.on('close', () => clearInterval(timer))
+    })
+    let abortFn: (() => void) | null = null
+    let n = 0
+    const r = await runSakuraStream(streamArgs(port), {
+      onDelta: () => { n++; if (n === 2 && abortFn) abortFn() },
+      onReasoning: () => {},
+      onAbortReady: fn => { abortFn = fn },
+    })
+    expect(r.aborted).toBe(true)
+    expect('finishReason' in r).toBe(false)
+  })
+
+  it('時間切れ（timedOut）で返すときは finishReason を持たない', async () => {
+    const port = await listen((req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' })
+      res.write(sseChunk(frame({ content: 'a' }, null)))
+      // 以後は黙る（無音の時間切れ）
+      req.on('close', () => res.end())
+    })
+    const r = await runSakuraStream({ ...streamArgs(port), idleMs: 60 }, cbs)
+    expect(r.timedOut).toBe('idle')
+    expect('finishReason' in r).toBe(false)
+  })
+})
+
 // 0.3.50・roadmap「次の改善2件」その1: 🗂 まとめ作り中（非ストリーミングの runSakuraChat）は
 // これまで abort の配線が無く、⏹ を押しても何も起きなかった（実機で発見）。
 // runSakuraStream と違い、非ストリーミングは abort すると SDK が例外をそのまま投げる設計
@@ -175,7 +264,7 @@ describe('runSakuraChat: 🗂 まとめ作り中に ⏹ が効かない不具合
       { onAbortReady: () => { abortReadyCalled = true } }, // 中断関数を受け取るだけで、呼ばない
     )
     expect(abortReadyCalled).toBe(true)
-    expect(result).toEqual({ content: 'こんにちは', usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } })
+    expect(result).toEqual({ content: 'こんにちは', usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 }, finishReason: 'stop' })
   })
 
   // ⚠️ 2026-09-25 検分（指摘V9）: ここは括弧内が「main の sakura:chat 経路は cbs 無しで呼んでいる」

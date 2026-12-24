@@ -154,3 +154,32 @@ describe('壊れたチャンクでも落ちない', () => {
     expect(s.content).toBe('続きは大丈夫')
   })
 })
+
+describe('終わりの理由（finish_reason）', () => {
+  const fin = (finish: unknown, usage?: any) => ({ choices: [{ delta: {}, finish_reason: finish }], ...(usage ? { usage } : {}) })
+
+  it('最後の choice のかけらの finish_reason を覚える', () => {
+    const s = newStreamState()
+    applyChunk(s, chunk({ content: 'a' }))
+    applyChunk(s, fin('length'))
+    expect(s.finishReason).toBe('length')
+  })
+
+  it('後の null や usage だけのかけらで消えない', () => {
+    const s = newStreamState()
+    applyChunk(s, fin('length'))
+    applyChunk(s, fin(null))
+    applyChunk(s, { usage: { prompt_tokens: 1, completion_tokens: 1 } })
+    applyChunk(s, { choices: [] })
+    expect(s.finishReason).toBe('length')
+  })
+
+  it('無ければ null（空文字・文字列でない値も覚えない）', () => {
+    const s = newStreamState()
+    expect(s.finishReason).toBeNull()
+    applyChunk(s, chunk({ content: 'a' }))
+    applyChunk(s, fin(''))
+    applyChunk(s, fin(5))
+    expect(s.finishReason).toBeNull()
+  })
+})

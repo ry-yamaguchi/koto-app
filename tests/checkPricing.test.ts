@@ -401,18 +401,18 @@ describe('登録案（新顔にそのまま貼れる行）', () => {
   it('★ PRICING の1行（¥/100万トークン・1万tok あたりの公式値と日付のコメント付き）', () => {
     expect(lines).toContain("      'preview/zeta-med-20b': { in: 90, out: 450 },  // 0.9 / 4.5 円（1万tok）2026-09-25 公式料金表")
   })
-  it('MODELS と MODEL_PURPOSE のひな形。対象外なら「無償枠なし」', () => {
+  it('MODELS と MODEL_PURPOSE のひな形。対象外なら「利用枠の対象外」', () => {
     expect(lines).toContain("      { id: 'preview/zeta-med-20b', label: 'zeta-med-20b（プレビュー）' },")
-    expect(lines).toContain("      'preview/zeta-med-20b': { purpose: '（目的）', note: '無償枠なし' },")
+    expect(lines).toContain("      'preview/zeta-med-20b': { purpose: '（目的）', note: '利用枠の対象外' },")
   })
-  it('★ 無償枠がある新顔には「無償枠なし」と書かない', () => {
+  it('★ 無償枠がある新顔には「利用枠の対象外」と書かない', () => {
     // alpha-large（無償枠あり）を Koto から外して新顔にする
     const { 'alpha-large': _dropped, ...withoutAlpha } = KOTO
     const r = comparePricing(parsePricingPage(FULL_HTML), withoutAlpha, [], [])
     const alpha = r.newcomers.find((n: any) => n.name === 'alpha-large')
     expect(alpha).toBeTruthy()
     const t = registrationLines(alpha, { today: '2026-09-25' }).join('\n')
-    expect(t).not.toContain('無償枠なし')
+    expect(t).not.toContain('利用枠の対象外')
     expect(t).toContain("'alpha-large': { purpose: '（目的）' },")
     const report = formatReport(r, { today: '2026-09-25' }).join('\n')
     expect(report).toContain('alpha-large（通常モデル）')

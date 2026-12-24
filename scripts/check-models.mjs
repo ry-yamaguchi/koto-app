@@ -66,13 +66,13 @@ try {
   needsUpdate = section(
     '新規モデル（modelInfo.ts の MODELS/VISION_MODELS に追加検討）',
     diff(liveChat, known),
-    'ラベルを付け、価格(PRICING)・画像対応(isVisionModel)・ツール対応(supportsTools)を確認すること。',
+    'ラベルを付け、価格(PRICING)・画像対応(isVisionModel)・ツール対応(supportsTools)を確認し、仕様の表 src/shared/modelSpecs.ts に行を足すこと。',
   ) || needsUpdate
   // 2) 提供終了（アプリの一覧にあるが、もう提供されていない）→ 削除候補
   needsUpdate = section(
     '提供終了モデル（modelInfo.ts / usageBudget.ts から削除検討）',
     diff(known, liveAll),
-    '提供一覧に無い。MODELS/VISION_MODELS/PRICING から削除してよい（既定モデルなら DEFAULT_MODEL も見直し）。',
+    '提供一覧に無い。MODELS/VISION_MODELS/PRICING と src/shared/modelSpecs.ts の行から削除してよい（既定モデルなら DEFAULT_MODEL も見直し）。',
   ) || needsUpdate
   // 3) 価格未設定（提供中のチャットモデルだが PRICING に無い）→ 料金表でいちばん高い単価で見積もる＝実際の額とズレる
   needsUpdate = section(
@@ -101,7 +101,7 @@ try {
     console.log('\n✅ 差分なし。MODELS / VISION_MODELS / PRICING / DEFAULT_MODEL は最新です。')
     process.exit(0)
   }
-  console.log('\n⚠️ 上記を src/shared/modelInfo.ts（一覧・既定モデル）と src/shared/usageBudget.ts（PRICING）に反映してください（価格はさくらの公開単価を確認）。')
+  console.log('\n⚠️ 上記を src/shared/modelInfo.ts（一覧・既定モデル）・src/shared/usageBudget.ts（PRICING）・src/shared/modelSpecs.ts（仕様の表）に反映してください（価格はさくらの公開単価を確認）。')
   process.exit(1)
 } catch (e) {
   console.error(`\n❌ ${e?.message ?? e}`)

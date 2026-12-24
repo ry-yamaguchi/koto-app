@@ -72,7 +72,11 @@ describe('画像ターンでも、ツールを使えるモデルへ切り替え�
   it('★ 読み取れなければ切り替えない（画像を落とさない）', () => {
     // readImagesAsText は失敗・中断で null を返し、そのときは imageIsText のまま
     const at = chat.indexOf('const readImagesAsText')
-    expect(chat.slice(at, at + 2400)).toContain('if (aborted || !acc.trim()) return null')
+    expect(at).toBeGreaterThan(0)
+    // 関数の本文だけを見る（字下げ4の閉じ括弧まで。ほかの関数に当たらない）
+    const end = chat.indexOf('\n    }\n', at)
+    expect(end).toBeGreaterThan(at)
+    expect(chat.slice(at, end)).toContain('if (aborted || !acc.trim()) return null')
   })
 
   it('★ 読み取りは1か所に集める（二段構えと同じ道を通す）', () => {

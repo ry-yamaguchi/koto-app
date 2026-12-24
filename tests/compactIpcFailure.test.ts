@@ -132,9 +132,11 @@ describe('IPC を越える失敗を受ける口（ソースの形）', () => {
   })
 
   it('まとめ作りは、頭・印を落とした文と投げられた値を formatChatError に渡す', () => {
-    const src = read('src/shared/chatTurn.ts')
+    const src = read('src/shared/chatCompact.ts')
     expect(src).toContain("ports.h.formatChatError(stripRemoteHead(e), 'sakura', e, 'compact')")
     expect(src).not.toContain("ports.h.formatChatError(e?.message ?? String(e), 'sakura', e)")
+    // 直す前の場所（chatTurn.ts）には、まとめの失敗の文を作る呼び出しを戻さない
+    expect(read('src/shared/chatTurn.ts')).not.toContain("'sakura', e, 'compact')")
   })
 })
 

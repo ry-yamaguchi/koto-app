@@ -469,10 +469,12 @@ describe('C. 配線', () => {
     expect(turn).toContain("ports.emit({ kind: 'replaceLast', msg: failureBubbleOf('画像を読み取れませんでした。再度送信してください。') })")
     // 応答の時間切れ: 途中の本文があれば後ろに足し、無ければ空の吹き出しを差し替える（本文に時間切れの文を混ぜない）
     expect(turn).toContain(
-      "ports.emit(acc.trim()\n          ? { kind: 'append', msg: failureBubbleOf(timeoutNote) }\n"
-      + "          : { kind: 'replaceLast', msg: failureBubbleOf(timeoutNote, { thinking: thinkingAcc || undefined }) })",
+      "ports.emit(acc.trim()\n          ? { kind: 'append', msg: failureBubbleOf(stopNote) }\n"
+      + "          : { kind: 'replaceLast', msg: failureBubbleOf(stopNote, { thinking: thinkingAcc || undefined }) })",
     )
-    expect(turn.split('failureBubbleOf(timeoutNote')).toHaveLength(3)
+    expect(turn.split('failureBubbleOf(stopNote')).toHaveLength(3)
+    // 時間切れ・出力の上限の文は stopNoteOf の1か所が決める（chatTurn.ts は文を作らない）
+    expect(turn).toContain('stopNoteOf({ aborted, timedOut, finishReason, hasToolCalls: !!toolCalls?.length })')
     // 「応答が空」「ツール非対応」の文（利用者に「もう一度」を勧める）も同じ道
     expect(turn).toContain("msg: failureBubbleOf(sawToolMarkup\n")
     expect(turn).toContain(": '（応答が空でした。再度送るか、モデルを変えてください）'),")
@@ -488,6 +490,9 @@ describe('C. 配線', () => {
     // 時間切れの文を途中の本文に足して1つの吹き出しにする形（AI の本文ごと表示専用になる）は戻らない
     expect(turn).not.toContain("acc += (acc ? '\\n\\n' : '') + streamTimeoutMessage(timedOut)")
     expect(turn).not.toContain('lastBubble')
+    // 直す前の名前・形（時間切れだけを見る timeoutNote）は戻らない
+    expect(turn).not.toContain('timeoutNote')
+    expect(turn).not.toContain('timeoutNote = streamTimeoutMessage(timedOut)')
     expect(turn).not.toContain('failureBubbleOf(acc')
     // 「応答が空」「ツール非対応」の文を手組みの吹き出しで出す形は戻らない
     expect(turn).not.toContain("role: 'assistant', content: sawToolMarkup")
@@ -520,6 +525,12 @@ describe('C. 配線', () => {
 // ── D. AI の履歴から外す ──────────────────────────────────────────────────
 // 失敗の吹き出しは利用者に見せるもので、AI の発言ではない。次の送信に混ぜない。
 // 応答を流し込むために足した空の吹き出しも、投げたまま残さない（空の assistant を送らない）。
+describe('C. 出力の上限の打ち切りは周回の2か所', () => {
+  it("'if (r.outputLimit) break' は chatTurn.ts にちょうど2か所（1回目の後・ツールなしの再試行の後）", () => {
+    expect(readCode('src/shared/chatTurn.ts').split('if (r.outputLimit) break').length - 1).toBe(2)
+  })
+})
+
 describe('D. 失敗の吹き出しを AI の履歴から外す', () => {
   const emitsOf = (log: any[]) => log.filter(e => e.tag === 'emit').map(e => e.ev)
   const removeLasts = (log: any[]) => emitsOf(log).filter(ev => ev.kind === 'removeLast')

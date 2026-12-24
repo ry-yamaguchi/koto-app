@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import type { SakuraChatResult, SakuraStreamResult } from '../shared/sakuraResult'
 import type { TurnStartPayload, TurnAsk, TurnEvent, TurnAnswer } from '../shared/chatTurnRpc'
 import type { ApprunDedicatedClusterSpec } from './cloud/apprunDedicatedApply'
 import type { AppPublishInput } from './ipc/apprunDedicated'
@@ -227,7 +228,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     chat: (
       args: { apiKey: string; model: string; messages: any[]; maxTokens?: number; temperature?: number },
       onStart?: (abort: () => void) => void,
-    ) => {
+    ): Promise<SakuraChatResult> => {
       const id = Math.random().toString(36).slice(2)
       onStart?.(() => { ipcRenderer.invoke('sakura:chat-abort', id) })
       return ipcRenderer.invoke('sakura:chat', { id, ...args })
@@ -241,7 +242,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       /** 推論モデルの「思考」の差分（reasoning_content）。届いた分をそのまま渡す。
        *  本文が出るまで沈黙する推論モデルで、進行中の唯一の手がかりになる（2026-08-03）。 */
       onReasoning?: (delta: string) => void,
-    ) => new Promise<{ usage: any; aborted?: boolean; toolCalls?: any[] | null; reasoningText?: string | null }>((resolve, reject) => {
+    ) => new Promise<SakuraStreamResult>((resolve, reject) => {
       const id = Math.random().toString(36).slice(2)
       const chunkCh = `sakura:chat-chunk:${id}`
       const doneCh = `sakura:chat-done:${id}`
@@ -249,7 +250,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const reasonCh = `sakura:chat-reasoning:${id}`
       const onC = (_: any, d: string) => onChunk(d)
       const onR = (_: any, d: string) => onReasoning?.(d)
-      const onD = (_: any, info: { usage: any; aborted?: boolean; toolCalls?: any[] | null; reasoningText?: string | null }) => { cleanup(); resolve(info) }
+      const onD = (_: any, info: SakuraStreamResult) => { cleanup(); resolve(info) }
       const onE = (_: any, msg: string) => { cleanup(); reject(new Error(msg)) }
       function cleanup() {
         ipcRenderer.removeListener(chunkCh, onC)

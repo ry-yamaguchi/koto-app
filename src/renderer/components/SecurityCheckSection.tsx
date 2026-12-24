@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { runSecurityCheck, planAiCheck, aiCheckBudget, SecurityCheckResult, CheckRecord, checkRecordKey, formatCheckRecord, checkModeLabel } from '../securityCheck'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { runSecurityCheck, planAiCheck, aiCheckBudget, SecurityCheckResult, CheckRecord, checkRecordKey, formatCheckRecord, checkModeLabel, aiCheckModel } from '../securityCheck'
+import { subscribeAiChoice, getAiChoiceVersion } from '../aiChoiceSignal'
 import { foldSecurity } from '../appRunFolding'
 import { buildSecurityFixPrompt, fixItemsOf, mergeFixItems } from '../../shared/aiCheckFindings'
 import { createRunGate, runScanFlow, runAiFlow } from '../securityCheckFlow'
@@ -29,6 +30,8 @@ import {
 // stepNo: 呼び出し元の画面の番号体系に乗せるための見出し番号（例 '手順4'）。
 // 渡されなければ従来どおり番号なし（PublishModal は番号体系を持たない画面のため未指定・2026-09-04 Ryosuke 指摘）。
 export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { projectDir: string; apiKey: string; stepNo?: string }) {
+  // 設定の既定が変わったら描き直す（見積りの名前は、描くときに aiCheckModel() から読む）。第3引数は renderToStaticMarkup のために必須。
+  useSyncExternalStore(subscribeAiChoice, getAiChoiceVersion, getAiChoiceVersion)
   // 点検が走っている間／AI の確認が走っている間（どちらも、押し直しは gate が止める）
   const [scanning, setScanning] = useState(false)
   const [aiRunning, setAiRunning] = useState(false)
@@ -212,7 +215,7 @@ export default function SecurityCheckSection({ projectDir, apiKey, stepNo }: { p
       {scan && !apiKey && <p className="text-[11px] text-ink-muted">{PUBLISH_SCAN_NO_AI_NOTE}</p>}
       {/* 送る前の見積り。キーが無い・消えたときは出さない（描く時点の apiKey を見る） */}
       {estimate && apiKey && (
-        <AiCheckEstimateBox estimate={estimate} running={aiRunning && mine} disabled={checking} onRun={runAi} />
+        <AiCheckEstimateBox estimate={estimate} model={aiCheckModel()} running={aiRunning && mine} disabled={checking} onRun={runAi} />
       )}
 
       {/* ── 全部✅なら1行に畳む（判断6・利用者目線レビュー・2026-09-11）──────────────

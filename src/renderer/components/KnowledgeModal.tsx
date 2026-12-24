@@ -1,8 +1,10 @@
 import { failureText } from '../../shared/failureText'
 import FailureLines from './FailureLines'
-import React, { useCallback, useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import SakuraLogo from './SakuraLogo'
 import { getDefaultModel } from '../usage'
+import { modelLabel } from '../../shared/modelInfo'
+import { subscribeAiChoice, getAiChoiceVersion } from '../aiChoiceSignal'
 import { knowledgeTopButtonLabel, knowledgePollTimedOutText } from '../knowledgeButtons'
 import { buildWebPageMarkdown, WEB_FETCH_MAX_CHARS } from '../ragContext'
 import KnowledgeCollectorTab from './KnowledgeCollectorTab'
@@ -72,6 +74,9 @@ function saveLastChecked(v: Record<string, string>): void {
 }
 
 export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, projectDir }: Props) {
+  // 設定の既定が変わったら描き直す。回答に使うモデル（送る口と名前の行が同じ変数を読む）。第3引数は renderToStaticMarkup のために必須。
+  useSyncExternalStore(subscribeAiChoice, getAiChoiceVersion, getAiChoiceVersion)
+  const ragModel = getDefaultModel('ide')
   const [tab, setTab] = useState<TabId>('library')
   const [documents, setDocuments] = useState<RagDocument[]>([])
   const [loading, setLoading] = useState(false)
@@ -371,7 +376,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
     setAsking(true); setAskError(''); setAnswer(null)
     const r = await window.electronAPI.rag.chat(apiKey, {
       query: question.trim().slice(0, 1000),
-      chatModel: getDefaultModel(),
+      chatModel: ragModel,
       ...(ideOnly ? { tags: ['sakura-ide'] } : {}),
     })
     setAsking(false)
@@ -643,6 +648,7 @@ export default function KnowledgeModal({ apiKey, onClose, onOpenCredentials, pro
                   **画面が資料名しか使わずに捨てていた**。追加の呼び出しは要らない。 */}
               <div className="rounded-xl border border-line bg-surface p-4 space-y-3">
                 <h3 className="text-sm font-semibold text-ink">手順3 資料を検索</h3>
+                <p className="text-xs text-ink-muted">モデル: {modelLabel(ragModel)}</p>
                 <div className="flex items-center gap-2">
                   <input
                     value={question}

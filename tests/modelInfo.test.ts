@@ -6,7 +6,7 @@ import {
   MODEL_PURPOSE, purposeLabel, orderModelsForPicker, modelPickerText, modelLabel, isVisionModel,
 } from '../src/shared/modelInfo'
 import { priceFor, isPriceKnown } from '../src/shared/usageBudget'
-import ModelSelect, { pickerTooltip } from '../src/renderer/components/ModelSelect'
+import ModelSelect, { pickerTooltipLines } from '../src/renderer/components/ModelSelect'
 import { CLAUDE_MODELS } from '../src/renderer/claudeMode'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -54,12 +54,17 @@ describe('MODELS / VISION_MODELS / DEFAULT_MODEL（2026-09-04 世代交代）', 
     }
   })
 
-  it('2026-11-20: 新しい2モデルの目的（purposeLabel と modelPickerText の説明）', () => {
-    expect(MODEL_PURPOSE['preview/GLM-5.3-Flash']).toEqual({ purpose: '画像も読める', note: '推論型' })
-    expect(MODEL_PURPOSE['preview/DeepSeek-V4.1-Flash-1017']).toEqual({ purpose: '画像も読める', note: '推論型' })
+  it('2026-12-17 問12「ア」: GLM・DeepSeek の目的は「推論型」（「画像も読める」は、画像を読めるモデルがほかにもあるのでやめた）', () => {
+    expect(MODEL_PURPOSE['preview/GLM-5.3-Flash']).toEqual({ purpose: '推論型' })
+    expect(MODEL_PURPOSE['preview/DeepSeek-V4.1-Flash-1017']).toEqual({ purpose: '推論型' })
     expect(modelPickerText('preview/GLM-5.3-Flash').description).toBe(purposeLabel('preview/GLM-5.3-Flash'))
     expect(modelPickerText('preview/DeepSeek-V4.1-Flash-1017').description).toBe(purposeLabel('preview/DeepSeek-V4.1-Flash-1017'))
-    expect(purposeLabel('preview/DeepSeek-V4.1-Flash-1017')).toContain('画像も読める')
+    for (const id of ['preview/GLM-5.3-Flash', 'preview/DeepSeek-V4.1-Flash-1017']) {
+      expect(purposeLabel(id)).toBe(purposeLabel('gpt-oss-120b'))
+      expect(modelPickerText(id).description).not.toContain('画像')
+    }
+    // どのモデルの説明にも「画像も読める」を残さない（画像を読めるモデルの一部だけに付けると、ほかは読めないように見える）
+    for (const p of Object.values(MODEL_PURPOSE)) expect(`${p.purpose}${p.note ?? ''}`).not.toContain('画像も読める')
   })
 
   // ── 弱め禁止: 旧モデルIDが残っていないことを not.toContain で明示的に禁じる ─────
@@ -258,15 +263,15 @@ describe('modelPickerText（見える文字＝モデル名・説明＝目的。�
   })
 })
 
-describe('pickerTooltip（ModelSelect のマウスオーバー判断・純関数）', () => {
-  it('表にある id → description をそのまま返す', () => {
-    expect(pickerTooltip('preview/Kimi-K2.7-Code')).toBe('標準（おすすめ・コードが得意）')
-    expect(pickerTooltip('llm-jp-3.1-8x13b-instruct4')).toBe('日本語特化（ツール非対応・文脈を無視することあり）')
+describe('pickerTooltipLines（ModelSelect のマウスオーバー判断・純関数）', () => {
+  it('表にある id → description を1行目にそのまま返す（Claude など sakura でなければ単価は付かない）', () => {
+    expect(pickerTooltipLines('preview/Kimi-K2.7-Code', false)).toEqual(['標準（おすすめ・コードが得意）'])
+    expect(pickerTooltipLines('llm-jp-3.1-8x13b-instruct4', false)).toEqual(['日本語特化（ツール非対応・文脈を無視することあり）'])
   })
 
-  it('★ 表に無い未知の id → null（ツールチップを出さない。空文字や技術名を返さない）', () => {
-    expect(pickerTooltip('some-brand-new-model-2027')).toBeNull()
-    expect(pickerTooltip('claude-x')).toBeNull()
+  it('★ 表に無い未知の id で sakura でない → 0行（吹き出しを出さない）。Claude の id に説明も単価も出ない', () => {
+    expect(pickerTooltipLines('some-brand-new-model-2027', false)).toEqual([])
+    expect(pickerTooltipLines('claude-x', false)).toEqual([])
   })
 })
 
@@ -349,29 +354,31 @@ describe('配線: モデル選択UI3か所（チャット欄ヘッダー／新�
     expect(creationAiSrc).toContain("brain === 'claude' ? claudeModels : sakuraModels")
   })
 
-  it('① ModelSelect.tsx: 説明は pickerTooltip（= modelPickerText(id).description・空なら null）を通し、ボタン直下と一覧枠の最下段の2か所に text-sm で出す', () => {
-    // 判断の純関数（本体は上の pickerTooltip の振る舞いテストで固定）
-    expect(modelSelectSrc).toContain('export function pickerTooltip(id: string): string | null')
+  it('① ModelSelect.tsx: 吹き出しの行は pickerTooltipLines（説明＋さくらのときだけ単価）を通し、ボタン直下と一覧枠の最下段の2か所に text-sm で出す', () => {
+    // 判断の純関数（本体は上の pickerTooltipLines の振る舞いテストと modelPickerPrice.test.ts で固定）
+    expect(modelSelectSrc).toContain('export function pickerTooltipLines(id: string, sakura: boolean): string[]')
     expect(modelSelectSrc).toContain('const description = modelPickerText(id).description')
-    // ボタンのマウスオーバー → value の説明。開いている間は出さない
-    expect(modelSelectSrc).toContain('const buttonTip = !open && buttonHover && value ? pickerTooltip(value) : null')
-    // 一覧の行のマウスオーバー → その行の説明（行から外れたら hoverId が null → 消える）
-    expect(modelSelectSrc).toContain('const listTip = hoverId ? pickerTooltip(hoverId) : null')
+    // 直す前の形へ戻っていない
+    expect(modelSelectSrc).not.toContain('pickerTooltip(')
+    // ボタンのマウスオーバー → value の行。開いている間は出さない
+    expect(modelSelectSrc).toContain('const buttonTip = !open && buttonHover && value ? pickerTooltipLines(value, !!current?.sakura) : []')
+    // 一覧の行のマウスオーバー → その行の行（行から外れたら hoverId が null → 消える）
+    expect(modelSelectSrc).toContain('const listTip = hoverId ? pickerTooltipLines(hoverId, !!models.find(m => m.id === hoverId)?.sakura) : []')
     expect(modelSelectSrc).toContain('onMouseEnter={() => setHoverId(m.id)}')
     expect(modelSelectSrc).toContain('onMouseLeave={() => setHoverId(null)}')
-    // ★ 変異(b)の砦: ツールチップ2か所の文字は text-sm（一覧の text-xs より大きい）。当て先は描画行そのもの
-    const tipLines = lines(modelSelectSrc).filter(l => l.includes('{buttonTip}</div>') || l.includes('{listTip}</div>'))
+    // ★ 変異(b)の砦: ツールチップ2か所の文字は text-sm（一覧の text-xs より大きい）。当て先は描画行そのもの。2行は縦に並べる（1行ずつ div）
+    const tipLines = lines(modelSelectSrc).filter(l => l.includes('{buttonTip.map(l => <div key={l}>{l}</div>)}</div>') || l.includes('{listTip.map(l => <div key={l}>{l}</div>)}</div>'))
     expect(tipLines.length).toBe(2)
     for (const l of tipLines) {
       expect(l).toContain('text-sm')
       expect(l).not.toContain('text-xs')
     }
     // ボタン直下: 仕様の見た目（bg-elevated border border-line rounded-md px-2 py-1 shadow-lg z-40）・ボタンの直下（top-full）
-    const buttonTipLine = tipLines.find(l => l.includes('{buttonTip}</div>'))!
+    const buttonTipLine = tipLines.find(l => l.includes('{buttonTip.map('))!
     for (const cls of ['top-full', 'z-40', 'bg-elevated', 'border border-line', 'rounded-md', 'px-2 py-1', 'shadow-lg']) expect(buttonTipLine).toContain(cls)
     // 一覧の説明欄はスクロール領域（overflow-y-auto の div）の外＝枠の最下段。描画順で固定する
     const scrollAt = modelSelectSrc.indexOf('<div className="max-h-[60vh] overflow-y-auto py-1">')
-    const listTipAt = modelSelectSrc.indexOf('{listTip}</div>')
+    const listTipAt = modelSelectSrc.indexOf('{listTip.map(')
     expect(scrollAt).toBeGreaterThan(0)
     expect(listTipAt).toBeGreaterThan(scrollAt)
     // 直す前の形（外側の枠自体が overflow-y-auto）へ戻っていない

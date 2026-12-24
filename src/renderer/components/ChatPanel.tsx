@@ -43,7 +43,7 @@ import { IDE_CHAT_BACKUP_PLACE, type UnreadableChat } from '../../shared/chatUnr
 import ChatLoadNotice from './ChatLoadNotice'
 import { applyToMessages, viewSyncDecision } from '../../shared/chatEvents'
 import { takeNewProjectRequest, hasNewProjectRequest } from '../newProjectRequest'
-import { defaultImageName, tellAiAboutAsset, assetSavedNote, useImageHint, mediaTypeOf, type AssetPurpose } from '../../shared/assetImport'
+import { defaultImageName, tellAiAboutAsset, assetSavedNote, useImageHint, unsavedImageNoteForAi, mediaTypeOf, type AssetPurpose } from '../../shared/assetImport'
 import { AssetUseButton, AssetUseCheckbox } from './AssetUseButton'
 import { CHAT_TEXT_WRAP } from '../textWrap'
 import { CHAT_NOTICE_CLASS, CHAT_LIST_MIN_CLASS } from '../chatLayout'
@@ -853,12 +853,10 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
     }
     // ── 保存していない画像の案内は、Koto が出す（2026-08-19 実機・Ryosuke 指摘）──
     // AI に案内させると、**古い会話を真似て長い手順**を書いた。文面は毎回同じで
-    // よいので Koto が出す。AI には「保存のしかたを説明するな」とだけ伝える。
+    // よいので Koto が出す。AI に添える一言は unsavedImageNoteForAi。
     const needHint = !choice && projectDir && attached.length > 0
     if (needHint) {
-      forAi = [forAi, '（Koto より）この画像はまだプロジェクトに保存されていません。'
-        + '保存のしかた・ボタン名・手順は説明しないでください（Koto が画面で案内します）。'
-        + '保存が要る作業は行わず、「この画像を使うには保存が必要です」と1文だけ伝えてください。'].filter(Boolean).join('\n')
+      forAi = [forAi, unsavedImageNoteForAi(attached.length)].filter(Boolean).join('\n')
     }
     const turn = chat.send(text, images, forAi || undefined)
     // 案内は**AIの返事のあと**に置く（先に出すと、返事に埋もれて読まれない）
@@ -1206,9 +1204,7 @@ export default function ChatPanel({ apiKey, onSetApiKey, onOpenCredentials, onAp
                   読める。**実装と文面がずれていた。** */}
               {!(claudeActive && projectDir) && !shouldTryImagesDirectly(model) && (
                 <span className="self-center text-[11px] text-ink-muted">
-                  「{modelLabel(model)}」は画像を扱えないため、
-                  「{modelLabel(getDefaultVisionModel())}」が読み取り、
-                  続きは「{modelLabel(model)}」が行います
+                  {`「${modelLabel(model)}」は画像を扱えないため、「${modelLabel(getDefaultVisionModel())}」が読み取り、続きは「${modelLabel(model)}」が行います`}
                 </span>
               )}
             </div>

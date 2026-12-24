@@ -31,16 +31,21 @@ export interface StreamState {
   toolCalls: (ToolCallAcc | undefined)[]
   /** 最後に届いた usage（トークン数）。 */
   usage: any
+  /** 返事の終わりの理由（最後の choice の finish_reason）。届かなければ null。 */
+  finishReason: string | null
 }
 
 export function newStreamState(): StreamState {
-  return { content: '', reasoning: '', toolCalls: [], usage: null }
+  return { content: '', reasoning: '', toolCalls: [], usage: null, finishReason: null }
 }
 
 /** 1チャンクを取り込み、**このチャンクで新たに届いた分**（画面へ流す差分）を返す。 */
 export function applyChunk(state: StreamState, chunk: any): { contentDelta: string; reasoningDelta: string } {
   if (chunk?.usage) state.usage = chunk.usage
   const delta: any = chunk?.choices?.[0]?.delta ?? {}
+  // 空でない文字列のときだけ覚える。後から来る null や usage だけのかけらで消さない。
+  const fr = chunk?.choices?.[0]?.finish_reason
+  if (typeof fr === 'string' && fr) state.finishReason = fr
 
   let contentDelta = ''
   if (delta.content) {
