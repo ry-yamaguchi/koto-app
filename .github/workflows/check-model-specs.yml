@@ -1,0 +1,20 @@
+name: Check Model Specs
+
+# さくらのAI Engine のモデルの仕様ページと、Koto の表（src/shared/modelSpecs.ts）を週次で突き合わせる。
+# キー不要（公開のページを読むだけ）。食い違い・新顔・消えた・読めない値・更新日の違いがあると終了コード 1、
+# ページの形が変わって読めないと 2 で、どちらもこの実行が失敗になり GitHub から通知が届く。
+# 外部サイトの都合で通常の CI（ci.yml）を止めないよう、独立させる。
+on:
+  schedule:
+    - cron: '0 0 * * 1'
+  workflow_dispatch:
+
+jobs:
+  check-model-specs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check-model-specs.mjs

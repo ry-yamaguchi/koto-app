@@ -50,7 +50,7 @@ const FROZEN_0634 = '05d30e33e800b930a5c8597089d5645d2b6d7602fb053baad71a9c704db
 
 /** CHANGELOG の節の並びの問題（空なら問題なし）。実物と、書き換えた本文（下の試験）の両方に同じ検査をかける。 */
 const changelogProblems = (changelog: string): string[] => {
-  const sections = sectionsOf(changelog).filter(s => !isVersion('0.6.45')(s) && !isVersion('0.6.46')(s) && !isVersion('0.6.47')(s)) // 0.6.45・0.6.46・0.6.47 の節（0.6.44 の節の上に載る）の並びは v0645Docs・v0646Docs・v0647Docs が見る
+  const sections = sectionsOf(changelog).filter(s => !isVersion('0.6.45')(s) && !isVersion('0.6.46')(s) && !isVersion('0.6.47')(s) && !isVersion('0.6.48')(s)) // 0.6.45・0.6.46・0.6.47・0.6.48 の節（0.6.44 の節の上に載る）の並びは v0645Docs・v0646Docs・v0647Docs・v0648Docs が見る
   const problems: string[] = []
   const unreleased = sections.filter(isUnreleased)
   if (unreleased.length > 1) problems.push(`[未リリース] の節が ${unreleased.length} 個ある`)
@@ -281,7 +281,7 @@ describe('CHANGELOG の節の並び: `[未リリース]` は（あれば）1つ�
   })
 
   it('★★ 0.6.35 と 0.6.34 の節の間に別の版の節が挟まると見つける', () => {
-    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.34', '## 0.6.48 - 2026-11-20\n\n- **試験の項目**: 試験です。\n\n---\n\n')
+    const sandwiched = insertAbove(BEFORE_WRITING, '0.6.34', '## 0.6.49 - 2026-11-20\n\n- **試験の項目**: 試験です。\n\n---\n\n')
     expect(changelogProblems(sandwiched)).toEqual(['0.6.34 の節が、0.6.35 の節の次にない'])
   })
 
@@ -370,7 +370,7 @@ describe('0.6.35 の節の上: 0.6.44・0.6.43・0.6.42・0.6.41・0.6.40・0.6.
   const summit44 = sectionsOf(CHANGELOG).find(isVersion('0.6.44')) ?? ''
   const capstone = sectionsOf(CHANGELOG).find(isVersion('0.6.42')) ?? ''
   // 見出しの文字列を `## [` と数字の並びで書かない（syncPublic の「角括弧つきの版の見出しで探さない」検査に当たるため。角括弧つきの形を作る試験用）
-  const OTHER = `${'## '}${'[0.6.48]'} - 2026-11-20\n\n- **試験の項目**: 試験です。\n\n---\n\n`
+  const OTHER = `${'## '}${'[0.6.49]'} - 2026-11-20\n\n- **試験の項目**: 試験です。\n\n---\n\n`
   it('★★ 実物は通り、0.6.44・0.6.43・0.6.42・0.6.41・0.6.40・0.6.39・0.6.38・0.6.37・0.6.36 の節が2つ・別の版の節が上にある（0.6.37 の上・0.6.36 と 0.6.35 の間）・0.6.37 と 0.6.36 を入れ替えた形・0.6.35 の下へ動いた形は見つける', () => {
     expect(newer.length).toBeGreaterThan(100)
     expect(newest.length).toBeGreaterThan(100)

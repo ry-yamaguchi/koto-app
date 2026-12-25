@@ -119,6 +119,30 @@ export function shouldTryImagesDirectly(store: LearnStore, model: string, now: n
   return visionSupportOf(store, model, now) !== false
 }
 
+// ── 覚えた「使えない」の一覧（設定の画面で見て消す）──────────────────
+
+/** 設定の画面に並べる1行。kind はどちらの記録か。 */
+export interface LearnedRefusal { kind: 'tool' | 'vision'; model: string; at: number }
+
+/**
+ * 記録を消すと判定が変わる「使えない」だけを、新しい順に返す。
+ *
+ * 条件は「記録のある store では判定が false で、その行を除くと false でない」。
+ * この条件を満たすのは、記録が `supported: false` で期限の内のときに限られる（どちらかが欠けると、
+ * 判定は記録の有無で変わらない）。種が false のモデルと `vision: 'ignored'` は、消しても
+ * 変わらないので出ない。判定は既にある関数を呼ぶ（判定はそのモデルの行しか見ないので、
+ * 行を除いた store は空の store と同じ）。
+ */
+export function learnedRefusals(tool: LearnStore, vision: LearnStore, now: number = Date.now()): LearnedRefusal[] {
+  const pick = (kind: LearnedRefusal['kind'], store: LearnStore, judge: typeof toolSupportOf): LearnedRefusal[] =>
+    Object.entries(store)
+      // 名前が空の行は並べない（消す口に空の名前は渡せない）
+      .filter(([model]) => model !== '' && judge(store, model, now) === false && judge({}, model, now) !== false)
+      .map(([model, entry]) => ({ kind, model, at: entry.at }))
+  return [...pick('tool', tool, toolSupportOf), ...pick('vision', vision, visionSupportOf)]
+    .sort((a, b) => b.at - a.at)
+}
+
 // ── 検証（tool/vision共通）────────────────────────────────────────
 
 /**

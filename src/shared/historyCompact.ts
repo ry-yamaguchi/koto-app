@@ -33,6 +33,7 @@
 // なぜ shared にあるか（B'-3b）: 次の段で main プロセスで動くループ（chatTurn.ts）の
 // ports.h を、renderer からも main からも同じ実装で組み立てられるようにするため。
 
+import { WORK_LABEL_HEADS } from './aiToolsCore'
 import { estimateTokens } from './modelInfo'
 import { MATERIALS_DIR } from './publishExclude'
 
@@ -240,15 +241,15 @@ export function canCompactNow<T extends Msg>(msgs: readonly T[]): boolean {
   return planManualCompact(msgs) !== null
 }
 
-/** 「実際にやったこと」の記録として残す行（書き込み・実行だけ。読んだだけの行は残さない）。 */
-const WORK_MARKS = ['✏️', '⚡']
+/** 0.6.40 までの Koto が会話に残した実況の頭の印（いまの実況に印は無い。保存済みの会話のために残す）。 */
+const OLD_WORK_MARKS = ['✏️', '⚡']
 
-/** 実況の吹き出しから、書き込み・実行の行だけを取り出す。 */
+/** 実況の吹き出しから、書き込み・実行の行だけを取り出す（読んだだけの行は残さない）。 */
 export function workLines(content: string): string[] {
   return (content ?? '')
     .split('\n')
     .map(l => l.trim())
-    .filter(l => WORK_MARKS.some(mark => l.startsWith(mark)))
+    .filter(l => WORK_LABEL_HEADS.some(head => l.startsWith(head)) || OLD_WORK_MARKS.some(mark => l.startsWith(mark)))
 }
 
 /**

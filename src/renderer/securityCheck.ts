@@ -21,6 +21,7 @@ import { capList } from '../shared/capList'
 import { type AiCheckMode, checkpointsFor, pieceHeader, buildAiCheckPrompt, AI_CHECK_SYSTEM, OTHERS_PROMPT_LIMIT, SECRET_PROMPT_LIMIT } from '../shared/aiCheckPrompt'
 import { parseAiReply, type SentPiece, type SentName } from '../shared/aiCheckReply'
 import type { AiFinding } from '../shared/aiCheckFindings'
+import { AI_CHECK_MAX_TOKENS } from '../shared/aiCheckLimits'
 import { isServedPath, type RuntimeMode } from '../shared/securityFindings'
 import { mergeCheckResults, publishedSecretFiles, type BatchResult } from './aiCheckMerge'
 import { detectRuntime, type RuntimeChoice } from '../shared/runtimeDetect'
@@ -562,9 +563,8 @@ async function executeAiCheck(
           { role: 'user', content: userPrompt },
         ],
         // 推論型モデル（gpt-oss / Kimi 等）は考えるだけで上限を使い切り、
-        // 判定を書き始める前に打ち切られる（800→2048 でも rc.1 実機で再発）。
-        // 🗂 まとめ（v0.3.37）と同じく 4096 まで確保する。
-        maxTokens: 4096,
+        // 判定を書き始める前に打ち切られることがある。値は shared/aiCheckLimits.ts。
+        maxTokens: AI_CHECK_MAX_TOKENS,
         temperature: 0.2,
       }, (abort) => { ctl.abortCurrent = abort })
       const raw = (res.content ?? '').trim()

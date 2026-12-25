@@ -80,6 +80,9 @@ export function compactMessagesOf(
   return ports.h.compactPrompt(plan.base, ports.h.compactSource(history, plan.from, plan.to))
 }
 
+/** まとめ作りの出力の上限（トークン）。考えるだけで上限に届くモデルがあるので、余裕を持たせる。 */
+export const COMPACT_MAX_TOKENS = 8192
+
 /** さくらへ頼み、結果を返す（emit しない）。呼ぶ前の確かめ（compactRefusal）は済んでいる前提。 */
 export async function compactCall(
   spec: Pick<EngineTurnSpec, 'apiKey' | 'model'>,
@@ -95,8 +98,9 @@ export async function compactCall(
       model,
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       // 推論型モデルは考えるだけで上限に達し、本文にたどり着けないことがある
-      // （2026-08-20 実機: 2048 では思考の途中で打ち切られていた）。余裕を持たせる。
-      maxTokens: 4096,
+      // （2026-08-20 実機: 2048 では思考の途中で打ち切られていた）。上限に余裕を持たせ、考える量も減らす。
+      maxTokens: COMPACT_MAX_TOKENS,
+      lightThinking: true,
     })
     await ports.usage.record(
       model,

@@ -47,7 +47,7 @@ import {
   type ScanFinding,
 } from '../src/shared/securityFindings'
 import { AI_CHECK_MODES, checkpointsFor, SECRET_PROMPT_LIMIT, OTHERS_PROMPT_LIMIT } from '../src/shared/aiCheckPrompt'
-import { AI_FINDINGS_PER_BATCH, AI_FINDINGS_SHOWN, AI_CHECK_READ_LIMIT_BYTES } from '../src/shared/aiCheckLimits'
+import { AI_CHECK_MAX_TOKENS, AI_FINDINGS_PER_BATCH, AI_FINDINGS_SHOWN, AI_CHECK_READ_LIMIT_BYTES } from '../src/shared/aiCheckLimits'
 import { OSV_MAX_PACKAGES, OSV_BATCH_SIZE, OSV_DETAIL_LIMIT, LOCKFILE_READ_LIMIT_BYTES, MANIFEST_READ_LIMIT_BYTES } from '../src/shared/osvLimits'
 import { lockfileDeps } from '../src/shared/lockfileDeps'
 import type { RuntimeChoice } from '../src/shared/runtimeDetect'
@@ -367,7 +367,8 @@ for (const n of REGION_NAMES) for (let i = startIdx(n)[0]; i <= endIdx(n)[0]; i+
 const outsideText = (): string[] => DOC_LINES.filter((l, i) => !insideLines.has(i) && l.trim() !== '')
 
 /** 囲みの外の文の文字数の上限。U2 の実測 3,287 字を100字単位で切り上げた値（作者 2026-12-07「上限を上げよう、なにかした後にすぐ修正をしないと忘れてしまう」）。
- *  0.6.47 で「出力の上限で止まった返事」の1行を足し、実測 3,336 字＋20字にした（作者 2026-12-17「上げる」）。 */
+ *  0.6.47 で「出力の上限で止まった返事」の1行を足し、実測 3,336 字＋20字にした（作者 2026-12-17「上げる」）。
+ *  0.6.48 でその1行を上限の表（ai-limits）へ移した。値は変えていない。 */
 const OUTSIDE_LIMIT = 3_356
 
 /** 文の数: 「。」の数。`` ` `` の中と全角の括弧の中は数えない。 */
@@ -1118,6 +1119,7 @@ describe('一覧の文書: 上限の表（B10）', () => {
       '1つのかたまり': `${fmt(CHUNK_CHARS)}字`,
       '1回の問い合わせ': `${fmt(BATCH_CHARS)}字`,
       問い合わせの回数: `${fmt(MAX_BATCHES)} 回`,
+      '1回の返事の長さ': `${fmt(AI_CHECK_MAX_TOKENS)} トークン`,
       '1回の問い合わせの指摘': `${fmt(AI_FINDINGS_PER_BATCH)} 件`,
       結果に並べる指摘: `${fmt(AI_FINDINGS_SHOWN)} 件`,
     },

@@ -226,7 +226,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // ここが抜けていたため、手動の【🗂 まとめる】は画面が「⏹ で停止できます」と出しているのに
     // 止まらなかった・2026-09-25 検分の指摘4）。
     chat: (
-      args: { apiKey: string; model: string; messages: any[]; maxTokens?: number; temperature?: number },
+      args: { apiKey: string; model: string; messages: any[]; maxTokens?: number; temperature?: number; lightThinking?: boolean },
       onStart?: (abort: () => void) => void,
     ): Promise<SakuraChatResult> => {
       const id = Math.random().toString(36).slice(2)
@@ -236,7 +236,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // ストリーミング: onChunk で逐次受け取り、完了時に { usage, aborted?, toolCalls? } を resolve。
     // onStart には「停止」用の関数を渡す（呼ぶと進行中の応答を中断）。
     chatStream: (
-      args: { apiKey: string; model: string; messages: any[]; maxTokens?: number; tools?: any[] },
+      args: { apiKey: string; model: string; messages: any[]; maxTokens?: number; tools?: any[]; lightThinking?: boolean },
       onChunk: (delta: string) => void,
       onStart?: (abort: () => void) => void,
       /** 推論モデルの「思考」の差分（reasoning_content）。届いた分をそのまま渡す。

@@ -170,7 +170,7 @@ export type UsageCheckResult = { allowed: boolean; message?: string; warning?: s
 export type EngineTurnPorts = {
   emit(ev: ChatEvent<TurnMessage>): void
   chatStream(req: StreamRequest, onDelta: (d: string) => void, onAbortReady: (abort: () => void) => void, onThinking: (d: string) => void): Promise<StreamResult>
-  chatOnce(req: { apiKey: string; model: string; messages: any[]; maxTokens: number }): Promise<{ content?: string; usage?: { prompt_tokens?: number; completion_tokens?: number } | null; finishReason?: string | null }>
+  chatOnce(req: { apiKey: string; model: string; messages: any[]; maxTokens: number; lightThinking?: boolean }): Promise<{ content?: string; usage?: { prompt_tokens?: number; completion_tokens?: number } | null; finishReason?: string | null }>
   getHistory(): TurnMessage[] | Promise<TurnMessage[]>
   buildSystemPrompt(): string | Promise<string>
   onUserMessage?(text: string, isFirst: boolean): void | Promise<void>

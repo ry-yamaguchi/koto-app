@@ -104,7 +104,7 @@ export function registerSakuraHandlers(_deps: IpcDeps) {
   // id は preload が採番して必ず渡す（任意にすると渡し忘れても誰も気づかない＝掟10）。
   ipcMain.handle(
     'sakura:chat',
-    async (_, args: { id: string; apiKey: string; model: string; messages: ChatMsg[]; maxTokens?: number; temperature?: number }) => {
+    async (_, args: { id: string; apiKey: string; model: string; messages: ChatMsg[]; maxTokens?: number; temperature?: number; lightThinking?: boolean }) => {
       const { id } = args
       try {
         // ★ runSakuraChat は**リクエストを投げる前に** onAbortReady を呼ぶ（engine.ts の
@@ -129,12 +129,12 @@ export function registerSakuraHandlers(_deps: IpcDeps) {
   // （チャンネル名・成功/失敗の形は従来のまま）。
   ipcMain.handle(
     'sakura:chat-stream',
-    async (event, args: { id: string; apiKey: string; model: string; messages: ChatMsg[]; maxTokens?: number; tools?: any[] }) => {
+    async (event, args: { id: string; apiKey: string; model: string; messages: ChatMsg[]; maxTokens?: number; tools?: any[]; lightThinking?: boolean }) => {
       const wc = event.sender
       const { id } = args
       try {
         const result = await runSakuraStream(
-          { apiKey: args.apiKey, model: args.model, messages: args.messages, maxTokens: args.maxTokens, tools: args.tools },
+          { apiKey: args.apiKey, model: args.model, messages: args.messages, maxTokens: args.maxTokens, tools: args.tools, lightThinking: args.lightThinking },
           {
             onDelta: (d) => wc.send(`sakura:chat-chunk:${id}`, d),
             onReasoning: (d) => wc.send(`sakura:chat-reasoning:${id}`, d),

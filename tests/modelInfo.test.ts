@@ -151,7 +151,7 @@ describe('配線: main/sakura/engine.ts が畳み込みを両方の口で通し�
   const src = fs.readFileSync(path.join(__dirname, '..', 'src/main/sakura/engine.ts'), 'utf-8')
 
   it('runSakuraChat / runSakuraStream の両方に foldSystemForModel(args.model, args.messages) がある', () => {
-    expect(src).toContain("import { foldSystemForModel } from '../../shared/modelInfo'")
+    expect(src).toContain("import { foldSystemForModel, estimateTokens } from '../../shared/modelInfo'")
     const count = src.split('foldSystemForModel(args.model, args.messages)').length - 1
     expect(count).toBe(2)
     // 畳み込んだ結果を使わず素の args.messages を送る旧形へ戻っていない

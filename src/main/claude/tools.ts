@@ -323,7 +323,7 @@ export function buildIdeToolsServer(sdk: SdkModule, params: IdeToolsParams): Mcp
         //
         // ── 🗂 まとめ作りとは別の定数を使う（2026-09-23 検分の指摘4）────────────────
         // 最初は NON_STREAM_TIMEOUT_MS（300秒＝まとめ作り用）を当てていたが、まとめ作りは
-        // max_tokens=4096、こちらは DELEGATE_MAX_TOKENS=16384 で**4倍吐かせる**。
+        // max_tokens=8192、こちらは DELEGATE_MAX_TOKENS=16384 で**2倍吐かせる**。
         // 同じ値だと、これまで既定の600秒で通っていた「大きめのファイルを委譲して書かせる」
         // 依頼が、混み合った日や遅いモデルで突然時間切れになる（＝後退）。
         const mk = (maxTokens: number) => client.chat.completions.create({

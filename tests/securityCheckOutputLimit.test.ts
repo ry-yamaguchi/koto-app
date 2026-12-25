@@ -30,11 +30,14 @@ const FINDING_JSON = JSON.stringify({ findings: [{ file: 'p0.html', line: 1, kin
 /** 8ページ（各5,000文字）→ かたまり（24,000文字）は4・4ファイルの2回になる。 */
 const PAGES = Array.from({ length: 8 }, (_, i) => `p${i}.html`)
 
+/** 送った引数（回の順）。 */
+let sent: Record<string, unknown>[] = []
 type Reply = { content: string; usage?: { prompt_tokens: number; completion_tokens: number }; finishReason?: string | null }
 let calls = 0
 
 function setup(chat: (call: number) => Reply) {
   calls = 0
+  sent = []
   const files: Record<string, string> = {}
   for (const p of PAGES) files[p] = `<!-- ${p} -->\n` + 'a'.repeat(5000)
   g.window = {
@@ -53,7 +56,7 @@ function setup(chat: (call: number) => Reply) {
           return files[rel]
         },
       },
-      sakura: { chat: async () => chat(calls++) },
+      sakura: { chat: async (args: Record<string, unknown>) => { sent.push(args); return chat(calls++) } },
     },
   }
 }
@@ -66,6 +69,19 @@ async function run() {
 const U = { prompt_tokens: 11, completion_tokens: 7 }
 
 beforeEach(() => { store.clear(); mocks.usage = [] })
+
+describe('🛡 送る回の出力の上限', () => {
+  it('どの回も 8,192 トークンで送り、考える量を減らす指定は付けない', async () => {
+    setup(() => ({ content: OK_JSON, usage: U, finishReason: 'stop' }))
+    await run()
+    expect(sent).toHaveLength(2)
+    expect(sent.map(a => a.maxTokens)).toEqual([8192, 8192])
+    for (const a of sent) {
+      expect(a).not.toHaveProperty('lightThinking')
+      expect(a).not.toHaveProperty('reasoning_effort')
+    }
+  })
+})
 
 describe('🛡 返事が出力の上限で止まった回', () => {
   it('★ 「問題なし」の返事でも length なら ok にならず、report は上限の文。詳細に finish_reason: length', async () => {

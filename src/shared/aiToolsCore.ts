@@ -16,6 +16,7 @@ import { isConnectionFailureMessage } from './connectionFailure'
 import { classifyFailure, failureText, stripRemoteHead, withFailureDetail } from './failureText'
 import { joinFailureDetail, splitFailureDetail } from './failureDetail'
 import { isModelUnavailableMessage } from './modelUnavailable'
+import { readContextLimit } from './contextLimit'
 
 const FETCH_URL_TOOL = {
   type: 'function',
@@ -295,6 +296,8 @@ export function isToolUnsupportedError(message?: string): boolean {
   return /tool[-_ ]?call[-_ ]?parser|enable[-_ ]?auto[-_ ]?tool[-_ ]?choice|tool[-_ ]?choice|does not support tools|tools? .*not .*support/i.test(message ?? '')
 }
 
+/** 読める長さ（トークン）がこれ以下のモデルは、「長くなりすぎた」ではなく「モデルの読める量が足りない」と言う。 */
+const SMALL_CONTEXT_LIMIT = 8192
 /** チャットの失敗の文のうち、「もう一度」の言い方（共通の層 shared/failureText.ts の tail に渡す）。 */
 const CHAT_RETRY = '再度送信してください'
 /** formatChatError の用途。'compact' は【🗂 まとめる】・自動のまとめの失敗（文の「再度送信してください」だけを替える。判定は同じ）。 */
@@ -348,6 +351,18 @@ export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' 
   // 日本語の固定文に置き換える分岐は、原文（投げられた値、無ければ message）を詳細として最後の行に添える。
   const withDetail = (sentence: string) => carriedDetail ? joinFailureDetail(sentence, carriedDetail) : withFailureDetail(sentence, thrown ?? message)
   const m = `${message || ''}${status === undefined ? '' : ` ${status}`}`.toLowerCase()
+  // 長さの超過の文。読める長さが読めた回は、状態番号の語より先に返す（文の中の長さが 401・429 と同じ数のことがある）。
+  const context = readContextLimit(message || '')
+  const tooLong = () => {
+    if (compact) return withDetail('まとめる量が多すぎて、まとめを作れませんでした。別のモデルでお試しください。')
+    // 読める長さが小さいモデルは、システムの指示や道具の定義だけで上限に近く、会話を消しても直らないことがあるので、
+    // モデルの選び直しを案内する（長い会話で超えた回は、会話を消しても直る）。
+    if (context && context.limit <= SMALL_CONTEXT_LIMIT) {
+      return withDetail('選んだモデルは、一度に読める量が足りません。モデルを選び直して再度送信してください。')
+    }
+    return withDetail('会話が長くなりすぎました。🗑 で会話をクリアして、続きを頼んでください。')
+  }
+  if (context) return tooLong()
   // 認証エラー（401 等）。誘導先のキーを engine で出し分ける。
   if (/\b401\b|invalid token|unauthorized|authentication|invalid api key|invalid_api_key/.test(m)) {
     if (engine === 'claude') {
@@ -379,10 +394,7 @@ export function formatChatError(rawMessage: string, engine: 'sakura' | 'claude' 
       : '混み合っています。少し待って、再度送信してください。')
   }
   // コンテキスト（会話）が長くなりすぎた場合。両経路共通。
-  if (/context (length|window)|maximum context|too long|token limit|context_length|exceeds? .*token/.test(m)) {
-    if (compact) return withDetail('まとめる量が多すぎて、まとめを作れませんでした。別のモデルでお試しください。')
-    return withDetail('会話が長くなりすぎました。🗑 で会話をクリアして、続きを頼んでください。')
-  }
+  if (/context (length|window)|maximum context|too long|token limit|context_length|exceeds? .*token/.test(m)) return tooLong()
   // ここから下は原因ごとの文。どれも engine によらず同じ文（キーの案内は 401 と 403 だけ）。英語の原文・パス・製品名は画面に出さない。
   // 通信の失敗（回線断・時間切れ・安全な接続）を状態番号より先に見る（アドレス・ホスト名の数字〔例 'connect ETIMEDOUT 203.0.113.5:500'〕を状態番号と取り違えないため）。
   // 状態番号で始まる失敗は、本文に network などを含んでも通信の失敗に数えない（connectionFailure.ts・failureText.ts）。
@@ -451,6 +463,13 @@ const TOOL_PHRASES = new Map<string, ToolPhrase>([
   ['search_docs', { doing: '資料を検索しています', noun: '資料の検索', detail: a => `「${a.query ?? ''}」`, target: a => `${a.query ?? ''}` }],
   ['search_in_files', { doing: '内容を検索しています', noun: '内容の検索', detail: a => `「${a.query ?? ''}」`, target: a => `${a.query ?? ''}` }],
 ])
+
+/**
+ * 「実際にやったこと」（書き込み・実行）の実況の頭。会話のまとめ（historyCompact.ts の workLines）が、この文で行を見分ける。
+ * 実況の文（下の toolStatusLabel と、同じ文を使う claudeToolLabel）を変えたら、ここも同じ表から変わる。
+ */
+export const WORK_LABEL_HEADS: readonly string[] =
+  ['write_file', 'edit_file', 'run_command'].map(name => `${TOOL_PHRASES.get(name)!.doing}…`)
 
 /** ツール実行中にUIへ表示する短い説明文 */
 export function toolStatusLabel(name: string, argsJson: string): string {

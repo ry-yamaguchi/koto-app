@@ -630,9 +630,9 @@ describe('セキュリティチェックの配線', () => {
     }
   })
 
-  it('推論対策: 上限4096・目印方式・実況が実装に居る', () => {
+  it('推論対策: 出力の上限・目印方式・実況が実装に居る', () => {
     const s = read('src/renderer/securityCheck.ts')
-    expect(s).toContain('maxTokens: 4096')
+    expect(s).toContain('maxTokens: AI_CHECK_MAX_TOKENS,')
     expect(s).toContain('const parsed = parseAiReply(raw, { pieces: sentPieces, names: sentNames })')
     // 旧い目印方式（「判定:」の読み取り）が戻っていない
     expect(s).not.toContain('extractCheckReport(')

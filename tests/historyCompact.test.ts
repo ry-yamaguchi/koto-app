@@ -1,3 +1,5 @@
+import { toolActionName, toolStatusLabel, unexecutedToolsNote } from '../src/shared/aiToolsCore'
+import { claudeToolLabel } from '../src/renderer/claudeMode'
 import { describe, it, expect } from 'vitest'
 import { MATERIALS_DIR } from '../src/shared/publishExclude'
 import {
@@ -307,6 +309,27 @@ describe('まとめの材料（書き込み・実行の実況を混ぜる）', (
     expect(workLines('✏️ ファイルを保存しています… index.html')).toEqual(['✏️ ファイルを保存しています… index.html'])
     expect(workLines('直しました\n\n✏️ ファイルを編集しています… a.css\n⚡ コマンドを実行しています… npm i'))
       .toEqual(['✏️ ファイルを編集しています… a.css', '⚡ コマンドを実行しています… npm i'])
+  })
+
+  // 実況の文を作る実物に通す。文字列を手で写すと、実況の形が変わったとき（0.6.41 で頭の印を外した）に気づけない
+  it('いまの実況の文（さくらのAI Engine・Claude）から、書き込み・実行の行を拾う', () => {
+    const engine = (name: string, args: object) => toolStatusLabel(name, JSON.stringify(args))
+    const work = [
+      engine('write_file', { path: 'index.html' }), engine('edit_file', { path: 'a.css' }), engine('run_command', { command: 'npm i' }),
+      claudeToolLabel('Write', 'b.html'), claudeToolLabel('Edit', 'b.css'), claudeToolLabel('Bash', 'ls'),
+    ]
+    const read = [
+      engine('read_file', { path: 'c' }), engine('list_files', {}), engine('search_in_files', { query: 'd' }),
+      engine('search_docs', { query: 'e' }), engine('fetch_url', { url: 'https://example.com' }), engine('create_directory', {}),
+      claudeToolLabel('Read', 'c'), claudeToolLabel('Grep', 'd'),
+    ]
+    expect(workLines([...read, ...work].join('\n'))).toEqual(work)
+    expect(transcript([{ role: 'assistant', content: work[0], toolNote: true }])).toBe('🛠 ファイルを保存しています… index.html')
+  })
+
+  it('実行できなかった操作の知らせは、やったことに数えない', () => {
+    const note = unexecutedToolsNote([toolActionName('write_file', '{"path":"index.html"}'), toolActionName('run_command', '{"command":"npm i"}')])
+    expect(workLines(note)).toEqual([])
   })
 
   it('本文の範囲に挟まっている実況だけを材料にする', () => {

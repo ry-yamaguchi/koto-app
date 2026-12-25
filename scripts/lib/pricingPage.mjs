@@ -91,7 +91,7 @@ function decodeEntities(s) {
 }
 
 /** タグを外した文字列。<br> は改行にする */
-function textOf(fragment) {
+export function textOf(fragment) {
   return decodeEntities(fragment.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, ''))
     .split('\n')
     .map((l) => l.replace(/[\s ]+/g, ' ').trim())

@@ -20,7 +20,7 @@ describe('formatChatError - 日本語の固定文には、原文が詳細の行�
     { name: '401（Claude）', msg: '401 invalid x-api-key', engine: 'claude', text: /^Claude のAPIキーが認証されませんでした（401）/, detail: /invalid x-api-key/ },
     { name: '402（Claude）', msg: '402 Your credit balance is too low', engine: 'claude', text: /^Claude を利用できませんでした/, detail: /credit balance is too low/ },
     { name: '429', msg: '429 Too Many Requests', text: /^混み合っています/, detail: /429 Too Many Requests/ },
-    { name: '会話の長さ', msg: "This model's maximum context length is 8192 tokens", text: /^会話が長くなりすぎました/, detail: /maximum context length/ },
+    { name: '会話の長さ', msg: "This model's maximum context length is 262144 tokens", text: /^会話が長くなりすぎました/, detail: /maximum context length/ },
     { name: '403', msg: '403 Forbidden', text: /^APIキーにこの操作の権限がありません（403）/, detail: /403 Forbidden/ },
     { name: '404', msg: '404 model_not_found', text: /^選んだモデルが見つかりません（404）/, detail: /model_not_found/ },
     { name: '503', msg: '503 Service Unavailable', text: /^AI のサービス側で一時的な問題が起きています/, detail: /503 Service Unavailable/ },

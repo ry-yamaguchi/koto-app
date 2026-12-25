@@ -22,7 +22,7 @@ export const GREETING_KICKOFF =
   '続けて「次に何をしたいか」を私に1つ質問してください。この最初の返答ではコードは出力せず、まず会話で確認してください。'
 
 /** あいさつの返答の上限（トークン）。 */
-export const GREETING_MAX_TOKENS = 700
+export const GREETING_MAX_TOKENS = 4096
 
 /** AI の返事が届かなかったとき。定型の時間切れ文は「もう一度お試しください」で終わるので、あいさつ用の短い1文にする。
  *  失敗したときの文（GREETING_FAILED_TEXT）と同じ文にする（同じ状況に2つの言い方を置かない）。 */
@@ -119,6 +119,8 @@ export interface GreetingStreamRequest {
   model: string
   messages: { role: string; content: string }[]
   maxTokens: number
+  /** 考える量を減らす（送る値はモデルごとに main が決める）。 */
+  lightThinking: boolean
 }
 
 export interface GreetingPorts {
@@ -201,6 +203,7 @@ export async function runGreeting(run: GreetingRun, ports: GreetingPorts): Promi
         model,
         messages: [{ role: 'system', content: sys }, { role: 'user', content: kickoff }],
         maxTokens: GREETING_MAX_TOKENS,
+        lightThinking: true,
       },
       (delta) => {
         text += delta

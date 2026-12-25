@@ -493,13 +493,13 @@ interface Window {
     sakura: {
       models(apiKey: string): Promise<string[]>
       chat(
-        args: { apiKey: string; model: string; messages: { role: string; content: any }[]; maxTokens?: number; temperature?: number },
+        args: { apiKey: string; model: string; messages: { role: string; content: any }[]; maxTokens?: number; temperature?: number; lightThinking?: boolean },
         /** 「⏹ 停止」用の中断関数を受け取る（chatStream の onStart と同じ形）。
          *  **要求を送る前に**呼ばれるので、返事が一度も返ってこない相手でも止められる。 */
         onStart?: (abort: () => void) => void,
       ): Promise<import('../shared/sakuraResult').SakuraChatResult>
       chatStream(
-        args: { apiKey: string; model: string; messages: { role: string; content: any; tool_calls?: any[]; tool_call_id?: string }[]; maxTokens?: number; tools?: any[] },
+        args: { apiKey: string; model: string; messages: { role: string; content: any; tool_calls?: any[]; tool_call_id?: string }[]; maxTokens?: number; tools?: any[]; lightThinking?: boolean },
         onChunk: (delta: string) => void,
         onStart?: (abort: () => void) => void,
         /** 推論モデルの「思考」の差分。届いた分をそのまま渡す（進行中の表示に使う）。 */

@@ -277,16 +277,17 @@ describe('T-5b: runGreeting — キー無し（Claude だけ）は AI へ送ら�
 })
 
 describe('T-5b: runGreeting — 送る中身', () => {
-  it('★ maxTokens は 700。messages は system と user の2件だけで、ツール・履歴は付かない', async () => {
+  it('★ maxTokens は 4096 で、考える量を減らす印を付ける。messages は system と user の2件だけで、ツール・履歴は付かない', async () => {
     const { ports, calls } = makePorts()
     await runGreeting(run, ports)
     const req = ofName(calls, 'chatStream')[0].args[0] as GreetingStreamRequest
-    expect(req.maxTokens).toBe(700)
+    expect(req.maxTokens).toBe(4096)
+    expect(req.lightThinking).toBe(true)
     expect(req.apiKey).toBe('key-1')
     expect(req.model).toBe('model-1')
     expect(req.messages.map(m => m.role)).toEqual(['system', 'user'])
     // tools のキーが無い（道具を渡さない）
-    expect(Object.keys(req).sort()).toEqual(['apiKey', 'maxTokens', 'messages', 'model'])
+    expect(Object.keys(req).sort()).toEqual(['apiKey', 'lightThinking', 'maxTokens', 'messages', 'model'])
   })
 
   it('★ system は GREETING_SYSTEM で始まり、道具前提の IDE_CONTEXT を含まない', async () => {

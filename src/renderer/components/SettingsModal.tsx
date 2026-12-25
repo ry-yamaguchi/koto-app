@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useSyncExternalStore } from 'react'
 import { createPin } from '../settingsPin'
 import StorageSettings from './StorageSettings'
 import OsvConsentSettings from './OsvConsentSettings'
+import ModelLearningSettings from './ModelLearningSettings'
 import SakuraLogo from './SakuraLogo'
 import {
   getSettings, setSettings, getUsage, getUsageByModel, resetThisMonth, PRICING,
@@ -545,6 +546,8 @@ export default function SettingsModal({ apiKey, onClose, onOpenCredentials, upda
               チャットモードの会話で使います。会話ごとに変えられます。
             </p>
           </div>
+
+          <ModelLearningSettings />
 
           {/* Default limit setting */}
           <div>

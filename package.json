@@ -1,6 +1,6 @@
 {
   "name": "koto",
-  "version": "0.6.47",
+  "version": "0.6.48",
   "description": "AIと対話してアプリを作り、公開できるmacOS向けIDE",
   "main": "dist/main/main.js",
   "license": "Apache-2.0",
@@ -22,6 +22,7 @@
     "smoke": "node scripts/smoke-test.mjs",
     "check:models": "node scripts/check-models.mjs",
     "check:pricing": "node scripts/check-pricing.mjs",
+    "check:specs": "node scripts/check-model-specs.mjs",
     "check:links": "node scripts/check-links.mjs",
     "probe:models": "node scripts/probe-models.mjs",
     "release": "npm version patch --no-git-tag-version && npm run dist && npm run smoke",

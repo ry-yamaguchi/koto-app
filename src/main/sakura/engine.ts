@@ -13,7 +13,10 @@
 import OpenAI from 'openai'
 import { newStreamState, applyChunk, finishedToolCalls } from '../../shared/streamDelta'
 import { pickContent } from '../../shared/chatContent'
-import { foldSystemForModel } from '../../shared/modelInfo'
+import { foldSystemForModel, estimateTokens } from '../../shared/modelInfo'
+import { lightEffortOf, type LightEffort } from '../../shared/modelSpecs'
+import { readContextLimit } from '../../shared/contextLimit'
+import { isModelUnavailableMessage } from '../../shared/modelUnavailable'
 import { forEachChunkWithIdleTimeout } from '../../shared/streamIdle'
 import { classifyFailure } from '../../shared/failureText'
 import type { SakuraChatResult, SakuraStreamResult } from '../../shared/sakuraResult'
@@ -69,14 +72,72 @@ function trackedClient(apiKey: string, baseURL: string | undefined) {
 export function isContextLimitError(msg: string): boolean {
   return /max_tokens|max_completion_tokens|maximum context length/i.test(msg)
 }
-export function safeMaxTokens(errMsg: string, requested: number): number | null {
-  const ctx = errMsg.match(/maximum context length is (\d+)/i)
+/**
+ * 「長さが超えた」400 の文から、送り直しの出力の上限を割り出す。割り出せなければ null。返す値はいつも requested 未満。
+ * 入力の長さが文に無いとき（max_model_len の形）は、estimatedInput（手元の見積り）で計算する。
+ * どちらも無ければ入力を 0 とみなす。
+ */
+export function safeMaxTokens(errMsg: string, requested: number, estimatedInput?: number): number | null {
+  const ctx = readContextLimit(errMsg)
   if (!ctx) return null
-  const contextLen = Number(ctx[1])
-  const inp = errMsg.match(/has (\d+) input tokens/i)
-  const inputTokens = inp ? Number(inp[1]) : 0
-  const safe = contextLen - inputTokens - 32 // 余白を引いた安全な出力上限
-  return safe >= 64 && safe < requested ? safe : null
+  const room = (input: number) => ctx.limit - input - 32 // 余白を引いた安全な出力上限
+  const fit = (n: number) => (n >= 64 && n < requested ? n : null)
+  if (ctx.input != null || estimatedInput == null) return fit(room(ctx.input ?? 0))
+  // 見積りは実際より大きめに出ることが多い（実測では、実際の値は見積りの 0.6〜1.0 倍）。
+  // そのまま引いて足りないときは、0.6 倍に直して、短い返事の分だけを頼む。0.6 は下の端なので、それでも入らないことがある。
+  const a = room(estimatedInput)
+  if (a >= 256) return fit(a)
+  const b = room(Math.ceil(estimatedInput * 0.6))
+  return b >= 64 ? fit(Math.min(b, 256)) : null
+}
+
+/** 送る入力の見積り（発言の文字と、道具の定義）。content が配列なら text の部分だけを数える。 */
+function estimateInput(messages: any[], tools?: any[]): number {
+  const parts: string[] = []
+  for (const m of messages) {
+    if (typeof m?.content === 'string') parts.push(m.content)
+    else if (Array.isArray(m?.content)) {
+      for (const p of m.content) if (typeof p?.text === 'string') parts.push(p.text)
+    }
+  }
+  if (tools?.length) parts.push(JSON.stringify(tools))
+  return estimateTokens(parts.join('\n'))
+}
+
+/** 縮めて送り直すのは、この回数まで。 */
+const MAX_SHRINKS = 2
+
+/**
+ * 1回の要求を送り、直せる 400 のときだけ直して送り直す（非ストリーミングとストリーミングで同じもの）。
+ *  - 読める長さの超過: 上限を縮める（MAX_SHRINKS 回まで）
+ *  - 考える量の指定を付けていて、ほかの理由の 400（使えないモデルは除く）: 指定を外す（1回まで）
+ * それ以外（⏹ の中断を含む）は、そのまま投げる。
+ */
+async function createAdjusting<T>(
+  req: { requested: number; effort: LightEffort | null; messages: any[]; tools?: any[] },
+  create: (maxTokens: number, extra: Record<string, any>) => PromiseLike<T>,
+): Promise<T> {
+  let maxTokens = req.requested
+  let effort = req.effort
+  let shrinks = 0
+  for (;;) {
+    try {
+      return await create(maxTokens, effort ? { reasoning_effort: effort } : {})
+    } catch (err: any) {
+      const msg: string = err?.message ?? ''
+      // 先に「縮められたか」で分ける。文に max_tokens の語があるだけでは、長さの超過と決めない
+      // （考える量の指定を断る文が、送った本文を写して返すことがある）。
+      const safe = shrinks < MAX_SHRINKS ? safeMaxTokens(msg, maxTokens, estimateInput(req.messages, req.tools)) : null
+      if (safe != null) {
+        maxTokens = safe
+        shrinks++
+      } else if (effort && err?.status === 400 && !readContextLimit(msg) && !isModelUnavailableMessage(msg)) {
+        effort = null // 一度外したら付け直さないので、外すのは1回だけ
+      } else {
+        throw err
+      }
+    }
+  }
 }
 
 /**
@@ -101,6 +162,8 @@ export function safeMaxTokens(errMsg: string, requested: number): number | null 
 export async function runSakuraChat(
   args: {
     apiKey: string; model: string; messages: any[]; maxTokens?: number; temperature?: number; baseURL?: string
+    /** 考える量を減らしてよい要求（まとめ）。送る値はモデルごと（shared/modelSpecs.ts の lightEffortOf）。 */
+    lightThinking?: boolean
     /** 待ち時間の上限（ミリ秒）。既定は NON_STREAM_TIMEOUT_MS。
      *  baseURL と同じくテストのための差し込み口で、本番の呼び出し側は渡さない
      *  （渡さなければ shared/chatTimeouts.ts の一元定義がそのまま効く）。 */
@@ -117,25 +180,20 @@ export async function runSakuraChat(
   const messages = foldSystemForModel(args.model, args.messages)
   // 生成が全部終わるまでが1回の通信なので、上限はストリーミングより長い
   // （短くすると正常な 🗂 まとめ作りが時間切れで壊れる。shared/chatTimeouts.ts のコメント参照）。
-  const mk = (maxTokens: number) => client.chat.completions.create(
-    { model: args.model, messages: messages as any, max_tokens: maxTokens, temperature: args.temperature },
+  const mk = (maxTokens: number, extra: Record<string, any>) => client.chat.completions.create(
+    { model: args.model, messages: messages as any, max_tokens: maxTokens, temperature: args.temperature, ...extra },
     { signal: controller.signal, timeout: args.timeoutMs ?? NON_STREAM_TIMEOUT_MS, maxRetries: NON_STREAM_MAX_RETRIES },
   )
   const mark = (err: any) => {
     if (reach.reached && err && typeof err === 'object') { try { err.mayHaveReached = true } catch { /* 凍結された値は印なし */ } }
     return err
   }
+  const effort = args.lightThinking ? lightEffortOf(args.model) : null
   let res
   try {
-    res = await mk(requested)
+    res = await createAdjusting({ requested, effort, messages }, mk)
   } catch (err: any) {
-    const safe = isContextLimitError(err?.message ?? '') ? safeMaxTokens(err?.message ?? '', requested) : null
-    if (safe == null) throw mark(err) // abort による例外もここを通ってそのまま投げ直される
-    try {
-      res = await mk(safe) // モデルのコンテキスト上限に合わせて縮めて再試行
-    } catch (err2: any) {
-      throw mark(err2)
-    }
+    throw mark(err) // abort による例外もここを通ってそのまま投げ直される
   }
   // 推論型モデルは本文が空で、答えが reasoning 側に入ることがある（shared/chatContent.ts）。
   const fr = res.choices?.[0]?.finish_reason
@@ -163,6 +221,8 @@ export async function runSakuraChat(
 export async function runSakuraStream(
   args: {
     apiKey: string; model: string; messages: any[]; maxTokens?: number; tools?: any[]; baseURL?: string
+    /** 考える量を減らしてよい要求（最初のあいさつ）。非ストリーミングの同じ名前の欄と同じ。 */
+    lightThinking?: boolean
     /** 「返事の先頭が届くまで」の上限（ミリ秒）。既定は STREAM_FIRST_CHUNK_TIMEOUT_MS。 */
     timeoutMs?: number
     /** 「返事が始まったあとの無音」の上限（ミリ秒）。既定は STREAM_IDLE_TIMEOUT_MS。
@@ -184,7 +244,7 @@ export async function runSakuraStream(
     // 同じ問題は runSakuraChat で一度直されていたのに、チャット本体へ適用されないまま残っていた。
     // ここは runSakuraChat と同じ形にする——先に中断関数を渡し、リクエストにも signal を通す。
     const controller = new AbortController()
-    const mk = (maxTokens: number) => client.chat.completions.create({
+    const mk = (maxTokens: number, extra: Record<string, any>) => client.chat.completions.create({
       model: args.model,
       messages: messages as any,
       max_tokens: maxTokens,
@@ -192,7 +252,8 @@ export async function runSakuraStream(
       // 他言語トークンの混入（日本語にハングル等が混じる現象）も抑えられる
       temperature: 0.7,
       top_p: 0.8,
-      stream: true,
+      ...extra,
+      stream: true as const,
       stream_options: { include_usage: true },
       ...(args.tools?.length ? { tools: args.tools } : {}),
     }, {
@@ -213,14 +274,8 @@ export async function runSakuraStream(
       // ストリームが既に始まっていれば、そちらも明示的に止める（従来の形・両方効かせる）
       try { stream?.controller.abort() } catch { /* 既に閉じている場合は無視 */ }
     })
-    try {
-      stream = await mk(requested)
-    } catch (err: any) {
-      // コンテキスト長が小さいモデルは max_tokens=4096 が超過扱いになる → 上限に合わせて縮めて再試行
-      const safe = isContextLimitError(err?.message ?? '') ? safeMaxTokens(err?.message ?? '', requested) : null
-      if (safe == null) throw err
-      stream = await mk(safe)
-    }
+    const effort = args.lightThinking ? lightEffortOf(args.model) : null
+    stream = await createAdjusting({ requested, effort, messages, tools: args.tools }, mk)
     let usage: any = null
     // 推論型モデル（gpt-oss / Kimi 等）は tools 指定時に回答が reasoning_content/reasoning へ流れて
     // 本文が空になることがある。完了時のフォールバック用に蓄積しつつ、**到着した分はそのつど呼び出し側へも流す**

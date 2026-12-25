@@ -44,8 +44,8 @@ export const NON_STREAM_MAX_RETRIES = 1
 /** delegate_implementation（main/claude/tools.ts）の上限（ミリ秒）。
  *
  *  ── なぜ 🗂 まとめ作りと値を分けるか（2026-09-23 検分の指摘4）───────────────
- *  どちらも「生成が全部終わるまでが1回の通信」だが、要求する出力量が**4倍違う**:
- *  まとめ作りは max_tokens=4096（shared/chatTurn.ts の runCompact）、delegate は
+ *  どちらも「生成が全部終わるまでが1回の通信」だが、要求する出力の上限が**2倍違う**:
+ *  まとめ作りは max_tokens=8192（shared/chatCompact.ts の COMPACT_MAX_TOKENS）、delegate は
  *  max_tokens=16384（DELEGATE_MAX_TOKENS・複数ファイルの全文をJSONで返させる）。
  *  同じ 300秒を当てると、これまで openai の既定（1試行 600秒）で通っていた
  *  「大きめのファイルを委譲して書かせる」依頼が、混み合った日や遅いモデルで
