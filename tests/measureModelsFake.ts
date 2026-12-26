@@ -151,6 +151,7 @@ export function runChild(cmd: string, args: string[], env: Record<string, string
     const child = spawn(cmd, args, { env, cwd: os.tmpdir(), timeout: 60_000 }) // 機械が忙しくても切らない
     child.stdout.on('data', (d) => { out += d })
     child.stderr.on('data', (d) => { out += d })
+    child.on('error', (e) => resolve({ code: null, out: `${out}${e}` })) // 起こせなければ、時間切れまで待たずに落とす
     child.on('close', (code) => resolve({ code, out }))
     child.stdin.end(input)
   })
@@ -158,6 +159,8 @@ export function runChild(cmd: string, args: string[], env: Record<string, string
 
 export const MJS = path.join(ROOT, 'scripts', 'measure-models.mjs')
 export const SH = path.join(ROOT, 'scripts', 'measure-models.sh')
+/** sh を流す試しは zsh が要る。CI（Linux）には無いので、it.skipIf(!HAS_ZSH) で飛ばす。 */
+export const HAS_ZSH = fs.existsSync('/bin/zsh')
 
 /** 本体を起こす。 */
 export function runMeasure(args: string[], opts: { base?: string; out?: string; key?: string | null; env?: Record<string, string> } = {}) {

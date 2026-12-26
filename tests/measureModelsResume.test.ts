@@ -3,7 +3,7 @@ import { describe, it, expect, afterAll } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import {
-  startFake, runMeasure, runChild, childEnv, readRun, tmpDir, removeTmpDirs, normalReply, streamReply, FAKE_KEY, SH,
+  startFake, runMeasure, runChild, childEnv, readRun, tmpDir, removeTmpDirs, normalReply, streamReply, FAKE_KEY, SH, HAS_ZSH,
 } from './measureModelsFake'
 import { buildJobs, KIMI, GLM, GEMMA } from '../scripts/lib/measure/plan.mjs'
 
@@ -121,7 +121,7 @@ describe.concurrent('続きから流す', { timeout: 90_000 }, () => {
     expect(LINE.exec(off.out)![1]).toBe(added(out2, name))
   })
 
-  it('続けられない指定は、キーを聞かずに 1。要求は出ない', async () => {
+  it.skipIf(!HAS_ZSH)('続けられない指定は、キーを聞かずに 1。要求は出ない', async () => {
     const out = tmpDir()
     const good = '2026-01-02-0304-limits'
     prior(out, good, [])
@@ -163,7 +163,7 @@ describe.concurrent('終わり方と文', { timeout: 90_000 }, () => {
   }
   const ASK = '測れなかった問いがあります。上の1行を実行してください。'
 
-  it('測れなかった問いがあれば 5 で、上の1行を案内する。続きの回は本体の文だけ', async () => {
+  it.skipIf(!HAS_ZSH)('測れなかった問いがあれば 5 で、上の1行を案内する。続きの回は本体の文だけ', async () => {
     const reply = (b: any) => (b.model === GLM ? { status: 429, json: {} } : normalReply(b))
     const first = await sh(['--only', 'length'], reply)
     expect(first.code, first.out).toBe(5)
@@ -176,7 +176,7 @@ describe.concurrent('終わり方と文', { timeout: 90_000 }, () => {
     expect(second.out).not.toContain('途中で止まりました')
   })
 
-  it('403 は1つのモデルだけなら 5。全部なら 1 でキーの文', async () => {
+  it.skipIf(!HAS_ZSH)('403 は1つのモデルだけなら 5。全部なら 1 でキーの文', async () => {
     const one = await sh(['--only', 'length'], (b) => (b.model === KIMI ? { status: 403, json: {} } : normalReply(b)))
     expect(one.code, one.out).toBe(5)
     expect(one.seen.filter((s) => s.body.model === KIMI)).toHaveLength(1)
@@ -189,7 +189,7 @@ describe.concurrent('終わり方と文', { timeout: 90_000 }, () => {
     expect(readRun(all.dir).meta.stopped).toContain('403')
   })
 
-  it('使える返事が1件も無ければ 1 で「終わりました」と言わない', async () => {
+  it.skipIf(!HAS_ZSH)('使える返事が1件も無ければ 1 で「終わりました」と言わない', async () => {
     const r = await sh(['--only', 'length'], () => ({ status: 404, json: {} }))
     expect(r.code, r.out).toBe(1)
     expect(r.out).toContain('使える返事が1件もありませんでした。')

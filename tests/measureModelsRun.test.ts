@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import {
   startFake, runMeasure, runChild, readRun, childEnv, tmpDir, removeTmpDirs, normalReply, streamReply, data,
-  FAKE_KEY, SH, type Seen,
+  FAKE_KEY, SH, HAS_ZSH, type Seen,
 } from './measureModelsFake'
 import { KIMI, GLM, DEEPSEEK, GPTOSS, QWEN, GEMMA, PHI, LLMJP, speedOf } from '../scripts/lib/measure/plan.mjs'
 
@@ -317,7 +317,7 @@ function sh(args: string[], input: string, opts: { base: string; out: string; no
   return runChild('/bin/zsh', ['-f', SH, ...args], env, input).then((r) => ({ ...r, log: tools.log }))
 }
 
-describe.skipIf(!fs.existsSync('/bin/zsh')).concurrent('sh を偽サーバに流す', { timeout: 90_000 }, () => {
+describe.skipIf(!HAS_ZSH).concurrent('sh を偽サーバに流す', { timeout: 90_000 }, () => {
   it('最後まで流れる。前後の空白は除き、キーは子のコマンドの引数に載らない', async () => {
     const fake = await startFake()
     const out = tmpDir()
